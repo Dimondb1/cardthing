@@ -1373,7 +1373,8 @@ def games(request):
     return render(
         request,
         "web/games.html",
-        {"games": game_list, "heading": heading, "meta_title": heading, "sets_shown": GAMES_PAGE_SETS},
+        {"games": game_list, "heading": heading, "meta_title": heading, "sets_shown": GAMES_PAGE_SETS,
+         "canonical_url": request.build_absolute_uri(reverse("web:games"))},
     )
 
 

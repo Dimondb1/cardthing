@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # One-shot install on a fresh Ubuntu 22.04 or 24.04 server.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Dimondb1/cardthing/claude/compassionate-edison-aot3li/deploy/install.sh | sudo bash -s ripraptor.com
+#   curl -fsSL https://raw.githubusercontent.com/Dimondb1/cardthing/claude/compassionate-edison-aot3li/deploy/install.sh | sudo bash -s ripraptor.com ripraptor.co.uk
+#
+# The first address is the site. Any after it are other domains the owner holds that point at this server: each
+# (and its www.) forwards permanently to the first, so a visitor who types one lands on the site.
 #
 # Installs Python, Caddy (automatic HTTPS), clones the site to /srv/ripraptor,
 # sets it up, starts it and the background reader, and schedules the hourly
@@ -16,6 +19,17 @@ if [[ ! "$DOMAIN" =~ $WEB_ADDRESS ]]; then
   echo "Stopped before changing anything: \"$1\" is not a web address. Type it as ripraptor.com, with nothing after it." >&2
   exit 1
 fi
+# Other domains, forwarded to the site. Until 28 Nov 2026 only the site's own address was named to the web server,
+# so https://ripraptor.co.uk, whose DNS points here, got no certificate and every browser showed a connection error.
+ALSO=()
+for other in "${@:2}"; do
+  other="$(printf '%s' "$other" | tr 'A-Z' 'a-z')"
+  if [[ ! "$other" =~ $WEB_ADDRESS || "$other" == "$DOMAIN" || "$other" == www.* ]]; then
+    echo "Stopped before changing anything: \"$other\" is not another web address. Type it as ripraptor.co.uk, without www." >&2
+    exit 1
+  fi
+  ALSO+=("$other")
+done
 REPO="https://github.com/Dimondb1/cardthing.git"
 BRANCH="${BRANCH:-claude/compassionate-edison-aot3li}"
 DIR=/srv/ripraptor
@@ -267,8 +281,13 @@ site .venv/bin/python manage.py shell -c 'from catalogue.models import Cardmarke
 
 # One address for the site: www. sends visitors and Google to the same page without it, permanently.
 # Serving both made Google index the whole site twice and split each page's standing between them.
+# The other domains forward the same way, each named with its http:// address so it takes one hop, not two.
+FORWARDED="www.$DOMAIN, http://www.$DOMAIN"
+for other in "${ALSO[@]}"; do
+  FORWARDED="$FORWARDED, $other, www.$other, http://$other, http://www.$other"
+done
 cat > /etc/caddy/Caddyfile <<CADDY
-www.$DOMAIN, http://www.$DOMAIN {
+$FORWARDED {
     redir https://$DOMAIN{uri} permanent
 }
 $DOMAIN {

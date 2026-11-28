@@ -198,18 +198,25 @@ class OneAddressTests(TestCase):
     """www. forwards permanently to the address without it: serving both, Google indexed the site twice."""
 
     def test_caddy_sends_www_to_the_bare_domain(self):
-        text = (DEPLOY / "install.sh").read_text()
-        caddy = text[text.index("cat > /etc/caddy/Caddyfile <<CADDY"):text.index("\nCADDY\n")]
-        self.assertIn("www.$DOMAIN, http://www.$DOMAIN {\n    redir https://$DOMAIN{uri} permanent\n}", caddy)
-        self.assertIn("    reverse_proxy 127.0.0.1:8000", caddy[caddy.index("\n$DOMAIN {"):])
-        self.assertNotIn("$DOMAIN, www.$DOMAIN", caddy)
+        # Read from the file the script writes, so the other domains it can forward are covered too.
+        from .tests_install_domain import caddyfile
+
+        for others in ((), ("ripraptor.co.uk",)):
+            with self.subTest(others=others):
+                caddy = caddyfile("ripraptor.com", *others)
+                forwarded, rest = caddy.split("\n}\n", 1)
+                names = forwarded.splitlines()[0].rstrip(" {").split(", ")
+                self.assertEqual(names[:2], ["www.ripraptor.com", "http://www.ripraptor.com"])
+                self.assertNotIn("ripraptor.com", names)
+                self.assertEqual(forwarded.splitlines()[1], "    redir https://ripraptor.com{uri} permanent")
+                self.assertIn("    reverse_proxy 127.0.0.1:8000", rest[rest.index("ripraptor.com {"):])
 
     def test_http_www_reaches_the_bare_domain_in_one_hop(self):
         # The owner's speed test (Oct 2026): http://www. went to https://www. (Caddy's own redirect) and only then
         # to https:// on the bare domain. Naming the http:// address sends it straight there; the sample matches.
         install = (DEPLOY / "install.sh").read_text()
         sample = (DEPLOY / "caddy.Caddyfile").read_text()
-        self.assertIn("http://www.$DOMAIN {", install)
+        self.assertIn('FORWARDED="www.$DOMAIN, http://www.$DOMAIN"', install)
         self.assertIn("www.cardscout.example, http://www.cardscout.example {\n"
                       "    redir https://cardscout.example{uri} permanent\n}", sample)
 

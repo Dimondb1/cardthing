@@ -634,3 +634,22 @@ class RemovedProductTests(TestCase):
             None, product, SimpleNamespace(initial={"slug": "delta-booster-box"}, changed_data=["slug"]), True)
         self.assertEqual(self.client.get("/products/delta/").status_code, 200)
         self.assertEqual(list(ProductAlias.objects.values_list("slug", flat=True)), ["delta-booster-box"])
+
+
+class CanonicalTests(TestCase):
+    """Every page in the sitemap names its own address as canonical, so a copy reached another way (www., a stray
+    query) folds into it. Search Console, 28 Nov 2026: /games/ was the one fixed page that declared none."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.game = make_game()
+        cls.set = make_set(cls.game)
+        make_listing(make_product(cls.set), make_retailer("Harbour Games"))
+
+    def test_every_page_in_the_sitemap_declares_itself_canonical(self):
+        for path in sitemap_entries(self.client):
+            with self.subTest(path=path):
+                html = self.client.get(path).content.decode()
+                found = re.search(r'<link rel="canonical" href="([^"]*)">', html)
+                self.assertIsNotNone(found, "no canonical")
+                self.assertEqual(found.group(1).replace("&amp;", "&"), f"http://testserver{path}")

@@ -3082,8 +3082,15 @@ Quickest: a fresh Ubuntu 24.04 server, the domain's A records pointing at
 it, then as root:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Dimondb1/cardthing/claude/compassionate-edison-aot3li/deploy/install.sh | sudo bash -s ripraptor.com
+curl -fsSL https://raw.githubusercontent.com/Dimondb1/cardthing/claude/compassionate-edison-aot3li/deploy/install.sh | sudo bash -s ripraptor.com ripraptor.co.uk
 ```
+
+The first address is the site. Any after it are other domains whose DNS
+points at the same server: each one, with and without `www.`, on http and
+https, forwards permanently to the site in one hop. Until 28 Nov 2026 only
+ripraptor.com was named, so https://ripraptor.co.uk had no certificate and
+every browser showed a connection error. Leave the extra names off and they
+stop working.
 
 The address is checked before anything changes: letters, numbers, dots and
 hyphens only. On 26 Nov 2026 an update typed with a stray `~` after the

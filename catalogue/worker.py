@@ -4,7 +4,8 @@ The background reader: one long-running process (manage.py run_worker) that keep
 It reads each shop when its turn comes (Retailer.due, the same rules as the hourly cron) and, between
 reads, asks shops about single listings of the products people care about (catalogue/heat.py): HOT
 ones every ten minutes, WARM ones every hour. A due read always starts before any other job when there
-is room for it, since one read sees every listing a shop has. Every 15 minutes it also looks at each Shopify shop's
+is room for it, since one read sees every listing a shop has. eBay's hourly search and then Amazon's hourly read go
+before every shop's (READ_FIRST). Every 15 minutes it also looks at each Shopify shop's
 collection list for new pre-orders (importers.poll_collections), every 5 minutes it looks for other
 shops selling products that one shop sells, or none (catalogue/finder.py), and every 6 hours (Scryfall
 every 24) it reads each release source for announced sets and dates (catalogue/releases.py), one source
@@ -196,6 +197,9 @@ WORK = {
 }
 
 MARKETPLACES = (Retailer.Source.EBAY, Retailer.Source.AMAZON)
+# The reads that go before every shop's when due, in this order (Worker.plan): each is short, comes once an hour and
+# spends a share of a day's allowance that is lost when its hour passes.
+READ_FIRST = {Retailer.Source.EBAY: 0, Retailer.Source.AMAZON: 1}
 # (requests a second, burst) per shop, by how the shop is read. Marketplaces have their own allowance code.
 RATES = {
     Retailer.Source.SHOPIFY: (1.0, 3),
@@ -729,9 +733,13 @@ class Worker:
                               rank=shop.read_priority))
         # eBay's hourly search goes first: one read of a few minutes an hour, and with eBay refusing its item lookup,
         # the only way an eBay price is kept fresh. Behind shops long overdue it waited about four hours at a time (the
-        # owner's eBay log, 23 Nov 2026: 1,663 of 2,076 eBay items in stock older than a day). Then the shops of High
-        # reading priority, then Normal, then Low (Crawler settings), the most overdue first in each.
-        reads.sort(key=lambda t: (t.source_type != Retailer.Source.EBAY, -t.rank, -t.priority))
+        # owner's eBay log, 23 Nov 2026: 1,663 of 2,076 eBay items in stock older than a day). Amazon's hourly read
+        # goes next, for the same reason: a couple of minutes that spend an hour's share of its day's calls, about 80
+        # products looked up, and an hour it is not read is a share never spent. Behind the shops it was read every
+        # seven hours or so (the owner, 28 Nov 2026, the day Amazon opened to us: "Why does amazon only show 18
+        # products?"). Then the shops of High reading priority, then Normal, then Low (Crawler settings), the most
+        # overdue first in each.
+        reads.sort(key=lambda t: (READ_FIRST.get(t.source_type, len(READ_FIRST)), -t.rank, -t.priority))
         # The reads there is room for now.
         chosen = []
         for task in reads:

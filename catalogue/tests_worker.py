@@ -24,7 +24,9 @@ from django.utils import timezone
 
 from . import heat, importers, insights, mail, notify, probe, worker
 from .importers import STOPPED, ImportError_
-from .models import CrawlerSettings, DailyPageView, ImportRun, Listing, Product, Retailer, StockAlert, WorkerState
+from .models import (
+    CrawlerSettings, DailyPageView, ImportRun, Listing, Product, ReadPriority, Retailer, StockAlert, WorkerState,
+)
 from .testing import make_game, make_listing, make_product, make_retailer, make_set
 from .tests_db import file_database, open_in_thread
 
@@ -200,6 +202,28 @@ class PlanTests(WorkerTestCase):
         reads = [t.retailer_id for t in tasks if t.kind == worker.SHOP_READ]
         self.assertEqual(reads[0], market.pk)
         self.assertEqual(set(reads[1:]), {shop.pk for shop in late})
+
+    def test_amazons_hourly_read_goes_next_before_shops_long_overdue(self):
+        """The owner, 28 Nov 2026, the day Amazon opened to us: "Why does amazon only show 18 products?". Its read
+        waited its turn behind shops seven hours late, so an hour's share of its calls was spent about every seven."""
+        late = [self.shop(f"Late Shop {n}", next_read_at=self.clock() - timedelta(hours=7)) for n in range(3)]
+        high = self.shop("High Shop", next_read_at=self.clock() - timedelta(hours=7), read_priority=ReadPriority.HIGH)
+        amazon = self.shop("Amazon", source_type=Retailer.Source.AMAZON, source_url="",
+                           next_read_at=self.clock() - timedelta(minutes=1))
+        reader = self.make_worker()
+        reads = [t.retailer_id for t in reader.plan(self.clock()) if t.kind == worker.SHOP_READ]
+        self.assertEqual(reads[:2], [amazon.pk, high.pk])
+        self.assertEqual(set(reads[2:]), {shop.pk for shop in late})
+        # eBay's still goes before it, and with one job at a time the first read to start is the first in the queue.
+        ebay = self.shop("eBay", source_type=Retailer.Source.EBAY, source_url="",
+                         next_read_at=self.clock() - timedelta(minutes=1))
+        reads = [t.retailer_id for t in reader.plan(self.clock()) if t.kind == worker.SHOP_READ]
+        self.assertEqual(reads[:3], [ebay.pk, amazon.pk, high.pk])
+        # Not due, it is not in the queue at all: once an hour, never ahead of the shops again until its hour is up.
+        Retailer.objects.filter(pk=amazon.pk).update(next_read_at=self.clock() + timedelta(minutes=30))
+        reads = [t.retailer_id for t in reader.plan(self.clock()) if t.kind == worker.SHOP_READ]
+        self.assertNotIn(amazon.pk, reads)
+        self.assertEqual(worker.READ_FIRST, {Retailer.Source.EBAY: 0, Retailer.Source.AMAZON: 1})
 
     def test_a_hot_listing_waits_ten_minutes_and_a_warm_one_an_hour(self):
         shop = self.shop("Shop")

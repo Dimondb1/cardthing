@@ -791,7 +791,9 @@ over background scraping activity".
 
 - **Priorities**: each shop has a Reading priority (High, Normal, Low;
   editable in the Retailers list beside Read every). Due reads go eBay
-  first, then High, Normal and Low, the most overdue first in each; a
+  first, then Amazon (`worker.READ_FIRST`: each is a few minutes once an
+  hour, spending a share of a day's allowance that is lost when its hour
+  passes), then High, Normal and Low, the most overdue first in each; a
   shop's checks and pre-order looks are weighted the same way. Each product
   has a Stock check priority (on its page, or the Stock checks actions in
   the Products list): High checks each of its listings every 10 minutes, as
@@ -1093,7 +1095,10 @@ Amazon" when we hold Amazon's price. Also:
 - Each place records itself on the click (`OutboundClick.Button`:
   `amazon_box`, `amazon_list`, `amazon_rip`; `amazon` for links from older
   pages), so the clicks show which spot people use. We do not record how far
-  people scroll. Amazon is read every hour, each read spending an hour's share of
+  people scroll. Amazon is read every hour, before every shop's read but
+after eBay's (the owner, 28 Nov 2026, the day Amazon opened to us: "Why does
+amazon only show 18 products?"; its read had waited its turn behind shops
+seven hours late, so only a few batches had been looked up), each read spending an hour's share of
 `RIPRAPTOR_AMAZON_DAILY_LIMIT` calls (about 83 of 2,000): the products already
 found there are refreshed ten a call, the one refreshed longest ago first, with
 all but a fifth of the calls (`amazon.NEW_SHARE`; the rest go first next time),

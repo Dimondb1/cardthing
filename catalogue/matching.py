@@ -484,7 +484,13 @@ def key_text(text, game=""):
             expanded = expanded.replace(f" cbb{gem.group(1)} ", " ")
         if POKEMON_BOOSTER_KIND.search(expanded) and not POKEMON_NAMED_KIND.search(expanded):
             expanded = re.sub(r"\bex\b", " ", expanded)
-    return _spaced(expanded)
+    return _spaced(LEADING_ZEROS.sub("", expanded))
+
+
+# A number a shop writes with a leading zero is the same number: "Ultra Bout Series Set 05" is Ultra Bout 5. Two
+# pages of the Dragon Ball B32 box split Google's searches between them, each told apart from the other by its
+# "05" and "5" (the owner, 28 Nov 2026, from Search Console). Only a number standing alone: a code keeps its own.
+LEADING_ZEROS = re.compile(r"(?<![\w.])0+(?=\d)")
 
 
 # What a box holds, straight after the box ("Booster Box 36 Packs", "Display (24)", "Elite Trainer Box 9 x Packs"):
@@ -525,7 +531,28 @@ def identity_numbers(name, game=""):
     text = SHARED_CHINESE_CODE.sub(r" \1 ", text)
     text = CODES.sub(" ", text)
     text = BOX_CONTENTS.sub(" ", text)
-    return frozenset(re.findall(r"\d+", text)) | half
+    return frozenset(str(int(n)) for n in re.findall(r"\d+", text)) | half
+
+
+# The volume a set is named with: "Heroines Edition Vol.2" is One Piece's EB-05, which other shops call by its code
+# alone ("Extra Booster Pack EB-05").
+VOLUME = re.compile(r"\bvol(?:ume)?\.?\s*(\d{1,2})\b", re.I)
+
+
+def numbers_differ(a, b, game=""):
+    """Whether two names' identity_numbers say two products. A volume only one of them names is no difference when
+    both carry the same set code: the code names the set, and its volume with it."""
+    first, second = identity_numbers(a, game), identity_numbers(b, game)
+    if first == second:
+        return False
+    codes = set_codes(a, game)
+    if not codes or codes != set_codes(b, game):
+        return True
+    for these, those, name in ((first, second, a), (second, first, b)):
+        volumes = {str(int(n)) for n in VOLUME.findall(name or "")}
+        if not those - these and these - those <= volumes:
+            return False
+    return True
 
 
 def chinese_code(word):
@@ -696,7 +723,7 @@ def same_product(a, b, game=""):
     agree ("Vol 4" is not "Vol 6"), and so do their set codes, booster kinds and the words that mark another
     product ("Collector's Edition Commander Deck" is left for a person, and the hourly tidy would take the
     listings it brought off "Collector Commander Deck")."""
-    return (identity_numbers(a, game) == identity_numbers(b, game) and not codes_differ(a, b, game)
+    return (not numbers_differ(a, b, game) and not codes_differ(a, b, game)
             and not lorcana_set_numbers_differ(a, b, game)
             and booster_kinds(a) == booster_kinds(b) and marked_different(a) == marked_different(b))
 

@@ -118,7 +118,17 @@ NOT_PRODUCT_PATTERN = (
     r"\b(?:ultimate|ghost|starlight|platinum|starfoil) rare\b|\b[a-z0-9]{3,4}[- ](?:en|fr|de|it|sp|pt|jp|kr)\d{3}\b|"
     # "... Elemental HERO Glow Neos LCGX EN061 As New Rare card" (the owner's catalogue log, 17 Nov 2026): the
     # card's number written with a space, and a title that calls itself a card.
-    r"\b(?:common|rare) card\b|\bcard lot\b"
+    r"\b(?:common|rare) card\b|\bcard lot\b|"
+    # One Piece and Digimon singles from a shop that names each card's number, rarity and art, then the set it came
+    # from, which says booster or collection ("PRB02-003 LuckyRoux (Rare) (Alternative Art) (Foil) - English One
+    # Piece TCG Card - PRB02 ... Premium Booster Vol 2", "EX1-066 Analog Youth (Rare) (Alternative Art) Digimon
+    # Card - BT21 Booster ..."): about twenty were product pages Google showed (the owner, 28 Nov 2026, from Search
+    # Console). A title that calls itself a TCG card, a rarity or an art in brackets, or a card number followed by a
+    # rarity, is a single card. A card file set stays a product.
+    r"\btcg\s+card\b(?!\s*(?:games?|files?)\b)|"
+    r"\((?:common|uncommon|rare|super rare|secret rare|special rare|leader|promo|parallel|box topper|"
+    r"alt(?:ernat(?:e|ive))? art)\)|"
+    r"\b[a-z]{1,4}\d{1,2}[- ]\d{3}\b.*\b(?:common|uncommon|rare|leader|alt(?:ernat(?:e|ive))? art|foil)\b"
 )
 
 # A title with any of these is not a sealed product we list. A card number leads a single's title ("OP01-001",

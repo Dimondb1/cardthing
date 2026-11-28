@@ -358,9 +358,13 @@ class TidyTests(TestCase):
         self.assertEqual(set(keep.listings.values_list("retailer__name", flat=True)), {"Harbour Games", "Topaz Cards"})
         alone.refresh_from_db()
         self.assertEqual(alone.name, "Makeine Booster Box Sealed Display")
-        self.assertEqual(alone.slug, "makeine-booster-box-sealed-display-topaz-cards")   # a rename never changes an address
+        # Its address follows, and the old one leads there for good: the owner, 28 Nov 2026, from Search Console,
+        # "Clean up product names that came from a shop's listing" (catalogue/addresses.py).
+        self.assertEqual(alone.slug, "makeine-booster-box-sealed-display")
+        self.assertEqual(ProductAlias.objects.get(slug="makeine-booster-box-sealed-display-topaz-cards").product, alone)
         other_shop.refresh_from_db()
         self.assertEqual(other_shop.name, "Oshi no Ko Booster Box Topaz Cards")
+        self.assertEqual(other_shop.slug, "oshi-no-ko-booster-box-topaz-cards")
 
     def test_a_merge_the_owner_undid_is_not_made_again(self):
         from catalogue import autopilot

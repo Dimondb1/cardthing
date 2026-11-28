@@ -78,6 +78,13 @@ class Command(BaseCommand):
         self.stdout.write(
             f"{removed} removed, {renamed} renamed, {merged} merged. {Product.objects.count()} products remain."
         )
+        # An address made from a title that carried a shop's name or web address keeps it after the name is mended:
+        # each gets a clean one, the old leading there (catalogue/addresses.py).
+        from catalogue.addresses import clean_shop_addresses
+
+        moved = clean_shop_addresses(dry_run=dry_run, log=self.stdout.write)
+        self.stdout.write(f"{moved} product address{'es' if moved != 1 else ''} "
+                          f"{'would be' if dry_run else ''}{' ' if dry_run else ''}cleaned of a shop's name.")
 
     def tidy(self, product, dry_run, typed=frozenset()):
         """Remove, retype, merge or rename one product. Returns what was done, or "" for nothing."""

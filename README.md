@@ -1470,7 +1470,22 @@ language (`merge_duplicates.duplicate_pairs`):
 - for products filed under a set, the words that are not the set's ("SV10
   Booster Box" and "Destined Rivals Booster Box", both under Destined
   Rivals);
+- the first four letters of each naming word, with the product's type
+  (`merge_duplicates.stem_key`): one name with a slip or a plural in another
+  place ("Scene Box Hero's United" and "Scene Box Heroes Unite");
 - the same barcode.
+
+A trademark or copyright sign is no part of a name (`search.MARKS`): it
+was read as the letters "tm" glued to the word before, so "The Hobbit™ Play
+Booster Box" and "The Hobbit Play Booster Box" were two pages and a search
+for "hobbit" missed the first. Numbers are read as numbers: "Set 05" is "5" (`matching.LEADING_ZEROS`). A
+volume only one name says is no difference when both carry the same set
+code (`matching.numbers_differ`: "EB05 Heroines Edition Vol.2" and "Extra
+Booster Pack EB-05"). Until 28 Nov 2026 both made a pair Different, so not
+even Claude's sure "same" could merge it, and the Dragon Ball B32 box and
+One Piece's EB-05 pack each had two pages splitting Google's searches (the
+owner, from Search Console). A pair Claude called the same that a rule held
+back is merged at no cost once the rule is mended (`judge.lift_holds`).
 
 A pair found only by a set code or a set must also agree on numbers, set
 codes, booster kinds, the words that mark another product ("Collector's
@@ -2553,6 +2568,18 @@ network is the way in for all of these.
    `picture_outlines.html`, once a page) instead of a broken picture: a small
    copy the shop cannot make falls back to the original first. The owner,
    11 Nov 2026, found broken pictures on two sets on the home page.
+   **Single cards and shop names** (the owner, 28 Nov 2026, from Search
+   Console): a title that calls itself a TCG card, names a rarity or an art
+   in brackets ("(Rare) (Alternative Art)"), or a card number followed by a
+   rarity ("OP01-033 Izo Uncommon Alt Art") is a single card, never a
+   product (`classify.NOT_PRODUCT_PATTERN`); the hourly tidy takes such a
+   page down (410 Gone). A product's address is made once, from its first
+   shop's title, and did not follow a later rename: the hourly tidy now
+   gives each address that carries a shop's web address or its own name
+   ("...-tcgshopukcouk", "northumbrian-tin-soldier-...") a clean one, and the
+   old address leads there for good (`addresses.clean_shop_addresses`). A
+   clean address another page has, or had, is left alone: that is a
+   duplicate pair to settle, not a page to move.
    **A picture that loads but is no good** (a shop's photo of the shipping
    carton in place of the product; the owner, 28 Nov 2026: "I would like
    images to be better and bigger and not crap"): in Admin > Products, tick

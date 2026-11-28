@@ -43,8 +43,14 @@ BULK_COUNTS = (r"[0-9] ?x ?(booster box|bundle|etb|elite trainer box|tin)",
 BULK_WORDS = {"display", "displays", "case", "cases", "bulk", "wholesale"}
 
 
+# A trademark or copyright sign says nothing about which product it is. Read by NFKD as the letters "tm", it glued
+# itself to the word before ("The Hobbit™" read as "hobbittm"), so a shop that writes the sign and one that does not
+# made two pages of one box, and a search for "hobbit" missed it (the owner's Search Console, 28 Nov 2026).
+MARKS = re.compile(r"[™®©℠]")
+
+
 def normalise(text):
-    text = unicodedata.normalize("NFKD", text or "")
+    text = unicodedata.normalize("NFKD", MARKS.sub(" ", text or ""))
     text = "".join(char for char in text if not unicodedata.combining(char))
     text = text.lower().replace("&", " and ")
     text = re.sub(r"['’‘`]", "", text)

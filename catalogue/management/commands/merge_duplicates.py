@@ -39,7 +39,7 @@ from django.utils import timezone
 from catalogue.languages import CHINESE, SIMPLIFIED, name as language_name, plain, product_language
 from catalogue.matching import (
     BOX_SIZES, KIND_MARKS, KIND_WORDS, VARIANT_WORDS, booster_kinds, chinese_code, code_key, codes_differ, contradiction,
-    identity_numbers, key_text, key_words, lorcana_set_numbers_differ, marked_different, match_key, naming_words, same_letters,
+    key_text, key_words, lorcana_set_numbers_differ, marked_different, match_key, naming_words, numbers_differ, same_letters,
     same_product, set_codes, squash_key,
 )
 from catalogue.models import (
@@ -492,7 +492,23 @@ def set_key(name, game_slug, product_set):
 
 # Keys that only point at a pair: the two names must also agree on everything the hourly merge checks, and on
 # their size and wrapping, before the pair is offered.
-POINTING_KEYS = {"code", "set", "set_ex"}
+POINTING_KEYS = {"code", "set", "set_ex", "stems"}
+# The letters of each word a stem key keeps: enough to tell words apart, few enough that a shop's slip or plural
+# ("Hero's United", "Heroes Unite") falls on the same stem.
+STEM = 4
+
+
+def stem_key(name, game_slug, kind):
+    """The first STEM letters of each word that names the product, its numbers whole, with ``kind`` (the product's
+    type: a name need not say it, "Scene Box"), or "" when fewer than two words are left or there is no kind. Two names one shop spelt another way share it:
+    "Marvel Super Heroes Scene Box Hero's United" and "Marvel Super Heroes Scene Box Heroes Unite" were two pages
+    splitting Google's searches between them (the owner, 28 Nov 2026, from Search Console). It only points at a pair,
+    for Claude or the owner to say."""
+    words = naming_words(name, game_slug)
+    stems = {word if word.isdigit() else word[:STEM] for word in words}
+    if not kind or sum(1 for stem in stems if not stem.isdigit()) < 2:
+        return ""
+    return " ".join([*sorted(stems), f"#{kind}"])
 
 
 def pair_keys(product, language):
@@ -509,6 +525,8 @@ def pair_keys(product, language):
     set_ex: the same for a Pokémon product, without "ex", which shops write or leave out of a tin's or a box's
         name ("30th Celebration Greninja Tin", "30th Celebration Greninja ex Tin"). It only points at a pair:
         the names differ, so the owner or Claude says whether they are one.
+    stems: the first letters of each naming word, with the kind (stem_key): one name with a slip or a plural in
+        another place. It only points at a pair.
     barcode: the same barcode.
     """
     from catalogue.importers import ean_key
@@ -520,6 +538,7 @@ def pair_keys(product, language):
         ("letters", product.game_id, family, squash_key(product.name, slug)),
         ("chinese", product.game_id, family, chinese_code_key(product.name, slug)),
         ("code", product.game_id, family, code_key(product.name, slug)),
+        ("stems", product.game_id, family, stem_key(product.name, slug, product.product_type)),
         ("barcode", product.game_id, family, ean_key(product.ean)),
     ]
     if product.product_set_id:
@@ -629,7 +648,7 @@ def why_not_merge(keep, other, apart=frozenset()):
         # One name with the spaces in other places: nothing below can differ but how it reads a split word
         # ("Jumpstart Booster" and "Jump Start Booster").
         return ""
-    if identity_numbers(keep.name, game_slug_of(keep)) != identity_numbers(other.name, game_slug_of(other)):
+    if numbers_differ(keep.name, other.name, game_slug_of(keep)):
         return "their numbers differ"
     if codes_differ(keep.name, other.name, game_slug_of(keep)):
         return "their set codes differ"

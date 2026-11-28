@@ -1361,22 +1361,33 @@ def earlier_answer(row_key):
 def lift_holds():
     """Lift each pair Claude keeps apart for now whose evidence has changed since (its fingerprint): the pair
     is back under Possible duplicates, and Claude is asked about it again. Free: nothing is sent. Returns how
-    many it lifted. A hold on a pair one of whose products has gone stands: there is nothing to ask."""
+    many it lifted. A hold on a pair one of whose products has gone stands: there is nothing to ask.
+
+    Also each pair Claude called the same that the site's rules held back then and would merge now (a rule was
+    mended since: "Ultra Bout 5" and "Ultra Bout Series Set 05" were held as two numbers until 28 Nov 2026). Its
+    answer still stands for the pair as it was asked, so act_on_earlier merges it at no cost."""
     holds = list(CheckAnswer.objects.filter(kind=Kind.HELD, undone_at__isnull=True, ask__isnull=False).select_related(
         "ask", "product__game", "product__product_set", "other__game", "other__product_set"))
     if not holds:
         return 0
     build = Evidence({pk for answer in holds for pk in (answer.product_id, answer.other_id) if pk})
-    lifted = []
+    lifted, standing = [], []
     for answer in holds:
         keep, other = answer.product, answer.other
         if keep is None or other is None or not (keep.is_active and other.is_active):
             continue
-        if build.pair(keep, other).fingerprint != answer.ask.fingerprint:
+        row = build.pair(keep, other)
+        if row.fingerprint != answer.ask.fingerprint:
             lifted.append(answer.pk)
+        elif answer.ask.verdict == "same" and ruling(row, as_answer(answer.ask))[0] == "merge":
+            lifted.append(answer.pk)
+            standing.append(answer.ask_id)
     if lifted:
         # The hold was only ever for now: it goes, rather than being undone, so the pair stays Claude's.
         CheckAnswer.objects.filter(pk__in=lifted).delete()
+    if standing:
+        # Not acted on after all: the answer is free for act_on_earlier, as one given while Claude only suggested.
+        Ask.objects.filter(pk__in=standing).update(action=Ask.Action.SUGGESTED)
     return len(lifted)
 
 

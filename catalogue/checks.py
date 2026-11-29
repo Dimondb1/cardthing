@@ -444,7 +444,9 @@ def stale_release_sources(now=None):
     from .releases import BY_NAME, STALE_SOURCE_DAYS
 
     cutoff = (now or timezone.now()) - timedelta(days=STALE_SOURCE_DAYS)
-    states = ReleaseSourceState.objects.filter(name__in=BY_NAME).filter(
+    from .releases import ACTIVE
+
+    states = ReleaseSourceState.objects.filter(name__in=[source.name for source in ACTIVE]).filter(
         Q(last_ok_at__lt=cutoff) | Q(last_ok_at__isnull=True, created_at__lt=cutoff)
     ).order_by("name")
     return [{"state": state, "source": BY_NAME[state.name]} for state in states]

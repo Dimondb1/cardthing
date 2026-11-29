@@ -27,7 +27,7 @@ class Command(BaseCommand):
                                                                     "which count against the day's allowance.")
 
     def handle(self, *args, source=None, dry_run=False, **options):
-        names = [source] if source else [s.name for s in releases.SOURCES]
+        names = [source] if source else [s.name for s in releases.ACTIVE]
         if source and source not in releases.BY_NAME:
             raise CommandError(f"No release source called {source}.")
         for name in names:

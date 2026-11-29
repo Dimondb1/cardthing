@@ -233,7 +233,7 @@
     <h2>Release sources</h2>
     <p>Free publisher and community lists of announced sets. Official sources add sets on their own; the rest wait on Things to check.</p>
     <ul class="ins__rows">{% for r in release_sources %}
-      <li><b>{{ r.label }}</b>{% if r.official %} (official){% endif %}. Last read {% if r.last_ok %}{{ r.last_ok|date:"j M H:i" }}{% else %}never{% endif %}, {{ r.signals }} set{{ r.signals|pluralize }}, next read {% if r.next %}{{ r.next|date:"j M H:i" }}{% else %}due now{% endif %}.{% if r.error %} <span class="bad">Last error: {{ r.error }}</span>{% endif %}</li>{% endfor %}
+      <li><b>{{ r.label }}</b>{% if r.official %} (official){% endif %}.{% if r.retired %} Not read any more: {{ r.retired }}{% else %} Last read {% if r.last_ok %}{{ r.last_ok|date:"j M H:i" }}{% else %}never{% endif %}, {{ r.signals }} set{{ r.signals|pluralize }}, next read {% if r.next %}{{ r.next|date:"j M H:i" }}{% else %}due now{% endif %}.{% if r.error %} <span class="bad">Last error: {{ r.error }}</span>{% endif %}{% endif %}</li>{% endfor %}
     </ul>
   </div>
 

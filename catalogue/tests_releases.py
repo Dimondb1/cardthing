@@ -274,12 +274,28 @@ class ScanTests(TestCase):
         state = ReleaseSourceState.objects.get(name="scryfall_sets")
         self.assertEqual((state.last_error, state.last_ok_at), ("", NOW + timedelta(hours=24, minutes=1)))
 
-    def test_fabtcg_is_asked_with_a_browser_user_agent(self):
+    def test_every_source_is_asked_as_ripraptor_never_as_a_browser(self):
+        """The Flesh and Blood site answers only a browser's name; RipRaptor never poses as one, so it is retired
+        (29 Nov 2026) rather than asked in disguise."""
         make_game(name="Flesh and Blood", slug="flesh-and-blood")
         fetch = FakeFetch({"fabtcg.com/coming-soon": fixture("fabtcg_coming_soon.html")})
         self.scan("fabtcg_coming_soon", fetch)
-        self.assertTrue(fetch.calls[0][1]["User-Agent"].startswith("Mozilla/5.0"))
-        self.assertEqual(ProductSet.objects.get(name="Smash Palace: Chorus of Steel").release_date, date(2026, 10, 30))
+        self.assertTrue(fetch.calls[0][1]["User-Agent"].startswith("RipRaptor release check"))
+        self.assertTrue(releases.BY_NAME["fabtcg_coming_soon"].retired)
+
+    def test_retired_sources_are_never_planned_nor_shown_as_not_answering(self):
+        retired = {"pokemon_uk_news", "fabtcg_coming_soon", "bushiroad_vanguard", "bushiroad_ws"}
+        self.assertEqual({source.name for source in releases.SOURCES if source.retired}, retired)
+        self.assertFalse(retired & {name for name, _ in releases.due_sources(NOW)})
+        for name in releases.BY_NAME:
+            ReleaseSourceState.objects.create(name=name, created_at=NOW - timedelta(days=30))
+        stale = {row["state"].name for row in checks.stale_release_sources(NOW)}
+        self.assertFalse(retired & stale)
+        self.assertIn("digimon_products", stale)
+        # The page-reading sources left fit the day's pages with room, so the daily ones get their turn.
+        pages = sum((1 + len(source.pages)) * 24 // source.every_hours for source in releases.ACTIVE
+                    if source.kind == releases.HTML)
+        self.assertLessEqual(pages + releases.RIFTBOUND_ARTICLES, releases.HTML_PAGES_PER_DAY)
 
     def test_a_raising_parser_leaves_its_error_and_writes_no_rows(self):
         for body in (b"<html>Down for maintenance</html>", b'{"object": "list", "data": []}'):

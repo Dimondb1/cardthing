@@ -3810,17 +3810,27 @@ a time when its turn comes; `scan_releases` does the same by hand.
 |---|---|---|---|---|
 | Scryfall sets API | Magic | official data | 24 hours | an accurate User-Agent and Accept header, at most 10 requests a second, cached a day |
 | TCGdex | Pokémon | community | 6 hours | no published limit; the newest 40 sets, at most 40 set pages a read, 100 ms apart (`file_sets --backfill`: every set, once) |
-| pokemon.com UK news | Pokémon | official | 6 hours | the news index and at most 3 expansion articles a read |
 | YGOPRODeck card sets | Yu-Gi-Oh! | community | 6 hours | one request; filtered on our side; set images are never shown from their server |
 | Lorcast | Lorcana | community | 6 hours | 100 ms between requests |
 | SWU-DB | Star Wars Unlimited | community | 6 hours | one request |
 | One Piece Card Game products | One Piece | official | 6 hours | pages 1 and 2 |
 | Dragon Ball Super Fusion World products | Dragon Ball | official | 6 hours | page 1 |
-| Cardfight!! Vanguard products | Vanguard | official | 6 hours | page 1 |
-| Weiss Schwarz products | Weiss Schwarz | official | 6 hours | page 1 |
-| Flesh and Blood coming soon | Flesh and Blood | official | 6 hours | page 1, asked with a browser User-Agent because the site refuses any other |
 | Digimon Card Game products (world.digimoncard.com) | Digimon | official | 24 hours | one page, which lists every English product |
 | Riftbound site (riftbound.leagueoflegends.com, now answering from playriftbound.com) | Riftbound | official | 24 hours | the card gallery, the news page and at most 2 set overview articles a read |
+
+**Retired sources** (29 Nov 2026, from the Claude report: none had ever had
+a good read from the server). pokemon.com UK news and the Flesh and Blood
+coming soon page answered 403 at every read; the Flesh and Blood one answers
+only a browser's name, and RipRaptor never poses as one. The Cardfight!!
+Vanguard and Weiss Schwarz products pages answered our server 404 at every
+read, though they answer elsewhere and their readers still understand them.
+A retired source (`Source.retired`, `releases.ACTIVE`) is never planned,
+never listed as not answering, and dates nothing, but keeps its name so the
+sets it dated say where from; Insights lists it as not read any more. Their
+games' announced sets go to Claude's announced set check, which dates them
+from trusted pages. Retiring them also left the day's 25 web pages enough
+for the daily Digimon and Riftbound reads, which the six-hourly ones had
+used up before their turn every day.
 
 The Digimon page gives each product's kind, title, code and dates. Boosters
 (BT, EX, RB, AD), starter and advanced decks (ST) and the Limited Card Packs

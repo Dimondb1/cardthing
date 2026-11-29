@@ -77,9 +77,6 @@ RECENT_DAYS = 180
 STALE_SOURCE_DAYS = 14
 # A source never read is planned as if it were this many minutes overdue.
 NEVER_READ_MINUTES = 60
-BROWSER_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36"
-)
 
 
 @dataclass(frozen=True)
@@ -93,14 +90,15 @@ class Source:
     every_hours: int
     pause: float
     accept: str = "application/json"
-    browser: bool = False   # the site refuses anything but a browser's User-Agent
     pages: tuple = ()   # further pages read after url, while the daily page allowance lasts
     terms: str = ""
     shop_codes: bool = True   # its set codes are the ones shops write, so a set added from it carries one
+    # Why the source is no longer read, or "": a retired source is never planned (due_sources), never shown as not
+    # answering, and dates nothing, but keeps its name so the sets it dated before still say where from.
+    retired: str = ""
 
     def headers(self):
-        agent = BROWSER_USER_AGENT if self.browser else user_agent()
-        return {"User-Agent": agent, "Accept": self.accept}
+        return {"User-Agent": user_agent(), "Accept": self.accept}
 
 
 def user_agent():
@@ -117,7 +115,8 @@ SOURCES = [
            "&pagination:page=1&pagination:itemsPerPage=40", JSON, False, 6, 0.1,
            terms="No published limit; 100 ms between requests and at most 40 set pages a read.", shop_codes=False),
     Source("pokemon_uk_news", "pokemon.com UK news", "pokemon", "https://www.pokemon.com/uk/news/", HTML, True, 6, 1.0,
-           accept=HTML_ACCEPT, terms="Ordinary website terms; the index and at most 3 articles a read."),
+           accept=HTML_ACCEPT, terms="Ordinary website terms; the index and at most 3 articles a read.",
+           retired="29 Nov 2026: it answered our server 403 at every read, and a refusal is not worked round."),
     Source("ygoprodeck_sets", "YGOPRODeck", "yu-gi-oh", "https://db.ygoprodeck.com/api/v7/cardsets.php", JSON, False,
            6, 0.1, terms="At most 20 requests a second; store locally; images are never shown from their server."),
     Source("lorcast_sets", "Lorcast", "lorcana", "https://api.lorcast.com/v0/sets", JSON, False, 6, 0.1,
@@ -131,19 +130,24 @@ SOURCES = [
            "https://www.dbs-cardgame.com/fw/en/products/", HTML, True, 6, 1.0, accept=HTML_ACCEPT,
            terms="No API or published limit; page 1."),
     Source("bushiroad_vanguard", "Cardfight!! Vanguard site", "cardfight-vanguard", "https://en.cf-vanguard.com/products/",
-           HTML, True, 6, 1.0, accept=HTML_ACCEPT, terms="No API or published limit; page 1."),
+           HTML, True, 6, 1.0, accept=HTML_ACCEPT, terms="No API or published limit; page 1.",
+           retired="29 Nov 2026: it answered our server 404 at every read, never a good one, though the page is there."),
     Source("bushiroad_ws", "Weiss Schwarz site", "weiss-schwarz", "https://en.ws-tcg.com/products/", HTML, True, 6, 1.0,
-           accept=HTML_ACCEPT, terms="No API or published limit; page 1."),
+           accept=HTML_ACCEPT, terms="No API or published limit; page 1.",
+           retired="29 Nov 2026: it answered our server 404 at every read, never a good one, though the page is there."),
     Source("digimon_products", "Digimon Card Game site", "digimon", DIGIMON_URL, HTML, True, 24, 1.0, accept=HTML_ACCEPT,
            terms="No API or published limit; one page lists every English product."),
     Source("riftbound_sets", "Riftbound site", "riftbound", RIFTBOUND_URL, HTML, True, 24, 1.0, accept=HTML_ACCEPT,
            pages=(RIFTBOUND_NEWS,),
            terms="No API or published limit; the card gallery, the news page and at most 2 set overviews a read."),
     Source("fabtcg_coming_soon", "Flesh and Blood site", "flesh-and-blood", "https://fabtcg.com/coming-soon/", HTML,
-           True, 6, 1.0, accept=HTML_ACCEPT, browser=True,
-           terms="No API; answers only a browser User-Agent; name and date only."),
+           True, 6, 1.0, accept=HTML_ACCEPT, terms="No API; name and date only.",
+           retired="29 Nov 2026: it answers only a browser's name, and RipRaptor never poses as one; 403 at every read."),
 ]
 BY_NAME = {source.name: source for source in SOURCES}
+# The sources read: every one not retired. With four retired on 29 Nov 2026, the page-reading ones left fit the
+# day's HTML_PAGES_PER_DAY with room, so the daily ones (Digimon, Riftbound) are no longer crowded out.
+ACTIVE = [source for source in SOURCES if not source.retired]
 
 
 @dataclass(frozen=True)
@@ -1002,7 +1006,7 @@ def due_sources(now):
     """[(source name, minutes overdue)] of the sources due a read, most overdue first, in one query."""
     states = {s.name: s.next_at for s in ReleaseSourceState.objects.filter(name__in=BY_NAME)}
     due = []
-    for source in SOURCES:
+    for source in ACTIVE:
         next_at = states.get(source.name)
         if next_at is None:
             due.append((source.name, float(NEVER_READ_MINUTES)))
@@ -2120,7 +2124,7 @@ def source_rows(now=None):
     for source in SOURCES:
         state = states.get(source.name)
         rows.append({
-            "name": source.name, "label": source.label, "official": source.official,
+            "name": source.name, "label": source.label, "official": source.official, "retired": source.retired,
             "every": source.every_hours, "last_ok": state.last_ok_at if state else None,
             "signals": state.signals_found if state else 0, "error": state.last_error if state else "",
             "next": state.next_at if state else None,

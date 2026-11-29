@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from . import autopilot, checks, sanity
 from .models import (
-    CheckAnswer, DailyLowestPrice, Listing, Product, ProductSet, Release, ShopProduct,
+    CheckAnswer, DailyLowestPrice, Game, Listing, Product, ProductSet, Release, ShopProduct,
 )
 from .testing import make_game, make_listing, make_product, make_retailer, make_set
 
@@ -332,6 +332,13 @@ class DuplicateTests(Base):
 
 
 class AnnouncedSetTests(Base):
+    def setUp(self):
+        super().setUp()
+        # A game whose publisher's own site is read, so it can date the set later (releases.ACTIVE). Pokémon's was
+        # retired on 29 Nov 2026: it answered our server 403 at every read.
+        Game.objects.filter(pk=self.game.pk).update(slug="one-piece")
+        self.game.refresh_from_db()
+
     def row(self, name="Destined Rivals"):
         return Release.objects.create(game=self.game, name=name, source="tcgdex_sets",
                                       release_date=timezone.localdate() + timedelta(days=40),

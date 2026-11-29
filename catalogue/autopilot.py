@@ -416,7 +416,7 @@ class Autopilot:
         from . import releases
 
         # A game whose publisher is read can date a set later; for the rest the owner's Add set gives it.
-        dated = {source.game for source in releases.SOURCES if source.official}
+        dated = {source.game for source in releases.ACTIVE if source.official}
         products = {}
         for row in checks.release_candidates(self.now, limit=None):
             if row.product_set_id or row.source.startswith(releases.SHOP_PREFIX) or row.official:

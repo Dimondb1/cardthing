@@ -64,7 +64,7 @@ class Command(BaseCommand):
 
     def backfill(self, only, dry_run):
         self.stdout.write("== release sources, whole lists")
-        for name in [only] if only else [s.name for s in releases.SOURCES]:
+        for name in [only] if only else [s.name for s in releases.ACTIVE]:
             result = releases.backfill(name, dry_run=dry_run)
             self.stdout.write(str(result))
 

@@ -35,9 +35,11 @@ FOLLOW_UP = timedelta(days=14)
 # The drafts, in the order the page shows them: (kind, its name on the page).
 DRAFTS = [("affiliate", "Ask for an affiliate link"), ("report", "Tell them what we sent them"),
           ("listing", "Ask for a product feed"), ("badge", "Offer the RipRaptor badge"),
-          ("update", "Update and offer the badge")]
+          ("update", "Update and offer the badge"), ("link", "Ask for a link to RipRaptor")]
 # The email sent to every shop in one go (the Update and badge emails page): what we sent them, then the badge.
 UPDATE = "update"
+# The email asking a shop to link to RipRaptor, sent to every shop not yet asked with one press (inbox/link_asks.py).
+LINK = "link"
 KINDS = {kind for kind, _ in DRAFTS}
 
 
@@ -265,6 +267,16 @@ def update_queue(show_sent=False):
                 .filter(listed__gt=0).exclude(status=ShopContact.Status.DO_NOT_EMAIL))
     if not show_sent:
         contacts = contacts.exclude(emails__kind=UPDATE)
+    return contacts.order_by("-visitors_quarter", "retailer__name")
+
+
+def link_queue():
+    """The shops the link request goes to, the ones sending most shoppers first: on the site with something listed
+    now, an address saved, not marked Do not email and never sent it. The counts (``visitors_quarter``, ``listed``)
+    are on each."""
+    contacts = (with_counts(ShopContact.objects.select_related("retailer").filter(retailer__is_active=True))
+                .filter(listed__gt=0).exclude(status=ShopContact.Status.DO_NOT_EMAIL).exclude(email="")
+                .exclude(emails__kind=LINK))
     return contacts.order_by("-visitors_quarter", "retailer__name")
 
 

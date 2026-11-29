@@ -2659,6 +2659,17 @@ are not. A search that names one ("151 bundle display", "etb case") ranks
 bulk lots as any other product. So "151" leads with the booster bundle, the
 ETB and the pack, not a £2,150 display of ten bundles.
 
+**Collectors' short forms** (the owner's dashboard, 28 Nov 2026, with
+searches that found nothing about seventy times a week): "bb" finds a set's
+booster box and its booster bundle, as collectors use it for both, beside
+"etb" and "display" (`TYPE_ALIASES`). A search naming an edition the
+catalogue has not got ("destined rivals pokemon center etb") drops
+"center" after the kind of product and shows the set's own, saying so
+(`EDITION_WORDS`). The hourly tidy brings every product's search text up to
+the rules (`languages.refresh_languages`), so a new short form works for
+products saved before it. A Poster Collection or Figure Collection is a
+sealed product; a poster or a figure alone is still not.
+
 **Words that sound alike or are misspelt** (`catalogue/search.py`
 `corrected`; the owner, 14 Nov 2026: voice search heard "delta rain" for
 Delta Reign and found nothing, "people will give up after that"). This only
@@ -6385,6 +6396,20 @@ That saves the page too, logs the email under Emails you sent, moves a
 shop not contacted yet to Emailed (Replied and Affiliate link live stay as
 they are) and sets the follow-up to two weeks on unless you set a later
 one. Change the status by hand when they reply.
+
+**Ask every shop for a link** (the first button at the top of the Shop
+outreach list, `/admin/inbox/shopcontact/link-emails/`; `inbox/link_asks.py`):
+one relaxed email asking each shop to link to RipRaptor from its own site
+(`outreach.link.*` in Site wording; the owner, 28 Nov 2026: "a one button
+send thing" with "a really chilled out message could you list us on your
+site please"). The page shows how many shops it goes to (on the site, with
+products listed and an address saved, not marked Do not email, never asked
+before), how many fit within today's limit on the Sending page, and one of
+the emails exactly as it goes. One press sends them, one shop every five
+seconds in a process of its own (`manage.py send_link_asks`, which takes
+`--dry-run`), each recorded as sent, as Send now records it. What does not
+fit today waits for a press on another day; no shop is asked twice. A
+refused address is skipped and named under Last time.
 
 **Update and badge emails** (the button at the top of the Shop outreach
 list, `/admin/inbox/shopcontact/update-emails/`) writes one email to every

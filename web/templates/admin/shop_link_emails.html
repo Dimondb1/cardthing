@@ -1,0 +1,44 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:inbox_shopcontact_changelist' %}">Shop outreach</a> &rsaquo; {{ title }}</div>{% endblock %}
+{% block content %}
+{% comment %}Ask every shop for a link, with one press (inbox/link_asks.py). The figures, one email exactly as it goes, and the button. Nothing is sent but by pressing it.{% endcomment %}
+<div style="max-width: 46rem">
+  <p>One relaxed email asking each shop to link to RipRaptor from its own site, filled in with its own figures. It goes from your address, and replies come to your own inbox. Each shop is asked once.</p>
+  {% if not sending %}<p style="padding: 10px; background: var(--darkened-bg)">{{ not_sending }} <a href="{% url 'admin:inbox_outreachmail_changelist' %}">Set it up</a> to send from here.</p>{% endif %}
+
+  {% if running %}
+  <p style="padding: 10px; background: var(--darkened-bg)"><strong>Sending now.</strong> {% if last and not last.finished %}{{ last.sent }} sent so far, {{ last.left }} to go.{% endif %} Refresh this page to see how far it has got.</p>
+  {% endif %}
+
+  <h2>Who it goes to</h2>
+  <ul>
+    <li><strong>{{ waiting }}</strong> shop{{ waiting|pluralize }} not asked yet, with an address saved.</li>
+    {% if waiting %}<li><strong>{{ today }}</strong> can go today, within the limit of a day on the <a href="{% url 'admin:inbox_outreachmail_changelist' %}">Sending</a> page{% if later %}; the other {{ later }} go with a press on another day{% endif %}.</li>{% endif %}
+    {% if asked %}<li>{{ asked }} asked already.</li>{% endif %}
+    {% if no_address %}<li>{{ no_address }} with no address saved yet: <a href="{% url 'admin:inbox_shopcontact_update_emails' %}">find them</a> on the Update and badge emails page.</li>{% endif %}
+  </ul>
+
+  {% if preview %}
+  <h2>The email, as {{ preview.shop }} will get it</h2>
+  <p style="margin: 0 0 4px; color: var(--body-quiet-color)">To {{ preview.email }}. Each shop's has its own name and figures. The wording is in Site wording, under Shop outreach emails.</p>
+  <p style="margin: 0 0 4px"><strong>{{ preview.subject }}</strong></p>
+  <textarea readonly rows="{{ preview.lines }}" style="width: 100%; box-sizing: border-box; font: inherit" aria-label="The email">{{ preview.body }}</textarea>
+
+  {% if sending and not running and today %}
+  <form method="post" style="margin: 16px 0 0">
+    {% csrf_token %}
+    <button type="submit" class="button default" style="padding: 12px 18px" name="_send" value="1">Send to {{ today }} shop{{ today|pluralize }} now</button>
+    <p style="margin: 6px 0 0; color: var(--body-quiet-color)">One shop every few seconds. A shop that asked not to be emailed never gets it.</p>
+  </form>
+  {% endif %}
+  {% elif not running %}
+  <p>Every shop with an address has been asked.</p>
+  {% endif %}
+
+  {% if last and last.finished %}
+  <h2>Last time</h2>
+  <p>{{ last.sent }} sent{% if last.skipped %}, {{ last.skipped|length }} not sent{% endif %}{% if last.left %}, {{ last.left }} still to ask{% endif %}.{% if last.stopped %} Stopped: {{ last.stopped }}{% endif %}</p>
+  {% if last.skipped %}<ul>{% for name, why in last.skipped %}<li>{{ name }}: {{ why }}</li>{% endfor %}</ul>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

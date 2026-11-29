@@ -6577,6 +6577,22 @@ ENTRIES = [
           "sentence on shoppers sent and {top_line} the one naming what they clicked most; both are left out when "
           "we sent the shop none, so a new shop is not told nought. The sign-off and the line about not emailing "
           "again are added after it.", placeholders=OUTREACH_FILL),
+    Entry("outreach.link.subject", T, "Link request: subject",
+          "A small favour from RipRaptor",
+          "Subject of the email asking a shop to link to RipRaptor from its own site. The Ask every shop for a link "
+          "page in Shop outreach sends it to every shop not yet asked, with one press.", placeholders=OUTREACH_FILL),
+    Entry("outreach.link.body", P, "Link request: email",
+          "Hi all at {shop},\n\n"
+          "Ben here from RipRaptor ({site_url}). We compare prices on sealed trading card products across UK shops, "
+          "and we've got {listed} of your products on there. {sent}\n\n"
+          "Small favour: would you be up for adding a link to us somewhere on your site? A footer, a links page, "
+          "wherever suits. The more people find us, the more we can send your way.\n\n"
+          "If you'd like something ready-made, there's a little Listed on RipRaptor badge here: {badge_url}\n\n"
+          "No worries at all if not. Your listing stays exactly the same either way.",
+          "The email asking a shop to link to RipRaptor, written to be relaxed (the owner, 28 Nov 2026: \"a really "
+          "chilled out message could you list us on your site please\"). {sent} is the line saying how many shoppers "
+          "we sent them in 3 months, left out when we sent none. The sign-off and the line about not emailing again "
+          "are added after it.", placeholders=OUTREACH_FILL),
     Entry("outreach.update.month", T, "Update: shoppers in 30 days",
           "In the last 30 days we've sent {month} your way.",
           "In the update email when every shopper we sent the shop came in the last 30 days. {month} is, for "

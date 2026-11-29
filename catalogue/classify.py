@@ -143,7 +143,7 @@ NOT_SEALED = re.compile(
     r"\bdeck box\b|\bportfolio\b|\btop[- ]?loader|\bevent\b|\bpre[\s-]?release event\b|\bticket\b|\bcase\b(?! of)|\bcarton\b|"
     # A plush packed in a tin with booster packs is the tin ("Electric Plush Blind Box Tin", Solent Cards), also
     # in an address that glues the tin to the next word ("...-blind-box-tinsimplified-chinese"). Not "tiny".
-    r"\bdamaged\b|\bopened\b|\bripped seals?\b|\bcut seals?\b|\bbroken seals?\b|\bseals? (?:ripped|cut|broken)\b|\bempty\b|\bdice\b|\b(?:life|damage|spin ?down|loyalty|token)[ -]?counters?\b|\bstorage\b|\bfigure\b(?! box)|\bplush\b(?!.*\btins?(?![a-rt-z]))|\bkeyring\b|\bposter\b(?! box)|"
+    r"\bdamaged\b|\bopened\b|\bripped seals?\b|\bcut seals?\b|\bbroken seals?\b|\bseals? (?:ripped|cut|broken)\b|\bempty\b|\bdice\b|\b(?:life|damage|spin ?down|loyalty|token)[ -]?counters?\b|\bstorage\b|\bfigure\b(?! (?:box|collection)\b)|\bplush\b(?!.*\btins?(?![a-rt-z]))|\bkeyring\b|\bposter\b(?! (?:box|collection)\b)|"
     # Toys and building sets that carry a card game's name, not cards. FANDROP is Moose Toys' blind box figures: a
     # shop's "FANDROP Star Wars ... Display" read as a Star Wars Unlimited booster box and led Booster boxes at £13.98
     # when the owner asked Rip for cheap Korean booster boxes on 15 Nov 2026 ("Not good result").
@@ -163,7 +163,7 @@ NOT_SEALED = re.compile(
     # "(TRADE)" or "(TRADE/IMPORT)" tag is not explained by the shop, so it is treated the same.
     r"\btrade[- ]?ins?\b|\(trade\b[^)]*\)|\bpre[- ]?owned\b|\bsecond[- ]?hand\b|"
     r"\btheme booster card\b|\bbooster card\b|\bstickers?\b|\bmini album\b|\bcrates?\b|\bdeck box(?:es)?\b|\bcard case\b|"
-    r"\bposters?\b|\bbeanie\b|\bscarf\b|\bfigures\b|\binch\b|\bmug\b|\bkeychain\b|\bwallet\b|\bhoodie\b|\bt-shirt\b|\bsocks\b|\bpuzzle\b|\bsofbits\b|\bshokugan\b|"
+    r"\bposters?\b(?! (?:box|collection)\b)|\bbeanie\b|\bscarf\b|\bfigures\b|\binch\b|\bmug\b|\bkeychain\b|\bwallet\b|\bhoodie\b|\bt-shirt\b|\bsocks\b|\bpuzzle\b|\bsofbits\b|\bshokugan\b|"
     # Card games the site does not cover, which TCG shops file under a game it does: Kayou's My Little Pony packs sat
     # under Pokémon (the owner, 5 Nov 2026: "my little pony isn't pokemon").
     r"\bmy little pony\b|\bmlp\b|"

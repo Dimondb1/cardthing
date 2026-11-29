@@ -17,11 +17,13 @@ from django.db.models import Case, IntegerField, Q, Value, When
 
 from . import languages
 
-# Extra words people use for each product type.
+# Extra words people use for each product type. "BB" is a booster box to some collectors and a booster bundle to
+# others, so both answer it: "evolving skies bb" found nothing about seventy times a week (the owner's dashboard,
+# 28 Nov 2026).
 TYPE_ALIASES = {
-    "booster_box": "display",
+    "booster_box": "display bb",
     "elite_trainer_box": "etb",
-    "bundle": "",
+    "bundle": "bb",
     "collection_box": "collection",
     "deck": "starter precon",
     "tin": "",
@@ -418,6 +420,10 @@ GENERIC_WORDS = {"booster", "pack", "box", "bundle", "elite", "trainer", "etb", 
                  "english", "japanese", "korean", "chinese", "edition", "special", "premium", "product", "products",
                  "new", "latest", "uk"}
 RELAX_TRIES = 8
+# An edition a search names that the catalogue may not have, dropped after the kind of product: "destined rivals
+# pokemon center etb" found nothing seventy times a week (the owner's dashboard, 28 Nov 2026), where the set's own
+# Elite Trainer Box is listed. The page says it searched for fewer words, and links to the exact search.
+EDITION_WORDS = {"center", "centre"}
 
 
 class Asked:
@@ -472,7 +478,7 @@ def relaxed(query, queryset):
     from itertools import combinations
 
     terms = terms_for(query)
-    generic = [n for n, term in enumerate(terms) if singular(term) in GENERIC_WORDS]
+    generic = [n for n, term in enumerate(terms) if singular(term) in GENERIC_WORDS | EDITION_WORDS]
     if len(terms) < 2 or not generic:
         return ""
     tries = 0

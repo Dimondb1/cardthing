@@ -367,22 +367,29 @@ def product_language(product):
 def refresh_languages(dry_run=False):
     """Set every product's language from its name and set, for products saved before these rules or changed
     without being saved one by one. Their search text follows, so "japanese 151" finds a box that only
-    says sv2a. Returns how many changed."""
+    says sv2a, and so does any product's whose search rules changed since it was saved. Returns how many
+    languages changed."""
     from .models import Product
     from .search import build_search_text
 
     from django.utils import timezone
 
-    changed = []
+    changed, languages = [], 0
     now = timezone.now()
     for product in Product.objects.select_related("game", "product_set"):
         language = product_language(product)
-        if language != product.language:
-            product.language = language
-            product.search_text = build_search_text(product)
+        moved = language != product.language
+        product.language = language
+        text = build_search_text(product)
+        if moved:
             # The page shows the language: it changed.
             product.updated_at = now
+            languages += 1
+        if moved or text != product.search_text:
+            # A search rule changed since it was saved (a word people use for its type, a sign read another way):
+            # its search text follows, or the search would answer by the old rule until the product is next saved.
+            product.search_text = text
             changed.append(product)
     if not dry_run:
         Product.objects.bulk_update(changed, ["language", "search_text", "updated_at"], batch_size=500)
-    return len(changed)
+    return languages

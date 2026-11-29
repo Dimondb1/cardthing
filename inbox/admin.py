@@ -499,7 +499,55 @@ class ShopContactAdmin(admin.ModelAdmin):
         from django.urls import path
 
         return [path("update-emails/", self.admin_site.admin_view(self.update_emails_view),
-                     name="inbox_shopcontact_update_emails")] + super().get_urls()
+                     name="inbox_shopcontact_update_emails"),
+                path("link-emails/", self.admin_site.admin_view(self.link_emails_view),
+                     name="inbox_shopcontact_link_emails")] + super().get_urls()
+
+    def link_emails_view(self, request):
+        """Ask every shop for a link, with one press (inbox/link_asks.py): how many it goes to, how many today's limit
+        has room for, one of the emails exactly as it goes, and the button. Pressing it starts the sending in its own
+        process; the page then says how far it has got."""
+        from django.core.exceptions import PermissionDenied
+        from django.http import HttpResponseRedirect
+        from django.template.response import TemplateResponse
+        from django.urls import reverse
+
+        from . import link_asks, outreach, sending
+
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        outreach.ensure_contacts()
+        here = reverse("admin:inbox_shopcontact_link_emails")
+        if request.method == "POST":
+            why = sending.why_not()
+            if why:
+                self.message_user(request, f"Nothing was sent: {why}", messages.ERROR)
+            elif link_asks.running():
+                self.message_user(request, "It is sending already. This page shows how far it has got.", messages.INFO)
+            elif not outreach.link_queue().exists():
+                self.message_user(request, "Every shop with an address has been asked already.", messages.INFO)
+            elif link_asks.start_now():
+                self.message_user(request, "Sending now, one shop every few seconds. Refresh this page to see how far "
+                                           "it has got. Replies come to your own inbox.", messages.SUCCESS)
+            else:
+                self.message_user(request, "It could not start. Try again in a minute.", messages.ERROR)
+            return HttpResponseRedirect(here)
+        queue = list(outreach.link_queue())
+        room = sending.room_today()
+        preview = None
+        if queue:
+            first = queue[0]
+            subject, body = outreach.draft(first.retailer, outreach.LINK, outreach.figures(first.retailer))
+            preview = {"shop": first.retailer.name, "email": first.email, "subject": subject, "body": body,
+                       "lines": sum(max(1, -(-len(line) // 60)) for line in body.splitlines()) + 1}
+        no_address = (outreach.with_counts(ShopContact.objects.filter(retailer__is_active=True)).filter(listed__gt=0)
+                      .exclude(status=ShopContact.Status.DO_NOT_EMAIL).filter(email="").count())
+        asked = ShopContact.objects.filter(emails__kind=outreach.LINK).distinct().count()
+        context = dict(self.admin_site.each_context(request), title="Ask every shop for a link", opts=self.model._meta,
+                       waiting=len(queue), today=min(room, len(queue)), later=max(len(queue) - room, 0),
+                       preview=preview, no_address=no_address, asked=asked, running=link_asks.running(),
+                       last=link_asks.last(), sending=sending.ready(), not_sending=sending.why_not())
+        return TemplateResponse(request, "admin/shop_link_emails.html", context)
 
     def update_emails_view(self, request):
         """One ready-to-send update and badge email for each shop worth writing to, the ones sending most shoppers

@@ -3482,6 +3482,8 @@ def product_story_image(request, slug):
     """Share to story: the tall picture, PNG (web/share.py). The Story button is a link to it that saves it, so it
     works without script; share.js hands it to the phone's share sheet instead."""
     product, summary = post_product(slug)
+    # Amazon's offer among the shops, with its notice on the picture when it leads (share.with_amazon).
+    share.with_amazon(product)
     # It wears the season that is on (Black Friday, Christmas...; share.story_theme): staff may name one to look ahead.
     png = share.story_image(product, summary, copy.for_request(request), theme=share.story_theme_for(request))
     response = HttpResponse(png, content_type="image/png")

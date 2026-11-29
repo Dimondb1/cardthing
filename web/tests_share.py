@@ -455,6 +455,51 @@ class StoryTests(TestCase):
         self.assertEqual(facts, [("rr-deals", "Cheapest of 2 UK shops compared", False),
                                  ("rr-drops", f"Checked {when_words(self.listing.last_checked)}", True)])
 
+    def amazon(self, price):
+        from catalogue.models import Retailer
+
+        shop = Retailer.objects.create(name="Amazon", slug="amazon", website="https://www.amazon.co.uk/",
+                                       source_type=Retailer.Source.AMAZON)
+        return make_listing(self.product, shop, price=price, delivery="0.00", url="https://www.amazon.co.uk/dp/B0BOX")
+
+    def test_amazon_cheapest_leads_the_story_with_its_time_and_notice(self):
+        """The owner, 29 Nov 2026, of an M12 pack's story saying "The one UK shop we found it at" while Amazon was
+        cheaper on the page: he chose Amazon's price on the story, with Amazon's notice beside it."""
+        from web import share, views
+
+        on_amazon = self.amazon("80.00")
+        product, summary = views.post_product(self.product.slug)
+        share.with_amazon(product)
+        best = share.post_lead(product, summary)
+        self.assertEqual(best, on_amazon)
+        facts = share.story_facts(product, best)
+        self.assertEqual(facts[0], ("rr-deals", "Cheapest of 3 UK shops compared", False))
+        notice = share.story_fine_print(best)
+        self.assertTrue(notice.startswith("Amazon's price and stock at "))
+        self.assertIn("Product prices and availability are accurate as of the date/time indicated", notice)
+        self.assertTrue(notice.endswith("As an Amazon Associate, RipRaptor earns from qualifying purchases."))
+        # The Price check's chip and the Black Friday drop are about the shops' own price, so neither is drawn.
+        self.assertIsNot(best, summary.best)
+        self.assertEqual(share.story_drop(product, summary), "")
+        # The picture is drawn whole, the card still clear of Instagram's reply box.
+        self.assertEqual(self.story().size, (share.STORY_WIDTH, share.STORY_HEIGHT))
+
+    def test_amazon_dearer_is_counted_but_the_shop_leads_with_no_notice(self):
+        from web import share, views
+
+        self.amazon("120.00")
+        product, summary = views.post_product(self.product.slug)
+        share.with_amazon(product)
+        best = share.post_lead(product, summary)
+        self.assertEqual(best, self.listing)
+        self.assertEqual(share.story_facts(product, best)[0], ("rr-deals", "Cheapest of 3 UK shops compared", False))
+        self.assertEqual(share.story_fine_print(best), "")
+
+    def test_a_post_leaves_amazon_out(self):
+        self.amazon("80.00")
+        self.assertIn("£87.00 delivered today, the cheapest of 2 UK shops we compare.",
+                      self.client.get(f"/products/{self.product.slug}/post/").json()["caption"])
+
     def test_the_search_bar_names_a_word_that_finds_the_product_on_the_site(self):
         # No QR code: someone watching a story on their phone cannot scan that phone. The bar says what to type.
         from unittest import mock

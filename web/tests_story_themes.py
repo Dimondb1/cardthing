@@ -152,6 +152,23 @@ class PictureTests(TestCase):
         # The well shrinks for the name, never under its least; the card may then pass the foot by a little.
         self.assertLessEqual(foot, share.STORY_FOOT + (share.STORY_WELL_THEMED_LEAST - 200))
 
+    def test_amazons_notice_takes_its_room_from_the_photo_and_the_card_ends_clear(self):
+        """A story leading with Amazon's price carries Amazon's notice (share.story_fine_print), in every season."""
+        from catalogue.models import Retailer
+
+        amazon = Retailer.objects.create(name="Amazon", slug="amazon", website="https://www.amazon.co.uk/",
+                                         source_type=Retailer.Source.AMAZON)
+        make_listing(self.product, amazon, price="1.00", delivery="0.00", url="https://www.amazon.co.uk/dp/B0X")
+        for key in (None, *share.STORY_THEMES):
+            with self.subTest(theme=key):
+                product, summary = views.post_product(self.product.slug)
+                share.with_amazon(product)
+                png = share.draw_story(product, summary, None, theme=share.STORY_THEMES.get(key), year=2026)
+                picture = Image.open(BytesIO(png)).convert("RGB")
+                top, foot = self.card(picture)
+                self.assertGreaterEqual(top, share.STORY_TOP)
+                self.assertLessEqual(foot, share.STORY_FOOT)
+
     def test_black_fridays_drop_is_green_under_its_name_and_takes_its_own_room(self):
         theme = share.STORY_THEMES["black_friday"]
         self.assertEqual(share.story_label_height(theme, "10% under its 30-day average"),

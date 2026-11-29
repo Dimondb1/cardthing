@@ -8620,6 +8620,19 @@ pixels down, clear of Instagram's name bar and reply box. Unlike the
 marketing team's deal posts, a Story is a visitor's own share, so any
 product can be shared, under its RRP or not.
 
+**Amazon on a story** (the owner, 29 Nov 2026, of an M12 pack's story saying
+"The one UK shop we found it at" while Amazon was cheaper on the page). The
+story counts Amazon's offer among the shops when the product page shows it
+(`share.with_amazon`, `views.amazon_offer`), and leads with Amazon's price
+when it is the cheapest in stock. Amazon's time and disclaimer and the
+Associates statement are then written small under the shops and the time
+(`story_fine_print`), and the photo's well gives up room for them so the
+card still ends clear of the reply box. The Price check's chip and the
+Black Friday drop are about the shops' own price, so neither shows over
+Amazon's. The owner chose this knowing Amazon's rules allow its prices on
+our own site only, kept up to date: a story picture cannot be. The post's
+square picture and caption still leave Amazon out.
+
 The icons are the site's own sprite (`feed_sprite.svg`), drawn by Pillow in
 `web/glyphs.py`, because the server has no browser and Pillow reads no SVG.
 It reads the sprite's paths, circles and rectangles, draws them eight times

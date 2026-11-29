@@ -671,7 +671,7 @@ def story_image(product, summary, store=None, badge="", line="", theme=None):
     from django.core.cache import cache
 
     badge, line = story_words(badge, STORY_BADGE_MOST), story_words(line, STORY_LINE_MOST)
-    key = post_image_key(product, summary, kind="story-image:v2")
+    key = post_image_key(product, summary, kind="story-image:v3")
     if badge or line:
         key += ":" + hashlib.sha256(f"{badge}\x00{line}".encode()).hexdigest()[:16]
     year, drop = None, ""
@@ -802,6 +802,42 @@ def shadow(story, box, radius, offset, blur, alpha):
     story.alpha_composite(layer.filter(ImageFilter.GaussianBlur(blur)))
 
 
+STORY_FINE, STORY_FINE_LINE, STORY_FINE_GAP = 25, 31, 18   # Amazon's notice under the facts: size, line, air over it
+STORY_WELL_FINE_LEAST = 220                      # with Amazon's notice, the photo's well gives it room down to this
+
+
+def with_amazon(product):
+    """``product`` with Amazon's offer among its offers, in the order its page buys in (views.buy_order), when the
+    page shows Amazon's offer (views.amazon_offer) and it is in stock or on pre-order: the story then leads with
+    Amazon when it is the cheapest, and counts it among the shops. The owner, 29 Nov 2026, of a story saying "The
+    one UK shop we found it at" while Amazon was cheaper: he chose Amazon's price on the story, with Amazon's time
+    and notice beside it (story_fine_print), told that Amazon's rules allow its prices on our own site only. A post's
+    picture and caption leave Amazon out: they have no room for the notice. One query."""
+    from catalogue.models import Retailer
+
+    from .views import amazon_offer, buy_order
+
+    rows = list(Listing.objects.filter(product=product, retailer__source_type=Retailer.Source.AMAZON).live()
+                .select_related("retailer"))
+    amazon = amazon_offer(rows)
+    if amazon is not None and not amazon.closed_why and amazon.availability in Listing.BUYABLE:
+        product.offers = buy_order([*getattr(product, "offers", []), amazon])
+    return product
+
+
+def story_fine_print(best, store=None):
+    """Amazon's time and notice, and the Associates statement, when the story leads with Amazon's price, as the
+    product page has them beside it (offer_row.html); else ""."""
+    from catalogue.models import Retailer
+
+    from .answers import stamp
+
+    if best is None or best.retailer.source_type != Retailer.Source.AMAZON:
+        return ""
+    return " ".join((copy.get("product.amazon.price_at", store=store, when=stamp(best.last_checked)),
+                     copy.get("product.amazon.disclaimer", store=store), copy.get("terms.amazon", store=store)))
+
+
 def story_facts(product, best, store=None):
     """The lines beside the icons: [(icon, words, quiet)]. The shops (or pre-order, or none in stock) and when it was
     checked, never a shop's name."""
@@ -839,6 +875,10 @@ def draw_story(product, summary, photo, store=None, badge="", line="", theme=Non
     # Under the price: the owner's own line when he gave one, else what the price is under the RRP, when it is.
     under = line or (copy.get("product.share.story_saving", store=store, saving=f"£{saving:,.2f}") if saving else "")
     facts = story_facts(product, best, store)
+    # Amazon's notice, small, under the facts when the price is Amazon's.
+    fine_font = post_font(STORY_FINE, 500, 24)
+    notice = story_fine_print(best, store)
+    fine = fit_lines(draw, notice, fine_font, inner, lines=99) if notice else []
 
     # The name: the largest size that fits two lines, else the smallest, cut.
     for size in STORY_TITLE_SIZES:
@@ -863,10 +903,14 @@ def draw_story(product, summary, photo, store=None, badge="", line="", theme=Non
     # Heights, top to bottom, and the well takes up what a long name or a saving needs.
     rest = (STORY_PAD_TOP + STORY_HEAD + 28 + 38 + len(names) * title_line
             + (26 + price_font.size if best is not None else 0) + (14 + 50 if under else 0)
-            + 30 + len(facts) * STORY_ICON + (len(facts) - 1) * 18 + 40 + STORY_SEARCH + STORY_PAD)
+            + 30 + len(facts) * STORY_ICON + (len(facts) - 1) * 18 + 40 + STORY_SEARCH + STORY_PAD
+            + (STORY_FINE_GAP + len(fine) * STORY_FINE_LINE if fine else 0))
     # The season's name takes its room from the photo's well, so the card still ends clear of Instagram's reply box.
     room = STORY_FOOT - STORY_TOP - label
     least = max(STORY_WELL_THEMED_LEAST, STORY_WELL_LEAST - label) if label else STORY_WELL_LEAST
+    if fine:
+        # Amazon's notice takes its room from the photo too, so the card still ends clear of the reply box.
+        least = max(STORY_WELL_FINE_LEAST, least - STORY_FINE_GAP - len(fine) * STORY_FINE_LINE)
     well_height = max(least, min(STORY_WELL, room - rest))
     card_height = rest + well_height
     left = (STORY_WIDTH - STORY_CARD_WIDTH) // 2
@@ -940,6 +984,11 @@ def draw_story(product, summary, photo, store=None, badge="", line="", theme=Non
         draw.text((text_x, y + STORY_ICON // 2), fit_lines(draw, words, font, inner - (text_x - x), lines=1)[0],
                   font=font, fill=INK_MUTED if quiet else INK, anchor="lm")
         y += STORY_ICON + (18 if i < len(facts) - 1 else 0)
+    if fine:
+        y += STORY_FINE_GAP
+        for words in fine:
+            draw.text((x, y), words, font=fine_font, fill=INK_MUTED)
+            y += STORY_FINE_LINE
 
     # The search bar, as the site's, naming a word that finds the product.
     y += 40

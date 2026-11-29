@@ -169,6 +169,7 @@ def story_deal_image(request, slug):
     product = get_object_or_404(
         Product.objects.active().for_lists().prefetch_related(offers.buyable_prefetch()), slug=slug)
     summary = offers.summarise(product, offers.week_low_map([product.pk]))
+    share.with_amazon(product)   # Amazon among the shops, as the product page's story has it
     png = share.story_image(product, summary, copy.for_request(request),
                             badge=request.GET.get("badge", ""), line=request.GET.get("line", ""),
                             theme=share.story_theme_for(request))

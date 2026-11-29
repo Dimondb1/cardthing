@@ -5675,6 +5675,8 @@ ENTRIES = [
           "Under the things to correct list.", placeholders=("count",)),
     Entry("dashboard.checks.more", B, "Dashboard things to check link", "Open Things to check",
           "Link at the foot of the things to correct part."),
+    Entry("dashboard.checks.report", B, "Dashboard Claude report link", "Open the Claude report",
+          "Link under Open Things to check: Claude's settings, runs and why each row still waits, as text to copy."),
     Entry("dashboard.prices.title", H, "Dashboard Price check heading", "Price check coverage",
           "Heading of the part saying how many products show the Price check."),
     Entry("dashboard.prices.intro", T, "Dashboard Price check intro",

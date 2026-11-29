@@ -7,3 +7,4 @@
   {% if checks.excluded %}<p class="dash-card__line">{% copy "dashboard.checks.excluded" count=checks.excluded|number %}</p>{% endif %}
   <p class="dash-card__line">{% copy_count "dashboard.checks.claude" claude.settled_day %}</p>
   <p class="dash-card__more"><a href="{{ links.checks }}">{% copy "dashboard.checks.more" %}</a></p>
+  <p class="dash-card__more"><a href="{{ links.claude_report }}">{% copy "dashboard.checks.report" %}</a></p>

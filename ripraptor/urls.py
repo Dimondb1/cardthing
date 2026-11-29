@@ -6,6 +6,7 @@ from twostep.forms import LoginForm
 from web import add_shops as web_add_shops
 from web import amazon_admin as web_amazon
 from web import botcheck as web_botcheck
+from web import claude_report as web_claude_report
 from web import click_timeline as web_click_timeline
 from web import delivery as web_delivery
 from web import ebay_health as web_ebay_health
@@ -36,6 +37,7 @@ urlpatterns = [
     path("admin/insights/", web_views.insights_page, name="insights"),
     path("admin/checks/", web_views.checks_page, name="checks"),
     path("admin/claude/", web_views.claude_page, name="claude"),
+    path("admin/claude/report/", web_claude_report.claude_report_page, name="claude_report"),
     path("admin/crawl/", web_views.crawl_page, name="crawl"),
     path("admin/server/", web_server_health.server_page, name="server_health"),
     path("admin/online/", web_online.online_page, name="online"),

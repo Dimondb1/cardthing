@@ -908,6 +908,7 @@ def admin_links():
         "insights_searches": reverse("insights") + "?days=7#searches",
         "clicks": reverse(changelist("outboundclick")) + "?suspect__exact=0",
         "checks": reverse("checks"),
+        "claude_report": reverse("claude_report"),
         "delivery": reverse("shop_delivery"),
         "crawl": reverse("crawl"),
         "runs": reverse(changelist("importrun")),

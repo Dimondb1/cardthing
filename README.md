@@ -1563,6 +1563,17 @@ What the free checks leave, Claude can answer (`catalogue/judge.py`). It is
 a paid Anthropic service, so it does nothing until you save a key and
 switch it on in the **Claude** box at the top of Things to check.
 
+**Claude report** (Admin, Claude, **Claude report to copy**, or Open the
+Claude report on the dashboard's Things to correct; `/admin/claude/report/`,
+`web/claude_report.py`): Claude's settings, its last runs, what it asked
+and settled in the last day and week, and for every row waiting on Things
+to check why it is still there (not asked yet, in a batch, asked as often as
+it may be, changed since its answer, or answered and left for you or for
+Claude's next look, in the rule's own words), with a few examples of each
+and Claude's answer. It ends with the lists Claude has no part in. Built
+fresh on each visit, with a Copy button, to paste into a message. It never
+asks Claude anything.
+
 **Claude's jobs and spending** (Admin, **Claude**, `/admin/claude/`;
 `web/views.py claude_page`, `catalogue.ClaudeJob`, `judge.JOBS`): Claude has
 ten jobs: new pages, doubtful prices and wrong matches, possible

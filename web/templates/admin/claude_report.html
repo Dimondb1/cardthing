@@ -1,0 +1,19 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{# The Claude report (web/claude_report.py): Claude's settings, runs, what it settled, and why each row on Things to check still waits, as text to copy into a message. #}
+{% block title %}Claude report | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow"><script nonce="{{ csp_nonce }}" src="{% static 'js/copy-log.js' %}" defer></script>{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .crep { display: grid; gap: 12px; max-width: 60rem; }
+  .crep p { margin: 0; }
+  .crep .note { color: var(--body-quiet-color); }
+  .crep textarea.log { display: block; width: 100%; height: 70vh; box-sizing: border-box; margin: 0; padding: 8px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; }
+</style>{% endblock %}
+{% block content %}
+<div class="crep">
+  <p class="note">Everything about Claude's work on Things to check, and why each waiting row is still there, to paste into a message. Built fresh each time you open it.</p>
+  <p><button type="button" class="button" data-copy-from="claude-report" data-label="Copy the report" data-done="Copied" data-failed="Selected: now copy it" hidden>Copy the report</button></p>
+  <textarea id="claude-report" class="log" readonly spellcheck="false" aria-label="Claude report to copy">{{ report }}</textarea>
+  <p class="note"><a href="{% url 'claude' %}">Back to Claude</a></p>
+</div>
+{% endblock %}

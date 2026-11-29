@@ -50,6 +50,7 @@
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="claude_on"><input type="submit" value="Switch Claude on"></form>
       {% endif %}
     </div>{% endif %}
+    <p><a class="button" href="{% url 'claude_report' %}">Claude report to copy</a></p>
     <p class="note">The background jobs' model, effort, the shared monthly limit and the key are under Claude settings and key on <a href="{% url 'checks' %}">Things to check</a>. <a href="{% url 'admin:catalogue_claudeask_changelist' %}">Every answer, with what each cost</a>.</p>
   </section>
 

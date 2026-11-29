@@ -262,7 +262,9 @@ def check_bars(listing, marketplace_ok=False):
         return "the shop's title says deposit, so the price may not be the whole price"
     if contradiction(listing.product, listing.title):
         return "the shop's title names another kind of product"
-    barcode = barcode_check(listing.product, listing.shop_ean)
+    # eBay's and Amazon's barcode is our own, never recorded from the seller: there is none to wait for. Until 29 Nov
+    # 2026 a marketplace price Claude was sure of waited for one for ever (133 eBay prices that day).
+    barcode = barcode_check(listing.product, listing.shop_ean, marketplace(listing))
     if barcode == "different":
         return "the shop's barcode is not ours, so only you can say"
     if barcode == "not recorded":

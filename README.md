@@ -1563,6 +1563,18 @@ What the free checks leave, Claude can answer (`catalogue/judge.py`). It is
 a paid Anthropic service, so it does nothing until you save a key and
 switch it on in the **Claude** box at the top of Things to check.
 
+**Rows Claude cannot leave waiting** (29 Nov 2026, from the first Claude
+report: 223 doubtful prices and 89 pairs waiting). An eBay or Amazon price
+never waits for a barcode, as theirs is our own and never recorded
+(`autopilot.check_bars`). A row asked `ASK_LIMIT` (5) times, its evidence
+having moved each time, takes the safe choice from Claude's latest answer
+at the next run, free: a doubtful price checked (or hidden on a
+"different"), a found page refused, a pair kept apart for now for good,
+never a merge or a link (`judge.settle_asked_out`). A row you answered
+after Claude stays yours as it was, but once it changes it is a new
+question for Claude (`judge.owner_saw`). And a price that moves and comes
+back gets Claude's answer for that exact price (`judge.answers_for`).
+
 **Claude report** (Admin, Claude, **Claude report to copy**, or Open the
 Claude report on the dashboard's Things to correct; `/admin/claude/report/`,
 `web/claude_report.py`): Claude's settings, its last runs, what it asked

@@ -25,10 +25,13 @@ own rules then decide what that answer does (ruling):
 - could not tell, or fairly sure where the rules want more: the row is asked once more at high effort.
   Still not able to tell, the row gets the safe choice for its kind: a doubtful price checked, a found page
   refused, the cheaper price of a wrong match hidden, a pair kept apart for now.
+- asked ASK_LIMIT times (its evidence moved each time, as an eBay price does): the safe choice from its latest
+  answer, never a merge or a link, and a pair's hold is never lifted (settle_asked_out).
 
 An answer acts only when the owner has tapped Let Claude act, the answer came from the model asked (not a
 fallback), and the row is still as Claude saw it. The owner's own answers always come first: a row he has
-answered, an undone answer included, is never Claude's again. Every act is a CheckAnswer with Claude's
+answered, an undone answer included, is never Claude's again; a row Claude asked him about that has changed since is
+a new question (owner_saw). Every act is a CheckAnswer with Claude's
 reason and an Undo; undoing UNDONE_LIMIT acts in a week, when they are UNDONE_PERCENT or more of what it
 did, puts Claude back to suggesting (undoing a safe choice never counts).
 
@@ -707,6 +710,28 @@ class Evidence:
                    others=[self.peers(keep.pk, None), self.peers(other.pk, None)])
 
 
+def owner_saw():
+    """{(row key, fingerprint)} of the rows the owner answered after Claude, as Claude was asked about them: they
+    stay his. A row that has changed since (an eBay price that moved again) is a new question, so Claude may ask
+    it: until 29 Nov 2026 one answer kept a row from Claude for good, and 37 doubtful prices waited for the owner
+    that day. A row he answered on Things to check stays out of open_rows whatever happens to it."""
+    return set(Ask.objects.exclude(owner_answer="").values_list("row_key", "fingerprint"))
+
+
+def answers_for(rows):
+    """{row key: Claude's latest answer about the row exactly as it is now (its fingerprint)}, in one query. A row
+    whose evidence went back to what an earlier answer saw has that answer: until 29 Nov 2026 only the very latest
+    counted, so a price that moved and came back was neither asked again nor acted on."""
+    wanted = {row.key: row.fingerprint for row in rows}
+    found = {}
+    if not wanted:
+        return found
+    for ask in Ask.objects.filter(row_key__in=list(wanted), outcome=Ask.Outcome.ANSWERED).order_by("pk"):
+        if ask.fingerprint == wanted[ask.row_key]:
+            found[ask.row_key] = ask
+    return found
+
+
 def asked_before():
     """{row key: (asks that count, {fingerprints settled})} for every row asked.
 
@@ -798,15 +823,16 @@ def waiting(now=None):
     Claude left unadded for now once set_judge.SET_RECHECK has passed (new pages may say more)."""
     now = now or timezone.now()
     rows = open_rows(now)
-    owner_said = set(Ask.objects.exclude(owner_answer="").values_list("row_key", flat=True))
+    owner_said = owner_saw()
     # A row whose question waits in a batch is not asked again meanwhile.
-    owner_said |= set(Ask.objects.filter(outcome=Ask.Outcome.SENT).exclude(batch_id="").values_list("row_key", flat=True))
+    in_batch = set(Ask.objects.filter(outcome=Ask.Outcome.SENT).exclude(batch_id="").values_list("row_key", flat=True))
     before = asked_before()
-    latest = latest_answers({row.key for row in rows})
+    latest = answers_for(rows)
     keep, again, seen_keys = [], [], set()
     for row in rows:
         n, seen = before.get(row.key, (0, set()))
-        if row.key in seen_keys or row.key in owner_said or n >= ASK_LIMIT:
+        if (row.key in seen_keys or row.key in in_batch or (row.key, row.fingerprint) in owner_said
+                or n >= ASK_LIMIT):
             continue
         if row.fingerprint in seen:
             ask = latest.get(row.key)
@@ -1371,12 +1397,16 @@ def lift_holds():
     if not holds:
         return 0
     build = Evidence({pk for answer in holds for pk in (answer.product_id, answer.other_id) if pk})
+    before = asked_before()
     lifted, standing = [], []
     for answer in holds:
         keep, other = answer.product, answer.other
         if keep is None or other is None or not (keep.is_active and other.is_active):
             continue
         row = build.pair(keep, other)
+        if before.get(row.key, (0, set()))[0] >= ASK_LIMIT:
+            # Asked out (settle_asked_out): lifting it would only bring it back to the list for good.
+            continue
         if row.fingerprint != answer.ask.fingerprint:
             lifted.append(answer.pk)
         elif answer.ask.verdict == "same" and ruling(row, as_answer(answer.ask))[0] == "merge":
@@ -1403,20 +1433,22 @@ def as_answer(ask):
 
 # Acting ------------------------------------------------------------------------------------------
 
-def act(row, ask, action, now, note=""):
+def act(row, ask, action, now, note="", exact_price=True, lead=""):
     """Do what decide allowed, as one CheckAnswer with Claude's reason, in one IMMEDIATE transaction that
-    first checks the row is still as Claude saw it. Returns whether it acted.
+    first checks the row is still as Claude saw it. Returns whether it acted. Without ``exact_price`` (a safe
+    choice at the ask limit, settle_asked_out) the price may have moved since Claude's answer. ``lead`` goes before
+    Claude's reason, so the answer's 300 characters never cut it.
 
     A found page Claude may link that the site's price checks stop (another shop's good price would turn
     doubtful, or a big saving would be claimed) is refused instead: the safe choice, with Undo. An announced set is
     set_judge's."""
     if row.kind == "set":
         return set_judge.act(row, ask, action, now)
-    why = f"Claude: {ask.reason}{note}"
+    why = f"{lead}Claude: {ask.reason}{note}"
     pilot = autopilot.Autopilot(now=now)
     refs = {"ask": ask}
     # Only the exact price Claude saw: the price band in the evidence can hide a move.
-    if (ask.evidence or {}).get("price") != row.evidence.get("price"):
+    if exact_price and (ask.evidence or {}).get("price") != row.evidence.get("price"):
         return False
     if action == "refuse":
         shop_row, product = row.shop_product, row.product
@@ -1578,9 +1610,8 @@ def refetch(row):
 def act_on_earlier(now=None, hides=None, dry_run=False):
     """Act on the answers Claude gave while it only suggested, now that it may act. Free: nothing is sent.
 
-    Only each row's latest answer counts, and only while the row is still exactly what Claude was asked
-    about, the answer came from the model asked, it has not been acted on and nobody has answered the row
-    since. The same rules as a fresh answer then decide, and act checks the row again before it changes
+    Only each row's latest answer about the row exactly as it is now counts (answers_for), and only while
+    the answer came from the model asked, it has not been acted on and nobody has answered the row since. The same rules as a fresh answer then decide, and act checks the row again before it changes
     anything. ``hides`` is the run's {"left": n} hide allowance. Returns how many rows it sorted, or with
     ``dry_run`` {action: how many it would sort}, changing nothing.
     """
@@ -1593,7 +1624,7 @@ def act_on_earlier(now=None, hides=None, dry_run=False):
                         or crawl.all_paused()):
         return 0
     rows = open_rows(now)
-    latest = latest_answers({row.key for row in rows})
+    latest = answers_for(rows)
     used = set(CheckAnswer.objects.filter(ask__in=[ask.pk for ask in latest.values()]).values_list("ask_id", flat=True))
     usable = {}
     for row in rows:
@@ -1633,6 +1664,59 @@ def act_on_earlier(now=None, hides=None, dry_run=False):
 
         clear_list_caches(force=True)
     return acted
+
+
+ASKED_OUT = f"Asked {ASK_LIMIT} times without settling, so the safe choice, never a merge or a link. "
+
+
+def settle_asked_out(now=None, hides=None):
+    """The safe choice for each open row Claude has been asked about ASK_LIMIT times (its evidence moved each time,
+    as an eBay price does): its latest answer, read as a careful look, decides as ruling would, but never an act
+    that adds to the site. A doubtful price is checked (shown, no saving claimed) or, on a "different", hidden; a
+    pair is kept apart for now and stays so (lift_holds leaves it); a found page is refused. A row a rule leaves
+    to the owner (another kind named, a barcode not ours) stays his. Free: nothing is sent. Until 29 Nov 2026 such
+    rows waited for ever: 38 doubtful prices and 78 pairs that day. Returns how many it settled."""
+    from . import crawl
+
+    now = now or timezone.now()
+    hides = hides if hides is not None else {"left": HIDES_PER_RUN}
+    state = ClaudeJudge.current()
+    if state is None or not (settings.RIPRAPTOR_CLAUDE and state.enabled and state.may_act) or crawl.all_paused():
+        return 0
+    before = asked_before()
+    owner_said = owner_saw()
+    rows = [row for row in open_rows(now) if row.kind in ("offer", "pair", "found")
+            and before.get(row.key, (0, set()))[0] >= ASK_LIMIT and (row.key, row.fingerprint) not in owner_said]
+    if not rows:
+        return 0
+    latest = {key: ask for key, ask in latest_answers({row.key for row in rows} | {row.partner for row in rows
+                                                                                    if row.partner}).items()
+              if own_answer(ask)}
+    settled = 0
+    try:
+        for row in rows:
+            ask = latest.get(row.key)
+            if ask is None:
+                continue
+            partner = as_answer(latest.get(row.partner))
+            action = ruling(row, {**as_answer(ask), "careful": True},
+                            {**partner, "careful": True} if partner else None)[0]
+            action = {"merge": "held", "link": "refuse"}.get(action, action)
+            if action is None:
+                continue
+            if action == "hide":
+                if hides["left"] <= 0:
+                    continue
+                hides["left"] -= 1
+            if act(row, ask, action, now, exact_price=False, lead=ASKED_OUT):
+                settled += 1
+    except DatabaseError:
+        logger.warning("Claude judge: the database was busy; the rows asked out wait for the next run.", exc_info=True)
+    if settled:
+        from .signals import clear_list_caches
+
+        clear_list_caches(force=True)
+    return settled
 
 
 def claudes_acts():
@@ -1769,6 +1853,10 @@ def run(client=None, now=None, dry_run=False, force=False, pages=None):
         set_judge.lift_holds(now)
         # Answers given in trial, or before the row's other checks agreed, are free to act on now.
         result.earlier = result.acted = act_on_earlier(now, hides)
+        # Rows asked as often as they may be take the safe choice, free.
+        asked_out = settle_asked_out(now, hides)
+        result.earlier += asked_out
+        result.acted += asked_out
     if pending:
         # A batch that has ended: its answers are saved, then acted on by the same rules, free.
         client = client or make_client(key())

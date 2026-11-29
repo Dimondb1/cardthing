@@ -93,18 +93,30 @@ def why_waiting(row, ctx):
     n, seen = ctx["before"].get(row.key, (0, set()))
     if not judge.job_on(row.kind, ctx["jobs"]):
         return "its job is switched off on the Claude page", None
-    if row.key in ctx["owner_said"]:
-        return "you answered Claude's question about it; the row stays with you", None
+    if (row.key, row.fingerprint) in ctx["owner_said"]:
+        return "you answered Claude's question about it as it is now; the row stays with you", None
     if row.key in ctx["in_batch"]:
         return "asked in a batch at Anthropic; acted on when the batch comes back", None
     if n == 0:
         return "not asked yet", None
     if n >= judge.ASK_LIMIT:
-        return f"asked {judge.ASK_LIMIT} times already; Claude does not ask again", ctx["last_any"].get(row.key)
+        last = ctx["last_any"].get(row.key)
+        answer = ctx["last_answer"].get(row.key)
+        if answer is None or not judge.own_answer(answer):
+            return f"asked {judge.ASK_LIMIT} times with no answer to go on; needs you", last
+        partner = judge.as_answer(ctx["last_answer"].get(row.partner))
+        action, why = judge.ruling(row, {**judge.as_answer(answer), "careful": True},
+                                   {**partner, "careful": True} if partner else None)
+        action = {"merge": "held", "link": "refuse"}.get(action, action)
+        if action is None:
+            return f"asked {judge.ASK_LIMIT} times; needs you: {why}", answer
+        if not ctx["may_act"]:
+            return f"asked {judge.ASK_LIMIT} times; takes the safe choice ({action}) once Let Claude act is on", answer
+        return f"asked {judge.ASK_LIMIT} times; takes the safe choice ({action}) at Claude's next run", answer
     if row.fingerprint not in seen:
         return "changed since Claude last looked; asked again at its next run", ctx["last_any"].get(row.key)
     ask = ctx["latest"].get(row.key)
-    if ask is None or ask.fingerprint != row.fingerprint:
+    if ask is None:
         last = ctx["last_any"].get(row.key)
         ended = last.get_outcome_display().lower() if last is not None else "without an answer"
         return f"Claude's last ask ended {ended}; not asked again until the row changes", last
@@ -128,11 +140,12 @@ def backlog(now):
     state = judge.ClaudeJudge.current()
     ctx = {
         "before": judge.asked_before(),
-        "latest": judge.latest_answers(keys),
+        # Claude's answer about each row exactly as it is now, and its latest whatever the row was then.
+        "latest": judge.answers_for(rows),
+        "last_answer": judge.latest_answers(keys | {row.partner for row in rows if row.partner}),
         "last_any": last_any,
         "jobs": judge.job_settings(),
-        "owner_said": set(ClaudeAsk.objects.filter(row_key__in=list(keys)).exclude(owner_answer="")
-                          .values_list("row_key", flat=True)),
+        "owner_said": judge.owner_saw(),
         "in_batch": set(ClaudeAsk.objects.filter(row_key__in=list(keys), outcome=ClaudeAsk.Outcome.SENT)
                         .exclude(batch_id="").values_list("row_key", flat=True)),
         "may_act": state.may_act,

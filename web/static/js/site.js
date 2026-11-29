@@ -75,6 +75,9 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
   if (!input || !panel) return;
   const status = panel.querySelector(".live__status");
   const list = panel.querySelector(".live__results");
+  // The cross at the menu's top right, and Clear searches over the recent ones (the owner, 29 Nov 2026).
+  const closer = panel.querySelector("[data-live-close]");
+  const clearer = panel.querySelector("[data-live-clear]");
   const endpoint = form.dataset.liveSearch;
   // The form goes through Rip (via=box); the script's own links (all results, recent searches) are plain searches.
   const plainSearch = form.dataset.plainSearch || form.action;
@@ -105,6 +108,7 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
   const show = (query, results) => {
     list.textContent = "";
     select(-1);
+    if (clearer) clearer.hidden = true;
     if (!results.length) {
       status.textContent = fill(wording.none, query);
       open(true);
@@ -168,8 +172,10 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
     const recent = recentSearches();
     list.textContent = "";
     select(-1);
+    if (clearer) clearer.hidden = true;
     if (!recent.length || !form.dataset.recent) { open(false); status.textContent = ""; return; }
     status.textContent = form.dataset.recent;
+    if (clearer) clearer.hidden = false;
     recent.forEach((term, i) => {
       const li = document.createElement("li");
       li.className = "live__item live__item--recent";
@@ -234,6 +240,21 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
   });
   document.addEventListener("click", (event) => {
     if (!form.contains(event.target) && !panel.contains(event.target)) open(false);
+  });
+  if (closer) closer.addEventListener("click", () => open(false));
+  if (clearer) {
+    clearer.addEventListener("click", () => {
+      try { localStorage.removeItem("ripraptor.searches"); } catch (e) { /* private mode */ }
+      document.dispatchEvent(new CustomEvent("ripraptor:searches-cleared"));
+    });
+  }
+  // Every search box on the page forgets them at once (the header's and the phone's foot bar).
+  document.addEventListener("ripraptor:searches-cleared", () => {
+    if (input.value.trim()) return;
+    list.textContent = "";
+    status.textContent = "";
+    if (clearer) clearer.hidden = true;
+    open(false);
   });
   input.addEventListener("focus", () => {
     if (list.children.length) open(true);

@@ -263,8 +263,11 @@ class HomeFeedTests(FeedCase):
         # Results as you type: the same script and wording as the header's search, the panel above the box.
         self.assertIn(f'data-live-search="{reverse("web:search_api")}" data-checking="', dock)
         self.assertIn('data-recent="', dock)
-        self.assertIn('<div class="live" hidden data-live-panel="feed-q"><p class="live__status" role="status" '
-                      'aria-live="polite"></p><ul class="live__results" role="listbox" id="feed-q-results"></ul></div>', dock)
+        self.assertIn('<div class="live" hidden data-live-panel="feed-q"><div class="live__head"><p class="live__status" '
+                      'role="status" aria-live="polite"></p><button class="live__clear" type="button" hidden data-live-clear>'
+                      'Clear searches</button><button class="live__close" type="button" data-live-close aria-label="Close">'
+                      '<svg class="icon-tool"', dock)
+        self.assertIn('</svg></button></div><ul class="live__results" role="listbox" id="feed-q-results"></ul></div>', dock)
         self.assertIn('role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="feed-q-results"', dock)
         # The headers wear the site's marks: the hunting raptor on the deals, the drops mark on the next drop.
         self.assertIn('<h2 id="feed-rail-title" class="feed__h2 feed__h2--mark"><svg class="hunt-mark"', html)

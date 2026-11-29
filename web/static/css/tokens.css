@@ -125,6 +125,8 @@
   --color-ink-subtle: #667085;   /* 4.9:1 on white */
   --color-paper: #ffffff;        /* page background */
   --color-shelf: #f6f6f8;        /* image wells and quiet backgrounds */
+  --color-raised: #ffffff;       /* a panel over the page (the search box's menu): lifted by its shadow in the light */
+  --color-raised-hover: #f1f2f5; /* a row of it under the finger */
   --color-line: #e6e8ec;
   --color-line-soft: #eef0f3;    /* dividers inside cards */
   --color-line-strong: #cfd4dc;  /* the search box */
@@ -579,6 +581,10 @@
     --color-ink-subtle: light-dark(#667085, #98a0b0);   /* 6.6:1 on the dark page */
     --color-paper: light-dark(#ffffff, #14161c);
     --color-shelf: light-dark(#f6f6f8, #1d2028);
+    /* A panel over the dark page is lighter than the page, as shadows barely show there: the search box's menu was
+       the page's own colour and read as part of it (the owner, 29 Nov 2026). */
+    --color-raised: light-dark(#ffffff, #252a35);
+    --color-raised-hover: light-dark(#f1f2f5, #303643);
     --color-line: light-dark(#e6e8ec, #2b2f3a);
     --color-line-soft: light-dark(#eef0f3, #22252e);
     --color-line-strong: light-dark(#cfd4dc, #3d4350);

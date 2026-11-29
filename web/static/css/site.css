@@ -432,10 +432,18 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 }
 
 .live {
-  position: relative; margin-top: var(--space-2); border: 1px solid var(--color-line);
-  border-radius: var(--radius-card); background: var(--color-paper); box-shadow: var(--shadow-lift); overflow: hidden;
+  position: relative; margin-top: var(--space-2); border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card); background: var(--color-raised); box-shadow: var(--shadow-lift); overflow: hidden;
   animation: rise var(--motion-normal) var(--ease-out);
 }
+/* The menu's top line: what it holds, Clear searches under recent searches, and the cross that closes it. */
+.live__head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tap); padding-left: var(--space-4); border-bottom: var(--border-width) solid var(--color-line); }
+.live__head .live__status { flex: 1 1 auto; min-width: 0; padding: var(--space-2) 0; }
+.live__head .live__status:empty { display: block; }
+.live__clear { flex: none; padding: var(--space-2); border: 0; background: transparent; color: var(--color-brand-text); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-strong); cursor: pointer; }
+.live__close { display: flex; align-items: center; justify-content: center; flex: none; width: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-ink); cursor: pointer; }
+.live__close .icon-tool { width: var(--ask-close-icon); height: var(--ask-close-icon); }
+.live__clear:hover, .live__close:hover { background: var(--color-raised-hover); }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .live__item { animation: rise var(--motion-normal) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 25ms); }
@@ -446,7 +454,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .live__item + .live__item { border-top: 1px solid var(--color-line); }
 .live__link { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); text-decoration: none; }
 .live__link { transition: background var(--motion-fast); }
-.live__link:hover, .live__link:focus-visible, .live__item[aria-selected="true"] .live__link { background: var(--color-shelf); outline: none; }
+.live__link:hover, .live__link:focus-visible, .live__item[aria-selected="true"] .live__link { background: var(--color-raised-hover); outline: none; }
 .live__item[aria-selected="true"] .live__link { box-shadow: inset 3px 0 0 var(--color-brand); }
 .live__body { min-width: 0; display: grid; }
 .live__name { font-weight: var(--weight-strong); line-height: var(--leading-snug); }
@@ -454,7 +462,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .live__offer { flex: none; display: grid; justify-items: end; gap: 2px; }
 .live__price { font-size: var(--text-lg); }
 .live__offer .stock { font-size: var(--text-xs); }
-.live__all { border-top: 1px solid var(--color-line); background: var(--color-shelf); }
+.live__all { border-top: 1px solid var(--color-line); background: var(--color-raised-hover); }
 .live__all a { display: block; padding: var(--space-3) var(--space-4); font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--color-brand-text); }
 
 /* Footer ------------------------------------------------------------------ */
@@ -3078,6 +3086,8 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .feed-hint { position: absolute; z-index: 7; left: 50%; padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); background: var(--color-ink); color: var(--color-paper); font-size: var(--text-xs); font-weight: var(--weight-strong); line-height: 1.4; white-space: nowrap; pointer-events: none; opacity: 0; --hint-x: -50%; transform: translate(var(--hint-x), var(--space-1)); transition: opacity var(--motion-normal) var(--ease-out), transform var(--motion-normal) var(--ease-out); }
 .feed-hint::after { content: ""; position: absolute; left: 50%; width: var(--space-2); height: var(--space-2); background: var(--color-ink); transform: translateX(-50%) rotate(45deg); }
 .feed-hint.is-on { opacity: 1; transform: translate(var(--hint-x), 0); }
+/* An open search menu is what the visitor is looking at: a first-visit hint never sits over it. */
+:root:has(.live:not([hidden])) .feed-hint.is-on { opacity: 0; }
 .feed-hint--games { bottom: calc(100% + var(--space-2)); }
 .feed-hint--games::after { bottom: calc(-1 * var(--space-1)); }
 .feed-hint--types { top: calc(100% - var(--space-1)); }

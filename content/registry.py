@@ -192,6 +192,11 @@ ENTRIES = [
         "Recent searches",
         "Above the searches this browser made before, shown under the search box before anything is typed.",
     ),
+    Entry("site.search.clear", B, "Clear recent searches button", "Clear searches",
+          "At the top of the search box's menu when it lists recent searches. Forgets them in this browser; viewed "
+          "products are kept."),
+    Entry("site.search.close", T, "Close the search menu", "Close",
+          "Read aloud for the cross at the top right of the search box's menu, which closes it."),
     Entry("site.install.label", T, "Home screen card name", "Add to home screen", "Name of the card for screen readers."),
     Entry(
         "site.install.android", T, "Home screen offer (Android)",

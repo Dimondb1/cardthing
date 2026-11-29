@@ -6668,7 +6668,11 @@ The Terms page's data section says the link exists.
 The browser remembers the last 8 searches and the last 12 product pages
 it opened (`ripraptor.searches` and `ripraptor.viewed` in localStorage;
 `web/static/js/history.js`). Tapping into an empty search box lists the
-recent searches. The home page shows "Pick up where you left off" with
+recent searches in a menu that sits lighter than the page in the dark
+theme (`--color-raised`), so it never reads as part of what is under it.
+Its top line holds "Clear searches", which forgets them in every search
+box on the page, and a cross that closes the menu, as Escape and a tap
+outside it do. The home page shows "Pick up where you left off" with
 the searches as chips and the viewed products as a row with live prices,
 fetched from `/api/recent/?p=slug,slug`, which renders the row for the
 slugs it is given. The section stays hidden until there is something to

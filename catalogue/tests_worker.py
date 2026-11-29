@@ -621,6 +621,33 @@ class RunWorkerOnceTests(WorkerTestCase):
             self.assertFalse(worker.sd_notify("WATCHDOG=1"))
 
 
+    def test_a_heartbeat_the_database_will_not_take_restarts_the_reader_after_three_minutes(self):
+        """30 Nov 2026: Crawl health showed the last heartbeat at 21:57 the night before. Every write failing, the
+        reader still told systemd's watchdog it was well, so it was never restarted."""
+        from django.db import OperationalError
+
+        reader = self.make_worker()
+        reader.begin()
+        broken = mock.patch.object(worker.WorkerState.objects, "update_or_create",
+                                   side_effect=OperationalError("attempt to write a readonly database"))
+        with broken, mock.patch.object(worker.os, "_exit") as ended, mock.patch.object(worker, "sd_notify") as told, \
+                mock.patch("django.db.connection.close") as closed:
+            for _ in range(worker.BEAT_FAILURES - 1):
+                reader.beat(self.clock())
+            ended.assert_not_called()
+            # Each failure opens a fresh connection for the next heartbeat; the watchdog still hears it meanwhile.
+            self.assertEqual(closed.call_count, worker.BEAT_FAILURES - 1)
+            self.assertEqual(told.call_count, worker.BEAT_FAILURES - 1)
+            reader.beat(self.clock())
+            ended.assert_called_once_with(1)
+        # One that goes through starts the count again.
+        reader.beat_failures = worker.BEAT_FAILURES - 1
+        with mock.patch.object(worker.os, "_exit") as ended, mock.patch.object(worker, "sd_notify"):
+            reader.beat(self.clock())
+        ended.assert_not_called()
+        self.assertEqual(reader.beat_failures, 0)
+
+
 class ProbeTests(WorkerTestCase):
     def preorder(self, release_date):
         shop = self.shop("Shop")

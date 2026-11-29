@@ -94,6 +94,10 @@ THREADS = 4
 TICK_SECONDS = 5
 PLAN_EVERY = timedelta(seconds=60)
 BEAT_EVERY = timedelta(seconds=30)
+# Heartbeats in a row the database would not take before the reader restarts itself. Until 30 Nov 2026 it kept telling
+# systemd's watchdog it was well while every write failed, so it was never restarted: Crawl health showed the last
+# heartbeat at 21:57 the night before, and nothing was read. Six is three minutes, as long as the watchdog waits.
+BEAT_FAILURES = 6
 SETTINGS_EVERY = timedelta(seconds=15)   # the crawler settings are read again this often
 # A shop's or a product's priority as a weight on its jobs' place in the queue.
 PRIORITY_WEIGHTS = {ReadPriority.HIGH: 2.0, ReadPriority.NORMAL: 1.0, ReadPriority.LOW: 0.5}
@@ -611,6 +615,7 @@ class Worker:
         self.last_finder = None  # when the last finder batch began
         self.last_plan = None
         self.last_beat = None
+        self.beat_failures = 0   # heartbeats in a row the database would not take (beat)
         self.lock_refused_since = None   # when reads began waiting for the import lock, when one was last refused,
         self.lock_refused_last = None    # and when the log last said so
         self.lock_refused_said = None
@@ -1222,7 +1227,9 @@ class Worker:
     # Health -----------------------------------------------------------------------------------
 
     def beat(self, now):
-        """Heartbeat: the row the Crawl health page reads, then systemd's watchdog."""
+        """Heartbeat: the row the Crawl health page reads, then systemd's watchdog. A heartbeat the database will not
+        take closes this thread's connection, so the next one starts clean; BEAT_FAILURES in a row and the reader
+        ends for systemd to start it afresh, rather than look well to the watchdog while it writes nothing."""
         with self.lock:
             reads = [
                 {"retailer": pk, "since": job.started.isoformat()}
@@ -1242,6 +1249,21 @@ class Worker:
             })
         except Exception:  # noqa: BLE001 - a busy database must not stop the watchdog
             logger.exception("Could not write the heartbeat")
+            self.beat_failures += 1
+            from django.db import connection
+
+            try:
+                # A connection left in a broken state (a failed transaction, a lost file handle) fails every query
+                # after it: a new one is opened at the next.
+                connection.close()
+            except Exception:  # noqa: BLE001 - closing is only a chance to recover
+                logger.exception("Could not close the database connection")
+            if self.beat_failures >= BEAT_FAILURES:
+                logger.error("The heartbeat could not be written %d times in a row, so the reader restarts.",
+                             self.beat_failures)
+                os._exit(1)
+        else:
+            self.beat_failures = 0
         self.last_beat = now
         sd_notify("WATCHDOG=1")
 

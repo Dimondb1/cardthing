@@ -3541,7 +3541,14 @@ flight due at once. A stop (an update restarts the reader) hands back the
 reads in flight; when a read is still writing and the database is busy, the
 log notes that the next start closes them, as a warning, not an error. It writes a heartbeat every 30 seconds to
 the database (Crawl health reads it) and to systemd's watchdog, which
-restarts it after three minutes without one. It is capped at 32% of the
+restarts it after three minutes without one. A heartbeat the database will
+not take closes the reader's connection so the next starts clean, and six
+in a row (three minutes) end the reader for systemd to start afresh
+(`worker.BEAT_FAILURES`): until 30 Nov 2026 it went on telling the watchdog
+it was well while every write failed, so Crawl health showed a heartbeat
+from the night before and nothing restarted it. The read-only report
+(`deploy/why_down.sh`) shows the reader's last errors and the last
+heartbeat the database holds. It is capped at 32% of the
 server's memory (`MemoryMax`: about 300 MB on a "1 GB" server, 600 MB on a
 2 GB one) and runs at a lower priority than the site.
 

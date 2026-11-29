@@ -30,6 +30,14 @@ j -u ripraptor | grep -E 'systemd\[1\]|WORKER TIMEOUT|was sent|exited with code|
 echo "page views that met a locked database: $(j -u ripraptor | grep -c 'database is locked')"
 h "5 Background reader and Caddy: stops, starts, kills"
 j -u ripraptor-worker | grep -E 'systemd\[1\]|Background reader started' | grep -v -E 'Consumed|Deactivated' | tail -n 6 | cut -c1-100 | show
+# The reader's own errors (a heartbeat the database would not take, a job past its limit, a crash), and the last
+# heartbeat it managed to write, read as the site's account.
+echo "reader's last errors:"
+j -u ripraptor-worker | grep -E 'ERROR|CRITICAL|Traceback|Could not|Error: |rror\(|restarts' | tail -n 8 | cut -c1-140 | show
+echo "heartbeat in the database: $(runuser -u ripraptor -- python3 -I -c 'import sqlite3, datetime, zoneinfo
+r = sqlite3.connect("file:/var/lib/ripraptor/db.sqlite3?mode=ro", uri=True, timeout=10).execute("select heartbeat_at, note from catalogue_workerstate where id = 1").fetchone()
+t = r and r[0] and datetime.datetime.fromisoformat(str(r[0])[:19]).replace(tzinfo=datetime.timezone.utc).astimezone(zoneinfo.ZoneInfo("Europe/London"))
+print(t.strftime("%a %d %b %H:%M") if t else "none", (r[1] or "")[:90] if r else "")' 2>&1 | tail -n 1 | cut -c1-140)"
 j -u caddy | grep 'systemd\[1\]' | grep -v -E 'Consumed|Deactivated' | tail -n 4 | cut -c1-100 | show
 # The reader's safety net (deploy/heal.sh): when it last started the reader, an update's mark, and anything an update
 # or the schedule started more than 30 minutes ago that is still going (a hung step keeps the reader stopped).

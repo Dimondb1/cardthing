@@ -31,7 +31,7 @@ from catalogue.contents import cards_total, price_a_card
 from catalogue.ordering import CARDS_KNOWN, LANGUAGES, SORTS, apply_languages, order_products, order_products_default
 from catalogue.models import (
     DailyPageView, DropSpotlight, FeaturedSettings, Game, Listing, OutboundClick, Product, ProductAlias, ProductSet, Referral, ReferralSettings, Referrer, RemovedProduct,
-    Retailer, StockAlert, stale_cutoff,
+    Retailer, StockAlert, amazon_shown_cutoff, stale_cutoff,
 )
 from catalogue.models import fresh as fresh_listing
 from catalogue.search import apply_search, nearest, read_query, suggest_sets, understand
@@ -1834,10 +1834,13 @@ MARKET_SEARCHES = {"amazon": amazon_search_url, "ebay": ebay_search_url}
 
 
 def amazon_offer(rows):
-    """The product's Amazon price to show on its own row, or None: in stock or on pre-order, or sold by invitation
-    only (its row then says Invite only, as Amazon's page does), and checked within RIPRAPTOR_AMAZON_SHOW_HOURS, as
-    Amazon's rules ask. One that can be bought comes first. It never joins the comparison (models.fresh)."""
-    since = timezone.now() - timedelta(hours=settings.RIPRAPTOR_AMAZON_SHOW_HOURS)
+    """The product's Amazon offer for its page, or None: in stock or on pre-order, or sold by invitation only (its
+    row then says Invite only, as Amazon's page does), and checked within RIPRAPTOR_AMAZON_SHOW_HOURS, as Amazon's
+    rules ask. One that can be bought comes first. On the product page it sits in the price list like any shop's
+    and can lead the price box (the owner, 29 Nov 2026: "treat Amazon like everybody else, except it gets its own
+    button"), with Amazon's time and notice beside its price. Lists, the record and alerts leave it out
+    (models.fresh), as nowhere else has room for the notice and Amazon forbids price tracking and alerts."""
+    since = amazon_shown_cutoff()
     shown = [row for row in rows
              if (row.availability in Listing.BUYABLE or row.closed_why == Listing.Closed.INVITE)
              and row.last_checked >= since and row.sanity != Listing.Sanity.EXCLUDED]
@@ -1863,6 +1866,14 @@ def product_gone(request, gone):
 
 
 IN_STOCK_FIRST = {Listing.Availability.IN_STOCK: 0, Listing.Availability.PREORDER: 1}
+
+
+def with_amazon_offer(listings):
+    """A product's ``listings`` as its page compares them: every shop's, and Amazon's only when amazon_offer shows
+    it (in stock, on pre-order or by invitation, checked within the hours Amazon allows)."""
+    listings = list(listings)
+    amazon = amazon_offer([row for row in listings if row.retailer.source_type == Retailer.Source.AMAZON])
+    return [row for row in listings if row.retailer.source_type != Retailer.Source.AMAZON] + ([amazon] if amazon else [])
 
 
 def buy_order(listings):
@@ -1903,7 +1914,7 @@ def lead_shop(slug):
     """The id of the shop a product's page leads with now, or None: for a view counted after the page was built
     (a page rendered ahead of a tap, note_api). One query."""
     listings = Listing.objects.filter(product__slug=slug, product__is_active=True).live().select_related("retailer")
-    found = buy_order(listings)
+    found = buy_order(with_amazon_offer(listings))
     return found[0].retailer_id if found else None
 
 
@@ -1939,13 +1950,13 @@ def product_detail(request, slug):
         .select_related("retailer")
         .order_by("-delivery_known", "delivered_price", "retailer__name")
     )
-    # Amazon's price never counts (models.fresh): it has its own row, with Amazon's disclaimer (amazon_offer).
+    # Amazon's offer is compared like any shop's, with Amazon's time and notice beside its price (amazon_offer).
     amazon_listing = amazon_offer([row for row in listings if row.retailer.source_type == Retailer.Source.AMAZON])
     # Without Amazon's own current price: a link to Amazon (its product page when we know it), from three places.
     amazon_link = None if amazon_listing else amazon_search_url(product, listings)
-    listings = [row for row in listings if row.retailer.source_type != Retailer.Source.AMAZON]
+    listings = with_amazon_offer(listings)
     current = buy_order(listings)
-    unavailable = [listing for listing in listings if not listing.is_buyable]
+    unavailable = [listing for listing in listings if not listing.is_buyable]   # Amazon's by invitation among them
     # Open draws at shops we read: listed with the prices under their own label, never as stock.
     lotteries = [
         listing for listing in unavailable
@@ -1992,10 +2003,8 @@ def product_detail(request, slug):
     fair = price_check(product, listings, cheapest, today)
 
     # Nothing to buy here: the closest products shops have in stock, so a visitor hunting a sold-out product
-    # has somewhere to go. Not when Amazon has it: the row says nobody has it in stock.
-    amazon_has_it = bool(amazon_listing and not amazon_listing.closed_why
-                         and amazon_listing.availability in Listing.BUYABLE)
-    instead = [] if cheapest or amazon_has_it else picks.instead([product])
+    # has somewhere to go.
+    instead = [] if cheapest else picks.instead([product])
 
     related = []
     if product.product_set_id:
@@ -2189,9 +2198,8 @@ def product_detail(request, slug):
             "share": share_links(request, product, page_url, cheapest),
             # Through /go/search/ so only a person's click carries our tag or campaign (go_search).
             "amazon_offer": amazon_listing,
-            # Amazon's stock when no shop we compare has it: the price box then says Amazon has it, not that it is
-            # sold out everywhere (the owner, 29 Nov 2026). Its price still stays on its own row (models.fresh).
-            "amazon_stock": amazon_listing.availability if amazon_has_it else "",
+            # Amazon leads the price box: its own Buy on Amazon and notice there, and no second Amazon button.
+            "amazon_leads": bool(cheapest and cheapest.retailer.source_type == Retailer.Source.AMAZON),
             # Each place records itself (OutboundClick.Button), so the dashboard shows which one people tap.
             "amazon_search": search_link(product, "amazon", amazon_link, "amazon_list"),
             "amazon_box": search_link(product, "amazon", amazon_link, "amazon_box"),

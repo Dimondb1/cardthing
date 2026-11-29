@@ -2143,13 +2143,6 @@ ENTRIES = [
         "Shown under the out of stock message when we have price history.",
         placeholders=("price", "date"),
     ),
-    Entry("product.amazon_only.in_stock", T, "Only Amazon has it in stock", "In stock on Amazon",
-          "Shown in place of the main price when every shop we compare is sold out but Amazon has it in stock. Amazon's "
-          "price is never compared, so it stays on Amazon's own row in the price list."),
-    Entry("product.amazon_only.preorder", T, "Only Amazon has it on pre-order", "On pre-order at Amazon",
-          "As In stock on Amazon, when Amazon takes pre-orders for it."),
-    Entry("product.amazon_only.note", T, "Only Amazon has it: the line under", "Sold out at every other shop we check. "
-          "Amazon checked {time}.", "Under In stock on Amazon in a product page's price box.", placeholders=("time",)),
     Entry(
         "product.no_listings", T, "No prices yet",
         "We don't have prices for this product yet.",
@@ -2550,12 +2543,6 @@ ENTRIES = [
         "product.amazon.note_sold_out", T, "Amazon note when sold out",
         "Sold out at the shops we check. Amazon often has it, with Prime delivery. The link opens an Amazon search for it.",
         "Not used since eBay joined the sold-out buttons; kept so edited wording is not lost.",
-        legal=True,
-    ),
-    Entry(
-        "product.marketplaces.ebay_search", T, "eBay note when only Amazon has it",
-        "The eBay link opens a search, so check the seller and price before you buy.",
-        "Product page price box when only Amazon has stock, after Amazon's disclaimer, when the eBay button shows.",
         legal=True,
     ),
     Entry(

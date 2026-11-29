@@ -1916,7 +1916,6 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 /* Amazon's price on its own row: when it was checked and Amazon's disclaimer under it, the width of the row, and its
    total in ink, since it is never the comparison's cheapest. */
 .offer__disclaimer { grid-column: 1 / -1; font-size: var(--text-xs); color: var(--color-ink-muted); }
-.offer--amazon-priced .offer__total { color: var(--color-ink); }
 @media (min-width: 60rem) {
   /* The Amazon search row has no price columns: the sentence takes their room and the button keeps to one line. */
   .offer--amazon:not(.offer--amazon-priced) .offer__stock { grid-column: stock / checked; }

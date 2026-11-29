@@ -694,13 +694,27 @@ class AmazonPlacingTests(PageTestCase):
     def test_a_priced_amazon_offer_uses_the_same_button(self):
         from catalogue.models import Retailer
         amazon = make_retailer(name="Amazon", slug="amazon", source_type=Retailer.Source.AMAZON)
-        make_listing(self.etb, amazon, price="40.00")
+        make_listing(self.etb, amazon, price="999.00")
         with self.settings(RIPRAPTOR_AMAZON_PARTNER_TAG="ripraptor-21"):
             html = self.client.get(self.etb.get_absolute_url()).content.decode()
         box = html[html.index('class="buy-now"'):html.index("buybox__save")]
         self.assertIn('<span class="amazon-cta__label">Buy on Amazon</span>', box)
         self.assertIn("b=amazon_box", box[box.index('class="amazon-cta"'):])
         self.assertIn("Amazon&#x27;s own price is in the list below.", box)
+
+    def test_amazon_cheapest_leads_with_its_own_button_and_no_second_one(self):
+        """The owner, 29 Nov 2026: "Let's just treat Amazon like everybody else, except it gets its own button"."""
+        from catalogue.models import Retailer
+        amazon = make_retailer(name="Amazon", slug="amazon", source_type=Retailer.Source.AMAZON)
+        make_listing(self.etb, amazon, price="40.00")
+        with self.settings(RIPRAPTOR_AMAZON_PARTNER_TAG="ripraptor-21"):
+            html = self.client.get(self.etb.get_absolute_url()).content.decode()
+        box = html[html.index('class="buy-now"'):html.index("buybox__save")]
+        self.assertIn('<span class="buy-now__label">Buy on Amazon</span>', box)
+        self.assertNotIn("buy-now__shop", box)
+        self.assertIn("Product prices and availability are accurate as of the date/time indicated", box)
+        self.assertIn("As an Amazon Associate, RipRaptor earns from qualifying purchases.", box)
+        self.assertNotIn('class="amazon-cta"', box)
 
     def test_it_says_when_only_one_or_two_retailers_have_stock(self):
         with self.settings(RIPRAPTOR_AMAZON_PARTNER_TAG="ripraptor-21"):

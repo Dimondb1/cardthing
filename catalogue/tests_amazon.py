@@ -482,9 +482,10 @@ class OtherStoreTests(TestCase):
 
 @override_settings(**KEYS)
 class NeverComparedTests(TestCase):
-    """Amazon's price is never part of the comparison, the price history or any alert, and is shown on its own row
-    with when it was checked and Amazon's disclaimer: Amazon's rules forbid price tracking and alerting on an
-    Associates site unless Amazon agrees, and ask for the time and the disclaimer beside every price."""
+    """Amazon's price is never part of the price history, any alert or a list, as Amazon's rules forbid price
+    tracking and alerting on an Associates site unless Amazon agrees, and ask for the time and the disclaimer beside
+    every price. On its product page it is compared like any shop's (the owner, 29 Nov 2026: "treat Amazon like
+    everybody else, except it gets its own button"), with its time and Amazon's disclaimer beside it."""
 
     def setUp(self):
         from .testing import make_listing
@@ -505,14 +506,17 @@ class NeverComparedTests(TestCase):
         self.assertEqual(Product.objects.with_prices().get(pk=self.box.pk).lowest_known, Decimal("150.00"))
         self.assertEqual(pricing.update_daily_lowest(self.box).price, Decimal("150.00"))
 
-    def test_the_product_page_shows_it_on_its_own_row_with_the_time_and_amazons_disclaimer(self):
+    def test_the_product_page_compares_it_like_a_shop_with_the_time_and_amazons_disclaimer(self):
         page = self.client.get(self.box.get_absolute_url())
-        self.assertEqual(page.context["cheapest"].retailer, self.shop)
+        # Cheaper than the shop, so it leads the page and the list.
+        self.assertEqual(page.context["cheapest"].retailer, self.amazon)
+        self.assertEqual([row.retailer for row in page.context["current"]], [self.amazon, self.shop])
         self.assertEqual(page.context["amazon_offer"], self.on_amazon)
         self.assertIsNone(page.context["amazon_search"])
         html = page.content.decode()
         row = html[html.index("offer--amazon-priced"):]
         row = row[:row.index("</li>")]
+        self.assertIn("offer--cheapest", html[html.index("offer--amazon-priced") - 200:html.index("offer--amazon-priced")])
         self.assertIn("£120.00", row)
         self.assertIn("Amazon&#x27;s price and stock at", row)
         self.assertIn("Product prices and availability are accurate as of the date/time indicated", row)

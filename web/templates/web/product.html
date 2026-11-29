@@ -42,8 +42,8 @@
       <a class="buy-now" {% go_link cheapest "buy_now" product %} target="_blank" rel="sponsored nofollow noopener" data-buy-now>
         <span class="buy-now__mark">{% include "web/includes/buy_mark.svg" %}</span>
         <span class="buy-now__text">
-          <span class="buy-now__label">{% if cheapest.availability == "preorder" %}{% copy "product.preorder.button" %}{% else %}{% copy "product.buy.button" %}{% endif %}</span>
-          <span class="buy-now__shop">{% copy "product.cheapest.retailer" retailer=cheapest.retailer.name %}</span>
+          <span class="buy-now__label">{% if amazon_leads %}{% if cheapest.availability == "preorder" %}{% copy "product.compare.amazon_preorder" %}{% else %}{% copy "product.compare.amazon_buy" %}{% endif %}{% elif cheapest.availability == "preorder" %}{% copy "product.preorder.button" %}{% else %}{% copy "product.buy.button" %}{% endif %}</span>
+          {% if not amazon_leads %}<span class="buy-now__shop">{% copy "product.cheapest.retailer" retailer=cheapest.retailer.name %}</span>{% endif %}
         </span>
         <svg class="buy-now__arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 12h15m-6-6.5 6.5 6.5-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="visually-hidden">{{ cheapest.shown_price|gbp }} (opens in a new tab)</span>
@@ -51,11 +51,8 @@
       {% with code=cheapest.retailer.discount %}{% if code %}<p class="buybox__code">{% include "web/includes/discount_code.html" %}</p>{% endif %}{% endwith %}
       {% if cheapest.seller_name or cheapest.seller_feedback is not None %}<p class="buybox__seller">{% include "web/includes/ebay_seller.html" with listing=cheapest %}{% if cheapest.seller_note %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{{ cheapest.get_seller_note_display }}{% endif %}</p>{% endif %}
       {% if cheapest.retailer.shop_mark %}<p class="buybox__seller">{% include "web/includes/shop_trust.html" with retailer=cheapest.retailer place="buy" %}</p>{% endif %}
+      {% if amazon_leads %}<p class="buybox__fine">{% copy "product.amazon.price_at" when=cheapest.last_checked|stamp %} {% copy "product.amazon.disclaimer" %} {% copy "terms.amazon" %}</p>{% endif %}
       </div>
-    {% elif amazon_stock %}
-      {# Sold out at every shop we compare, but Amazon has it: the box says so, with when Amazon was checked. #}
-      <p class="buybox__none">{% if amazon_stock == "preorder" %}{% copy "product.amazon_only.preorder" %}{% else %}{% copy "product.amazon_only.in_stock" %}{% endif %}</p>
-      <p class="buybox__summary">{% copy "product.amazon_only.note" time=amazon_offer.last_checked|ago %}</p>
     {% elif has_listings %}
       <p class="buybox__none">{% copy "product.out_of_stock.message" %}</p>
       <p class="buybox__summary">
@@ -70,7 +67,7 @@
       <div class="buybox__amazon buybox__amazon--lead">
         {% if amazon_offer %}<a class="button button--big buybox__amazon-button" {% go_link amazon_offer "amazon_box" product %} target="_blank" rel="sponsored nofollow noopener">{% if amazon_offer.closed_why == "invite" %}{% copy "product.compare.amazon_invite" %}{% else %}{% copy "product.compare.amazon_buy" %}{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% elif amazon_box %}<a class="button button--big buybox__amazon-button" href="{{ amazon_box }}" data-click="amazon" data-click-shop="Amazon" data-click-product="{{ product.name }}" data-click-game="{{ product.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "product.amazon.button" %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
         {% if ebay_search %}<a class="button {% if amazon_box or amazon_offer %}button--quiet{% else %}button--big{% endif %} buybox__amazon-button" href="{{ ebay_search }}" data-click="ebay" data-click-shop="eBay" data-click-product="{{ product.name }}" data-click-game="{{ product.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "product.ebay.button" %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
-        <p class="buybox__summary">{% if amazon_stock %}{% copy "product.amazon.price_at" when=amazon_offer.last_checked|stamp %} {% copy "product.amazon.disclaimer" %}{% if ebay_search %} {% copy "product.marketplaces.ebay_search" %}{% endif %}{% else %}{% copy "product.marketplaces.note_sold_out" %}{% endif %}{% if amazon_box or amazon_offer %} {% copy "terms.amazon" %}{% endif %}</p>
+        <p class="buybox__summary">{% copy "product.marketplaces.note_sold_out" %}{% if amazon_box or amazon_offer %} {% copy "terms.amazon" %}{% endif %}</p>
       </div>
     {% endif %}
     {% if has_listings %}
@@ -80,7 +77,7 @@
         {% if shop_count > 1 %}<span class="compare-jump__note">{% if cheaper_preorder %}{% copy "product.compare.jump_note_mixed" count=shop_count %}{% else %}{% copy "product.compare.jump_note" count=shop_count %}{% endif %}</span>{% elif shop_count %}<span class="compare-jump__note">{% copy "product.compare.one_shop" %}</span>{% endif %}
       </a>
     {% endif %}
-    {% if cheapest and amazon_box or cheapest and amazon_offer %}
+    {% if cheapest and amazon_box and not amazon_leads or cheapest and amazon_offer and not amazon_leads %}
       {# Amazon as a third place to look, under Compare prices, in the shimmering button the owner drew (16 Nov 2026: "That button doesn't look inviting"). #}
       {% if in_stock_count and in_stock_count <= 2 %}<p class="buybox__amazon-few">{% copy_count "product.amazon.few" in_stock_count %}</p>{% endif %}
       <a class="amazon-cta" {% if amazon_offer %}{% go_link amazon_offer "amazon_box" product %}{% else %}href="{{ amazon_box }}" data-click="amazon" data-click-shop="Amazon" data-click-product="{{ product.name }}" data-click-game="{{ product.game.display_short }}"{% endif %} target="_blank" rel="sponsored nofollow noopener">
@@ -137,7 +134,7 @@
     </button>{% endif %}
   </div>
   <p class="refresh__status" role="status" aria-live="polite" data-refresh-status></p>
-  {# Amazon is always the last choice in the list: a tagged search until we hold an Amazon price. #}
+  {# Amazon's offer is a row like any shop's; while we hold no current Amazon price, a tagged link is the last row. #}
   {% if current %}
   <ul class="offers">
     {% include "web/includes/offers_head.html" %}
@@ -145,7 +142,7 @@
       {% include "web/includes/offer_row.html" with cheapest_row=forloop.first muted=False %}
     {% endfor %}
     {% for listing in lotteries %}{% include "web/includes/offer_row.html" with cheapest_row=False muted=False lottery=True %}{% endfor %}
-    {% if amazon_offer or amazon_search %}{% include "web/includes/offer_amazon.html" %}{% endif %}
+    {% if amazon_search %}{% include "web/includes/offer_amazon.html" %}{% endif %}
   </ul>
     {% if unavailable %}
     <details class="offers-more">
@@ -164,7 +161,7 @@
     {% for listing in unavailable %}
       {% include "web/includes/offer_row.html" with cheapest_row=False muted=True %}
     {% endfor %}
-    {% if amazon_offer or amazon_search %}{% include "web/includes/offer_amazon.html" %}{% endif %}
+    {% if amazon_search %}{% include "web/includes/offer_amazon.html" %}{% endif %}
   </ul>
   {% endif %}
   {% if report_listing or report_state %}{% include "web/includes/report_form.html" %}{% endif %}

@@ -1,5 +1,6 @@
 {% load sitecopy ripraptor %}
-<li class="offer{% if cheapest_row %} offer--cheapest{% endif %}{% if muted %} offer--muted{% endif %}{% if lottery %} offer--lottery{% endif %}" data-listing="{{ listing.pk }}">
+{# Amazon's row is any shop's, in price order, with its own Buy on Amazon and Amazon's time and notice beside its price (views.amazon_offer). #}
+<li class="offer{% if cheapest_row %} offer--cheapest{% endif %}{% if muted %} offer--muted{% endif %}{% if lottery %} offer--lottery{% endif %}{% if listing.retailer.source_type == "amazon" %} offer--amazon offer--amazon-priced{% endif %}" data-listing="{{ listing.pk }}">
   <div class="offer__retailer">
     <span class="offer__name">{{ listing.retailer.name }}</span>
     {% if listing.seller_note %}<span class="offer__seller">{{ listing.get_seller_note_display }}</span>{% endif %}
@@ -23,8 +24,11 @@
   {% if lottery %}<p class="offer__deal">{% copy "product.compare.lottery_note" %}</p>{% endif %}
   {% if listing.has_deal %}<p class="offer__deal">{% if listing.deal_delivery is None %}{% copy "product.deal.row_plus" quantity=listing.deal_quantity price=listing.deal_price|gbp each=listing.deal_each|gbp %}{% else %}{% copy "product.deal.row" quantity=listing.deal_quantity price=listing.deal_price|gbp each=listing.deal_each|gbp %}{% endif %}</p>{% endif %}
   {% with code=listing.retailer.discount %}{% if code and not muted and not lottery %}<p class="offer__code">{% include "web/includes/discount_code.html" %}</p>{% endif %}{% endwith %}
+  {% if listing.retailer.source_type == "amazon" %}<p class="offer__disclaimer">{% copy "product.amazon.price_at" when=listing.last_checked|stamp %} {% copy "product.amazon.disclaimer" %} {% copy "terms.amazon" %}</p>{% endif %}
   <div class="offer__action">
-    {% if lottery %}
+    {% if listing.retailer.source_type == "amazon" %}
+    <a class="button button--small" {% go_link listing "amazon_list" product %} target="_blank" rel="sponsored nofollow noopener">{% if listing.closed_why == "invite" %}{% copy "product.compare.amazon_invite" %}{% elif listing.availability == "preorder" %}{% copy "product.compare.amazon_preorder" %}{% else %}{% copy "product.compare.amazon_buy" %}{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></a>
+    {% elif lottery %}
     <a class="button button--small button--quiet" {% go_link listing "lottery" product %} target="_blank" rel="sponsored nofollow noopener">{% copy "product.compare.lottery" %}<span class="visually-hidden"> at {{ listing.retailer.name }} (opens in a new tab)</span></a>
     {% elif muted %}
     <a class="offer__link" {% go_link listing "price_list" product %} target="_blank" rel="sponsored nofollow noopener">{% copy "product.compare.view" %}<span class="visually-hidden"> {{ listing.retailer.name }} (opens in a new tab)</span></a>

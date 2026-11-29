@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from catalogue import pricing
-from catalogue.models import Listing, Product
+from catalogue.models import Listing, Product, Retailer
 
 COOKIE = "rr_list"
 # The number of products on the list alone, which the header's script reads (the list's cookie is the server's only).
@@ -172,7 +172,9 @@ def single_cost(listing):
 
 def usable_offers(listings):
     """Every offer a plan may use for one product, cheapest on its own first: in stock, or pre-orders when none is."""
-    usable = [listing for listing in listings if listing.is_buyable and listing.sanity == Listing.Sanity.OK]
+    # Never Amazon's: its price shows only on its product page, with Amazon's notice beside it (views.amazon_offer).
+    usable = [listing for listing in listings if listing.is_buyable and listing.sanity == Listing.Sanity.OK
+              and listing.retailer.source_type != Retailer.Source.AMAZON]
     in_stock = [listing for listing in usable if listing.availability == Listing.Availability.IN_STOCK]
     chosen = in_stock or [listing for listing in usable if listing.availability == Listing.Availability.PREORDER]
     return sorted(chosen, key=lambda listing: (single_cost(listing), listing.retailer.name))

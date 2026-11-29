@@ -39,6 +39,12 @@ def ebay_stale_cutoff(now=None):
     return (now or timezone.now()) - timedelta(hours=hours)
 
 
+def amazon_shown_cutoff(now=None):
+    """Amazon listings checked before this moment are out of date: Amazon lets its price show for
+    RIPRAPTOR_AMAZON_SHOW_HOURS after it was read."""
+    return (now or timezone.now()) - timedelta(hours=settings.RIPRAPTOR_AMAZON_SHOW_HOURS)
+
+
 def listing_stale_cutoff(listing, now=None, loaded_only=False):
     """The moment before which this listing's last check is out of date: eBay's shorter window for an eBay one. With
     ``loaded_only`` its shop is looked at only when already loaded, so a shop's import, writing hundreds of listings,
@@ -1191,7 +1197,9 @@ class Listing(models.Model):
     @property
     def is_stale(self):
         if self.retailer.source_type == AMAZON:
-            return True   # never counts (fresh); shown on its own row
+            # Amazon's price counts on its product page, with Amazon's notice beside it, for as long as Amazon lets
+            # it show (web.views.amazon_offer). Lists, the record and alerts still leave it out (fresh).
+            return self.last_checked < amazon_shown_cutoff()
         return self.last_checked < listing_stale_cutoff(self)
 
     @property

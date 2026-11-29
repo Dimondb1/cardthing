@@ -1,4 +1,4 @@
-"""Amazon's stock on the product page (the owner, 29 Nov 2026, of an Attack on Titan trial deck: the page said "Out
+"""Amazon's offer on the product page (the owner, 29 Nov 2026, of an Attack on Titan trial deck: the page said "Out
 of stock at every retailer we check" above Buy on Amazon, and Amazon had it: "Needs to show In stock on ripraptor if
 it is on amazon")."""
 
@@ -17,66 +17,90 @@ from .tests_amazon import KEYS, api_item
 
 
 @override_settings(**KEYS)
-class OnlyAmazonHasItTests(TestCase):
+class AmazonLikeAnyShopTests(TestCase):
+    """The owner, 29 Nov 2026, of the same page showing the sold-out shops above Amazon in stock: "Let's just treat
+    Amazon like everybody else, except it gets its own button. Like, let's stop making it weird"."""
+
     def setUp(self):
         self.deck = make_product(make_set(make_game()), name="Attack on Titan Final Season Trial Deck+",
                                  slug="aot-trial-deck")
-        self.shop = make_retailer("Harbour Games")
-        self.sold_out = make_listing(self.deck, self.shop, price="15.00", delivery="0.00")
-        Listing.objects.filter(pk=self.sold_out.pk).update(availability=Listing.Availability.OUT_OF_STOCK)
+        self.vault = make_retailer("The Card Vault")
+        self.madhouse = make_retailer("Magic Madhouse")
+        for shop, price in ((self.vault, "17.90"), (self.madhouse, "20.44")):
+            listing = make_listing(self.deck, shop, price=price, delivery="0.00")
+            Listing.objects.filter(pk=listing.pk).update(availability=Listing.Availability.OUT_OF_STOCK)
         self.amazon = Retailer.objects.create(name="Amazon", slug="amazon", website="https://www.amazon.co.uk/",
                                               source_type=Retailer.Source.AMAZON)
-        self.on_amazon = make_listing(self.deck, self.amazon, price="18.67", delivery="0.00",
+        self.on_amazon = make_listing(self.deck, self.amazon, price="23.66", delivery="0.00",
                                       url="https://www.amazon.co.uk/dp/B0AOT?tag=ripraptor-21")
 
-    def box(self):
+    def page(self):
         page = self.client.get(self.deck.get_absolute_url())
         html = page.content.decode()
-        return page, html[html.index('class="buybox'):html.index('class="compare-jump"')]
+        return page, html, html[html.index('class="buybox'):html.index('class="compare-jump"')]
 
-    def test_the_price_box_says_amazon_has_it_not_that_it_is_sold_out_everywhere(self):
-        page, box = self.box()
-        self.assertEqual(page.context["amazon_stock"], Listing.Availability.IN_STOCK)
-        self.assertIn('<p class="buybox__none">In stock on Amazon</p>', box)
+    def test_in_stock_at_amazon_alone_it_leads_the_page_with_its_own_button(self):
+        page, html, box = self.page()
+        self.assertEqual(page.context["cheapest"], self.on_amazon)
         self.assertNotIn("Out of stock at every retailer we check", box)
-        self.assertIn("Sold out at every other shop we check. Amazon checked", box)
-        self.assertIn("Buy on Amazon", box)
-        # Amazon's stock is shown, so its time and disclaimer are beside it, and not the line about searches.
+        self.assertIn("£23.66", box)
+        self.assertIn('<span class="buy-now__label">Buy on Amazon</span>', box)
+        self.assertIn("/go/%d/?b=buy_now" % self.on_amazon.pk, box)
+        # Its time and Amazon's notice beside its price, and no second Amazon button.
         self.assertIn("Amazon&#x27;s price and stock at", box)
         self.assertIn("Product prices and availability are accurate as of the date/time indicated", box)
-        self.assertNotIn("The links open a search on each", box)
-        # Its price is still never the cheapest, nor in the box: only on Amazon's own row.
-        self.assertIsNone(page.context["cheapest"])
-        self.assertNotIn("£18.67", box)
+        self.assertNotIn('class="amazon-cta"', box)
         # Nor does the page offer other products because nobody has it in stock.
         self.assertEqual(page.context["instead"], [])
 
+    def test_in_the_list_it_comes_first_above_the_sold_out_shops(self):
+        page, html, box = self.page()
+        self.assertEqual(page.context["current"], [self.on_amazon])
+        self.assertEqual({row.retailer for row in page.context["unavailable"]}, {self.vault, self.madhouse})
+        offers = html[html.index('<ul class="offers">'):]
+        self.assertLess(offers.index("offer--amazon"), offers.index("The Card Vault"))
+        row = offers[offers.index("offer--amazon"):]
+        row = row[:row.index("</li>")]
+        self.assertIn("offer--cheapest", offers[:offers.index("offer--amazon") + 60])
+        self.assertIn("Buy on Amazon", row)
+        self.assertIn("b=amazon_list", row)
+        self.assertIn("Product prices and availability are accurate as of the date/time indicated", row)
+        # No "Price not tracked" row as well.
+        self.assertNotContains(page, "Price not tracked")
+
+    def test_a_cheaper_shop_in_stock_leads_and_amazon_follows_in_price_order(self):
+        Listing.objects.filter(retailer=self.vault).update(availability=Listing.Availability.IN_STOCK)
+        Listing.objects.filter(retailer=self.madhouse).update(availability=Listing.Availability.IN_STOCK)
+        page, html, box = self.page()
+        self.assertEqual([row.retailer for row in page.context["current"]], [self.vault, self.madhouse, self.amazon])
+        self.assertIn('<span class="buy-now__label">Buy now</span>', box)
+        # Amazon's own button stays under Compare prices.
+        self.assertContains(page, '<span class="amazon-cta__label">Buy on Amazon</span>')
+
     def test_on_pre_order_at_amazon(self):
         Listing.objects.filter(pk=self.on_amazon.pk).update(availability=Listing.Availability.PREORDER)
-        page, box = self.box()
-        self.assertIn('<p class="buybox__none">On pre-order at Amazon</p>', box)
+        page, html, box = self.page()
+        self.assertIn('<span class="buy-now__label">Pre-order on Amazon</span>', box)
 
-    def test_sold_out_or_by_invitation_at_amazon_too_it_is_sold_out_everywhere(self):
+    def test_by_invitation_or_a_day_old_it_is_not_offered(self):
         Listing.objects.filter(pk=self.on_amazon.pk).update(availability=Listing.Availability.OUT_OF_STOCK,
                                                              closed_why=Listing.Closed.INVITE)
-        page, box = self.box()
-        self.assertEqual(page.context["amazon_stock"], "")
+        page, html, box = self.page()
+        self.assertIsNone(page.context["cheapest"])
+        self.assertIn("Request invite on Amazon", box)
+        Listing.objects.filter(pk=self.on_amazon.pk).update(availability=Listing.Availability.IN_STOCK, closed_why="",
+                                                             last_checked=timezone.now() - datetime.timedelta(hours=25))
+        page, html, box = self.page()
+        self.assertIsNone(page.context["cheapest"])
         self.assertIn("Out of stock at every retailer we check", box)
-        Listing.objects.filter(pk=self.on_amazon.pk).update(closed_why="")
-        page, box = self.box()
-        self.assertIn("Out of stock at every retailer we check", box)
-        self.assertIn("The links open a search on each", box)
+        self.assertNotIn("£23.66", html)
 
-    def test_amazons_stock_a_day_old_is_not_shown(self):
-        Listing.objects.filter(pk=self.on_amazon.pk).update(last_checked=timezone.now() - datetime.timedelta(hours=25))
-        page, box = self.box()
-        self.assertIn("Out of stock at every retailer we check", box)
+    def test_lists_the_record_and_alerts_still_leave_it_out(self):
+        from . import pricing
 
-    def test_a_shop_with_it_still_leads(self):
-        Listing.objects.filter(pk=self.sold_out.pk).update(availability=Listing.Availability.IN_STOCK)
-        page, box = self.box()
-        self.assertEqual(page.context["cheapest"].retailer, self.shop)
-        self.assertNotIn("In stock on Amazon", box)
+        self.assertFalse(Listing.objects.current().filter(retailer=self.amazon).exists())
+        self.assertIsNone(Product.objects.with_prices().get(pk=self.deck.pk).lowest_known)
+        self.assertIsNone(pricing.update_daily_lowest(self.deck))
 
 
 @override_settings(**KEYS)

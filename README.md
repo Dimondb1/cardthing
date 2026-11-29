@@ -997,25 +997,30 @@ when Amazon itself sells it: the API gives the featured offer and its seller
 but no delivery, so Amazon's published rates (the shop's delivery rules)
 apply, where another seller's charge would be a guess.
 
-**Amazon's price is never compared.** Amazon's rules forbid price tracking
-and alerting on an Associates site unless Amazon agrees, so an Amazon price
-never counts anywhere (`models.fresh`): not in the cheapest price, Buy now,
-lists, the price history, the Price check, badges, deals, alerts or Ask
-Rip. It is shown only on its own row at the foot of the product page's
-price list (`offer_amazon.html`, `views.amazon_offer`), with the time it was
-checked, Amazon's disclaimer and the Associates statement beside it, and
-Buy on Amazon through `/go/`, for `RIPRAPTOR_AMAZON_SHOW_HOURS` (24) after
-each check; the price box's Amazon button then opens it too. When every shop
-we compare is sold out and Amazon has it in stock or on pre-order, the price
-box says "In stock on Amazon" (or "On pre-order at Amazon") with when Amazon
-was checked and Amazon's disclaimer, never its price, and the In stock
-instead row is left out. Each hourly read asks Amazon about a share of the
-known products; only those it asked about can go out of stock for want of
-an offer (`amazon_offers(asked=)`, `apply_offers(covered=)`), so a product
-left for a later hour keeps what Amazon last said. Amazon is read
-every hour since 24 Nov 2026 (`importers.AMAZON_EVERY_HOURS`; every 6 before),
-each run spending its hour's share of `RIPRAPTOR_AMAZON_DAILY_LIMIT` calls. To stop showing Amazon prices,
-untick Active on Amazon's shop page. RipRaptor still has price tracking and
+**Amazon on the product page is compared like any shop** (the owner, 29 Nov
+2026: "treat Amazon like everybody else, except it gets its own button").
+Its offer (`views.amazon_offer`: in stock, on pre-order or by invitation,
+checked within `RIPRAPTOR_AMAZON_SHOW_HOURS`, 24) is a row of the price list
+in price order (`offer_row.html`), and leads the price box when it is the
+cheapest a visitor can buy. Its buttons say Buy on Amazon (or Pre-order on
+Amazon, Request invite on Amazon), through `/go/`, and Amazon's time and
+disclaimer and the Associates statement sit beside its price in the box and
+on its row, as Amazon's rules ask. With no current Amazon price, a "Price
+not tracked" row links to Amazon instead (`offer_amazon.html`).
+
+Everywhere else Amazon's price still never counts (`models.fresh`): not in
+lists, cards, the shopping list, the price history, the Price check's
+record, deals, alerts or Ask Rip. Amazon's Associates policies allow its
+prices in a comparison but forbid price tracking and alerting without its
+written agreement, and only the product page has room for Amazon's notice
+beside each price. Amazon is read every hour since 24 Nov 2026
+(`importers.AMAZON_EVERY_HOURS`; every 6 before), each run spending its
+hour's share of `RIPRAPTOR_AMAZON_DAILY_LIMIT` calls on a share of the known
+products, longest unrefreshed first. Only the products a read asked about
+can go out of stock for want of an offer (`amazon_offers(asked=)`,
+`apply_offers(covered=)`), so a product left for a later hour keeps what
+Amazon last said. To stop showing Amazon prices, untick Active on Amazon's
+shop page. RipRaptor still has price tracking and
 alerts for the UK shops, so ask Amazon Associates to confirm in writing
 that this is allowed (the Amazon page says so too).
 

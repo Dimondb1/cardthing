@@ -1992,8 +1992,10 @@ def product_detail(request, slug):
     fair = price_check(product, listings, cheapest, today)
 
     # Nothing to buy here: the closest products shops have in stock, so a visitor hunting a sold-out product
-    # has somewhere to go.
-    instead = [] if cheapest else picks.instead([product])
+    # has somewhere to go. Not when Amazon has it: the row says nobody has it in stock.
+    amazon_has_it = bool(amazon_listing and not amazon_listing.closed_why
+                         and amazon_listing.availability in Listing.BUYABLE)
+    instead = [] if cheapest or amazon_has_it else picks.instead([product])
 
     related = []
     if product.product_set_id:
@@ -2187,6 +2189,9 @@ def product_detail(request, slug):
             "share": share_links(request, product, page_url, cheapest),
             # Through /go/search/ so only a person's click carries our tag or campaign (go_search).
             "amazon_offer": amazon_listing,
+            # Amazon's stock when no shop we compare has it: the price box then says Amazon has it, not that it is
+            # sold out everywhere (the owner, 29 Nov 2026). Its price still stays on its own row (models.fresh).
+            "amazon_stock": amazon_listing.availability if amazon_has_it else "",
             # Each place records itself (OutboundClick.Button), so the dashboard shows which one people tap.
             "amazon_search": search_link(product, "amazon", amazon_link, "amazon_list"),
             "amazon_box": search_link(product, "amazon", amazon_link, "amazon_box"),

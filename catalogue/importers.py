@@ -2099,13 +2099,15 @@ def without_shop_name(offer, shop_name):
     return cleaned + suffix if cleaned != page and cleaned else offer.title
 
 
-def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, short=None):
+def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, short=None, covered=None):
     """Update listings from ``offers``.
 
     ``complete`` says the offers cover the shop's whole range, so anything not
     among them is out of stock there. A website read fetches PAGES_PER_READ pages
     and is not complete: its unseen products keep their last state. So does a read
     that ``short`` (a list the offers fill in as they come) says lost a page.
+    ``covered``, when given, is the products the read asked about (Amazon's, a share
+    of its known products each hour): only those can go out of stock for want of an offer.
 
     Offers match a product by barcode, or by the link of a listing that was
     added by hand for this retailer, or by a page the owner said Yes to before
@@ -2484,10 +2486,12 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
 
     # Anything the retailer no longer lists is out of stock there, once every page of the shop was read.
     if complete and not short:
-        Listing.objects.filter(retailer=retailer).exclude(product_id__in=seen_products).exclude(
-            availability=Listing.Availability.OUT_OF_STOCK
-        ).update(availability=Listing.Availability.OUT_OF_STOCK, last_checked=checked_at,
-                 changed_at=shown_change(checked_at))
+        gone = Listing.objects.filter(retailer=retailer).exclude(product_id__in=seen_products)
+        if covered is not None:
+            gone = gone.filter(product_id__in=set(covered))
+        gone.exclude(availability=Listing.Availability.OUT_OF_STOCK).update(
+            availability=Listing.Availability.OUT_OF_STOCK, last_checked=checked_at,
+            changed_at=shown_change(checked_at))
 
     return found, updated, unmatched
 
@@ -2815,6 +2819,7 @@ def closed_behind_password(retailer, error):
 def _run_import(run, retailer, feed_path, fetch, page_pause):
     fetch = retailer_fetch(retailer, fetch)
     short = []   # pages of the shop that could not be read, filled in as the offers come
+    covered = None   # the products an Amazon read asked about (amazon_offers, asked)
     try:
         if retailer.source_type == Retailer.Source.SHOPIFY:
             if not retailer.source_url:
@@ -2853,7 +2858,8 @@ def _run_import(run, retailer, feed_path, fetch, page_pause):
                 return last
             try:
                 if retailer.source_type == Retailer.Source.AMAZON:
-                    offers = amazon_offers(retailer)
+                    covered = []
+                    offers = amazon_offers(retailer, asked=covered)
                 else:
                     # Saved one by one as eBay finds them, so an interrupted run keeps its work.
                     offers = _as_import_errors(iter_ebay_offers(retailer, run=run), (EbayError,))
@@ -2862,7 +2868,8 @@ def _run_import(run, retailer, feed_path, fetch, page_pause):
         else:
             raise ImportError_("This retailer's prices are entered by hand.")
         complete = retailer.source_type not in (Retailer.Source.WEBSITE, Retailer.Source.EBAY)
-        found, updated, unmatched = apply_offers(retailer, offers, run=run, complete=complete, short=short)
+        found, updated, unmatched = apply_offers(retailer, offers, run=run, complete=complete, short=short,
+                                                 covered=covered)
         run.offers_found = found
         run.listings_updated = updated
         run.unmatched = unmatched_text(unmatched)

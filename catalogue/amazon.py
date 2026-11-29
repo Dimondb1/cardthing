@@ -341,12 +341,16 @@ def forget_other_stores(retailer):
 
 # The import ----------------------------------------------------------------------------------------------------------
 
-def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE):
+def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE, asked=None):
     """Offers from up to ``limit`` calls (RIPRAPTOR_AMAZON_DAILY_LIMIT shared over the day's runs,
     importers.AMAZON_EVERY_HOURS apart): first the products already known on Amazon, ten a call, the one refreshed
     longest ago first, with all but NEW_SHARE of the calls; then new lookups with the rest. Known products left over
     go first next time. Until 24 Nov 2026 every known product was refreshed each run whatever the limit, which a run
     every hour could not afford.
+
+    ``asked``, a list, is filled with the known products this run asked Amazon about: only those can be out of stock
+    for want of an offer (importers.apply_offers, ``covered``). Before 29 Nov 2026 a product left for the next run
+    was marked out of stock too, so an Amazon listing could say sold out while Amazon had it.
 
     ``call_api(operation, payload)`` can replace the real call in tests.
     """
@@ -375,6 +379,8 @@ def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE):
         batch = known[start:start + BATCH]
         answer = api("getItems", items_payload([p.amazon_asin for p in batch], tag))
         calls += 1
+        if asked is not None:
+            asked.extend(p.pk for p in batch)
         by_asin = {p.amazon_asin: p for p in batch}
         for item in items_of(answer, "itemsResult"):
             product = by_asin.get(item.get("asin"))

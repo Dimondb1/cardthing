@@ -1005,7 +1005,14 @@ Rip. It is shown only on its own row at the foot of the product page's
 price list (`offer_amazon.html`, `views.amazon_offer`), with the time it was
 checked, Amazon's disclaimer and the Associates statement beside it, and
 Buy on Amazon through `/go/`, for `RIPRAPTOR_AMAZON_SHOW_HOURS` (24) after
-each check; the price box's Amazon button then opens it too. Amazon is read
+each check; the price box's Amazon button then opens it too. When every shop
+we compare is sold out and Amazon has it in stock or on pre-order, the price
+box says "In stock on Amazon" (or "On pre-order at Amazon") with when Amazon
+was checked and Amazon's disclaimer, never its price, and the In stock
+instead row is left out. Each hourly read asks Amazon about a share of the
+known products; only those it asked about can go out of stock for want of
+an offer (`amazon_offers(asked=)`, `apply_offers(covered=)`), so a product
+left for a later hour keeps what Amazon last said. Amazon is read
 every hour since 24 Nov 2026 (`importers.AMAZON_EVERY_HOURS`; every 6 before),
 each run spending its hour's share of `RIPRAPTOR_AMAZON_DAILY_LIMIT` calls. To stop showing Amazon prices,
 untick Active on Amazon's shop page. RipRaptor still has price tracking and

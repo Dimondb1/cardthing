@@ -24,6 +24,19 @@ def reddit_text(cheapest, store=None):
     return copy.get(key, store=store, price=price, when=when_words(cheapest.last_checked))
 
 
+def whatsapp_text(product, cheapest, store=None):
+    """What a shared WhatsApp message says before its link: the product and its cheapest price now, as the page
+    shows it, or that prices are compared when no shop has it. It names no shop, as the Reddit text does not. The
+    owner, 30 Nov 2026: "I want a WhatsApp share button"."""
+    if cheapest is None:
+        return copy.get("product.share.whatsapp_text_none", store=store, product=product.name)
+    price = copy.get("product.share.reddit_price" if cheapest.delivery_known else "product.share.reddit_price_plus",
+                     store=store, price=f"£{cheapest.shown_price:.2f}")
+    key = ("product.share.whatsapp_text_preorder" if cheapest.availability == Listing.Availability.PREORDER
+           else "product.share.whatsapp_text")
+    return copy.get(key, store=store, product=product.name, price=price)
+
+
 # Share as post ---------------------------------------------------------------------------------------------------
 # A square picture of the product and its price, and a caption, for an Instagram post: Instagram takes no post from
 # a web page, so the phone's share sheet takes the picture and the caption goes on the clipboard (share.js). The

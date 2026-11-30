@@ -2233,6 +2233,18 @@ ENTRIES = [
           "icon on each product card, and the small heading of the Share sheet it opens."),
     Entry("product.share.title", T, "Share panel name", "Share this product",
           "Read out by screen readers for the row of logos in the Share panel."),
+    Entry("product.share.whatsapp", B, "WhatsApp logo label", "Send on WhatsApp",
+          "Read out for the WhatsApp logo in the Share panel, which opens WhatsApp with the product, its price and "
+          "the link written."),
+    Entry("product.share.whatsapp_text", T, "WhatsApp message", "{product}: {price}, the cheapest UK price right now.",
+          "What a shared WhatsApp message says before the link, which the visitor can change. {price} is the Reddit "
+          "price line (£49.99 delivered).", placeholders=("product", "price")),
+    Entry("product.share.whatsapp_text_preorder", T, "WhatsApp message, pre-order",
+          "{product}: {price}, the cheapest UK pre-order price right now.",
+          "As the WhatsApp message, when the cheapest price is a pre-order.", placeholders=("product", "price")),
+    Entry("product.share.whatsapp_text_none", T, "WhatsApp message, no price", "{product}: UK prices compared.",
+          "As the WhatsApp message, when no shop has it in stock or on pre-order, and from a product card's share "
+          "icon, which knows no price.", placeholders=("product",)),
     Entry("product.share.reddit", B, "Reddit logo label", "Post to Reddit",
           "Read out for the Reddit logo in the Share panel, which opens Reddit's post form with the link and title filled in."),
     Entry("product.share.reddit_title", T, "Reddit post title", "{product}: UK prices compared",

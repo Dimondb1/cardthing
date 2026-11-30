@@ -35,6 +35,34 @@ class ShareTests(TestCase):
         self.assertEqual(self.reddit_text(), "No UK shop we compare has it in stock right now. The link shows every UK "
                                              "shop's price and stock as it changes.")
 
+    def whatsapp_text(self):
+        share = self.client.get(self.product.get_absolute_url()).context["share"]
+        sent = urlsplit(share["whatsapp"])
+        self.assertEqual((sent.netloc, sent.path), ("wa.me", "/"))
+        return parse_qs(sent.query)["text"][0]
+
+    def test_whatsapp_opens_with_the_product_its_price_and_the_link(self):
+        # The owner, 30 Nov 2026, trying the Android app: "I want a WhatsApp share button".
+        link = ("http://testserver/products/30th-pack/?utm_source=whatsapp&utm_medium=social"
+                "&utm_campaign=product_share")
+        self.assertEqual(self.whatsapp_text(),
+                         f"30th Celebration Booster Pack: £7.98 delivered, the cheapest UK price right now. {link}")
+        self.assertNotIn("Harbour", self.whatsapp_text())      # the page compares every shop; the message names none
+        Listing.objects.filter(pk=self.listing.pk).update(availability=Listing.Availability.PREORDER)
+        self.assertIn("£7.98 delivered, the cheapest UK pre-order price right now.", self.whatsapp_text())
+        Listing.objects.filter(pk=self.listing.pk).update(availability=Listing.Availability.OUT_OF_STOCK)
+        self.assertEqual(self.whatsapp_text(), f"30th Celebration Booster Pack: UK prices compared. {link}")
+
+    def test_whatsapp_is_a_plain_link_first_in_the_panel(self):
+        html = self.client.get(self.product.get_absolute_url()).content.decode()
+        panel = html[html.index('<ul class="share-box__list"'):]
+        first = panel[panel.index("<li"):panel.index("</li>")]
+        self.assertRegex(first, r'<a class="share-box__item" href="https://wa\.me/\?text=[^"]+" target="_blank" '
+                                r'rel="noopener" aria-label="Send on WhatsApp \(opens in a new tab\)" data-share-whatsapp>'
+                                r'<span class="share-box__logo share-box__logo--whatsapp"><svg class="share-box__mark"')
+        self.assertIn('<span class="share-box__name" aria-hidden="true">WhatsApp</span>', first)
+        self.assertNotIn("hidden>", first.split(">")[0])     # there without script
+
     def test_share_sits_next_to_save_and_its_panel_works_without_script(self):
         page = self.client.get(self.product.get_absolute_url())
         self.assertContains(page, 'href="#share" aria-controls="share" data-panel-open><svg class="icon-share"')
@@ -93,6 +121,8 @@ class CardShareTests(TestCase):
                 # One sheet for the page, filled by share.js for the card tapped.
                 self.assertContains(page, "data-share-dialog", count=1)
                 self.assertContains(page, 'data-reddit-title="{product}: UK prices compared"')
+                # share.js writes the card's WhatsApp link from this and the card's address.
+                self.assertContains(page, 'data-whatsapp-text="{product}: UK prices compared."')
                 self.assertContains(page, "js/share.js")
                 # Each card carries its own post text, the product page's words for its cheapest price.
                 when = when_words(self.listing.last_checked)

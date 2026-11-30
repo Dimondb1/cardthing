@@ -1,5 +1,5 @@
 {% load sitecopy %}{# One Share sheet for a page of product cards: share.js fills it with the links of the card whose share icon was tapped and opens it. Without script (or <dialog>) a card's icon goes to its product page's Share panel instead. #}
-<dialog class="share-dialog" data-share-dialog aria-labelledby="share-dialog-name" data-reddit-title="{% copy 'product.share.reddit_title' product='{product}' %}">
+<dialog class="share-dialog" data-share-dialog aria-labelledby="share-dialog-name" data-reddit-title="{% copy 'product.share.reddit_title' product='{product}' %}" data-whatsapp-text="{% copy 'product.share.whatsapp_text_none' product='{product}' %}">
   <div class="share-dialog__head">
     <div>
       <p class="share-dialog__title">{% copy "product.share.button" %}</p>

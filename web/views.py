@@ -3502,6 +3502,9 @@ def share_links(request, product, page_url, cheapest=None):
 
     return {
         "link": page_url,
+        # WhatsApp takes one text: what it is and costs, then the link its preview is drawn from.
+        "whatsapp": "https://wa.me/?" + urlencode({
+            "text": f"{share.whatsapp_text(product, cheapest, copy.for_request(request))} {tagged('whatsapp')}"}),
         "reddit": "https://www.reddit.com/submit?" + urlencode({
             "url": tagged("reddit"), "title": text(request, "product.share.reddit_title", product=product.name),
             "text": share.reddit_text(cheapest, copy.for_request(request)),

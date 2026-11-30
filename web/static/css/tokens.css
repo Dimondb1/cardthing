@@ -173,6 +173,7 @@
 
   /* Other brands' own colours, only inside their logos in the Share panel. */
   --color-reddit: #ff4500;
+  --color-whatsapp: #25d366;
   --color-tiktok: #000000;
   --color-instagram: radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285aeb 90%);
   --color-logo-ink: #ffffff;

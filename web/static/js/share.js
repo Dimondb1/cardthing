@@ -136,6 +136,12 @@
     const reddit = { url: tagged(page, "reddit"), title: dialog.dataset.redditTitle.replace("{product}", name) };
     if (open.dataset.cardReddit) reddit.text = open.dataset.cardReddit;
     dialog.querySelector("[data-share-reddit]").href = "https://www.reddit.com/submit?" + new URLSearchParams(reddit).toString();
+    // WhatsApp takes one text: the product, and the link its preview is drawn from.
+    const whatsapp = dialog.querySelector("[data-share-whatsapp]");
+    if (whatsapp) {
+      whatsapp.href = "https://wa.me/?text=" + encodeURIComponent(
+        dialog.dataset.whatsappText.replace("{product}", name) + " " + tagged(page, "whatsapp"));
+    }
     box.querySelectorAll("[data-share-network]").forEach((item) => { item.dataset.shareCopy = tagged(page, item.dataset.shareNetwork); });
     const native = box.querySelector("[data-share-native]");
     if (native) native.dataset.shareUrl = tagged(page, "share_sheet");

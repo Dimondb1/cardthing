@@ -2089,6 +2089,26 @@ language's box, so a photo alone never holds a page, it is only noted under
 Sorted for you. Each question uses Sonnet at low effort, about a cent with the
 photo, within the same monthly limit.
 
+Claude is also shown up to eight products already on the site that the new page
+may be (`new_pages.candidates`: its game and language, its set's when it has
+one, the most words of its name and its shops' titles in common first) and
+asked whether the item is one of them. Sure, sealed and in the page's language,
+the shop's listing joins that product's page and the new page never goes up: a
+merge under Sorted for you, whose Undo puts the page up on its own. Fairly sure
+goes up as before, for the duplicate finder to offer. The owner, 30 Nov 2026, of
+three pages for one 30th Celebration deck ("Espeon ex", "Battle Deck Espeon
+ex", "Tin Battle Deck Espeon ex"): "What is Claude checking if it's letting
+this shit go".
+
+**Possible duplicates the finder now offers** (`merge_duplicates.pair_keys`).
+Those three never reached Claude: two products of one set are now also compared
+without the set's own words, so "30th" in "30th Celebration" is no differing
+number (the set's words only ever take a difference away, never make one), and
+a core key (`core_key`: the words of a name that are neither the set's nor any
+kind of product's, "espeon") pairs two names of one set whose kinds agree or
+where one names none. A pair kept from it is the one whose name says what kind
+of product it is (`keep_order`).
+
 **Pages that are not products.** The audit of 17 Nov 2026 found about ninety
 pages among the 6,847 in the sitemap that were no sealed product: places at
 shops' events, subscriptions, multi-buy offers, a deposit, Star Wars toys,

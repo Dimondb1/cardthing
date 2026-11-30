@@ -273,3 +273,106 @@ class WithoutClaudeTests(TestCase):
         product = Product.objects.get()
         self.assertTrue(product.is_active)
         self.assertFalse(NewPage.objects.exists())
+
+
+def answer_same(page, same_as, confidence="high", reason="The shop's deck is the 30th Celebration Espeon ex deck."):
+    body = json.dumps({"page": page, "verdict": "sealed", "confidence": confidence, "language": "English",
+                       "photo_language": "English", "same_as": same_as, "reason": reason})
+    return SimpleNamespace(stop_reason="end_turn", stop_details=None, model=new_pages.PAGE_MODEL, id="msg_1",
+                           content=[SimpleNamespace(type="text", text=body)], usage=usage(1200, 120))
+
+
+class AlreadyOnTheSiteTests(NewPageTests):
+    """A new page for a product already on the site. The owner, 30 Nov 2026, of three pages for one 30th Celebration
+    deck: "What is Claude checking if it's letting this shit go... I need it to be better than this"."""
+
+    def setUp(self):
+        super().setUp()
+        from .testing import make_listing, make_product, make_set
+
+        self.game = self.set.game
+        self.thirty = make_set(self.game, name="30th Celebration", slug="30th-celebration")
+        self.deck = make_product(self.thirty, name="30th Celebration Battle Deck Espeon ex", slug="espeon-deck",
+                                 product_type="deck")
+        self.umbreon = make_product(self.thirty, name="30th Celebration Battle Deck Umbreon ex", slug="umbreon-deck",
+                                    product_type="deck")
+        self.tin = make_product(self.thirty, name="30th Celebration Espeon ex Tin", slug="espeon-tin",
+                                product_type="tin")
+        self.etb = make_product(self.thirty, name="30th Celebration Elite Trainer Box", slug="thirty-etb")
+        for n, product in enumerate((self.deck, self.umbreon, self.tin, self.etb)):
+            make_listing(product, make_retailer(f"Cards & Games {n}"), price="22.48")
+
+    def espeon_page(self):
+        """The page a shop's read made for "Espeon ex" (JK Games' title, its category a deck), waiting off the site
+        for Claude as importers.create_from_offer leaves one."""
+        from .testing import make_listing, make_product
+
+        product = make_product(self.thirty, name="Espeon ex", slug=f"espeon-ex-{Product.objects.count()}",
+                               product_type="deck", is_active=False)
+        make_listing(product, self.shop, price="23.49", title="Espeon ex",
+                     url=f"https://jk.example/products/espeon-ex-{product.pk}",
+                     description="30th Celebration Battle Deck: a ready to play 60 card deck.")
+        new_pages.note_new(product, held=True)
+        return product
+
+    def test_claude_is_shown_the_likeliest_products_already_up(self):
+        self.switch_on()
+        page = self.espeon_page()
+        client, _result = self.run_pages()
+        text = next(block["text"] for block in client.sent[0]["messages"][0]["content"] if block["type"] == "text")
+        evidence = json.loads(text[len("<evidence>"):-len("</evidence>")])
+        shown = [row["name"] for row in evidence["on_site"]]
+        # Espeon's own products first; never one sharing no word with it, but for one of its kind where it has none.
+        self.assertEqual(shown[:2], ["30th Celebration Battle Deck Espeon ex", "30th Celebration Espeon ex Tin"])
+        self.assertNotIn("30th Celebration Battle Deck Umbreon ex", shown)
+        self.assertNotIn(page.name, shown)
+        self.assertEqual(evidence["on_site"][0]["key"], f"product-{self.deck.pk}")
+        self.assertEqual(evidence["on_site"][0]["cheapest_gbp"], "22.48")
+        self.assertIn('"same_as" is the key of the one the shop', client.sent[0]["system"][0]["text"])
+
+    def test_sure_it_is_one_already_up_its_shop_joins_that_page_with_undo(self):
+        self.switch_on()
+        page = self.espeon_page()
+        shop_listing = Listing.objects.get(product=page)
+        _client, result = self.run_pages(lambda key, params: answer_same(key, f"product-{self.deck.pk}"))
+        self.assertEqual((result.joined, result.published), (1, 0))
+        page.refresh_from_db()
+        self.assertFalse(page.is_active)
+        self.assertEqual(Listing.objects.get(pk=shop_listing.pk).product, self.deck)
+        self.assertEqual(page.new_page.status, NewPage.Status.SEALED)
+        self.assertIn("Already on the site as 30th Celebration Battle Deck Espeon ex", page.new_page.reason)
+        merged = CheckAnswer.objects.get(kind=CheckAnswer.Kind.MERGE)
+        self.assertEqual((merged.product, merged.other), (self.deck, page))
+        self.assertTrue(merged.why.startswith("Claude: "))
+        # The page's address leads to the deck.
+        self.assertRedirects(self.client.get(page.get_absolute_url()), self.deck.get_absolute_url(),
+                             status_code=301, fetch_redirect_response=False)
+        # Undo is the owner saying they are two products: the page goes up on its own with its shop.
+        autopilot.undo(merged)
+        page.refresh_from_db()
+        self.assertTrue(page.is_active)
+        self.assertEqual(Listing.objects.get(pk=shop_listing.pk).product, page)
+
+    def test_only_a_sure_answer_naming_a_product_it_was_shown_joins(self):
+        self.switch_on()
+        for same_as, confidence in ((f"product-{self.deck.pk}", "medium"), ("product-999999", "high"),
+                                    (f"product-{self.umbreon.pk}", "high")):
+            with self.subTest(same_as=same_as, confidence=confidence):
+                Product.objects.filter(name="Espeon ex").delete()
+                CheckAnswer.objects.all().delete()
+                page = self.espeon_page()
+                _client, result = self.run_pages(lambda key, params: answer_same(key, same_as, confidence))
+                page.refresh_from_db()
+                self.assertEqual((result.joined, result.published), (0, 1))
+                self.assertTrue(page.is_active)
+                self.assertFalse(CheckAnswer.objects.filter(kind=CheckAnswer.Kind.MERGE).exists())
+
+    def test_none_of_them_and_a_page_with_nothing_like_it_go_up_as_before(self):
+        self.switch_on()
+        page = self.read(title="Ascended Heroes Elite Trainer Box", description="Nine booster packs and sleeves.")
+        client, result = self.run_pages(lambda key, params: answer_same(key, ""))
+        self.assertEqual((result.joined, result.published), (0, 1))
+        text = next(block["text"] for block in client.sent[0]["messages"][0]["content"] if block["type"] == "text")
+        self.assertNotIn("30th Celebration", text)
+        page.refresh_from_db()
+        self.assertTrue(page.is_active)

@@ -17,6 +17,12 @@ How a new page goes:
 - Sealed, sure or fairly sure, in the language the page says: the page goes up (PUBLISH, with Undo).
 - Not sealed, sure or fairly sure: the page stays off, or comes off (NOT_SEALED, with Undo). A shop's later reads keep
   its listing on this page, so it never comes back as a new page.
+- Already on the site: Claude is also shown the products already on the site that look most like it (candidates: the
+  same game and language, its set's when it has one, the most words in common first) and says whether the item is
+  one of them. Sure, sealed and in the page's language: the shop's listing joins that product's page and the new
+  page never goes up (a merge, with Undo, on Sorted for you). The owner, 30 Nov 2026, of three pages for one 30th
+  Celebration deck ("Espeon ex", "Battle Deck Espeon ex", "Tin Battle Deck Espeon ex"): "What is Claude checking if
+  it's letting this shit go". Fairly sure goes up as before, and the duplicate finder offers the pair.
 - Anything else (unsure, not sure, another language than the page says, or an answer that could not be read RETRIES
   times) waits for the owner under New pages to check on Things to check, off the site (UNSURE).
 - The language is the shop's words' when they name one. Shops often show a stock photo of another language's box
@@ -63,7 +69,9 @@ SHOPS_SENT = 3             # the shops whose words are sent, cheapest first
 DESCRIPTION_SENT = 1200
 PICTURE_WIDTH = 640        # the shop's photo, at a size that reads the box without costing much
 PICTURE_CHARACTERS = 3 * 1600   # a picture's tokens, written as characters for judge.worst_from_characters
-PROMPT_VERSION = 3         # 3: events, subscriptions, deposits, offers and merchandise named (17 Nov 2026 audit)
+PROMPT_VERSION = 4         # 4: the products already on the site it may be (30 Nov 2026); 3: events, subscriptions,
+                           # deposits, offers and merchandise named (17 Nov 2026 audit)
+CANDIDATES = 8             # products already on the site shown beside a new page, the likeliest first
 # How a page held for its language under PROMPT_VERSION 1 begins its reason: asked again once (recheck_language_holds).
 OLD_LANGUAGE_HOLD = "Claude reads the cards as "
 CAN_ACT = ("acting", "sort_all")
@@ -76,9 +84,10 @@ SCHEMA = {
         "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
         "language": {"type": "string"},
         "photo_language": {"type": "string"},
+        "same_as": {"type": "string"},
         "reason": {"type": "string"},
     },
-    "required": ["page", "verdict", "confidence", "language", "photo_language", "reason"],
+    "required": ["page", "verdict", "confidence", "language", "photo_language", "same_as", "reason"],
     "additionalProperties": False,
 }
 
@@ -97,6 +106,7 @@ Rules:
 3. A sealed product's description often lists its contents, such as booster packs, a promo card or sleeves. That is still one sealed product.
 4. "language" is the language of the item the shop sells: English, Japanese, Korean, Simplified Chinese, Traditional Chinese, Thai, Indonesian, German, French, Italian, Spanish or Portuguese, or "unknown" when nothing shows it. Shops often show a stock photo of another language's box, so when the shop's title or description names the language, that is the item's language, unless the shop's other words say otherwise (a description naming another language, a set name only another language uses). The writing in the photo decides it only when the shop's words name no language.
 5. "photo_language" is the language of the writing on the box in the photo, from the same list, "unknown" when it cannot be read, or "none" when there is no photo.
+9. "on_site" lists products already on the site that may be this item, each with its key, name, kind, set and cheapest price. "same_as" is the key of the one the shop's item is exactly: the same product, edition, language, size and contents, however differently the shop names it ("Espeon ex" and "30th Celebration Battle Deck Espeon ex" can be one deck). It is "" when the item is none of them, or when you cannot tell. Two products of one character in one set are often different (a deck, a tin, a premium collection): name one only when the words, the photo and the price agree.
 6. Use confidence "high" only when nothing could change the answer, "medium" when you are fairly sure, "low" otherwise.
 7. "page" repeats the page's key exactly.
 8. "reason" is one plain British English sentence of at most 25 words naming what decided it, with no dashes or exclamation marks."""
@@ -106,6 +116,7 @@ Rules:
 class Result:
     asked: int = 0
     published: int = 0
+    joined: int = 0
     kept_off: int = 0
     unsure: int = 0
     released: int = 0
@@ -114,7 +125,8 @@ class Result:
     errors: list = field(default_factory=list)
 
     def summary(self):
-        text = (f"asked {self.asked}, published {self.published}, kept off {self.kept_off}, for you {self.unsure}, "
+        text = (f"asked {self.asked}, published {self.published}, joined to a page already up {self.joined}, "
+                f"kept off {self.kept_off}, for you {self.unsure}, "
                 f"put up unchecked {self.released}, spent ${self.spent / 1_000_000:.2f}")
         return f"{text}. {self.note}" if self.note else text
 
@@ -186,13 +198,57 @@ def to_check():
                      reverse=True))
 
 
+def core_words(text, product):
+    """The words of ``text`` that name a product rather than its kind, game or set ("espeon" in "30th Celebration
+    Battle Deck Espeon ex"), as the duplicate finder reads them."""
+    from .management.commands.merge_duplicates import set_words
+    from .matching import GENERIC_WORDS, naming_words
+
+    slug = product.game.slug
+    words = naming_words(text or "", slug) - GENERIC_WORDS
+    if product.product_set_id:
+        words -= set_words(product.product_set, slug)
+    return words
+
+
+def candidates(product, titles=()):
+    """The products already on the site that this new page may be, the likeliest first, at most CANDIDATES: of its
+    game and language, in its set when it has one (else any whose search words hold its first naming word), each
+    with the most words of the page's name and its shops' titles in common, then of the same kind. A candidate
+    shares a word, or, where the page has none of its own ("Elite Trainer Box"), its kind. One query."""
+    words = core_words(product.name, product) | {w for title in titles for w in core_words(title, product)}
+    found = Product.objects.for_lists().filter(game_id=product.game_id).exclude(pk=product.pk)
+    if product.product_set_id:
+        found = found.filter(product_set_id=product.product_set_id)
+    elif words:
+        found = found.filter(search_text__contains=max(words, key=len))
+    else:
+        return []
+    ours = languages.product_language(product)
+    ranked = []
+    for other in found[:400]:
+        if not languages.same(languages.product_language(other), ours):
+            continue
+        common = len(core_words(other.name, other) & words)
+        same_kind = other.product_type == product.product_type
+        if common or (not words and same_kind):
+            ranked.append((-common, not same_kind, other.name, other.pk, other))
+    return [row[-1] for row in sorted(ranked)[:CANDIDATES]]
+
+
 def evidence_for(page):
-    """What Claude is sent about a page: the page as the site made it, and each shop's own words, cheapest first."""
+    """What Claude is sent about a page: the page as the site made it, each shop's own words, cheapest first, and
+    the products already on the site it may be (candidates)."""
     product = page.product
     game = product.game.slug
-    shops = (Listing.objects.filter(product=product).exclude(retailer__source_type__in=MARKETPLACES)
-             .select_related("retailer").order_by("price", "pk")[:SHOPS_SENT])
-    return {
+    shops = list(Listing.objects.filter(product=product).exclude(retailer__source_type__in=MARKETPLACES)
+                 .select_related("retailer").order_by("price", "pk")[:SHOPS_SENT])
+    on_site = [{
+        "key": f"product-{other.pk}", "name": other.name, "kind": type_label(game, other.product_type),
+        "set": other.product_set.name if other.product_set_id else "",
+        "cheapest_gbp": f"{Decimal(str(other.lowest_price)):.2f}" if other.lowest_price is not None else "",
+    } for other in candidates(product, [listing.title for listing in shops])]
+    evidence = {
         "page": f"page-{product.pk}",
         "ours": {
             "name": product.name, "game": product.game.name, "kind": type_label(game, product.product_type),
@@ -205,6 +261,9 @@ def evidence_for(page):
             "description": (listing.description or "")[:DESCRIPTION_SENT],
         } for listing in shops],
     }
+    if on_site:
+        evidence["on_site"] = on_site
+    return evidence
 
 
 def picture_of(page):
@@ -218,7 +277,8 @@ def picture_of(page):
 def fingerprint(evidence, picture):
     """What decides the answer: the page, the shops' words and whether a photo went with them, not their prices."""
     stable = {"v": PROMPT_VERSION, "ours": evidence["ours"], "picture": bool(picture),
-              "shops": [{k: v for k, v in shop.items() if k != "price_gbp"} for shop in evidence["shops"]]}
+              "shops": [{k: v for k, v in shop.items() if k != "price_gbp"} for shop in evidence["shops"]],
+              "on_site": [(row["key"], row["name"]) for row in evidence.get("on_site", [])]}
     return hashlib.sha256(json.dumps(stable, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -260,8 +320,13 @@ def read_answer(message, evidence):
              and answer.get("verdict") in ("sealed", "not_sealed", "unsure")
              and answer.get("confidence") in ("high", "medium", "low")
              and isinstance(answer.get("language"), str) and isinstance(answer.get("photo_language"), str)
-             and isinstance(answer.get("reason"), str))
-    return (ClaudeAsk.Outcome.ANSWERED, answer) if valid else (ClaudeAsk.Outcome.INVALID, None)
+             and isinstance(answer.get("reason"), str) and isinstance(answer.get("same_as", ""), str))
+    if not valid:
+        return ClaudeAsk.Outcome.INVALID, None
+    # Only one of the products Claude was shown can be the one: anything else is none of them.
+    shown = {row["key"] for row in evidence.get("on_site", [])}
+    answer["same_as"] = answer.get("same_as", "") if answer.get("same_as", "") in shown else ""
+    return ClaudeAsk.Outcome.ANSWERED, answer
 
 
 def other_language(said, page):
@@ -289,6 +354,9 @@ def ruling(answer, page):
         language = other_language(answer["language"], page)
         if language:
             return "unsure", f"Claude reads it as {language}, and the page says {ours}"
+        if answer.get("same_as") and answer["confidence"] == "high":
+            # Already on the site: the shop's listing joins that page (act).
+            return "join", answer["same_as"]
         photo = other_language(answer.get("photo_language"), page)
         if photo:
             return "publish", f"The shop's photo shows the {photo} edition, and its words say {ours}."
@@ -311,7 +379,21 @@ def act(page, ask, action, why="", now=None):
         if fresh is None or fresh.status not in (Status.WAITING, Status.UNCHECKED) or fresh.fingerprint != page.fingerprint:
             ClaudeAsk.objects.filter(pk=ask.pk).update(action=ClaudeAsk.Action.STALE)
             return False
-        if action == "publish":
+        target = (Product.objects.filter(pk=int(why.removeprefix("product-")), is_active=True).first()
+                  if action == "join" else None)
+        if action == "join" and target is None:
+            # The page it is the same as has gone since Claude was asked: it goes up on its own instead.
+            action, why = "publish", ""
+        if action == "join":
+            from .management.commands.merge_duplicates import merge_with_undo
+
+            # Up first, so an Undo (the owner saying they are two products) leaves it on the site as its own page.
+            publish(product.pk, now)
+            product.refresh_from_db()
+            merge_with_undo(target, product, f"Claude: {reason}", ask=ask)
+            NewPage.objects.filter(pk=page.pk).update(status=Status.SEALED, decided_at=now,
+                                                      reason=judge.clean(f"Already on the site as {target.name}"))
+        elif action == "publish":
             publish(product.pk, now)
             NewPage.objects.filter(pk=page.pk).update(status=Status.SEALED, decided_at=now, reason=reason)
             CheckAnswer.objects.create(kind=CheckAnswer.Kind.PUBLISH, what=f"Put {product.name} on the site",
@@ -473,7 +555,9 @@ def run(client=None, now=None, limit=ROWS_PER_RUN):
             continue
         action, why = ruling(answer, page)
         if act(page, ask, action, why, now):
-            if action == "publish":
+            if action == "join":
+                result.joined += 1
+            elif action == "publish":
                 result.published += 1
             elif action == "keep_off":
                 result.kept_off += 1

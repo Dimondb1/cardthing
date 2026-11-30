@@ -38,7 +38,8 @@ from django.utils import timezone
 
 from catalogue.languages import CHINESE, SIMPLIFIED, name as language_name, plain, product_language
 from catalogue.matching import (
-    BOX_SIZES, KIND_MARKS, KIND_WORDS, VARIANT_WORDS, booster_kinds, chinese_code, code_key, codes_differ, contradiction,
+    BOX_SIZES, GENERIC_WORDS, KIND_MARKS, KIND_WORDS, VARIANT_WORDS, booster_kinds, chinese_code, code_key, codes_differ,
+    contradiction,
     key_text, key_words, lorcana_set_numbers_differ, marked_different, match_key, naming_words, numbers_differ, same_letters,
     same_product, set_codes, squash_key,
 )
@@ -490,9 +491,58 @@ def set_key(name, game_slug, product_set):
     return " ".join([*sorted(naming_words(name, game_slug) - set_words(product_set, game_slug)), *marks])
 
 
+def without_set(name, product_set):
+    """``name`` without its set's own name and code, for comparing two products filed under one set: "30th" in "30th
+    Celebration Battle Deck Espeon ex" is the set's, not a number that makes another product (the owner, 30 Nov
+    2026, of three pages for one Espeon ex deck: "What is Claude checking if it's letting this shit go"). The name
+    as it was when nothing else is left."""
+    import re
+
+    if product_set is None:
+        return name
+    left = name
+    for part in (product_set.name, product_set.code):
+        if part:
+            left = re.sub(rf"(?<![\w]){re.escape(part)}(?![\w])", " ", left, flags=re.I)
+    left = " ".join(left.replace(":", " ").split()).strip(" -")
+    return left or name
+
+
+def compared_names(a, b):
+    """The two products' names as a rule compares them: without their set's own words when both are filed under
+    one set, else as they are."""
+    if a.product_set_id and a.product_set_id == b.product_set_id:
+        return without_set(a.name, a.product_set), without_set(b.name, b.product_set)
+    return a.name, b.name
+
+
+def core_key(name, game_slug, product_set):
+    """For a product filed under a set: the words of its name that are neither the set's nor any kind of product's
+    ("espeon" in "Tin Battle Deck Espeon ex"), or "". One product a shop names oddly shares it with its own page:
+    "Espeon ex", "Battle Deck Espeon ex" and "Tin Battle Deck Espeon ex" were three pages for one 30th Celebration
+    deck. It only points at a pair, and only when the two names' kinds of product agree or one names none."""
+    if product_set is None:
+        return ""
+    words = naming_words(name, game_slug) - set_words(product_set, game_slug) - GENERIC_WORDS
+    return " ".join(sorted(words))
+
+
+def kind_marks(name, game_slug):
+    return {mark for mark, pattern in KIND_MARKS if pattern.search(key_text(name, game_slug))}
+
+
+def kinds_agree(a, b, game_slug):
+    """Whether two names' kinds of product can be one: one names none, or they share one ("Tin Battle Deck" and
+    "Battle Deck" both say deck; "Tin" and "Battle Deck" do not)."""
+    first, second = kind_marks(a, game_slug), kind_marks(b, game_slug)
+    return not first or not second or bool(first & second)
+
+
 # Keys that only point at a pair: the two names must also agree on everything the hourly merge checks, and on
 # their size and wrapping, before the pair is offered.
-POINTING_KEYS = {"code", "set", "set_ex", "stems"}
+POINTING_KEYS = {"code", "set", "set_ex", "stems", "core"}
+# Of those, the keys of one set: its two products' names are compared without the set's own words.
+SET_KEYS = {"set", "set_ex", "core"}
 # The letters of each word a stem key keeps: enough to tell words apart, few enough that a shop's slip or plural
 # ("Hero's United", "Heroes Unite") falls on the same stem.
 STEM = 4
@@ -546,7 +596,24 @@ def pair_keys(product, language):
         keys.append(("set", product.product_set_id, family, in_set))
         if slug == "pokemon" and in_set:
             keys.append(("set_ex", product.product_set_id, family, " ".join(w for w in in_set.split() if w != "ex")))
+        keys.append(("core", product.product_set_id, family, core_key(product.name, slug, product.product_set)))
     return [key for key in keys if key[-1]]
+
+
+def pair_offered(kind, a, b):
+    """Whether two products a key of ``kind`` groups are offered as a pair: a key that only points needs the two
+    names to agree on every point a rule checks (points_at_one_product), a set's own key without the set's words,
+    and the core key their kinds of product to agree too."""
+    if kind not in POINTING_KEYS:
+        return True
+    slug = a.game.slug
+    if kind == "core" and not kinds_agree(a.name, b.name, slug):
+        return False
+    if points_at_one_product(a.name, b.name, slug):
+        return True
+    # The set's own words only ever take a difference away ("30th" is the set's), never make one.
+    first, second = compared_names(a, b) if kind in SET_KEYS else (a.name, b.name)
+    return (first, second) != (a.name, b.name) and points_at_one_product(first, second, slug)
 
 
 def points_at_one_product(a, b, game_slug):
@@ -558,10 +625,13 @@ def points_at_one_product(a, b, game_slug):
 
 
 def keep_order(product, language):
-    """Which of two products to keep: most listings, then one whose name says its language in words (the
-    page then says it too), then one with an image, then the shortest name. Needs ``listing_total``."""
-    return (-product.listing_total, not says_language(product.name, language), not product.image,
-            not product.image_url, len(product.name), product.pk)
+    """Which of two products to keep: most listings, then one whose name says what kind of product it is ("Espeon
+    ex" kept over "30th Celebration Battle Deck Espeon ex" left the page saying nothing of a deck), then one whose
+    name says its language in words (the page then says it too), then one with an image, then the shortest name.
+    Needs ``listing_total``."""
+    return (-product.listing_total, not kind_marks(product.name, product.game.slug),
+            not says_language(product.name, language), not product.image, not product.image_url, len(product.name),
+            product.pk)
 
 
 def shown_products():
@@ -590,8 +660,7 @@ def duplicate_pairs(products=None):
                 pair = (first, second)
                 if pair in pairs and pairs[pair]:
                     continue
-                a, b = by_pk[first], by_pk[second]
-                pairs[pair] = kind not in POINTING_KEYS or points_at_one_product(a.name, b.name, a.game.slug)
+                pairs[pair] = pair_offered(kind, by_pk[first], by_pk[second])
     found = []
     for (first, second), offered in pairs.items():
         if not offered:
@@ -624,8 +693,7 @@ def share_a_key(a, b):
     """Whether duplicate_pairs pairs these two products (with game and set loaded), whatever their shops say."""
     first = set(pair_keys(a, product_language(a)))
     common = [key for key in pair_keys(b, product_language(b)) if key in first]
-    return any(kind not in POINTING_KEYS or points_at_one_product(a.name, b.name, a.game.slug)
-               for kind, *_ in common)
+    return any(pair_offered(kind, a, b) for kind, *_ in common)
 
 
 def game_slug_of(product):
@@ -638,9 +706,24 @@ def game_slug_of(product):
 
 def why_not_merge(keep, other, apart=frozenset()):
     """Why two products a key groups must not be merged without a person or Claude, or "" when it is safe.
-    ``apart`` holds the pairs the owner said are not the same (checks.kept_apart)."""
+    ``apart`` holds the pairs the owner said are not the same (checks.kept_apart).
+
+    Two products of one set are also compared without the set's own words, and a difference only the set's words
+    made is none: "30th" in "30th Celebration Battle Deck Espeon ex" is the set's, not another product's number.
+    The set's words never make a difference that was not there."""
     if frozenset((keep.pk, other.pk)) in apart:
         return "you said they are not the same"
+    why = names_conflict(keep, other)
+    if why and getattr(keep, "product_set_id", None) and keep.product_set_id == other.product_set_id:
+        first, second = compared_names(keep, other)
+        if (first, second) != (keep.name, other.name) and identifying(key_words(first, game_slug_of(keep))) \
+                and identifying(key_words(second, game_slug_of(keep))):
+            return names_conflict(_named(keep, first), _named(other, second))
+    return why
+
+
+def names_conflict(keep, other):
+    """What in two products' names says they are two products, or ""."""
     if lorcana_set_numbers_differ(keep.name, other.name, game_slug_of(keep)):
         # Before the letters: they leave Lorcana's set numbers out as the keys do.
         return "their set numbers differ"
@@ -662,6 +745,17 @@ def why_not_merge(keep, other, apart=frozenset()):
     if why:
         return f"their names differ: {why}"
     return ""
+
+
+def _named(product, name):
+    """``product`` as why_not_merge reads it, with ``name`` in place of its own (a light copy, never saved)."""
+    if name == product.name:
+        return product
+    from copy import copy
+
+    named = copy(product)
+    named.name = name
+    return named
 
 
 class Command(BaseCommand):
@@ -764,10 +858,13 @@ def certainty(keep, other):
         return DIFFERENT
     if keep.product_type != other.product_type:
         return POSSIBLE
-    if merge_key(keep.name, keep.game.slug) == merge_key(other.name, other.game.slug) and merge_key(keep.name, keep.game.slug):
-        return CERTAIN
-    if same_letters(keep.name, other.name, keep.game.slug):
-        return CERTAIN
-    if loose_key(keep.name, keep.game.slug) == loose_key(other.name, other.game.slug) and loose_key(keep.name, keep.game.slug):
-        return LIKELY
+    slug = keep.game.slug
+    # As they are, then for two products of one set without the set's own words, as why_not_merge compares them.
+    for first, second in dict.fromkeys([(keep.name, other.name), compared_names(keep, other)]):
+        if merge_key(first, slug) == merge_key(second, slug) and merge_key(first, slug):
+            return CERTAIN
+        if same_letters(first, second, slug):
+            return CERTAIN
+        if loose_key(first, slug) == loose_key(second, slug) and loose_key(first, slug):
+            return LIKELY
     return POSSIBLE

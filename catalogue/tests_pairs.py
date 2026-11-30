@@ -427,3 +427,52 @@ class UndoableMergeTests(PairBase):
         self.assertContains(response, "is its own product again")
         self.assertTrue(Product.objects.get(pk=last.other_id).is_active)
         self.assertFalse(judge.too_many_undone(timezone_now()))
+
+
+class OneDeckThreePagesTests(PairBase):
+    """Three pages for one 30th Celebration deck on the set's page, none of them offered as a pair, so Claude never
+    saw them (the owner, 30 Nov 2026: "What is Claude checking if it's letting this shit go... I need it to be better
+    than this"). "30th" in the set's name counted as a number that differed, "Espeon ex" named no kind of product to
+    pair on, and "Tin Battle Deck" had one more."""
+
+    def setUp(self):
+        super().setUp()
+        self.thirty = make_set(self.game, name="30th Celebration", slug="30th-celebration")
+        self.deck = self.named("30th Celebration Battle Deck Espeon ex", self.thirty, "deck")
+
+    def test_every_page_of_the_deck_is_offered_beside_it(self):
+        short = self.named("Battle Deck Espeon ex", self.thirty, "deck")
+        bare = self.named("Espeon ex", self.thirty, "deck")
+        tinned = self.named("Tin Battle Deck Espeon ex", self.thirty, "tin")
+        pairs = self.pairs()
+        for page in (short, bare, tinned):
+            self.assertIn(frozenset((self.deck.pk, page.pk)), pairs, page.name)
+        # The set's "30th" is no differing number: a pair of one name with and without the set's is certain.
+        from .management.commands.merge_duplicates import CERTAIN, certainty, why_not_merge
+
+        self.assertEqual(why_not_merge(self.deck, short), "")
+        self.assertEqual(certainty(self.deck, short), CERTAIN)
+
+    def test_the_sets_other_products_are_never_offered_with_it(self):
+        others = [self.named(name, self.thirty, kind) for name, kind in (
+            ("30th Celebration Battle Deck Umbreon ex", "deck"), ("30th Celebration Espeon ex Premium Collection",
+                                                                   "collection_box"),
+            ("30th Celebration Elite Trainer Box", "elite_trainer_box"), ("30th Celebration Booster Bundle", "bundle"),
+            ("30th Celebration Espeon ex Tin", "tin"))]
+        pairs = self.pairs()
+        for other in others:
+            self.assertNotIn(frozenset((self.deck.pk, other.pk)), pairs, other.name)
+
+    def test_a_number_that_is_not_the_sets_still_makes_two_products(self):
+        two = self.named("30th Celebration Battle Deck Espeon ex Vol 2", self.thirty, "deck")
+        self.assertNotIn(frozenset((self.deck.pk, two.pk)), self.pairs())
+
+    def test_claude_sure_they_are_one_merges_them_and_the_deck_keeps_every_shops_price(self):
+        bare = self.named("Espeon ex", self.thirty, "deck")
+        listings = Listing.objects.count()
+        self.switch_on()
+        self.ask(lambda key, params: reply(key, "same", confidence="high"))
+        bare.refresh_from_db()
+        self.assertFalse(bare.is_active)
+        self.assertEqual(Listing.objects.filter(product=self.deck).count(), 2)
+        self.assertEqual(Listing.objects.count(), listings)

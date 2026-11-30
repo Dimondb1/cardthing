@@ -383,6 +383,17 @@
       if (sheet.hidden) open();
       else close();
     });
+    // Another button on the page that opens Ask Rip (a guide's Ask Rip box): it only ever opens him, and beside the
+    // page, where he may be open already, it puts the cursor in his box.
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ask-also]"), function (also) {
+      also.addEventListener("click", function (event) {
+        event.preventDefault();
+        if (wide && wide.matches) {
+          if (!beside()) openBeside(true);
+          box.focus();
+        } else if (sheet.hidden) open();
+      });
+    });
     Array.prototype.forEach.call(sheet.querySelectorAll("[data-ask-close]"), function (closer) {
       closer.addEventListener("click", function () {
         if (beside()) closeBeside();

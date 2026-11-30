@@ -5928,6 +5928,20 @@ which. Each guide also has its own 1200 by 630 share image (`SHARE`) for link
 previews; one uploaded in Admin (Search and sharing) is used in its place.
 The checklist has no pictures.
 
+**Ask Rip and the price ratings** (the owner, 30 Nov 2026: "It doesn't mention
+ask rip ... Or it doesn't have our price ratings badges"). Both are put in by
+the site, so a guide written in Admin has them with nothing retyped. Under
+each guide's list of questions a box says what Rip does
+(`guides/includes/ask_rip.html`), shown wherever the header has Ask; its
+button opens him as the header's does (`data-ask-also` in `ask-input.js`) and
+is a link to the Find page without script. It asks him nothing. The key to the
+Price check's five ratings (`guides/includes/rating_key.html`,
+`views.rating_key`) draws the chips with the part every card uses and takes
+its percentages from `catalogue/fair_price.py`. It sits once a guide: where
+the guide has its Fair Price Checker, else under the first price cards that
+carry a rating, and in the comparing guide's RRP question, whose example also
+shows its product's own rating (never High price, beside a named shop).
+
 **The comparing guide's examples** (`guides/compare.py`) name the product most
 UK shops have in stock, never the cheapest of its kind, which is too often
 something filed wrongly; its single pack is from the box's own set. Amazon's

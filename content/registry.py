@@ -2879,8 +2879,9 @@ ENTRIES = [
           "Under the RRP in the price check sheet when it is the one Claude found on the publisher's site or a UK "
           "shop's page.", placeholders=("source",)),
     Entry("product.fair.rrp_basis", T, "Price check: RRP basis",
-          "A price more than 15% over the RRP is never called fair, whatever else it is measured against.",
-          "At the foot of the price check sheet when the product has an RRP."),
+          "A price more than {percent}% over the RRP is never called fair, whatever else it is measured against.",
+          "At the foot of the price check sheet when the product has an RRP. {percent} is the Price check's own "
+          "share (25 since 16 Nov 2026; the sentence said 15 until 30 Nov).", placeholders=("percent",)),
     Entry("product.fair.how", T, "Price check: how to read it",
           "More bars mean a better price. Green is a good price, grey is about usual, yellow is dearer than "
           "usual.",
@@ -6260,6 +6261,41 @@ ENTRIES = [
     Entry("guides.compare.marketplaces.now_amazon", T, "Comparing guide: Amazon prices counted",
           "Amazon prices in the comparison right now: {amazon}, each labelled as Amazon's.",
           "After it, while Amazon prices are in the comparison and no eBay price is.", placeholders=("amazon",)),
+    Entry("guides.compare.rrp.check", T, "Comparing guide: the example's rating", "Its Price check today:",
+          "Under the RRP example, before the product's own Price check chip as its page shows it now.", optional=True),
+    Entry("guides.ratings.title", H, "Guides: price ratings heading", "What the price ratings mean",
+          "Heading of the key to the Price check's five ratings, in the comparing guide and where a guide checks a "
+          "price."),
+    Entry("guides.ratings.intro", T, "Guides: price ratings introduction",
+          "The Price check rates a product's cheapest delivered price today against its usual UK price: the average "
+          "of the cheapest delivered price we recorded each day.",
+          "Under the heading of the price ratings key, above the five ratings."),
+    Entry("guides.ratings.lowest", T, "Guides: what Lowest yet means",
+          "At or below the lowest price we have recorded for it.",
+          "Beside the Lowest yet chip in the price ratings key. {good} and {high} are the Price check's own shares.",
+          placeholders=("good", "high")),
+    Entry("guides.ratings.good", T, "Guides: what Good price means",
+          "At least {good}% under its usual price, or close to its lowest.",
+          "Beside the Good price chip in the price ratings key.", placeholders=("good", "high")),
+    Entry("guides.ratings.fair", T, "Guides: what Fair price means", "Within {good}% of its usual price.",
+          "Beside the Fair price chip in the price ratings key.", placeholders=("good", "high")),
+    Entry("guides.ratings.above", T, "Guides: what Above average means", "Up to {high}% over its usual price.",
+          "Beside the Above average chip in the price ratings key.", placeholders=("good", "high")),
+    Entry("guides.ratings.high", T, "Guides: what High price means", "More than {high}% over its usual price.",
+          "Beside the High price chip in the price ratings key.", placeholders=("good", "high")),
+    Entry("guides.ratings.note", T, "Guides: price ratings small print",
+          "A price well over the RRP is never rated fair or better. No rating means we do not have enough prices for "
+          "the product yet.",
+          "The last line of the price ratings key."),
+    Entry("guides.ask.title", H, "Guides: Ask Rip heading", "Not sure? Ask Rip",
+          "Heading of the Ask Rip box under a guide's list of questions."),
+    Entry("guides.ask.text", T, "Guides: Ask Rip text",
+          "Rip is RipRaptor's shopping assistant. Say what you want in your own words, such as Pikachu gifts under "
+          "£30, and he opens the matching list. On any product page, ask him what is inside, whether the price is "
+          "good or whether to buy now or wait. It is free, with nothing to sign up for.",
+          "Under the heading of a guide's Ask Rip box. Say only what Rip does."),
+    Entry("guides.ask.button", B, "Guides: Ask Rip button", "Ask Rip",
+          "The button of a guide's Ask Rip box: opens Ask Rip, as the header's Ask does."),
     Entry("guides.figure.delivered.alt", T, "Guide picture, delivered price: what it shows",
           "Shop A has the lower price on its page but charges more for delivery. Shop B costs less once delivery is "
           "added, so Shop B is the cheapest delivered.",

@@ -83,6 +83,19 @@ def price_cards(product_ids):
     return found
 
 
+def rating_key(store):
+    """The five Price check ratings, best first, each with what it means: [{"card_check", "means"}]. ``card_check``
+    is the rating as a fair_price.Verdict, named as a product names its own, so the chip is drawn by the part every
+    card uses (fair_card.html, which takes anything with a card_check). The shares in the meanings are the Price
+    check's own (fair_price.GOOD and HIGH), so the key cannot disagree with the chips. No query."""
+    from catalogue import fair_price
+
+    shares = {"good": f"{float(fair_price.GOOD * 100):g}", "high": f"{float(fair_price.HIGH * 100):g}"}
+    return [{"card_check": fair_price.Verdict(band, None),
+             "means": copy.get(f"guides.ratings.{fair_price.KEYS[band]}", store=store, **shares)}
+            for band in sorted(fair_price.KEYS, reverse=True)]
+
+
 def box_card(request, section):
     """(title, [sentences]) for a section's "What is in the box" card, from the product type's own explainer
     (the one product pages show), or None."""
@@ -118,10 +131,18 @@ def shown_sections(request, guide):
         section.cards.sort(key=lambda product: product.name)
         section.box = box_card(request, section)
         section.source_list, _ = text.sources_in(section.sources)
-    figures.place(guide, sections, copy.for_request(request))
+    store = copy.for_request(request)
+    figures.place(guide, sections, store)
     for section in sections:
+        section.ratings = None
         if section.figure_place == figures.LIST:
             section.body_lead, section.body_rest = text.body_parts(section.body)
+    # What the ratings on the price cards mean, once: where the guide checks a price (its Fair Price Checker), else
+    # under the first cards that carry one.
+    keyed = (next((section for section in sections if section.show_checker), None)
+             or next((section for section in sections if any(card.guide_check for card in section.cards)), None))
+    if keyed is not None:
+        keyed.ratings = rating_key(store)
     return sections
 
 
@@ -204,7 +225,7 @@ def compare_sections(request, found):
     def delivery_words(cost):
         return say("delivery.charge", charge=gbp(cost)) if cost else say("delivery.free")
 
-    numbers, live = {}, {}
+    numbers, live, rated = {}, {}, {}
     delivery = found["delivery"]
     charges = []
     if delivery["free"]:
@@ -267,6 +288,12 @@ def compare_sections(request, found):
             sentence += " " + say("rrp.history", days=compare_data.HISTORY_DAYS, low=gbp(example["low"]),
                                   high=gbp(example["high"]))
         live["rrp"] = linked(sentence, marker, example["product"])
+        # The example's own rating, as its page shows it now: the product, for fair_card.html to draw its chip.
+        # Never "High price" here, beside a named shop: the owner's rule keeps that word from a shop that pays a
+        # commission, and the example does not know which do.
+        check = example["product"].price_check
+        if check is not None and check.key != "high":
+            rated["rrp"] = example["product"]
     if found["language"]:
         example = found["language"]
         english, japanese = example["english"], example["japanese"]
@@ -287,7 +314,9 @@ def compare_sections(request, found):
     return {
         "sections": [{"anchor": name, "question": say(f"{name}.q"), "short": say(f"{name}.short"),
                       "body": say(f"{name}.body"), "numbers": numbers.get(name, ""), "live": live.get(name, ""),
-                      "figure": figures.figure(name, store, eager=not n) if name in figures.COMPARE else None}
+                      "figure": figures.figure(name, store, eager=not n) if name in figures.COMPARE else None,
+                      "ratings": rating_key(store) if name == "rrp" else None,
+                      "rated": rated.get(name)}
                      for n, name in enumerate(compare_data.SECTIONS)],
         "checked": stamp(found["checked"]) if found["checked"] else "",
     }

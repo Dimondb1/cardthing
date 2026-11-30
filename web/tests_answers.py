@@ -447,7 +447,10 @@ class CompareGuideTests(AnswersCase):
         html = self.page(GUIDE)
         self.assertEqual(len(re.findall(r'<section class="guide-section"', html)), 7)
         self.assertNotIn("guide-live", html)
-        self.assertNotIn("£", shown_text(section(html, '<article class="guide"', "</article>")))
+        # No price anywhere in the guide's own words. Its Ask Rip box, when the header has Ask, names a budget as
+        # something to ask him ("under £30"): what a reader might type, not a price of anything.
+        article = re.sub(r"<aside\b.*?</aside>", "", section(html, '<article class="guide"', "</article>"), flags=re.S)
+        self.assertNotIn("£", shown_text(article))
         (article,) = of_type(html, "Article")
         self.assertEqual(article["dateModified"], "2026-11-09")
 

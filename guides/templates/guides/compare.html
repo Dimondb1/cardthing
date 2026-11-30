@@ -18,6 +18,7 @@
     <h2 id="jump-title" class="guide-jump__title">{% copy "guides.jump" %}</h2>
     <ol class="guide-jump__list">{% for section in sections %}<li><a href="#{{ section.anchor }}">{{ section.question }}</a></li>{% endfor %}</ol>
   </nav>
+  {% include "guides/includes/ask_rip.html" %}
 
   {% for section in sections %}
   <section class="guide-section" id="{{ section.anchor }}" aria-labelledby="{{ section.anchor }}-title">
@@ -32,10 +33,12 @@
       {% if section.numbers %}<p>{{ section.numbers }}</p>{% endif %}
       {% if section.anchor == "rrp" %}<p><a href="{% url 'web:fair_price' %}">{% copy "guides.checker.title" %}</a></p>{% endif %}
     </div>
+    {% if section.ratings %}{% include "guides/includes/rating_key.html" with ratings=section.ratings %}{% endif %}
     {% if section.live %}
     <div class="guide-box guide-live">
       <p class="eyebrow">{% copy "guides.compare.live" %}</p>
       <p>{{ section.live }}</p>
+      {% if section.rated %}<p class="fair-key__now">{% copy "guides.compare.rrp.check" %} {% include "web/includes/fair_card.html" with product=section.rated %}</p>{% endif %}
     </div>
     {% endif %}
   </section>

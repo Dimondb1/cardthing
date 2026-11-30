@@ -1,0 +1,11 @@
+{% load sitecopy %}{# Ask Rip in a guide, under its list of questions (the owner, 30 Nov 2026, of the guides: "It doesn't mention ask rip, it's such a useful element"): what he does, and a button that opens him as the header's Ask does (ask-input.js, data-ask-also; without script it is a link to the Find page). Shown wherever the header has Ask. Nothing is asked until the reader asks. #}
+{% if find_link %}
+<aside class="checker-panel checker-panel--inline" aria-labelledby="guide-ask-title">
+  <h2 id="guide-ask-title" class="checker-panel__title">{% copy "guides.ask.title" %}</h2>
+  <p class="checker-panel__intro">{% copy "guides.ask.text" %}</p>
+  <p class="button-row">
+    <a class="button" href="{% url 'web:find' %}" data-ask-also>{% copy "guides.ask.button" %}</a>
+    <a class="button button--quiet" href="{% url 'web:ask_rip_about' %}">{% copy "product.ask.howto" %}</a>
+  </p>
+</aside>
+{% endif %}

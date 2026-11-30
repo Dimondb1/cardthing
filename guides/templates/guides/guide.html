@@ -27,6 +27,7 @@
     {% if guide.checklist_items %}<p class="guide-jump__checklist"><a class="button button--quiet button--small" href="{% url 'web:guide_checklist' guide.slug %}">{% copy "guides.checklist.link" %}</a></p>{% endif %}
   </nav>
   {% endif %}
+  {% include "guides/includes/ask_rip.html" %}
 
   {% for section in sections %}
   <section class="guide-section" id="{{ section.anchor }}" aria-labelledby="{{ section.anchor }}-title">
@@ -57,6 +58,7 @@
       <ul class="guide-cards">{% for product in section.cards %}{% include "guides/includes/price_card.html" %}{% endfor %}</ul>
     </div>
     {% endif %}
+    {% if section.ratings %}{% include "guides/includes/rating_key.html" with ratings=section.ratings %}{% endif %}
     {% if section.show_checker %}
     <div class="checker-panel checker-panel--inline">
       <h3 class="checker-panel__title">{% copy "guides.checker.title" %}</h3>

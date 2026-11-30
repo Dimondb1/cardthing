@@ -103,6 +103,11 @@ class Verdict:
         return KEYS[self.band]
 
     @property
+    def rrp_leeway(self):
+        """How far over its RRP a price may be, as a whole percentage, before it is never called fair (RRP_FAIR)."""
+        return int((RRP_FAIR - 1) * 100)
+
+    @property
     def signal(self):
         """The Price check's four signal bars, shortest first, each lit or not: all four for the lowest yet, one
         fewer for each band dearer, none for a high price."""

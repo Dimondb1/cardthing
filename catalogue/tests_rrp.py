@@ -140,7 +140,9 @@ class PriceCheckTests(TestCase):
         fair_price.refresh_bands()
         html = self.client.get(product.get_absolute_url()).content.decode()
         self.assertIn("Given by 2 UK shops", html)
-        self.assertIn("A price more than 15% over the RRP is never called fair", html)
+        # The share is the Price check's own (fair_price.RRP_FAIR): the sentence said 15% for a fortnight after it
+        # became 25%.
+        self.assertIn("A price more than 25% over the RRP is never called fair", html)
 
 
 @override_settings(RIPRAPTOR_SITE_URL="https://ripraptor.com")

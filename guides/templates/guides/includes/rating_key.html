@@ -1,0 +1,8 @@
+{% load sitecopy %}{# What each Price check rating means (guides/views.rating_key): the five chips products carry across the site (fair_card.html), best first, each with its meaning, so a guide's reader knows the chip on a price card. The owner, 30 Nov 2026, of the guides: "it doesn't have our price ratings badges". Takes ratings. #}
+<div class="guide-box fair-key">
+  <h3 class="guide-box__title">{% copy "guides.ratings.title" %}</h3>
+  <p>{% copy "guides.ratings.intro" %}</p>
+  <dl class="fair-key__list">{% for rating in ratings %}<dt>{% include "web/includes/fair_card.html" with product=rating %}</dt><dd>{{ rating.means }}</dd>{% endfor %}</dl>
+  {% copy "product.fair.how" as how %}{% if how %}<p>{{ how }}</p>{% endif %}
+  <p>{% copy "guides.ratings.note" %}</p>
+</div>

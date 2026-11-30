@@ -34,11 +34,16 @@
       {% if section.anchor == "rrp" %}<p><a href="{% url 'web:fair_price' %}">{% copy "guides.checker.title" %}</a></p>{% endif %}
     </div>
     {% if section.ratings %}{% include "guides/includes/rating_key.html" with ratings=section.ratings %}{% endif %}
+    {% if section.example %}
+    <div class="guide-prices">
+      <h3 class="guide-prices__title">{% copy "guides.ratings.example" %}</h3>
+      <ul class="guide-cards">{% include "guides/includes/price_card.html" with product=section.example worked=True %}</ul>
+    </div>
+    {% endif %}
     {% if section.live %}
     <div class="guide-box guide-live">
       <p class="eyebrow">{% copy "guides.compare.live" %}</p>
       <p>{{ section.live }}</p>
-      {% if section.rated %}<p class="fair-key__now">{% copy "guides.compare.rrp.check" %} {% include "web/includes/fair_card.html" with product=section.rated %}</p>{% endif %}
     </div>
     {% endif %}
   </section>

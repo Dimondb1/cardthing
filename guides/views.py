@@ -57,13 +57,35 @@ def guide_or_404(request, slug):
     return guide
 
 
-def price_cards(product_ids):
+EXAMPLES_TRIED = 6   # the best placed products looked at for an example at a good price
+
+
+def why_line(store, check, item_price=None):
+    """Why a price card has its rating, as one line: "Good price: £2.40 under its usual price of £31.90." (fair_price
+    .why), or "" for a rating with nothing to say it by. The owner, 30 Nov 2026, of a £39.98 bundle marked High price
+    with no reason given: "Don't just bang a high price label on it ... annotate the price"."""
+    from catalogue import fair_price
+    from web.templatetags.ripraptor import gbp
+
+    said = fair_price.why(check, item_price)
+    if said is None:
+        return ""
+    return copy.get(f"guides.why.{said.basis}.{said.side}", store=store,
+                    rating=copy.get(f"product.fair.verdict_{check.key}", store=store),
+                    price=gbp(said.price), against=gbp(said.against), gap=gbp(said.gap), percent=said.percent)
+
+
+def price_cards(product_ids, store=None):
     """{product id: product} with what a guide's price card shows: the cheapest delivered price now at a UK shop
     we track (guide_cheapest, in stock first), how many have it in stock (guide_in_stock), when the prices were
-    checked (guide_checked) and the stored Price check (guide_check). Two queries, however many cards."""
+    checked (guide_checked), the Price check of that price with its figures (guide_fair, a fair_price.Verdict, worked
+    out for the price the card shows), the rating the card may show (guide_check) and why it has it (guide_why).
+    Seven queries at most, however many cards."""
+    from catalogue import fair_price
+
     if not product_ids:
         return {}
-    found = {}
+    found, prices = {}, {}
     for product in (Product.objects.for_lists().filter(pk__in=list(product_ids))
                     .prefetch_related(buyable_prefetch())):
         uk = [listing for listing in product.offers if listing.retailer.source_type not in MARKETPLACES
@@ -74,13 +96,83 @@ def price_cards(product_ids):
         product.guide_preorder = bool(cheapest) and not in_stock
         product.guide_in_stock = len({listing.retailer_id for listing in in_stock})
         product.guide_checked = max((listing.last_checked for listing in uk), default=None)
-        check = product.price_check if cheapest else None
+        product.guide_offer = cheapest
+        if cheapest is not None:
+            prices[product.pk] = (cheapest.delivered_price, cheapest.price)
+        found[product.pk] = product
+    checks = fair_price.verdicts(list(found.values()), prices)
+    for product in found.values():
+        check = product.guide_fair = checks.get(product.pk)
         # As everywhere: never "High price" beside a shop that pays a commission.
-        if check is not None and check.key == "high" and cheapest.retailer.pays_commission:
+        if check is not None and check.key == "high" and product.guide_offer.retailer.pays_commission:
             check = None
         product.guide_check = check
-        found[product.pk] = product
+        product.guide_why = why_line(store, check, prices[product.pk][1]) if check is not None else ""
     return found
+
+
+def dear(product):
+    """Whether a card's price is dearer than usual (Above average or High price, shown or not)."""
+    from catalogue import fair_price
+
+    return product.guide_fair is not None and product.guide_fair.band <= fair_price.ABOVE
+
+
+def good_example(store, like=None, skip=()):
+    """A product at a good price that is easy to explain, as a price card (price_cards), or None: one rated Good
+    price or Lowest yet against its own usual price, in stock at the most UK shops (two at least), in one of its
+    game's sets. ``like`` is a product whose game, type and language it must share (the one it stands in for);
+    without it, any English boxed product. Not one of ``skip``. The stored rating finds the few to look at, and the
+    card's own rating, worked out for the price it shows, decides. Eight queries at most.
+
+    The owner, 30 Nov 2026: "pick one with a good price on it and explain the price ... Just try and pick another
+    product that is easier to explain"."""
+    from django.db.models import Count, Q
+
+    from catalogue import fair_price
+
+    wanted = Product.objects.active().filter(
+        price_band__in=(fair_price.GOOD_PRICE, fair_price.LOWEST), price_basis__in=(fair_price.RECORD, fair_price.BOTH),
+        product_set__isnull=False, game__is_active=True)
+    if like is not None:
+        wanted = wanted.filter(game=like.game_id, product_type=like.product_type, language=like.language)
+    else:
+        wanted = wanted.filter(language="", product_type__in=compare_data.KINDS)
+    in_stock = Q(listings__in=Listing.objects.buyable().filter(
+        availability=Listing.Availability.IN_STOCK, delivery_known=True, sanity=Listing.Sanity.OK)
+        .exclude(retailer__source_type__in=MARKETPLACES))
+    ids = list(wanted.exclude(pk__in=list(skip)).order_by()
+               .annotate(shops=Count("listings__retailer", filter=in_stock, distinct=True))
+               .filter(shops__gte=fair_price.MIN_SHOPS).order_by("-shops", "pk").values_list("pk", flat=True)[:EXAMPLES_TRIED])
+    cards = price_cards(ids, store)
+    for pk in ids:
+        product = cards.get(pk)
+        check = product.guide_check if product is not None else None
+        if check is None or product.guide_preorder or check.band < fair_price.GOOD_PRICE:
+            continue
+        said = fair_price.why(check, product.guide_offer.price)
+        if said is not None and said.basis == fair_price.RECORD:
+            return product
+    return None
+
+
+def worked_examples(section, store, shown):
+    """Make the price cards of the section that explains the ratings its worked examples: a card dearer than usual
+    gives its place to a product of the same kind at a good price (good_example) when there is one, so the rating
+    explained is one a shopper is glad to see, and a section with no card gains one. Each then shows its figures
+    (price_card.html, ``worked``). ``shown`` is every product on the page already."""
+    cards = []
+    for product in section.cards:
+        swap = good_example(store, like=product, skip=shown) if dear(product) else None
+        if swap is not None:
+            shown.add(swap.pk)
+        cards.append(swap or product)
+    if not cards:
+        example = good_example(store, skip=shown)
+        if example is not None:
+            cards.append(example)
+    section.cards = cards
+    section.worked = True
 
 
 def rating_key(store):
@@ -120,7 +212,8 @@ def shown_sections(request, guide):
     wanted = defaultdict(list)
     for section_id, product_id in through:
         wanted[section_id].append(product_id)
-    cards = price_cards({product_id for ids in wanted.values() for product_id in ids})
+    store = copy.for_request(request)
+    cards = price_cards({product_id for ids in wanted.values() for product_id in ids}, store)
     for section, anchor in zip(sections, text.anchors([section.question for section in sections])):
         section.anchor = anchor
         section.body_html = text.body_html(section.body)
@@ -131,10 +224,9 @@ def shown_sections(request, guide):
         section.cards.sort(key=lambda product: product.name)
         section.box = box_card(request, section)
         section.source_list, _ = text.sources_in(section.sources)
-    store = copy.for_request(request)
     figures.place(guide, sections, store)
     for section in sections:
-        section.ratings = None
+        section.ratings, section.worked = None, False
         if section.figure_place == figures.LIST:
             section.body_lead, section.body_rest = text.body_parts(section.body)
     # What the ratings on the price cards mean, once: where the guide checks a price (its Fair Price Checker), else
@@ -143,6 +235,7 @@ def shown_sections(request, guide):
              or next((section for section in sections if any(card.guide_check for card in section.cards)), None))
     if keyed is not None:
         keyed.ratings = rating_key(store)
+        worked_examples(keyed, store, {product.pk for section in sections for product in section.cards})
     return sections
 
 
@@ -225,7 +318,7 @@ def compare_sections(request, found):
     def delivery_words(cost):
         return say("delivery.charge", charge=gbp(cost)) if cost else say("delivery.free")
 
-    numbers, live, rated = {}, {}, {}
+    numbers, live = {}, {}
     delivery = found["delivery"]
     charges = []
     if delivery["free"]:
@@ -288,12 +381,6 @@ def compare_sections(request, found):
             sentence += " " + say("rrp.history", days=compare_data.HISTORY_DAYS, low=gbp(example["low"]),
                                   high=gbp(example["high"]))
         live["rrp"] = linked(sentence, marker, example["product"])
-        # The example's own rating, as its page shows it now: the product, for fair_card.html to draw its chip.
-        # Never "High price" here, beside a named shop: the owner's rule keeps that word from a shop that pays a
-        # commission, and the example does not know which do.
-        check = example["product"].price_check
-        if check is not None and check.key != "high":
-            rated["rrp"] = example["product"]
     if found["language"]:
         example = found["language"]
         english, japanese = example["english"], example["japanese"]
@@ -316,7 +403,8 @@ def compare_sections(request, found):
                       "body": say(f"{name}.body"), "numbers": numbers.get(name, ""), "live": live.get(name, ""),
                       "figure": figures.figure(name, store, eager=not n) if name in figures.COMPARE else None,
                       "ratings": rating_key(store) if name == "rrp" else None,
-                      "rated": rated.get(name)}
+                      # A product at a good price with its figures, under the key: what a rating rests on, shown.
+                      "example": good_example(store) if name == "rrp" else None}
                      for n, name in enumerate(compare_data.SECTIONS)],
         "checked": stamp(found["checked"]) if found["checked"] else "",
     }

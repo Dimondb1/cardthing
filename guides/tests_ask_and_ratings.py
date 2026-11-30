@@ -9,9 +9,14 @@ from pathlib import Path
 from django.contrib.staticfiles import finders
 from django.urls import reverse
 
+from decimal import Decimal
+
+from django.utils import timezone
+
 from catalogue import fair_price
-from catalogue.models import Product
-from catalogue.testing import make_listing, make_product
+from catalogue.models import Listing, Product
+from catalogue.testing import make_listing, make_product, make_retailer
+from catalogue.tests_fair_price import record
 from web.tests_compact import switch
 
 from . import views
@@ -102,7 +107,8 @@ class RatingKeyTests(PageCase):
         rated.products.add(self.etb)
         # No card has a rating yet, so there is nothing to explain.
         self.assertNotIn("fair-key", self.page(other))
-        Product.objects.filter(pk=self.etb.pk).update(price_band=fair_price.GOOD_PRICE)
+        # £53.98 today is 9% under its usual £59.60, and not its lowest: a good price.
+        record(self.etb, ["60.00"] * 19 + ["52.00"], timezone.localdate())
         html = self.page(other)
         self.assertEqual(html.count("fair-key__list"), 1)
         part = html[html.index('id="which-box"'):]
@@ -115,7 +121,115 @@ class RatingKeyTests(PageCase):
         self.assertNotIn("fair-key", self.page(plain))
 
 
-class CompareRatingTests(PageCase):
+def card_of(html, product):
+    """The price card of ``product`` on the page, or "" when it has none."""
+    marker = f'data-compare="guide_card">{product.name}</a></h3>'
+    if marker not in html:
+        return ""
+    start = html.rindex('<li class="card guide-card">', 0, html.index(marker))
+    return html[start:html.index("</li>", start)]
+
+
+class CardReasonTests(PageCase):
+    """The owner, 30 Nov 2026, of a £39.98 bundle marked High price in the parent's guide with nothing saying why:
+    "Don't just bang a high price label on it ... pick one with a good price on it and explain the price"."""
+
+    def setUp(self):
+        super().setUp()
+        self.today = timezone.localdate()
+        # The guide's fair price question is the one with the checker (PageCase.what), and its pick is the box.
+        self.moor = make_retailer("Moor Toys")
+
+    def page(self):
+        response = self.client.get(self.guide.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def other_box(self, name, price, usual, shops=2):
+        box = make_product(self.etb.product_set, name=name, slug=name.lower().replace(" ", "-"))
+        for shop in (self.harbour, self.quay, self.moor)[:shops]:
+            make_listing(box, shop, price=price)
+        # A day a pound cheaper than today, so today is a good price and not the lowest yet.
+        record(box, [usual] * 19 + [str(Decimal(price) - 1)], self.today)
+        return box
+
+    def test_a_card_says_why_it_has_its_rating(self):
+        record(self.etb, ["60.00"] * 19 + ["52.00"], self.today)    # £53.98 delivered today, usual £59.60
+        card = card_of(self.page(), self.etb)
+        self.assertIn('<span class="fair fair--good fair--small">', card)
+        self.assertIn('<p class="guide-card__stock">Good price: £5.62 under its usual price of £59.60.</p>', card)
+        # Where the guide explains the ratings, the card shows the figures the rating rests on.
+        facts = card[card.index('<dl class="fair-facts">'):card.index("</dl>")]
+        for label, figure in (("Today", "£53.98"), ("Average of 20 days", "£59.60"), ("Lowest", "£52.00")):
+            self.assertIn(f"<dt>{label}</dt><dd>{figure}", facts)
+
+    def test_a_card_with_no_rating_says_nothing_of_one(self):
+        card = card_of(self.page(), self.etb)
+        self.assertNotIn("fair fair--", card)
+        self.assertNotIn("fair-facts", card)
+        self.assertEqual(card.count('class="guide-card__stock"'), 1)   # only how many shops have it
+
+    def test_where_ratings_are_explained_a_dear_pick_gives_way_to_one_at_a_good_price(self):
+        record(self.etb, ["40.00"] * 20, self.today)           # £53.98 today: High price
+        good = self.other_box("Surging Sparks Elite Trainer Box", "45.00", "50.00", shops=3)
+        fair_price.refresh_bands()
+        html = self.page()
+        self.assertEqual(card_of(html, self.etb), "")
+        card = card_of(html, good)
+        self.assertIn('<p class="guide-card__stock">Good price: £4.70 under its usual price of £49.70.</p>', card)
+        self.assertIn('<dl class="fair-facts">', card)
+        self.assertNotIn("High price", html[html.index('class="guide-prices"'):html.index("fair-key__list")])
+
+    def test_the_most_stocked_of_the_same_kind_stands_in_never_another_kind_or_language(self):
+        record(self.etb, ["40.00"] * 20, self.today)
+        self.other_box("Surging Sparks Elite Trainer Box", "45.00", "50.00", shops=2)
+        most = self.other_box("Journey Together Elite Trainer Box", "45.00", "50.00", shops=3)
+        bundle = self.other_box("Surging Sparks Booster Bundle", "25.00", "30.00", shops=3)
+        Product.objects.filter(pk=bundle.pk).update(product_type="bundle")
+        japanese = self.other_box("Terastal Festival Elite Trainer Box (Japanese)", "45.00", "50.00", shops=3)
+        self.assertEqual(japanese.language, "ja")
+        fair_price.refresh_bands()
+        html = self.page()
+        self.assertNotEqual(card_of(html, most), "")
+        for other in (self.etb, bundle, japanese):
+            self.assertEqual(card_of(html, other), "", other.name)
+
+    def test_with_nothing_better_the_pick_stays_and_says_why_it_is_dear(self):
+        record(self.etb, ["40.00"] * 20, self.today)
+        # The only other box is at one shop: not enough to call its price good.
+        self.other_box("Surging Sparks Elite Trainer Box", "45.00", "50.00", shops=1)
+        fair_price.refresh_bands()
+        card = card_of(self.page(), self.etb)
+        self.assertIn('<p class="guide-card__stock">High price: £13.98 over its usual price of £40.00.</p>', card)
+
+    def test_a_dear_pick_elsewhere_in_the_guide_stays_with_its_reason(self):
+        record(self.etb, ["40.00"] * 20, self.today)
+        self.other_box("Surging Sparks Elite Trainer Box", "45.00", "50.00", shops=3)
+        fair_price.refresh_bands()
+        elsewhere = add_section(self.guide, "It is sold out. What now?", body="Set an alert.")
+        elsewhere.products.add(self.etb)
+        html = self.page()
+        card = card_of(html[html.index('id="it-is-sold-out-what-now"'):], self.etb)
+        self.assertIn("High price: £13.98 over its usual price of £40.00.", card)
+        self.assertNotIn("fair-facts", card)
+
+    def test_high_price_is_never_said_beside_a_shop_that_pays_commission(self):
+        record(self.etb, ["40.00"] * 20, self.today)
+        self.quay.affiliate_url_template = "https://track.example/?to={url}"
+        self.quay.save()
+        self.assertTrue(Listing.objects.filter(product=self.etb, retailer=self.quay).first().retailer.pays_commission)
+        card = card_of(self.page(), self.etb)
+        self.assertNotIn("High price", card)
+        self.assertNotIn("fair fair--", card)
+
+    def test_the_rrp_is_set_against_the_price_before_delivery(self):
+        # No record and no market: only the RRP measures it. £49.99 before delivery is 67% over a £29.99 RRP.
+        Product.objects.filter(pk=self.etb.pk).update(rrp=Decimal("29.99"))
+        card = card_of(self.page(), self.etb)
+        self.assertIn("High price: £49.99 before delivery, 67% over its RRP of £29.99.", card)
+
+
+class CompareExampleTests(PageCase):
     def setUp(self):
         super().setUp()
         # A boxed product in stock at two UK shops with an RRP: the comparing guide's RRP example.
@@ -135,17 +249,28 @@ class CompareRatingTests(PageCase):
         self.assertEqual(CHIP.findall(KEY.findall(part)[0]), ["lowest", "good", "fair", "above", "high"])
         self.assertLess(part.index("fair-key__list"), part.index('class="guide-box guide-live"'))
         self.assertIn("Prismatic Evolutions Booster Bundle</a> has an RRP of £26.99.", part)
+        # No product is rated good yet, so no card is shown: nothing is made up.
+        self.assertNotIn("A real example", part)
+        self.assertNotIn("guide-card", html)
 
-    def test_the_example_carries_its_own_rating_as_its_page_shows_it(self):
-        # None stored yet: the example says nothing of a rating.
+    def test_a_product_at_a_good_price_is_shown_with_what_its_rating_rests_on(self):
+        record(self.box, ["28.00"] * 20, timezone.localdate())    # £25.00 today is £3.00 under its usual price
+        fair_price.refresh_bands()
         _html, part = self.rrp()
-        self.assertNotIn("Its Price check today:", part)
-        Product.objects.filter(pk=self.box.pk).update(price_band=fair_price.GOOD_PRICE)
+        self.assertIn('<h3 class="guide-prices__title">A real example</h3>', part)
+        card = card_of(part, self.box)
+        self.assertIn('<span class="fair fair--lowest fair--small">', card)
+        self.assertIn("Lowest yet: the lowest price we have recorded for it, £3.00 under its usual price of £28.00.", card)
+        self.assertIn('<dl class="fair-facts">', card)
+        self.assertIn("<dt>RRP</dt><dd>£26.99", card)
+        self.assertLess(part.index("fair-key__list"), part.index("A real example"))
+
+    def test_a_dear_or_single_shop_product_is_never_the_example(self):
+        record(self.box, ["20.00"] * 20, timezone.localdate())    # £25.00 today is 25% over: High price
+        lone = make_product(self.etb.product_set, name="Lone Shop Booster Bundle", product_type="bundle",
+                            slug="lone-shop-booster-bundle")
+        make_listing(lone, self.harbour, price="20.00")
+        record(lone, ["30.00"] * 20, timezone.localdate())
+        fair_price.refresh_bands()
         _html, part = self.rrp()
-        live = part[part.index('class="guide-box guide-live"'):]
-        self.assertIn('<p class="fair-key__now">Its Price check today: <span class="fair fair--good fair--small">', live)
-        self.assertEqual(CHIP.findall(live), ["good"])
-        # Never High price beside a named shop.
-        Product.objects.filter(pk=self.box.pk).update(price_band=fair_price.HIGH_PRICE)
-        _html, part = self.rrp()
-        self.assertNotIn("Its Price check today:", part)
+        self.assertNotIn("A real example", part)

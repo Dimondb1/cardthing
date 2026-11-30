@@ -55,7 +55,7 @@
     {% if section.cards %}
     <div class="guide-prices">
       <h3 class="guide-prices__title">{% copy "guides.cards" %}</h3>
-      <ul class="guide-cards">{% for product in section.cards %}{% include "guides/includes/price_card.html" %}{% endfor %}</ul>
+      <ul class="guide-cards">{% for product in section.cards %}{% include "guides/includes/price_card.html" with worked=section.worked %}{% endfor %}</ul>
     </div>
     {% endif %}
     {% if section.ratings %}{% include "guides/includes/rating_key.html" with ratings=section.ratings %}{% endif %}

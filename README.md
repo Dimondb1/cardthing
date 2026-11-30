@@ -5939,8 +5939,22 @@ Price check's five ratings (`guides/includes/rating_key.html`,
 `views.rating_key`) draws the chips with the part every card uses and takes
 its percentages from `catalogue/fair_price.py`. It sits once a guide: where
 the guide has its Fair Price Checker, else under the first price cards that
-carry a rating, and in the comparing guide's RRP question, whose example also
-shows its product's own rating (never High price, beside a named shop).
+carry a rating, and in the comparing guide's RRP question.
+
+**A rating always comes with its reason** (the owner, 30 Nov 2026, of a
+£39.98 bundle marked High price in the parent's guide: "Don't just bang a
+high price label on it ... pick one with a good price on it and explain the
+price"). A guide's price card works its rating out for the price it shows
+(`fair_price.verdicts`, a handful of queries however many cards) and says in
+one line which comparison settles it (`fair_price.why`, worded by the
+`guides.why.*` keys): "Good price: £2.77 under its usual price of £33.26."
+Where a guide explains the ratings its cards are worked examples: each also
+shows the figures the rating rests on (`fair_facts.html`, as the Price
+check's own sheet does), and a pick that is dearer than usual gives its place
+to a product of the same game, kind and language at a good price, the one in
+stock at the most UK shops (`views.good_example`), when there is one. Picks
+elsewhere in a guide stay as chosen in Admin, each with its reason. The
+comparing guide shows one such example under its key.
 
 **The comparing guide's examples** (`guides/compare.py`) name the product most
 UK shops have in stock, never the cheapest of its kind, which is too often

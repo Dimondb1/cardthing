@@ -249,7 +249,115 @@ def verdict(product, price, today=None, shops=MIN_SHOPS, item_price=None):
     return found
 
 
+def verdicts(products, prices, today=None):
+    """{product pk: Verdict} for several products at once, each as verdict() gives it alone: ``prices`` is {pk:
+    (cheapest delivered price, that offer's price without delivery)}, and each product needs its RRP fields loaded.
+    For a guide's price cards, which say why each has its rating. The day the price was lowest is not looked up
+    (low_date stays None). Five queries at most, however many products."""
+    from .cardmarket import in_pounds
+    from .pricing import MARKETPLACES
+
+    today = today or timezone.localdate()
+    priced = [product for product in products if (prices.get(product.pk) or (None,))[0] is not None]
+    ids = [product.pk for product in priced]
+    if not ids:
+        return {}
+    shops = dict(
+        Listing.objects.live().exclude(sanity=Listing.Sanity.EXCLUDED).exclude(retailer__source_type__in=MARKETPLACES)
+        .filter(product_id__in=ids)
+        .order_by().values("product_id").annotate(n=Count("retailer_id", distinct=True)).values_list("product_id", "n")
+    )
+    records = {
+        row["product_id"]: row for row in
+        DailyLowestPrice.objects.filter(product_id__in=ids, date__lt=today, date__gte=today - timedelta(days=WINDOW_DAYS))
+        .order_by().values("product_id")
+        .annotate(days=Count("pk"), average=Avg("price"), low=Min("price"), since=Min("date"))
+    }
+    matched = dict(CardmarketMatch.objects.filter(product_id__in=ids, status__in=CardmarketMatch.USED,
+                                                  cardmarket__isnull=False).values_list("product_id", "cardmarket_id"))
+    latest = {}
+    if matched:
+        for row in (CardmarketPrice.objects.filter(product_id__in=set(matched.values()),
+                                                   date__gte=today - timedelta(days=MARKET_FRESH_DAYS))
+                    .order_by("product_id", "-date")):
+            latest.setdefault(row.product_id, row)
+    rate = ExchangeRate.latest() if latest else None
+    pence = Decimal("0.01")
+    found = {}
+    for product in priced:
+        price, item_price = prices[product.pk]
+        made = Verdict(band=HIGH_PRICE, price=price)
+        bands = []
+        record = records.get(product.pk)
+        if shops.get(product.pk, 0) >= MIN_SHOPS and record and record["days"] >= MIN_DAYS:
+            made.average = Decimal(record["average"]).quantize(pence)
+            made.low = Decimal(record["low"]).quantize(pence)
+            made.days, made.since = record["days"], record["since"]
+            bands.append(band_for(price, made.average, made.low))
+        row = latest.get(matched.get(product.pk))
+        euros = (row.trend or row.avg) if row else None
+        if euros and rate is not None:
+            made.market = Market(gbp=in_pounds(euros, rate), eur=euros, date=row.date)
+            bands.append(market_band(price, made.market.gbp))
+        rrp = product.rrp_now
+        if rrp is not None:
+            made.rrp, made.rrp_shops = rrp
+            source = product.rrp_from
+            made.rrp_source = source[1] if source and source[0] == "found" else ""
+        band = settle(bands, price, made.rrp, item_price)
+        if band is None:
+            continue
+        made.band = band
+        found[product.pk] = made
+    return found
+
+
 RECORD, MARKET, BOTH, RRP = "record", "market", "both", "rrp"
+
+
+@dataclass
+class Why:
+    """Why a Verdict has its band, in the one comparison that settles it, for a line a shopper can read (the owner,
+    30 Nov 2026, of a £39.98 bundle marked High price in a guide with nothing saying why: "Don't just bang a high
+    price label on it ... annotate the price")."""
+    basis: str          # RECORD (its usual price, our own record's average), MARKET (Cardmarket's) or RRP
+    side: str           # "lowest", "under", "at" or "over"
+    price: Decimal      # the price set against it: the delivered price, or for the RRP the price without delivery
+    against: Decimal    # the usual price, the European market price or the RRP
+    gap: Decimal        # how far ``price`` is from it, in pounds, never negative
+    percent: int        # the same as a whole share of it
+
+
+def why(verdict, item_price=None):
+    """The Why of ``verdict``, or None for one with nothing to say it by. Our own record says it whenever the record
+    gives the band the verdict has, as it is the plainest ("£2 under its usual price"); else the RRP when it is what
+    holds the price down; else the market; else the RRP alone, when nothing else measures the price. ``item_price``
+    is the price without delivery, as verdict() takes it."""
+    price = verdict.price
+    record = band_for(price, verdict.average, verdict.low) if verdict.average is not None else None
+    market = market_band(price, verdict.market.gbp) if verdict.market is not None else None
+    item = price if item_price is None else item_price
+    cap = rrp_cap(item, verdict.rrp) if verdict.rrp else None
+    band = verdict.band
+    if record is not None and (band == LOWEST or record == band):
+        basis, against, measured = RECORD, verdict.average, price
+    elif cap is not None and cap == band:
+        basis, against, measured = RRP, verdict.rrp, item
+    elif market is not None and market == band:
+        basis, against, measured = MARKET, verdict.market.gbp, price
+    elif verdict.rrp and record is None and market is None:
+        basis, against, measured = RRP, verdict.rrp, item
+    else:
+        return None
+    gap = (measured - against).quantize(Decimal("0.01"))
+    if band == LOWEST:
+        side = "lowest"
+    elif band == FAIR or not gap:
+        side = "at"
+    else:
+        side = "over" if gap > 0 else "under"
+    return Why(basis=basis, side=side, price=measured, against=against, gap=abs(gap),
+               percent=int((abs(gap) / against * 100).quantize(Decimal("1"))) if against else 0)
 
 
 @dataclass

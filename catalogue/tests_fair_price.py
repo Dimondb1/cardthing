@@ -232,3 +232,83 @@ class OneShopTests(TestCase):
         self.assertNotEqual(response.context["summary"].badge, "low_30")
         self.assertNotContains(response, "Lowest in 30 days")
         self.assertNotContains(response, "Lowest yet")
+
+
+class SeveralAtOnceTests(TestCase):
+    """verdicts() gives several products at once what verdict() gives each alone, for a guide's price cards, and
+    why() names the one comparison that settles a verdict. The owner, 30 Nov 2026, of a £39.98 bundle marked High
+    price with nothing saying why: "Don't just bang a high price label on it ... annotate the price"."""
+
+    def setUp(self):
+        self.today = date(2026, 11, 30)
+        self.set = make_set(make_game())
+        self.shops = [make_retailer("Harbour Games"), make_retailer("Quay Cards")]
+
+    def product(self, name, days=("50.00",) * 20, shops=2, **fields):
+        product = make_product(self.set, name=name, slug=name.lower().replace(" ", "-"), **fields)
+        for shop in self.shops[:shops]:
+            make_listing(product, shop, price="45.00")
+        record(product, list(days), self.today)
+        return product
+
+    def test_each_is_what_verdict_gives_it_alone(self):
+        cases = [
+            (self.product("Good Box", ["50.00"] * 19 + ["44.00"]), "45.00", "45.00", 2),
+            (self.product("Dear Box"), "60.00", "56.01", 2),
+            (self.product("Lowest Box"), "40.00", "40.00", 2),
+            (self.product("Capped Box", rrp=Decimal("30.00")), "49.00", "44.00", 2),      # fair by its record, held by its RRP
+            (self.product("RRP Only Box", days=(), rrp=Decimal("44.00")), "45.00", "45.00", 2),
+            (self.product("One Shop Box", shops=1), "45.00", "45.00", 1),                # its record does not count
+            (self.product("New Box", days=("50.00",) * 5), "45.00", "45.00", 2),         # too few days
+        ]
+        prices = {product.pk: (Decimal(price), Decimal(item)) for product, price, item, _shops in cases}
+        found = fair_price.verdicts([product for product, *_ in cases], prices, self.today)
+        for product, price, item, shops in cases:
+            with self.subTest(product.name):
+                alone = fair_price.verdict(product, Decimal(price), self.today, shops=shops, item_price=Decimal(item))
+                together = found.get(product.pk)
+                if alone is None:
+                    self.assertIsNone(together)
+                    continue
+                for name in ("band", "price", "average", "low", "days", "since", "rrp", "rrp_shops"):
+                    self.assertEqual(getattr(together, name), getattr(alone, name), name)
+        self.assertEqual({product.name: found[product.pk].key for product, *_ in cases if product.pk in found},
+                         {"Good Box": "good", "Dear Box": "high", "Lowest Box": "lowest", "Capped Box": "above",
+                          "RRP Only Box": "fair"})
+
+    def test_it_costs_the_same_however_many_products(self):
+        boxes = [self.product(f"Box {n}") for n in range(6)]
+        prices = {box.pk: (Decimal("45.00"), Decimal("45.00")) for box in boxes}
+        with self.assertNumQueries(3):    # the shops, the record, the Cardmarket matches (none, so no more)
+            fair_price.verdicts(boxes[:1], prices, self.today)
+        with self.assertNumQueries(3):
+            self.assertEqual(len(fair_price.verdicts(boxes, prices, self.today)), 6)
+        with self.assertNumQueries(0):
+            self.assertEqual(fair_price.verdicts(boxes, {}, self.today), {})
+
+    def why(self, band, price, item=None, **figures):
+        said = fair_price.why(fair_price.Verdict(band=band, price=Decimal(price), **figures),
+                              Decimal(item) if item else None)
+        return (said.basis, said.side, said.price, said.against, said.gap, said.percent) if said else None
+
+    def test_why_names_the_comparison_that_settles_it(self):
+        money = Decimal
+        usual = {"average": money("50.00"), "low": money("44.00")}
+        self.assertEqual(self.why(fair_price.GOOD_PRICE, "45.00", **usual),
+                         ("record", "under", money("45.00"), money("50.00"), money("5.00"), 10))
+        self.assertEqual(self.why(fair_price.LOWEST, "44.00", **usual)[:2], ("record", "lowest"))
+        self.assertEqual(self.why(fair_price.FAIR, "51.00", **usual)[:2], ("record", "at"))
+        self.assertEqual(self.why(fair_price.HIGH_PRICE, "60.00", **usual),
+                         ("record", "over", money("60.00"), money("50.00"), money("10.00"), 20))
+        # Fair by its record, held to Above average by its RRP: the RRP is why, set against the price before delivery.
+        self.assertEqual(self.why(fair_price.ABOVE, "51.00", item="48.00", rrp=money("35.00"), **usual),
+                         ("rrp", "over", money("48.00"), money("35.00"), money("13.00"), 37))
+        # Only the RRP measures it.
+        self.assertEqual(self.why(fair_price.FAIR, "30.00", item="27.00", rrp=money("29.99"))[:2], ("rrp", "at"))
+        # Good by its record, fair by the European market: the market is why it is no better than fair.
+        market = fair_price.Market(gbp=money("42.00"), eur=money("49.00"), date=self.today)
+        self.assertEqual(self.why(fair_price.FAIR, "45.00", market=market, **usual),
+                         ("market", "at", money("45.00"), money("42.00"), money("3.00"), 7))
+        self.assertEqual(self.why(fair_price.HIGH_PRICE, "60.00", market=market)[:2], ("market", "over"))
+        # Nothing to say it by.
+        self.assertIsNone(self.why(fair_price.FAIR, "45.00"))

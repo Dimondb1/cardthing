@@ -1473,6 +1473,8 @@ ENTRIES = [
     ),
     Entry("browse.quick.label", T, "Quick filters name", "Quick filters",
           "Read out by screen readers for the row of quick filter buttons above search results."),
+    Entry("browse.sport.label", T, "Sports list: the sports, read out", "Sport",
+          "Read out by screen readers for the row of sports above the Sports list (Football, Basketball and so on)."),
     Entry("browse.quick.remove", T, "Quick filter on", "on, select to remove",
           "Read out by screen readers after a quick filter that is on. Selecting it takes it off."),
     Entry(

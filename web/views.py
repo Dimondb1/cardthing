@@ -35,6 +35,7 @@ from catalogue.models import (
 )
 from catalogue.models import fresh as fresh_listing
 from catalogue.search import apply_search, nearest, read_query, suggest_sets, understand
+from catalogue.sports import SPORT_KINDS
 from catalogue.types import DEFAULT as DEFAULT_TYPES, GAME_TYPES, plural_words, type_choices, type_label
 from content import service as copy
 from inbox import service as inbox
@@ -100,6 +101,8 @@ class FilterForm(forms.Form):
     compared = forms.BooleanField(label="2+ shops", required=False)
     price = forms.ChoiceField(label="Price", choices=PRICE_BANDS, required=False)
     lang = forms.ChoiceField(label="Language", choices=[("", "Language")] + LANGUAGES, required=False)
+    # Sports cards by sport (catalogue/sports.py; the owner, 30 Nov 2026: "Sport cards need to filter by sport").
+    sport = forms.ChoiceField(label="Sport", choices=[("", "Sport")] + SPORT_KINDS, required=False)
 
     def __init__(self, *args, fixed_game=None, has_query=False, type_options=None, default_sort=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -123,6 +126,34 @@ class FilterForm(forms.Form):
         if not self.is_bound or not hasattr(self, "cleaned_data"):
             return default
         return self.cleaned_data.get(name) or default
+
+
+def sport_chips(request, game, chosen, base=""):
+    """[{code, label, url, active}] for the sports the Sports game's products are of, in the order a card shop lists
+    them, when there is more than one: a tap narrows the list to that sport, a tap on the chosen one clears it. []
+    for every other game. With ``base`` (a game's own page) each is a link to that list with the sport chosen. One
+    query, only for the Sports game."""
+    from catalogue.sports import GAME
+
+    if game is None or game.slug != GAME:
+        return []
+    present = set(Product.objects.active().filter(game=game).exclude(sport="").order_by()
+                  .values_list("sport", flat=True).distinct())
+    if len(present) < 2:
+        return []
+
+    def link(code):
+        if base:
+            return f"{base}&sport={code}"
+        params = request.GET.copy()
+        for name in ("page", "pane", "tab", "sport"):
+            params.pop(name, None)
+        if code != chosen:
+            params["sport"] = code
+        return "?" + params.urlencode() if params else request.path
+
+    return [{"code": code, "label": label, "url": link(code), "active": code == chosen}
+            for code, label in SPORT_KINDS if code in present]
 
 
 def language_chips(request, products, chosen):
@@ -318,6 +349,9 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     product_type = form.value("type")
     if product_type:
         products = products.filter(product_type=product_type)
+    sport = form.value("sport")
+    if sport:
+        products = products.filter(sport=sport)
     if form.value("in_stock") and not tabs:
         products = products.in_stock()
     if form.value("compared") and not tabs:
@@ -495,6 +529,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # A desktop screen's step two (compact_set_row.html): the game's sets, keeping the type in view.
         context["set_row"] = compact.set_row(fixed_game or game,
                                              kind=product_type or template_context.get("desk_kind", ""))
+        # The Sports game's sports as chips over the types (sport_chips): one query, only there.
+        context["sport_chips"] = sport_chips(request, fixed_game or game, sport or "")
         context["compact_switch"] = True
         context["stock_switch"] = not tabs
         context["in_stock_on"] = bool(form.value("in_stock")) and not tabs
@@ -504,13 +540,13 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # different types of products line, and then ... say use one of these switches to tailor your search".
         context["list_hints"] = not (query or product_type or band or rip or asked or request.GET.get("set")
                                      or request.GET.get("sort") or form.value("in_stock") or form.value("great")
-                                     or form.value("compared") or form.value("lang"))
+                                     or form.value("compared") or form.value("lang") or sport)
         # What the switches' form carries on: every other choice in force.
         context["compact_keep"] = [
             ("q", query), ("game", game.slug if game is not None and fixed_game is None else ""),
             ("type", product_type), ("sort", request.GET.get("sort", "")), ("price", band),
             ("lang", form.value("lang") or ""), ("compared", "on" if form.value("compared") else ""),
-            ("set", request.GET.get("set", "")), ("tab", asked),
+            ("set", request.GET.get("set", "")), ("tab", asked), ("sport", sport or ""),
         ]
     context.update(template_context)
     if not (page.object_list or context.get("set_upcoming")):
@@ -1387,7 +1423,8 @@ def moved(request, target):
 
 # The choices that make a game's page a filtered list: with any of them, the compact layout draws the usual list as rows
 # rather than the game's sets.
-COMPACT_LIST_PARAMS = ("type", "set", "lang", "sort", "page", "price", "compared", "tab", "in_stock", "rip", "great")
+COMPACT_LIST_PARAMS = ("type", "set", "lang", "sort", "page", "price", "compared", "tab", "in_stock", "rip", "great",
+                       "sport")
 
 
 def shared_for_game(name, build):

@@ -36,6 +36,56 @@ SPORTS = [
     ("NASCAR", re.compile(r"nascar|\bracing\b", re.I)),
 ]
 
+# Which sport a product's cards are of, for the Sports list's filter. The owner, 30 Nov 2026: "Sport cards need to
+# filter by sport", offering a card shop's own categories, which these are, in its order. A name is read for each
+# sport's words in the order of SPORT_WORDS; one with none of them is football, as a line's set is (set_name).
+FOOTBALL = "football"
+SPORT_KINDS = [
+    (FOOTBALL, "Football"), ("basketball", "Basketball"), ("formula-1", "Formula 1"),
+    ("american-football", "American Football"), ("ufc", "UFC"), ("wwe", "WWE"), ("baseball", "Baseball"),
+    ("other", "Other sports"),
+]
+SPORT_WORDS = [
+    # Before basketball and baseball: Bowman University makes college football, and "football" alone is soccer here.
+    ("american-football", r"\(nfl\)|\bnfl\b|american football|\bsuper bowl\b|\b(?:ncaa|college|university) football\b"),
+    ("basketball", r"\(w?nba\)|\bw?nba\b|basketball|\bhoops\b|\beuroleague\b"),
+    ("formula-1", r"\bf1\b|\bformula ?(?:1|one)\b|\bgrand prix\b|\bturbo attax\b"),
+    ("ufc", r"\bufc\b|\bmma\b"),
+    ("wwe", r"\bwwe\b|\bwrestlemania\b|\bslam attax\b"),
+    ("baseball", r"\(mlb\)|\bmlb\b|baseball|\bbowman\b"),
+    ("other", r"\bnhl\b|hockey|\btennis\b|\bgolf\b|\bpga\b|\bcricket\b|\brugby\b|nascar|\bmotogp\b|\bdarts\b|\bboxing\b"
+              r"|\baew\b|\bwrestling\b|\bolympi|\bracing\b|\bmulti[- ]sport\b|\bcycling\b|\bnetball\b"),
+]
+SPORT_WORDS = [(sport, re.compile(pattern, re.I)) for sport, pattern in SPORT_WORDS]
+
+
+def sport_of(name):
+    """The sport a sports card product's name says (a SPORT_KINDS code): football when it names no other."""
+    text = tidy(name)
+    return next((sport for sport, pattern in SPORT_WORDS if pattern.search(text)), FOOTBALL)
+
+
+def refresh_sports(game):
+    """Store each of the game's products' sport as its name says it now (Product.sport), for products saved before
+    the filter or before a change to SPORT_WORDS. Product.save keeps it from then on. One query to read and one
+    write for those that changed. Returns how many changed."""
+    from .models import Product
+
+    changed = []
+    for product in Product.objects.filter(game=game).only("pk", "name", "sport"):
+        sport = sport_of(product.name)
+        if product.sport != sport:
+            product.sport = sport
+            changed.append(product)
+    if changed:
+        Product.objects.bulk_update(changed, ["sport"], batch_size=500)
+        logger.info("Filed %s sports card product%s under their sport", len(changed), "" if len(changed) == 1 else "s")
+        from .signals import clear_list_caches
+
+        clear_list_caches(force=True)
+    return len(changed)
+
+
 BRANDS = [
     ("Panini", r"\bpanini'?s?\b"),
     ("Topps", r"\btopps\b"),
@@ -228,6 +278,9 @@ def attach(game, product_ids=None, now=None):
     from .models import Product, ProductSet
 
     now = now or timezone.now()
+    if product_ids is None:
+        # The whole game is being looked over: each product's sport too (the Sports list's filter).
+        refresh_sports(game)
     products = Product.objects.filter(game=game, product_set__isnull=True)
     if product_ids is not None:
         products = products.filter(pk__in=product_ids)

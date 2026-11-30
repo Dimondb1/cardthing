@@ -404,7 +404,7 @@ def game_page(request, game, extra, answer):
     ``answer``: {"words", "stats", "facts", "crumbs", "page_url"} from the view, the figures the words quote. Its
     structured data names the products the page shows (ItemList) and gives the questions again (FAQPage)."""
     from . import answers, hubs
-    from .views import ld_json
+    from .views import ld_json, sport_chips
 
     sets = with_covers(game_sets(game))
     deals = strip(game)
@@ -431,6 +431,8 @@ def game_page(request, game, extra, answer):
         # game's types, from what the page has already, plus one query for the types' pictures.
         "set_row": set_row(game, rows=sets),
         "desk_tiles": game_type_tiles(request, game, all_url),
+        # The Sports game's sports as chips, each a link to its list (views.sport_chips): one query, only there.
+        "sport_chips": sport_chips(request, game, "", base=all_url),
         # The light hints by the sets and the All products link on each landing (feed.js; the owner, 17 Nov 2026).
         "dock": dock(request, game, hints="game"),
     })

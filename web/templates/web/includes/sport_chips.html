@@ -1,0 +1,8 @@
+{% load sitecopy %}{# The Sports game's sports above its list, as chips (views.sport_chips): Football, Basketball, Formula 1 and the rest, as a card shop lists them (the owner, 30 Nov 2026: "Sport cards need to filter by sport"). A tap narrows the list to that sport and a tap on the chosen one clears it. Plain links on one line that scrolls sideways, as the language chips are. On a list page browse.js loads the list in place (in_place); on the game's own page each is a link to its list. Takes sport_chips, and in_place. #}
+{% if sport_chips %}
+<nav class="feed-filters" aria-label="{% copy 'browse.sport.label' %}">
+  <div class="feed-filters__row">
+    {% for chip in sport_chips %}<a class="chip" href="{{ chip.url }}"{% if in_place %} data-browse-link{% endif %}{% if chip.active %} aria-current="true"{% endif %}>{{ chip.label }}{% if chip.active %}<span class="chip__off" aria-hidden="true">×</span><span class="visually-hidden">, {% copy "browse.quick.remove" %}</span>{% endif %}</a>{% endfor %}
+  </div>
+</nav>
+{% endif %}

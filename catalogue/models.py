@@ -14,6 +14,7 @@ from django.utils.text import slugify
 
 from .languages import product_language
 from .search import build_search_text
+from .sports import GAME as SPORTS_GAME, sport_of
 
 
 def stale_cutoff(now=None):
@@ -336,6 +337,10 @@ class Product(models.Model):
     # Worked out from the name and the set whenever the product is saved (catalogue/languages.py). To
     # correct it, put the language in the name, for example "(Japanese)".
     language = models.CharField(max_length=7, blank=True, editable=False, db_index=True, help_text="Blank for English.")
+    # Which sport a sports card product is of (catalogue/sports.py sport_of), kept from its name on every save so the
+    # Sports list can be narrowed to one. Blank for every other game.
+    sport = models.CharField(max_length=20, blank=True, editable=False, db_index=True,
+                             help_text="For sports cards: the sport. Blank for every other game.")
     # The Price check's band for the cheapest delivered price now (catalogue/fair_price.py: 5 lowest yet to 1 high),
     # and what it rests on, kept by fair_price.refresh_bands each hour so lists can sort by it and show it at no
     # cost. Empty while there is no verdict. The product page works its own out fresh.
@@ -395,10 +400,11 @@ class Product(models.Model):
         if not self.slug:
             self.slug = slugify(self.name)[:220]
         self.language = product_language(self)
+        self.sport = sport_of(self.name) if self.game_id and self.game.slug == SPORTS_GAME else ""
         self.search_text = build_search_text(self)
         update_fields = kwargs.get("update_fields")
         if update_fields is not None:
-            fields = set(update_fields) | {"search_text", "language"}
+            fields = set(update_fields) | {"search_text", "language", "sport"}
             if fields & self.PAGE_FIELDS:
                 fields.add("updated_at")
             kwargs["update_fields"] = list(fields)

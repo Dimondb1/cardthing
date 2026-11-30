@@ -6867,6 +6867,25 @@ for at most 14 months. To count clicks to shops as conversions, mark
 a dev server on port 8000 started with `RIPRAPTOR_GA_ID=G-TEST123` and
 demo data. Google is never reached.
 
+## Sports cards by sport
+
+The owner, 30 Nov 2026: "Sport cards need to filter by sport", offering a card
+shop's own categories, which the filter uses in its order: Football,
+Basketball, Formula 1, American Football, UFC, WWE, Baseball and Other sports.
+`catalogue/sports.py` reads the sport from a product's name (`sport_of`,
+`SPORT_WORDS`): a name with none of the other sports' words is football, as a
+line's set is. It is kept on the product (`Product.sport`, blank for every
+other game) on every save, and `refresh_sports` brings every product up to
+date whenever the game is looked over (`sports.attach`), so products saved
+before the filter, or before a change to the words, are filed within the hour.
+
+The Sports list and the Sports game's own page show the sports they hold as
+chips (`views.sport_chips`, `web/includes/sport_chips.html`), the part the
+language chips use: a tap narrows the list (`?sport=basketball`), a tap on
+the chosen one clears it, and the types and switches keep the choice. One
+query, only for the Sports game. A new sport or league word goes in
+`SPORT_WORDS`.
+
 ## Android app on Google Play
 
 The owner, 30 Nov 2026: "Produce the best app experience we can quickly so

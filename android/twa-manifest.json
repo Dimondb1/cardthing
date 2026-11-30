@@ -20,8 +20,8 @@
     "path": "../ripraptor-upload.keystore",
     "alias": "upload"
   },
-  "appVersionCode": 1,
-  "appVersion": "1.0.0",
+  "appVersionCode": 2,
+  "appVersion": "1.1.0",
   "shortcuts": [
     {"name": "Deals", "shortName": "Deals", "url": "https://ripraptor.com/deals/", "chosenIconUrl": "https://ripraptor.com/static/img/app-shortcut-deals.png"},
     {"name": "Drops", "shortName": "Drops", "url": "https://ripraptor.com/drops/", "chosenIconUrl": "https://ripraptor.com/static/img/app-shortcut-drops.png"},

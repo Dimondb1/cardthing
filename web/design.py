@@ -56,14 +56,14 @@ PAGES = {
     "drop_confirm": STANDARD, "drop_stop": STANDARD, "search_alert_ask": STANDARD,
     "search_alert_confirm": STANDARD, "search_alert_stop": STANDARD, "report_listing": STANDARD,
     "ask_rip": STANDARD, "product_post": STANDARD, "go": STANDARD, "go_continue": STANDARD,
-    "dashboard": STANDARD,
+    "dashboard": STANDARD, "offline": STANDARD,
 }
 
 # Addresses that are not pages: data for scripts, pictures, files, form posts and redirects.
 NOT_PAGES = {
     "search_api", "deck_api", "recent_api", "picks_api", "note_api", "product_prices_api", "voice_search",
     "product_post_image", "product_story_image", "ask_rip_card", "robots", "sitemap", "llms", "indexnow_key",
-    "manifest", "feed_deals", "feed_game", "dashboard_report", "dashboard_layout", "guide_feedback",
+    "manifest", "service_worker", "feed_deals", "feed_game", "dashboard_report", "dashboard_layout", "guide_feedback",
     "list_add", "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",
 }
 

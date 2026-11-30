@@ -323,6 +323,10 @@ RIPRAPTOR_AMAZON_PARTNER_TAG = os.environ.get("RIPRAPTOR_AMAZON_PARTNER_TAG", ""
 RIPRAPTOR_AMAZON_DAILY_LIMIT = int(os.environ.get("RIPRAPTOR_AMAZON_DAILY_LIMIT", "2000"))
 # How long an Amazon price is shown on its product page after it was checked (web.views.amazon_offer).
 RIPRAPTOR_AMAZON_SHOW_HOURS = int(os.environ.get("RIPRAPTOR_AMAZON_SHOW_HOURS", "24"))
+# The Android app on Google Play (web/android_app.py, android/twa-manifest.json): its package name, which can never
+# change once the app is published. The site's /.well-known/assetlinks.json names it with the fingerprints saved in
+# Admin, Android app.
+RIPRAPTOR_ANDROID_PACKAGE = os.environ.get("RIPRAPTOR_ANDROID_PACKAGE", "com.ripraptor.app")
 
 # eBay Partner Network: a developer keyset (App ID and Cert ID from
 # developer.ebay.com, production) and the EPN campaign id. All three set

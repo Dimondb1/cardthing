@@ -6,6 +6,7 @@ from twostep.forms import LoginForm
 from web import add_shops as web_add_shops
 from web import amazon_admin as web_amazon
 from web import botcheck as web_botcheck
+from web import android_app as web_android_app
 from web import claude_report as web_claude_report
 from web import click_timeline as web_click_timeline
 from web import delivery as web_delivery
@@ -36,6 +37,9 @@ admin.site.login_template = "twostep/login.html"
 urlpatterns = [
     path("admin/insights/", web_views.insights_page, name="insights"),
     path("admin/checks/", web_views.checks_page, name="checks"),
+    path("admin/android-app/", web_android_app.android_app_page, name="android_app"),
+    # Android checks here that the Play app and the site have one owner (web/android_app.py).
+    path(".well-known/assetlinks.json", web_android_app.assetlinks, name="assetlinks"),
     path("admin/claude/", web_views.claude_page, name="claude"),
     path("admin/claude/report/", web_claude_report.claude_report_page, name="claude_report"),
     path("admin/crawl/", web_views.crawl_page, name="crawl"),

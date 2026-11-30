@@ -3,7 +3,7 @@ from django.urls import path
 
 from guides import views as guides
 
-from . import black_friday, dashboard, price_list, refer_views, report, views
+from . import android_app, black_friday, dashboard, price_list, refer_views, report, views
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -104,6 +104,9 @@ urlpatterns = [
     # The IndexNow key file (catalogue/indexnow.py), after every other .txt address.
     path("<str:key>.txt", views.indexnow_key, name="indexnow_key"),
     path("manifest.webmanifest", views.manifest, name="manifest"),
+    # The Android app's service worker and the offline page it keeps (web/android_app.py).
+    path("sw.js", android_app.service_worker, name="service_worker"),
+    path("offline/", android_app.offline, name="offline"),
     path("feeds/deals.xml", DealsFeed(), name="feed_deals"),
     path("feeds/<slug:game_slug>.xml", DealsFeed(), name="feed_game"),
 ]

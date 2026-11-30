@@ -70,6 +70,7 @@ SECTIONS = [
     ("insights", "Insights page in admin (owner only)"),
     ("dashboard", "Dashboard page (owner only)"),
     ("outreach", "Shop outreach emails (owner only)"),
+    ("play", "Google Play listing (owner only)"),
 ]
 SECTION_KEYS = {key for key, _ in SECTIONS}
 
@@ -4967,6 +4968,16 @@ ENTRIES = [
         "for it instead.",
         "Text on the page shown for a broken link, above a search box.",
     ),
+    Entry("errors.offline.title", H, "No connection heading", "RipRaptor could not be reached",
+          "Heading on the page the app shows when the phone is offline or the site does not answer."),
+    Entry("errors.offline.raptor", T, "No connection: the raptor's line", "Lost the scent for a moment.",
+          "Beside the raptor head on the page shown when the site could not be reached, in its own words. Empty hides "
+          "it.", optional=True),
+    Entry("errors.offline.body", P, "No connection text",
+          "Check your connection, then try again. Prices are always fetched fresh, so none can be shown offline.",
+          "Text on the page shown when the site could not be reached, above the Try again button."),
+    Entry("errors.offline.button", B, "No connection button", "Try again",
+          "The button on the page shown when the site could not be reached: it loads the page again."),
     Entry(
         "errors.410.title", H, "Product removed heading",
         "{product} is no longer listed",
@@ -6633,6 +6644,33 @@ ENTRIES = [
     Entry("outreach.top_none", T, "No clicks yet",
           "none in particular yet",
           "Stands in for the most clicked products when nobody has clicked through to the shop in 3 months."),
+    # Google Play listing (Admin, Android app: web/android_app.py) -------------
+    Entry("play.listing.name", T, "Play listing: app name", "RipRaptor: UK TCG Prices",
+          "The app's name on Google Play, copied from Admin, Android app. Play allows 30 characters."),
+    Entry("play.listing.short", T, "Play listing: short description",
+          "Compare delivered UK prices for sealed Pokémon, Magic, One Piece and Yu-Gi-Oh.",
+          "The line under the app's name on Google Play. Play allows 80 characters."),
+    Entry("play.listing.full", P, "Play listing: full description",
+          "RipRaptor compares UK prices for sealed trading card game products, so you can see the cheapest delivered "
+          "price before you buy.\n\n"
+          "Search for a booster box, Elite Trainer Box, bundle, collection box or deck. Each product page lists every "
+          "UK shop we check with its price, delivery, stock and when we last checked it, cheapest first. Tap a shop "
+          "to buy from it. Nothing is sold in the app.\n\n"
+          "What you get:\n"
+          "• Delivered prices. Every price includes the shop's standard UK delivery.\n"
+          "• Stock you can buy. Raffles, members-only and collection-only listings are not shown as in stock.\n"
+          "• More than 100 UK shops, with eBay and Amazon beside them.\n"
+          "• Pokémon, Magic: The Gathering, One Piece, Yu-Gi-Oh, Lorcana, Dragon Ball, Digimon and more.\n"
+          "• Price history, and a Price check that says when a price is a good one.\n"
+          "• Deals and price drops, checked against 30 days of prices.\n"
+          "• Drops: what is coming out, and when.\n"
+          "• Back in stock and price alerts by email.\n"
+          "• A watchlist, and a shopping list that finds the cheapest way to buy several products.\n"
+          "• Ask Rip, an AI shopping assistant, to find products and check prices.\n\n"
+          "Sealed products only: no single cards, graded cards or used items.\n\n"
+          "RipRaptor is independent and sells nothing. It may earn a commission when you buy from a shop it links "
+          "to. As an Amazon Associate, RipRaptor earns from qualifying purchases.",
+          "The long description on Google Play. Plain text, as Play shows it. Play allows 4,000 characters."),
 ]
 
 REGISTRY = {entry.key: entry for entry in ENTRIES}

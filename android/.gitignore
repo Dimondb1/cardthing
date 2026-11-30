@@ -1,0 +1,7 @@
+# Build output and keys never belong in the repository.
+*.keystore
+*.jks
+*.aab
+*.apk
+node_modules/
+project/

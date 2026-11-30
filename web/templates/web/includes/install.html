@@ -1,4 +1,4 @@
-{% load sitecopy %}<aside class="install" data-install data-note="{% url 'web:note_api' %}" hidden aria-label="{% copy 'site.install.label' %}">
+{% load sitecopy %}<aside class="install" data-install data-note="{% url 'web:note_api' %}" data-worker="{% url 'web:service_worker' %}" data-app="android-app://{{ android_package }}" hidden aria-label="{% copy 'site.install.label' %}">
   <p class="install__text"><span data-install-android>{% copy "site.install.android" %}</span><span data-install-ios hidden>{% copy "site.install.ios" %}</span></p>
   <div class="install__actions">
     <button type="button" class="button button--small" data-install-go>{% copy "site.install.add" %}</button>

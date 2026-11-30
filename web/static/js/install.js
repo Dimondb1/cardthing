@@ -26,6 +26,13 @@ function offer() {
   const today = new Date().toISOString().slice(0, 10);
 
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  // Opened as an app (from its home screen icon, or the Play app, which says so in the referrer): the service worker
+  // keeps the offline page and stands between the app and an error page (sw.js, web/android_app.py). A browser tab
+  // never registers it, so the site in a tab is as it was.
+  const fromPlayApp = !!card.dataset.app && document.referrer.startsWith(card.dataset.app);
+  if ((standalone || fromPlayApp) && "serviceWorker" in navigator && card.dataset.worker) {
+    navigator.serviceWorker.register(card.dataset.worker).catch(() => { /* the app works without it */ });
+  }
   if (standalone) {
     set(STATE, "installed");
     if (get("ripraptor.opened") !== today) { set("ripraptor.opened", today); note("opened"); }

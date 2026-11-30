@@ -4255,6 +4255,7 @@ index.
 | `RIPRAPTOR_TWO_STEP`           | on on the server; off with `DJANGO_DEBUG` on | Admin and the dashboard take an authenticator app's code as well as the password (see "Admin sign-in security"). `0` switches it off. |
 | `RIPRAPTOR_GOOGLE_VERIFICATION` |       | The content of Google Search Console's HTML tag. Empty means no tag. |
 | `RIPRAPTOR_BING_VERIFICATION`  |         | The content of Bing Webmaster Tools' HTML tag (`msvalidate.01`). Empty means no tag. |
+| `RIPRAPTOR_ANDROID_PACKAGE`    | `com.ripraptor.app` | The Play app's package name (see "Android app on Google Play"). It can never change once the app is published. |
 | `RIPRAPTOR_INDEXNOW`           | on on the server; off with `DJANGO_DEBUG` on | Each hour, send the product pages that changed to IndexNow (Bing and others), and once a day the game, set and guide pages that did. `0` stops it. |
 | `RIPRAPTOR_GA_ID`              | `G-TZW5ZVM9H8` on the server; empty with `DJANGO_DEBUG` on | Google Analytics 4 measurement id. Each visitor is asked first; see "Google Analytics". Empty means no card and no Google script. |
 
@@ -6806,14 +6807,76 @@ for at most 14 months. To count clicks to shops as conversions, mark
 a dev server on port 8000 started with `RIPRAPTOR_GA_ID=G-TEST123` and
 demo data. Google is never reached.
 
+## Android app on Google Play
+
+The owner, 30 Nov 2026: "Produce the best app experience we can quickly so
+we can get on the google play store". The app is RipRaptor itself, opened
+full screen from its own icon: a Trusted Web Activity, the kind of app
+Google documents for a site in the Play Store. It holds no pages of its own,
+so a price is as fresh in the app as on the site and an update to the site
+is an update to the app.
+
+**What the site does for it** (`web/android_app.py`). Chrome holds such an
+app to three rules and counts a break of any as the app crashing:
+
+- The site must say the app is its own. `/.well-known/assetlinks.json` names
+  the package (`RIPRAPTOR_ANDROID_PACKAGE`) with the fingerprints saved in
+  **Admin, Android app** (`catalogue.AndroidApp`). Google signs the app on
+  Play with its own key, so the fingerprint comes from Play Console (Test and
+  release, App integrity, App signing). Paste the fingerprint, or the whole
+  JSON Play offers: every fingerprint in it is kept. A fingerprint is public,
+  never a secret. Save it before opening the app for the first time.
+- A page must open offline. `/sw.js`, a service worker, keeps a copy of
+  `/offline/` and shows it when the network fails.
+- No page may answer 404 or 5xx. The service worker hands a 404's own page on
+  as found, and shows the offline page for a server error.
+
+The service worker is registered only when the site is opened as an app
+(`install.js`: from its home screen icon, or by the Play app, which says so
+in the referrer), so a browser tab is exactly as it was. It answers page
+loads only, the network first, with navigation preload so it adds no wait,
+and keeps nothing but the offline page: no price ever comes from a cache.
+Pages the browser fetches ahead of a tap still carry their prefetch header
+through it. `/sw.js`, `/offline/` and the asset links file are never behind
+the visitor check.
+
+**Admin, Android app** also has the Play listing to copy: the app's name,
+short and full description (Site text, Google Play listing), the icon and
+the feature graphic (`android/art.py` draws them from the site's own
+artwork), the addresses Play asks for, and the steps in order. Visits from
+the app show under Insights as coming from `com.ripraptor.app`, and count as
+Opened from the icon.
+
+**Building the app** (`android/`). `twa-manifest.json` is the whole app: its
+package, name, colours (the launch ground, so the icon, the launch screen
+and the site's opening are one picture), icons and the four shortcuts a long
+press offers (Deals, Drops, Watchlist, Swipe, the same as the site's
+manifest). `build.sh` writes Bubblewrap's project for it and builds a signed
+`.aab` to upload:
+
+    export ANDROID_HOME=/path/to/android-sdk
+    export RIPRAPTOR_KEYSTORE_PASSWORD=... RIPRAPTOR_KEY_PASSWORD=...
+    android/build.sh /tmp/ripraptor-app /path/to/ripraptor-upload.keystore
+
+It needs Node, a JDK and the Android SDK (`platforms;android-36`,
+`build-tools;35.0.0`). The upload keystore and its password are the
+owner's files and are never in the repository (alias `upload`; if they are
+lost, Play Console can reset the upload key). The site's changes never need
+a new build. Build again when `twa-manifest.json` changes, raising
+`appVersionCode` by one each upload, or once a year when Play asks apps to
+target the newest Android: raise `BUBBLEWRAP` in `build.sh`. The app asks
+for no permissions and sends no notifications. It needs Android 7 or later.
+
 ## Add to home screen
 
 `/manifest.webmanifest` is a web app manifest, built by a view so it
 carries the site name and the hashed icon addresses, and every page links
 it along with an Apple touch icon. A phone can then pin RipRaptor to its
-home screen with its own icon and open it without browser chrome. There
-is no service worker and no push: nothing runs in the background and
-nothing is stored.
+home screen with its own icon and open it without browser chrome, and a
+long press on the icon offers Deals, Drops, Watchlist and Swipe. There is
+no push. Opened as an app, the site registers a small service worker that
+keeps only the offline page (see "Android app on Google Play"); a browser
+tab has none.
 
 On a phone, after the third page in that browser, a small card offers to
 add the site to the home screen (`web/static/js/install.js`). Android

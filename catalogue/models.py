@@ -3398,3 +3398,30 @@ class DashboardLayout(models.Model):
 
     def __str__(self):
         return f"Dashboard layout for {self.user}"
+
+
+class AndroidApp(models.Model):
+    """The one row for the Android app on Google Play (web/android_app.py): the fingerprints of the keys the app is
+    signed with, as Play Console shows them. The site names them at /.well-known/assetlinks.json, which is how
+    Android checks the app and the site have one owner; until it does, the app shows the browser's address bar, and
+    Chrome counts a failed check as the app crashing. The owner, 30 Nov 2026: "Produce the best app experience we
+    can quickly so we can get on the google play store". A fingerprint is public (it is served to anyone), never a
+    secret."""
+
+    fingerprints = models.TextField(
+        "App signing fingerprints", blank=True,
+        help_text="Paste what Play Console shows under App signing: the SHA-256 certificate fingerprint, or the whole "
+                  "Digital Asset Links JSON. Every fingerprint found in it is kept, one a line.",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Android app"
+        verbose_name_plural = "Android app"
+
+    def __str__(self):
+        return "Android app"
+
+    @classmethod
+    def load(cls):
+        return cls.objects.get_or_create(pk=1)[0]

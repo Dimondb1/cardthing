@@ -1,0 +1,82 @@
+{% extends "admin/base_site.html" %}
+{% load static %}
+{# Admin, Android app (web/android_app.py): the fingerprint Play Console shows, what the site tells Android, the Play listing's words and pictures to copy, and the steps in order. #}
+{% block title %}Android app | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow"><script nonce="{{ csp_nonce }}" src="{% static 'js/copy-log.js' %}" defer></script>{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .app { display: grid; gap: 24px; max-width: 50rem; }
+  .app h2 { margin: 0 0 8px; }
+  .app p { margin: 0 0 8px; }
+  .app .note { color: var(--body-quiet-color); }
+  .app .state { padding: 12px 16px; border-radius: 6px; border: 1px solid var(--hairline-color); font-size: 1.05rem; }
+  .app .good { color: #2e7d32; }
+  .app .bad { color: var(--error-fg); }
+  .app textarea { display: block; width: 100%; box-sizing: border-box; margin: 0 0 8px; padding: 8px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  .app textarea.words { font: inherit; }
+  .app code { word-break: break-all; }
+  .app ol { margin: 0; padding-left: 1.4rem; display: grid; gap: 8px; }
+  .app .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .app input[type=submit], .app .button { min-height: 40px; }
+  .app img { max-width: 100%; height: auto; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .app img.icon { width: 96px; }
+</style>{% endblock %}
+{% block content %}
+<div class="app">
+  <section>
+    <p class="state">{% if fingerprints %}<b class="good">The site tells Android this app is its own.</b> {{ fingerprints|length }} fingerprint{{ fingerprints|length|pluralize }} saved.{% else %}<b class="bad">No fingerprint saved yet.</b> Until one is, the app shows a browser bar or closes at once, so save it before you open the app.{% endif %}</p>
+    <p class="note">The app is <code>{{ package }}</code>. Android checks <a href="{{ links_url }}">{{ links_url }}</a>.</p>
+  </section>
+
+  <section aria-labelledby="app-key">
+    <h2 id="app-key">The app's fingerprint</h2>
+    <p>In Play Console open your app, then Test and release, App integrity, App signing. Copy the <b>SHA-256 certificate fingerprint</b> under App signing key certificate and paste it here. Pasting the whole Digital Asset Links JSON works too.</p>
+    <form method="post">{% csrf_token %}
+      <textarea name="fingerprints" rows="4" spellcheck="false" autocapitalize="characters" aria-label="The app's fingerprint">{{ fingerprints|join:"&#10;" }}</textarea>
+      <div class="row"><input type="submit" value="Save fingerprint"></div>
+    </form>
+    <p class="note">A fingerprint is public, not a password. Saving it takes effect at once.</p>
+  </section>
+
+  <section aria-labelledby="app-steps">
+    <h2 id="app-steps">Steps, in order</h2>
+    <ol>
+      <li>Open a Google Play developer account at play.google.com/console. Google charges $25 once and checks your identity, which can take a few days.</li>
+      <li>Create app: name it with the app name below, choose App, Free, and English (United Kingdom).</li>
+      <li>Test and release, Testing, Internal testing: create a release and upload the app file (the .aab). Let Google manage the signing key when it asks.</li>
+      <li>Copy the fingerprint as described above and save it on this page.</li>
+      <li>Add your own Google address as a tester, open the test link on your phone and install. The app should open full screen with no browser bar.</li>
+      <li>Fill in the store listing with the words and pictures below, and the forms under Policy and programmes, App content: the privacy policy address below, ads, content rating, target audience and data safety.</li>
+      <li>A new personal account must run a closed test with at least 12 testers for 14 days before Google lets the app go public. Then apply for production.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="app-words">
+    <h2 id="app-words">Store listing words</h2>
+    <p class="note">Edit them under Site text, Google Play listing. Each has Play's limit beside it.</p>
+    {% for item in listing %}
+    <p><b>{{ item.label }}</b> <span class="{% if item.fits %}note{% else %}bad{% endif %}">{{ item.length }} of {{ item.most }} characters</span></p>
+    <textarea id="play-{{ item.key }}" class="words" rows="{% if item.most > 100 %}14{% else %}2{% endif %}" readonly aria-label="{{ item.label }}">{{ item.words }}</textarea>
+    <p><button type="button" class="button" data-copy-from="play-{{ item.key }}" data-label="Copy" data-done="Copied" data-failed="Selected: now copy it" hidden>Copy</button></p>
+    {% endfor %}
+  </section>
+
+  <section aria-labelledby="app-pictures">
+    <h2 id="app-pictures">Store listing pictures</h2>
+    <p><b>App icon</b> <span class="note">512 by 512</span></p>
+    <p><img class="icon" src="{{ icon_url }}" alt="The app icon" width="96" height="96"></p>
+    <p><a class="button" href="{{ icon_url }}" download="ripraptor-icon-512.png">Save the icon</a></p>
+    <p><b>Feature graphic</b> <span class="note">1024 by 500</span></p>
+    <p><img src="{{ feature_url }}" alt="The feature graphic: the logo and the slogan" width="1024" height="500"></p>
+    <p><a class="button" href="{{ feature_url }}" download="ripraptor-feature-graphic.png">Save the feature graphic</a></p>
+    <p><b>Phone screenshots</b> <span class="note">at least 2, up to 8</span></p>
+    <p>Take them in the installed app: the home page, a game's page, a product's prices and Deals work well. Play refuses a picture more than twice as tall as it is wide, so crop each to 9:16 in your phone's gallery first.</p>
+  </section>
+
+  <section aria-labelledby="app-addresses">
+    <h2 id="app-addresses">Addresses Play asks for</h2>
+    <p>Website: <code>{{ site_url }}</code></p>
+    <p>Privacy policy: <code>{{ privacy_url }}</code></p>
+    <p class="note">Category: Shopping. The app sells nothing and has no accounts or in-app purchases.</p>
+  </section>
+</div>
+{% endblock %}

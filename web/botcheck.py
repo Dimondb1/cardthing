@@ -84,7 +84,10 @@ DRIVEN = re.compile(r"headlesschrome|phantomjs|puppeteer|playwright|selenium|web
 # Never checked: the files a page loads, the files crawlers and feed readers read, the admin (its own sign-in) and the
 # check's own address.
 OPEN_PREFIXES = ("/static/", "/media/", "/admin/", "/dashboard/", "/feeds/", "/.well-known/", PATH)
-OPEN_PATHS = ("/robots.txt", "/sitemap.xml", "/llms.txt", "/favicon.ico", "/manifest.webmanifest")
+# /sw.js and /offline/ are the app's own files (web/android_app.py): a service worker that kept the check's page as
+# its offline page would show it to someone with no connection.
+OPEN_PATHS = ("/robots.txt", "/sitemap.xml", "/llms.txt", "/favicon.ico", "/manifest.webmanifest", "/sw.js",
+              "/offline/")
 
 # Search engines whose addresses prove who they are: a reverse lookup ends in one of their own names, and that name
 # looks up back to the same address. Google's crawlers come from googlebot.com and google.com; a plain Google Cloud

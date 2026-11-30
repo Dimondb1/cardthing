@@ -56,6 +56,8 @@ def policy(nonce, admin=False, form_action="'self'"):
         "connect-src " + " ".join(dict.fromkeys(connect)),
         "frame-src " + (" ".join(dict.fromkeys(frames)) if frames else "'none'"),
         "object-src 'none'",
+        # The app's service worker (/sw.js, web/android_app.py): the site's own script only.
+        "worker-src 'self'",
         "base-uri 'none'",
         f"form-action {form_action}",
         "frame-ancestors 'self'",

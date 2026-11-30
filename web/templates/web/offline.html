@@ -1,0 +1,13 @@
+{% extends "web/base.html" %}
+{% load sitecopy %}
+{% block refer_card %}{% endblock %}
+
+{# Kept by the service worker (sw.js) and shown when the network fails or the server answers with an error. Try again is a link to the address the visitor was at, so it works without script. #}
+{% block content %}
+<div class="prose-page not-found">
+  <div class="raptor-says"><div class="empty-mark" aria-hidden="true"><span class="mark mark--md"></span><span class="empty-mark__ask">?</span></div>{% copy "errors.offline.raptor" as says %}{% if says %}<p class="raptor-says__line">{{ says }}</p>{% endif %}</div>
+  <h1 class="page-title">{% copy "errors.offline.title" %}</h1>
+  <div class="prose">{% copy "errors.offline.body" %}</div>
+  <p><a class="button" href="">{% copy "errors.offline.button" %}</a></p>
+</div>
+{% endblock %}

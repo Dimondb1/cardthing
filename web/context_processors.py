@@ -32,6 +32,8 @@ def site(request):
         "ga_id": getattr(settings, "RIPRAPTOR_GA_ID", ""),
         "google_verification": settings.RIPRAPTOR_GOOGLE_VERIFICATION,
         "bing_verification": settings.RIPRAPTOR_BING_VERIFICATION,
+        # The Play app's package: a page opened by the app registers the service worker (install.js).
+        "android_package": settings.RIPRAPTOR_ANDROID_PACKAGE,
         # No third-party script runs on these, even on a 404 for a mistyped one, and they pass on no address.
         "private_link": private,
         "trending_days": settings.RIPRAPTOR_TRENDING_DAYS,

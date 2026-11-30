@@ -4205,13 +4205,20 @@ def remove_shop_thanks(request):
 # over to the other with nothing to see. The site's dark page: the owner, 23 Nov 2026, wanted the launch screen to
 # "match the site: dark background". The icons on it have no background of their own, so no box shows round the raptor.
 LAUNCH_GROUND = "#14161c"
+# The places a long press on the app's icon offers: (the label's key, the page, the icon drawn by android/art.py).
+APP_SHORTCUTS = (("site.nav.deals", "deals", "deals"), ("site.nav.drops", "drops", "drops"),
+                 ("site.nav.watchlist", "watchlist", "watchlist"), ("site.nav.swipe", "deck", "swipe"))
 
 
 @require_GET
 def manifest(request):
-    """The web app manifest, so a phone can pin RipRaptor to its home screen. No service worker, no push."""
+    """The web app manifest, so a phone can pin RipRaptor to its home screen, with the places a long press on its
+    icon offers (APP_SHORTCUTS, the Play app's too: android/twa-manifest.json). No push. The service worker
+    (web/android_app.py) is for the site opened as an app only."""
     data = {
         "id": "/",
+        "lang": "en-GB",
+        "categories": ["shopping"],
         "name": settings.RIPRAPTOR_SITE_NAME,
         "short_name": settings.RIPRAPTOR_SITE_NAME,
         "description": text(request, "meta.default.description"),
@@ -4224,6 +4231,11 @@ def manifest(request):
             {"src": static("img/icon-192.png"), "sizes": "192x192", "type": "image/png"},
             {"src": static("img/icon-512.png"), "sizes": "512x512", "type": "image/png"},
             {"src": static("img/icon-maskable-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+        ],
+        "shortcuts": [
+            {"name": text(request, key), "url": reverse(f"web:{name}"),
+             "icons": [{"src": static(f"img/app-shortcut-{icon}.png"), "sizes": "192x192", "type": "image/png"}]}
+            for key, name, icon in APP_SHORTCUTS
         ],
     }
     response = JsonResponse(data, content_type="application/manifest+json")

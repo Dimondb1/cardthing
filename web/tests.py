@@ -1133,7 +1133,7 @@ class HomeScreenTests(PageTestCase):
         from catalogue.models import DailyPageView
 
         home = self.client.get(reverse("web:home")).content.decode()
-        self.assertIn('data-install data-note="/api/note/" hidden', home)
+        self.assertIn('data-install data-note="/api/note/" data-worker="/sw.js" data-app="android-app://com.ripraptor.app" hidden', home)
         self.assertIn("Add to home screen", home)
         self.assertIn("Not now", home)
         human = {"HTTP_USER_AGENT": "Mozilla/5.0 (iPhone) Safari/605.1"}

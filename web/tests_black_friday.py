@@ -1095,3 +1095,89 @@ class CautionTests(ShopSaleTests):
         self.assertEqual(len(self.items()), 1)
         self.caution(self.kestrel)
         self.assertEqual(black_friday.sale_items(None, self.deals()), ([], 0))
+
+
+class CyberMondayTests(PageCase):
+    """Cyber Monday, the sale's last day. The owner, 30 Nov 2026: "The site should now be showing for cyber Monday
+    now Can we theme it slightly differently". The banner, the pages' head and a story's picture say Cyber Monday
+    that day, in a cool blue where Black Friday's tint is the brand's; the addresses, the deals and the titles search
+    engines keep stay Black Friday's."""
+
+    MONDAY, SUNDAY, TUESDAY = date(2026, 11, 30), date(2026, 11, 29), date(2026, 12, 1)
+
+    def on(self, today):
+        cache.clear()
+        return mock.patch("web.black_friday.local_today", return_value=today)
+
+    def test_only_the_monday_itself_is_cyber_monday(self):
+        self.assertEqual([black_friday.season(day).cyber for day in (self.SUNDAY, self.MONDAY, self.TUESDAY)],
+                         [False, True, False])
+        self.assertEqual(black_friday.season(self.MONDAY).state, "on")
+
+    def test_the_banner_says_cyber_monday_in_its_own_look_for_the_day(self):
+        with self.on(self.MONDAY):
+            home = self.html("/")
+            banner = home[home.index('<aside class="bf-banner'):]
+            banner = banner[:banner.index("</aside>")]
+            self.assertTrue(banner.startswith('<aside class="bf-banner bf-banner--cyber" aria-labelledby="bf-banner-title">'))
+            self.assertIn('<p class="bf-banner__eyebrow">Cyber Monday 2026</p>', banner)
+            self.assertIn("Real Cyber Monday deals. Not inflated discounts.", banner)
+            self.assertIn("Price drops checked against 30 days of delivered prices at UK shops. Ends tonight.", banner)
+            self.assertIn('href="/black-friday/">See Cyber Monday deals</a>', banner)
+            self.assertNotIn("Black Friday", banner)
+            # A game's page leads to the game's own deals, as on any day of the sale.
+            game = self.html("/games/pokemon/")
+            self.assertIn('href="/black-friday/pokemon/">See Pokémon Cyber Monday deals</a>', game)
+        # The day before it is Black Friday's banner, and the day after there is none.
+        with self.on(self.SUNDAY):
+            home = self.html("/")
+            self.assertIn('<aside class="bf-banner" aria-labelledby="bf-banner-title">', home)
+            self.assertIn("Real Black Friday deals. Not inflated discounts.", home)
+            self.assertNotIn("bf-banner--cyber", home)
+        with self.on(self.TUESDAY):
+            self.assertNotIn("bf-banner", self.html("/"))
+
+    def test_the_deals_pages_head_says_cyber_monday_and_their_titles_stay_black_fridays(self):
+        with self.on(self.MONDAY):
+            hub = self.html("/black-friday/")
+            self.assertIn('<div class="bf-banner bf-banner--lead bf-banner--cyber">', hub)
+            self.assertIn('<p class="bf-banner__eyebrow">Cyber Monday. Ends tonight</p>', hub)
+            self.assertIn('<h1 class="browse-head__title">Cyber Monday 2026 TCG deals in the UK</h1>', hub)
+            self.assertIn("Real Cyber Monday deals. Not inflated discounts.", hub)
+            self.assertIn("Cyber Monday is today, the last day of the Black Friday weekend.", hub)
+            # The same deals, and the tab's title search engines know the page by.
+            self.assertIn("<title>Black Friday 2026 TCG deals UK", hub)
+            self.assertIn(self.box.name, hub)
+            game = self.html("/black-friday/pokemon/")
+            self.assertIn('<h1 class="browse-head__title">Cyber Monday 2026 Pokémon deals in the UK</h1>', game)
+        with self.on(self.SUNDAY):
+            hub = self.html("/black-friday/")
+            self.assertIn('<h1 class="browse-head__title">Black Friday 2026 TCG deals in the UK</h1>', hub)
+            self.assertNotIn("bf-banner--cyber", hub)
+
+    def test_its_blue_is_a_token_in_both_themes_and_the_button_stays_the_brands(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        css = Path(settings.BASE_DIR, "web/static/css")
+        tokens, site = (css / "tokens.css").read_text(), (css / "site.css").read_text()
+        for line in ("--color-cyber-soft: light-dark(#eaf3ff, #0f1d33);", "--color-cyber-line: light-dark(#bcd6ff, #23457a);",
+                     "--color-cyber-text: light-dark(#0b55b3, #7cc0ff);"):
+            self.assertIn(line, tokens)
+        self.assertIn(".bf-banner--cyber { border-color: var(--color-cyber-line); background: var(--color-cyber-soft); }", site)
+        self.assertIn(".bf-banner--cyber .bf-banner__eyebrow { color: var(--color-cyber-text); }", site)
+        # Nothing else of the banner is restyled: the button is the brand's orange and a saving the price green.
+        self.assertEqual(site.count(".bf-banner--cyber"), 2)
+
+    def test_a_storys_picture_wears_cyber_monday_for_the_day(self):
+        from web import share
+
+        self.assertEqual(share.story_theme(day=self.MONDAY).key, "cyber_monday")
+        self.assertEqual(share.story_theme(day=self.SUNDAY).key, "black_friday")
+        theme = share.STORY_THEMES["cyber_monday"]
+        self.assertEqual((theme.ground, theme.ink, theme.accent), (share.CYBER_GROUND, share.PAPER, share.CYBER_BLUE))
+        self.assertEqual(share.story_year(theme, self.MONDAY), 2026)
+        from content import service as copy
+
+        self.assertEqual(copy.get(theme.label, year=2026), "Cyber Monday 2026")

@@ -414,7 +414,9 @@ WRAP, WRAP_RIDGE, GOLD, GOLD_SHADE = "#16224a", "#25357a", "#f2b632", "#c98e12"
 NIGHT, VIOLET, FLAKE = "#2a2438", "#6b3fa0", "#c7d3e3"
 SHELL, PINK, SKY, BUTTER, MINT = "#fbf3dc", "#f6b6c8", "#8fd0f0", "#f8e08e", "#8fd4ad"
 SEA, SAND, SAND_DEEP = "#2f9bd6", "#f3dfb0", "#d9b878"
-BLACK_FRIDAY, PLAIN = "black_friday", "plain"
+BLACK_FRIDAY, CYBER_MONDAY, PLAIN = "black_friday", "cyber_monday", "plain"
+SALE_THEMES = (BLACK_FRIDAY, CYBER_MONDAY)        # the sale's two looks: its year and its drop line are the sale's
+CYBER_GROUND, CYBER_BLUE = "#0b1526", "#4db8ff"   # Cyber Monday: a blue-black ground, the year in electric blue
 
 
 @dataclass(frozen=True)
@@ -423,7 +425,7 @@ class StoryTheme:
     name: str        # for the owner, on the Story deals page
     ground: str      # the picture's ground, round the card
     ink: str         # the season's name on it
-    accent: str      # the year in the name: the brand's orange as it reads on this ground
+    accent: str      # the year in the name: the brand's orange as it reads on this ground (Cyber Monday: its blue)
     art: str = ""    # the art drawn on the ground: a function of STORY_ART, by name
 
     @property
@@ -434,6 +436,9 @@ class StoryTheme:
 
 STORY_THEMES = {theme.key: theme for theme in (
     StoryTheme(BLACK_FRIDAY, "Black Friday", "#14161c", PAPER, BRAND),
+    # The sale's last day (black_friday.Season.cyber): as bare as Black Friday, on a blue-black ground with its year
+    # in blue, as the site's banner turns blue that day.
+    StoryTheme(CYBER_MONDAY, "Cyber Monday", CYBER_GROUND, PAPER, CYBER_BLUE),
     StoryTheme("christmas", "Christmas", WRAP, PAPER, BRAND, "christmas"),
     StoryTheme("easter", "Easter", SHELL, INK, BRAND_TEXT, "easter"),
     StoryTheme("halloween", "Halloween", NIGHT, PAPER, BRAND, "halloween"),
@@ -450,8 +455,9 @@ def story_theme(asked="", day=None):
 
     if asked:
         return STORY_THEMES.get(asked)
-    if black_friday.season(day).showing:
-        return STORY_THEMES[BLACK_FRIDAY]
+    sale = black_friday.season(day)
+    if sale.showing:
+        return STORY_THEMES[CYBER_MONDAY if sale.cyber else BLACK_FRIDAY]
     season = seasons.current(day)
     return STORY_THEMES.get(season.key) if season is not None else None
 
@@ -475,7 +481,7 @@ def story_year(theme, day=None):
 
     from . import black_friday
 
-    if theme.key == BLACK_FRIDAY:
+    if theme.key in SALE_THEMES:
         return black_friday.season(day).year
     return (day or timezone.localdate()).year
 
@@ -677,7 +683,7 @@ def story_image(product, summary, store=None, badge="", line="", theme=None):
     year, drop = None, ""
     if theme is not None:
         year = story_year(theme)
-        drop = story_drop(product, summary, store) if theme.key == BLACK_FRIDAY else ""
+        drop = story_drop(product, summary, store) if theme.key in SALE_THEMES else ""
         key += f":{theme.key}:{year}:" + hashlib.sha256(drop.encode()).hexdigest()[:8]
     found = cache.get(key)
     if found is not None:

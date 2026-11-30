@@ -14,7 +14,7 @@
     <ol>{% for name, url in crumbs %}{% if not forloop.last %}<li><a href="{{ url }}">{{ name }}</a></li>{% endif %}{% endfor %}</ol>
   </nav>
   {# The seasonal banner as the page's own head: when it is on, the heading, the page's figures and the main message. #}
-  <div class="bf-banner bf-banner--lead">
+  <div class="bf-banner bf-banner--lead{% if cyber %} bf-banner--cyber{% endif %}">
     <p class="bf-banner__eyebrow">{{ hero_line }}</p>
     <h1 class="browse-head__title">{{ heading }}</h1>
     {% if every %}<ul class="bf-banner__figures">
@@ -22,7 +22,7 @@
       {% if most_percent %}<li><strong class="bf-banner__figure">{{ most_percent }}%</strong> {% copy "blackfriday.hero.percent" %}</li>{% endif %}
       {% if most_pounds %}<li><strong class="bf-banner__figure">{{ most_pounds|gbp }}</strong> {% copy "blackfriday.hero.pounds" %}</li>{% endif %}
     </ul>{% endif %}
-    <p class="bf-banner__text">{% copy "blackfriday.slogan" %}{% if every %} {% copy "blackfriday.hero.basis" %}{% endif %}{% if sale_rows %} <a href="#bf-sales">{% copy "blackfriday.sale.jump" count=sale_count %}</a>{% endif %}</p>
+    <p class="bf-banner__text">{% if cyber %}{% copy "blackfriday.cyber.slogan" %}{% else %}{% copy "blackfriday.slogan" %}{% endif %}{% if every %} {% copy "blackfriday.hero.basis" %}{% endif %}{% if sale_rows %} <a href="#bf-sales">{% copy "blackfriday.sale.jump" count=sale_count %}</a>{% endif %}</p>
   </div>
 </div>
 

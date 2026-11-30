@@ -3750,6 +3750,9 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
 .bf-banner__title { font-size: var(--text-section); font-weight: var(--weight-heading); line-height: var(--leading-snug); text-wrap: balance; }
 .bf-banner__text { max-width: var(--measure); font-size: var(--text-sm); color: var(--color-ink-muted); }
 .bf-banner__button { margin-top: var(--space-1); }
+/* Cyber Monday, the sale's last day (Season.cyber): the same banner in a cool blue, so the day reads as its own. */
+.bf-banner--cyber { border-color: var(--color-cyber-line); background: var(--color-cyber-soft); }
+.bf-banner--cyber .bf-banner__eyebrow { color: var(--color-cyber-text); }
 /* The banner as a Black Friday page's own head (bf-banner--lead): when it is on, the page's heading, its real
    figures (how many drops, the biggest in percent and in pounds: each a block, the figure in the price green) and
    the main message. The owner, 27 Nov 2026, of a head that was a paragraph and a line of links: "doesnt make me feel

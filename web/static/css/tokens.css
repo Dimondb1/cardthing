@@ -139,6 +139,11 @@
   --color-brand-hover: #cc4410;
   --color-brand-soft: #fff1ea;   /* card borders and tints. Plain --color-brand text on it is 2.8:1, so words use --color-brand-text */
   --color-brand-line: #ffd6c4;
+  /* Cyber Monday, the sale's last day (web/black_friday.py Season.cyber): the seasonal banner's tint, edge and
+     small words turn a cool blue for the day. Buttons stay the brand's orange and savings the price green. */
+  --color-cyber-soft: #eaf3ff;
+  --color-cyber-line: #bcd6ff;
+  --color-cyber-text: #0b55b3;   /* 6.3:1 on the tint */
 
   --color-price: #107a32;        /* cheapest price, 5.4:1 on white */
   --color-price-soft: #e7f7ec;   /* green badges */
@@ -594,6 +599,9 @@
     --color-brand-text: light-dark(#cc4410, #ff7d4d);    /* 7.3:1 on the dark page */
     --color-brand-soft: light-dark(#fff1ea, #2a1b14);
     --color-brand-line: light-dark(#ffd6c4, #54301f);
+    --color-cyber-soft: light-dark(#eaf3ff, #0f1d33);
+    --color-cyber-line: light-dark(#bcd6ff, #23457a);
+    --color-cyber-text: light-dark(#0b55b3, #7cc0ff);    /* 8.5:1 on the dark tint */
     --color-brand-pill: light-dark(#ffdccb, #4a2a1b);
 
     --color-price: light-dark(#107a32, #3fd07a);         /* 8.8:1 on the dark page */

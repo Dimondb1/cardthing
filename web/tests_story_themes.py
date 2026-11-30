@@ -42,9 +42,10 @@ class ChoiceTests(TestCase):
         cache.clear()
         self.addCleanup(cache.clear)
 
-    def test_black_friday_while_its_banner_shows(self):
+    def test_black_friday_while_its_banner_shows_and_cyber_monday_on_its_last_day(self):
         for day, key in ((date(2026, 11, 12), None), (date(2026, 11, 13), "black_friday"), (FRIDAY, "black_friday"),
-                         (date(2026, 11, 30), "black_friday"), (date(2026, 12, 1), None)):
+                         (date(2026, 11, 29), "black_friday"), (date(2026, 11, 30), "cyber_monday"),
+                         (date(2026, 12, 1), None)):
             with self.subTest(day=day):
                 theme = share.story_theme(day=day)
                 self.assertEqual(theme.key if theme else None, key)
@@ -59,8 +60,8 @@ class ChoiceTests(TestCase):
             with self.subTest(day=day):
                 theme = share.story_theme(day=day)
                 self.assertEqual(theme.key if theme else None, key)
-        # Black Friday comes first where the two meet (a Cyber Monday in December).
-        self.assertEqual(share.story_theme(day=date(2024, 12, 2)).key, "black_friday")
+        # The sale comes first where the two meet (a Cyber Monday in December).
+        self.assertEqual(share.story_theme(day=date(2024, 12, 2)).key, "cyber_monday")
 
     def test_every_seasonal_theme_has_a_look_and_a_name_to_print(self):
         for theme in seasons.THEMES:
@@ -69,7 +70,8 @@ class ChoiceTests(TestCase):
         for theme in share.STORY_THEMES.values():
             with self.subTest(theme=theme.key):
                 self.assertIn("{year}", REGISTRY[theme.label].default)
-                self.assertTrue(theme.art in share.STORY_ART or theme.key == share.BLACK_FRIDAY)
+                # The sale's two looks are bare: a ground and a name, no art.
+                self.assertTrue(theme.art in share.STORY_ART or theme.key in share.SALE_THEMES)
 
     def test_one_named_outright_and_plain_for_none(self):
         with on(FRIDAY):

@@ -125,6 +125,14 @@ class Season:
         return self.state in ("soon", "on")
 
     @property
+    def cyber(self):
+        """Cyber Monday itself, the sale's last day: the banner, the pages' head and a story's picture say Cyber
+        Monday and wear its cooler look (bf-banner--cyber). The owner, 30 Nov 2026: "The site should now be showing
+        for cyber Monday now Can we theme it slightly differently". The addresses, the deals and the page titles
+        search engines keep are Black Friday's all year."""
+        return self.today == self.monday
+
+    @property
     def next_friday(self):
         return black_friday(self.year + 1)
 
@@ -537,6 +545,8 @@ def season_line(words, when):
     if when.state == "after":
         return words("blackfriday.season.after", year=when.year, next_year=when.year + 1,
                      next_friday=day(when.next_friday))
+    if when.cyber:
+        return words("blackfriday.cyber.season")
     if when.state == "on":
         return words("blackfriday.season.on", year=when.year, monday=short_day(when.monday))
     return words("blackfriday.season.before", year=when.year, friday=week_day(when.friday),
@@ -574,6 +584,8 @@ def hero_line(words, when):
     """The short line over the heading: whether the weekend is on, coming or over."""
     if when.state == "after":
         return words("blackfriday.hero.after", next_friday=day(when.next_friday))
+    if when.cyber:
+        return words("blackfriday.cyber.hero")
     if when.state == "on":
         return words("blackfriday.hero.on", monday=short_day(when.monday))
     return words("blackfriday.hero.before", friday=week_day(when.friday))
@@ -711,7 +723,7 @@ def page(request, game=None):
     least = min((row.lowest_known for row in every), default=None)
     if game is None:
         path = reverse("web:black_friday")
-        heading = words("blackfriday.title", year=when.year)
+        heading = words("blackfriday.cyber.title" if when.cyber else "blackfriday.title", year=when.year)
         short = words("meta.blackfriday.title_short", year=when.year)
         title = hubs.fitted([words("meta.blackfriday.title", year=when.year), short]) or short
         types = words.join(spelled(plural_words("", [code for code, _label in kinds][:3])))
@@ -724,7 +736,8 @@ def page(request, game=None):
     else:
         path = reverse("web:black_friday_game", args=[game.slug])
         name = game.display_short
-        heading = words("blackfriday.title_game", year=when.year, game=name)
+        heading = words("blackfriday.cyber.title_game" if when.cyber else "blackfriday.title_game", year=when.year,
+                        game=name)
         short = words("meta.blackfriday.title_game_short", year=when.year, game=name)
         title = hubs.fitted([words("meta.blackfriday.title_game", year=when.year, game=name), short]) or short
         named = spelled(plural_words(game.slug, [code for code, _label in kinds][:3]))
@@ -733,7 +746,8 @@ def page(request, game=None):
                              game=name, types=types, price=hubs.money(least))
                        if every else words("meta.blackfriday.description_game_none", year=when.year, game=name))
         crumbs = [(words("blackfriday.crumb_deals"), reverse("web:deals")),
-                  (words("blackfriday.title", year=when.year), reverse("web:black_friday")), (heading, path)]
+                  (words("blackfriday.cyber.title" if when.cyber else "blackfriday.title", year=when.year),
+                   reverse("web:black_friday")), (heading, path)]
         indexable = len(every) >= PUBLISH_LEAST
         intro = words("blackfriday.intro_game", game=name, drop=int(DROP * 100), month=MONTH,
                       types=types if named else words("blackfriday.sealed"))
@@ -763,6 +777,7 @@ def page(request, game=None):
         "sale_rows": sale_rows(words, held["sales"]), "sale_count": held["sales"]["count"],
         "sale_real": held["sales"]["real"],
         "questions": questions, "season_line": season_line(words, when), "heading": heading, "intro": intro,
+        "cyber": when.cyber,
         "path": path, "crumbs": crumbs,
         "meta_title": title, "meta_description": hubs.fit_description(description),
         "canonical_url": url, "robots": "" if indexable else "noindex, follow",
@@ -792,7 +807,7 @@ def banner(game=None, today=None):
     if not when.showing:
         return None
     url = reverse("web:black_friday_game", args=[game.slug]) if game is not None else reverse("web:black_friday")
-    return {"when": when, "url": url, "game": game, "monday": short_day(when.monday)}
+    return {"when": when, "url": url, "game": game, "monday": short_day(when.monday), "cyber": when.cyber}
 
 
 def sitemap_paths(today=None):

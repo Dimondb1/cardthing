@@ -4881,6 +4881,20 @@ end of Cyber Monday, leading to the hub or the game's own page. The Deals
 page links to `/black-friday/` all year. Every sentence is in Site wording
 under Black Friday pages; the pages are kept like any list page.
 
+**Cyber Monday** (the owner, 30 Nov 2026: "The site should now be showing
+for cyber Monday now Can we theme it slightly differently"). On the Monday
+itself, the sale's last day (`Season.cyber`), the banner and the pages' head
+say Cyber Monday ("Real Cyber Monday deals. Not inflated discounts.", "Ends
+tonight", "See Cyber Monday deals", the heading "Cyber Monday 2026 TCG
+deals in the UK") and wear `bf-banner--cyber`: the banner's tint, edge and
+small words in a cool blue (`--color-cyber-soft`, `-line`, `-text`), where
+Black Friday's are the brand's. Buttons stay orange and savings green. A
+story's picture is Cyber Monday's too. The addresses, the deals, the
+questions and the titles search engines keep are Black Friday's, so nothing
+is lost for a day's wording. Its sentences are in Site wording under Black
+Friday pages (`blackfriday.cyber.*`). The day after, the banner is gone as
+before.
+
 ## Deals page
 
 `/deals/` is the page to link from social posts: the biggest savings
@@ -8727,6 +8741,8 @@ ground, most of it in the strips above and below the card:
   price"), only for a product the Black Friday pages list as a genuine drop
   and only when the picture's price is that price (`share.story_drop`, one
   query). On any other product the season is dressing, never a claim.
+- **Cyber Monday**, on the sale's last day: as bare as Black Friday, on a
+  blue-black ground with the year in blue, and the same line under its name.
 - **Christmas, Easter, Halloween, the summer holidays**, while that seasonal
   theme is on (`web/seasons.py`, with the owner's Seasonal themes switch):
   Christmas is the site's foil pack (midnight blue, gold sparkle, crimped

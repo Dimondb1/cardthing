@@ -667,6 +667,34 @@ class CardFromAPackSetTests(TestCase):
         self.assertEqual(self.client.get(cards[0].get_absolute_url()).status_code, 410)
 
 
+class ClubMerchandiseTests(TestCase):
+    """A football club's own merchandise, which a shop's Football category made sports cards. The owner, 30 Nov
+    2026, of Arsenal and Celtic gift sets among the sports cards: "gift sets are making it on"."""
+
+    def test_a_clubs_gift_set_fan_bundle_or_figures_are_not_cards(self):
+        for title in ("Arsenal FC Fan Bundle", "Arsenal FC Signature Gift Set", "Celtic FC Fan Bundle",
+                      "Arsenal FC SoccerStarz Season 25 26 League Winners Team Pack", "Liverpool F.C. Gift Set",
+                      "Sunderland AFC Supporter Bundle", "Chelsea FC Stadium Gift Set", "Rangers FC Mini Kit Set",
+                      "Manchester City Fan Bundle"):
+            with self.subTest(title=title):
+                self.assertIsNone(classify(title, shop_type="Football", tags=("football",), price=25), title)
+
+    def test_a_card_makers_club_set_is_still_cards(self):
+        from .classify import NOT_SEALED
+
+        # The rule itself leaves a card maker's club set alone (the classifier has no kind for a bare team set).
+        self.assertIsNone(NOT_SEALED.search("Topps Arsenal FC Team Set 2025/26"))
+        for title, kind in (("Topps Chrome FC Barcelona Team Set Hobby Box", "booster_box"),
+                            ("Futera Unique Liverpool FC Collection Box", "collection_box"),
+                            ("Panini Premier League 2025/26 Adrenalyn XL Gift Set", "gift_set"),
+                            ("Topps Match Attax 2025/26 Booster Bundle", "bundle"),
+                            ("Topps UFC Chrome 2025 Hobby Box", "booster_box")):
+            with self.subTest(title=title):
+                sealed = classify(title, shop_type="Football", price=25)
+                self.assertIsNotNone(sealed, title)
+                self.assertEqual(sealed.game, "sports-cards", title)
+
+
 class SolentTitleTests(TestCase):
     """Solent Cards' titles, read on 15 Oct 2026."""
 

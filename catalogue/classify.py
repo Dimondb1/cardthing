@@ -164,6 +164,13 @@ NOT_SEALED = re.compile(
     r"(?<!&)#\s?\d{3,4}\b|(?<!&)#\s?\d{1,4}\s*/\s*\d{1,4}\b|\b(?!(?:19|20)\d\d\s*/)\d{4}\s*/\s*\d{2,4}\b|"
     r"\b(?:choose|pick|select)\s+(?:your|a|any)\s+(?:own\s+)?(?:cards?|singles?)\b|\(mythic(?: rare)?\)|"
     r"\(\s*[a-z]+\s*/\s*(?:mint|near mint|excellent|good|light(?:ly)? played|played|poor)\s*/\s*[a-z -]+\)|"
+    # Football club merchandise a shop files beside its cards, which its Football category made sports cards: "Arsenal
+    # FC Fan Bundle", "Arsenal FC Signature Gift Set" (a ball, a bottle and a pump), "Celtic FC Fan Bundle" and
+    # SoccerStarz figures (the owner, 30 Nov 2026: "gift sets are making it on"). A club named with something to buy
+    # and no card maker, line or the word card is the club's shop, not cards: "Topps Arsenal FC Team Set" stays.
+    r"\bsoccerstarz\b|\bfan bundles?\b|\bsignature gift sets?\b|"
+    r"^(?!.*\b(?:panini|topps|futera|leaf|upper deck|bowman|match attax|adrenalyn|merlin|donruss|prizm|cards?|tcg)\b)"
+    r".*\b(?:a\.?f\.?c|f\.?c)\b(?=.*\b(?:gift|bundle|team packs?|kit|sets?)\b)|"
     # A Gem Pack card with none of those ("Glaceon V Gem Pack 2"): the set's name with a card's suffix and no word for
     # anything sealed. The set's own packs and boxes say booster, box or display, or name no card.
     r"^(?=.*\bgem pack\b)(?!.*\b(?:booster|box|display|bundle|case)\b).*\b(?:vmax|vstar|v-union|gx|ex|v)\b|"

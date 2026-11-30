@@ -44,7 +44,7 @@ from guides import state as guide_doors
 from guides.access import not_for_editors
 from ripraptor import csp
 
-from . import answers, askrip, compact, feed, hubs, listcache, look, pagecache, partners, refresh, rip_list, share, shopping
+from . import answers, askrip, compact, feed, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_list, share, shopping
 from . import versions
 from . import find as find_steps
 from .pagecache import cached_page
@@ -2999,8 +2999,10 @@ def search_alert_confirm(request, token):
         heading = text(request, "watchlist.alert.confirmed.title")
         message = text(request, "watchlist.alert.confirmed.body",
                        summary=search_alerts.alert_summary(alert, store=copy.for_request(request)))
-    return render(request, "web/search_alert_done.html", {"heading": heading, "message": message,
-                                                          "meta_title": heading, "noindex": True})
+    return render(request, "web/search_alert_done.html", {
+        "heading": heading, "message": message, "meta_title": heading, "noindex": True,
+        # Notify this device too, once the alert is confirmed (web/push_views.py).
+        "push": push_views.box(alert.email) if alert is not None and alert.confirmed_at else None})
 
 
 @require_GET
@@ -3138,6 +3140,7 @@ def alerts_manage(request, token):
     error = request.GET.get("error", "")
     return private_page(render(request, "web/alerts_manage.html", {
         "email": email, "action": here, "groups": manage_groups(request, email),
+        "push": push_views.box(email),
         "track_days": alerts.TRACK_DAYS,
         "change_row": request.GET.get("row", "") if error in refused else "",
         "change_error": text(request, refused[error]) if error in refused else "",
@@ -3747,8 +3750,10 @@ def alert_confirm(request, token):
             message = text(request, "alerts.confirmed.preorder" if alerts.wants_preorder(alert) else "alerts.confirmed.body",
                            product=alert.product.name)
         product = alert.product
-    return render(request, "web/alert_done.html", {"heading": heading, "message": message, "product": product,
-                                                    "meta_title": heading, "noindex": True})
+    return render(request, "web/alert_done.html", {
+        "heading": heading, "message": message, "product": product, "meta_title": heading, "noindex": True,
+        # Notify this device too, once the alert is confirmed (web/push_views.py).
+        "push": push_views.box(alert.email) if alert is not None and alert.confirmed_at else None})
 
 
 @require_GET
@@ -4006,8 +4011,10 @@ def drop_confirm(request, token):
         else:
             message = text(request, "drops.confirmed.body", set=alert.product_set.name)
         back = reverse("web:drops") + f"#drop-{alert.product_set_id}"
-    return render(request, "web/drop_done.html", {"heading": heading, "message": message, "back_url": back,
-                                                  "meta_title": heading, "noindex": True})
+    return render(request, "web/drop_done.html", {
+        "heading": heading, "message": message, "back_url": back, "meta_title": heading, "noindex": True,
+        # Notify this device too, once the reminder is confirmed (web/push_views.py).
+        "push": push_views.box(alert.email) if alert is not None and alert.confirmed_at else None})
 
 
 @require_GET

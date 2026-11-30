@@ -6,3 +6,4 @@ gunicorn>=25.1
 maxminddb>=2.5
 anthropic>=1.12.1,<2
 openpyxl>=3.1.5,<3.2
+cryptography>=42

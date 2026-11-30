@@ -91,6 +91,8 @@ def service_worker(request):
     offline page too."""
     response = render(request, "web/sw.js", {
         "offline_url": reverse("web:offline"), "build": static("css/site.css"),
+        # A push's picture (catalogue/push.py): the app's own icon.
+        "icon": static("img/app-icon-512.png"), "site_name": settings.RIPRAPTOR_SITE_NAME,
     }, content_type="text/javascript; charset=utf-8")
     response["Cache-Control"] = "no-cache"
     response["X-Robots-Tag"] = "noindex"

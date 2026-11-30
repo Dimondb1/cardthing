@@ -134,7 +134,7 @@ class AppTests(TestCase):
         self.assertEqual(self.app["minSdkVersion"], 24)
         self.assertEqual({self.app[key] for key in ("backgroundColor", "themeColor", "themeColorDark",
                                                     "navigationColorDark")}, {LAUNCH_GROUND})
-        self.assertFalse(self.app["enableNotifications"])   # the site sends no push
+        self.assertTrue(self.app["enableNotifications"])    # alerts come as notifications too (catalogue/push.py)
         self.assertEqual(self.app["webManifestUrl"], "https://ripraptor.com/manifest.webmanifest")
 
     def test_its_shortcuts_are_the_sites_own(self):

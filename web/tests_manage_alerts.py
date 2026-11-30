@@ -423,7 +423,8 @@ class StopTests(SameSecond, AlertsData):
         # Stop all, a Stop for each of the six alerts, and Change for each of the two Track price alerts.
         self.assertEqual(html.count(action), 9)
         self.assertEqual(html.count('method="post"'), 9)
-        self.assertEqual(html.count("csrfmiddlewaretoken"), 9)
+        # One more token than forms: the Notify this device too box posts with it by script (push_on.html).
+        self.assertEqual(html.count("csrfmiddlewaretoken"), 10)
         self.assertIn('class="button button--quiet button--small" type="submit" name="stop" value="all">Stop all</button>', html)
         self.assertIn(f'value="stock-{mine["back"].pk}">Stop<span class="visually-hidden">: Ascended Heroes Booster Bundle</span>', html)
         self.assertNotIn("<script src=\"/static/js/search-alert.js", html)

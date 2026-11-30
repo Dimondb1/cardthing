@@ -4223,6 +4223,27 @@ ENTRIES = [
         "Page for a confirm link that no longer works.",
     ),
     Entry("alerts.done.back", B, "Back to product button", "Back to the product", "On the alert confirm and stop pages."),
+    Entry("alerts.push.title", H, "Notifications box: heading", "Notify this device too",
+          "Heading of the box on an alert's confirmation page and on Your alerts, where the browser can show "
+          "notifications."),
+    Entry("alerts.push.text", T, "Notifications box: text",
+          "Get your alerts as a notification on this phone or computer as well as by email.",
+          "Under the heading of the notifications box."),
+    Entry("alerts.push.button", B, "Notifications box: turn on", "Turn on notifications",
+          "The button of the notifications box. The browser then asks to show notifications."),
+    Entry("alerts.push.stop", B, "Notifications box: turn off", "Turn off notifications",
+          "Shown in place of Turn on notifications once they are on for this device."),
+    Entry("alerts.push.on", T, "Notifications box: now on", "Notifications are on for this device.",
+          "Said in the box once notifications are on."),
+    Entry("alerts.push.off", T, "Notifications box: now off",
+          "Notifications are off for this device. Your email alerts still work.",
+          "Said in the box once notifications are turned off."),
+    Entry("alerts.push.blocked", T, "Notifications box: blocked by the browser",
+          "Your browser is blocking notifications from RipRaptor. Allow them in its settings, then try again.",
+          "Said in the box when the browser refuses to show notifications."),
+    Entry("alerts.push.failed", T, "Notifications box: could not be changed",
+          "That did not work just now. Your email alerts still work. Try again in a moment.",
+          "Said in the box when notifications could not be turned on or off."),
     Entry(
         "feeds.deals.title", T, "Site feed title",
         "{site_name}: restocks and price drops",
@@ -4930,6 +4951,14 @@ ENTRIES = [
         "terms.data.manage", P, "Your alerts data",
         "You can see and stop all your alerts from the watchlist page, using a link we email you.",
         "Data section of the terms page, after the search alerts: the Your alerts link.",
+        legal=True,
+    ),
+    Entry(
+        "terms.data.push", P, "Notifications data",
+        "If you turn on notifications for your alerts, your browser gives us a notification address for that phone or "
+        "computer, which we keep with your alerts' email address so we can send them. It is used for your alerts and "
+        "nothing else, and deleted when you turn notifications off, when your alerts end, or when it stops working.",
+        "Data section of the terms page, after Your alerts: what is kept when a visitor turns on notifications.",
         legal=True,
     ),
     Entry(

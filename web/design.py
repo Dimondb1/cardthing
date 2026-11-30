@@ -65,6 +65,7 @@ NOT_PAGES = {
     "product_post_image", "product_story_image", "ask_rip_card", "robots", "sitemap", "llms", "indexnow_key",
     "manifest", "service_worker", "feed_deals", "feed_game", "dashboard_report", "dashboard_layout", "guide_feedback",
     "list_add", "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",
+    "push_on", "push_off",
 }
 
 # Pages that list products but keep the usual shell for now (see the notes above).

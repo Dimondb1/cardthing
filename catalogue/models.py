@@ -2111,6 +2111,38 @@ class SearchAlert(models.Model):
         return f"{self.game} {self.product_type or 'any type'} for {self.email}"
 
 
+class PushDevice(models.Model):
+    """One phone or computer that hears an email address's alerts as push notifications (catalogue/push.py), beside
+    their emails. The owner, 30 Nov 2026: "could it send push notifications for all alerts?".
+
+    ``endpoint`` is the notification address the device's browser gave when its owner pressed Notify this device
+    too: an address at the browser maker's push service, with the two keys a message to it is encrypted with. It
+    names a browser, not a person. Kept for alerts and nothing else, and deleted when its owner turns notifications
+    off, when the push service says it no longer works, or when its email address has no alert left."""
+
+    email = models.EmailField(max_length=254, db_index=True, help_text="The address whose alerts this device hears.")
+    endpoint = models.CharField("notification address", max_length=600, unique=True)
+    p256dh = models.CharField("device key", max_length=120)
+    auth = models.CharField("device secret", max_length=40)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    failures = models.PositiveSmallIntegerField("sends failed in a row", default=0)
+
+    class Meta:
+        verbose_name = "notification device"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.email} on {self.service}"
+
+    @property
+    def service(self):
+        """The push service the device's address is at, which says the browser: Google's for Chrome and the app."""
+        from urllib.parse import urlsplit
+
+        return urlsplit(self.endpoint).hostname or ""
+
+
 class SearchAlertSent(models.Model):
     """One product a search alert has emailed about, so it is not emailed again while it keeps matching.
 

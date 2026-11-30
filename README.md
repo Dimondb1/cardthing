@@ -6900,6 +6900,37 @@ Pages the browser fetches ahead of a tap still carry their prefetch header
 through it. `/sw.js`, `/offline/` and the asset links file are never behind
 the visitor check.
 
+**Push notifications for alerts** (`catalogue/push.py`, `web/push_views.py`;
+the owner, 30 Nov 2026: "could it send push notifications for all alerts?",
+choosing email and push together). Alerts are kept by email as before. A page
+an alert's own emailed link opens (its confirmation, or Your alerts) offers
+**Notify this device too**: the browser asks to show notifications and gives
+the site a notification address for that device, kept as a
+`catalogue.PushDevice` beside the email address whose alerts it hears. When
+an alert's email has gone, the same subject and link go to that address's
+devices, and a tap opens the page in the app. It works in the app and in any
+browser with Web Push; in a browser the service worker is registered when
+its owner turns notifications on.
+
+- Only a page opened from a link emailed to an address can add a device to
+  it (a signed token, good for an hour), so nobody hears a stranger's alerts.
+- A device is forgotten when its owner turns notifications off, when the push
+  service says the address is gone, after five sends in a row fail, and when
+  its email address has no alert left (`send_stock_alerts` does that). A
+  device the browser still holds is added again by itself at the next
+  confirmation page, so turning them on is done once. Admin, Notification
+  devices lists them.
+- Each message is encrypted to the device (RFC 8291) and signed as the
+  site's (VAPID, RFC 8292) with a key worked out from `SECRET_KEY`: nothing
+  to set up. Changing `SECRET_KEY` means devices are turned on again.
+- The server only ever calls a notification address at a push service it
+  knows (`push.SERVICES`), over https, since the address comes from a
+  visitor's browser.
+- It needs the `cryptography` library (`requirements.txt`). Without it no
+  page offers notifications and alerts go by email alone.
+- The app is built with `enableNotifications` on, so notifications show as
+  the app's own. The Terms page says what is kept (`terms.data.push`).
+
 **Admin, Android app** also has the Play listing to copy: the app's name,
 short and full description (Site text, Google Play listing), the icon and
 the feature graphic (`android/art.py` draws them from the site's own

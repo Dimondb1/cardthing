@@ -6,4 +6,5 @@
   <p class="page-intro">{{ message }}</p>
 </div>
 <p><a class="button" href="{% url 'web:watchlist' %}">{% copy "watchlist.alert.back" %}</a></p>
+{% include "web/includes/push_on.html" %}
 {% endblock %}

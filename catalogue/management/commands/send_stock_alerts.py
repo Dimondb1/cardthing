@@ -12,7 +12,7 @@ check the ZeptoMail settings.
 
 from django.core.management.base import BaseCommand, CommandError
 
-from catalogue import alerts, mail
+from catalogue import alerts, mail, push
 
 
 class Command(BaseCommand):
@@ -36,3 +36,8 @@ class Command(BaseCommand):
             return
         sent, failed = alerts.send_due(stdout=self.stdout)
         self.stdout.write(f"{sent} back-in-stock emails sent, {failed} failed.")
+        # A device is kept for alerts and nothing else: one whose address has none left is forgotten.
+        if push.ready():
+            idle = push.forget_idle()
+            if idle:
+                self.stdout.write(f"{idle} notification device{'s' if idle != 1 else ''} with no alert left forgotten.")

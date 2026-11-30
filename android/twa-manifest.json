@@ -11,7 +11,7 @@
   "navigationDividerColor": "#ffffff",
   "navigationDividerColorDark": "#14161c",
   "backgroundColor": "#14161c",
-  "enableNotifications": false,
+  "enableNotifications": true,
   "startUrl": "/",
   "iconUrl": "https://ripraptor.com/static/img/icon-512.png",
   "maskableIconUrl": "https://ripraptor.com/static/img/app-icon-maskable-512.png",

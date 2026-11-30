@@ -79,6 +79,7 @@
     <p><a class="button button--quiet" href="{% url 'web:watchlist' %}">{% copy "watchlist.alert.back" %}</a></p>
   </div>
   {% endif %}
+  {% if groups %}{% include "web/includes/push_on.html" %}{% endif %}
 </div>
 {% endif %}
 {% endblock %}

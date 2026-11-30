@@ -12,7 +12,7 @@ from django.utils.html import format_html
 from . import pricing, sanity
 from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
-    ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
+    PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
 )
 
 # A listing field the product page shows. Changing one here stamps the listing's changed_at, the sitemap's
@@ -650,6 +650,17 @@ class StockAlertAdmin(admin.ModelAdmin):
     search_fields = ("product__name", "email")
     list_select_related = ("product",)
     readonly_fields = ("product", "email", "token", "created_at", "confirmed_at", "max_price", "watch_days")
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(PushDevice)
+class PushDeviceAdmin(admin.ModelAdmin):
+    """The devices that hear alerts as notifications (catalogue/push.py): to see and delete, never to add or edit."""
+    list_display = ("email", "service", "created_at", "last_sent_at", "failures")
+    search_fields = ("email",)
+    readonly_fields = ("email", "endpoint", "p256dh", "auth", "created_at", "last_sent_at", "failures")
 
     def has_add_permission(self, request):
         return False

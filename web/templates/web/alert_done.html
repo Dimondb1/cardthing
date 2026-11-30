@@ -6,4 +6,5 @@
   <p class="page-intro">{{ message }}</p>
 </div>
 {% if product %}<p><a class="button" href="{{ product.get_absolute_url }}">{% copy "alerts.done.back" %}</a></p>{% endif %}
+{% include "web/includes/push_on.html" %}
 {% endblock %}

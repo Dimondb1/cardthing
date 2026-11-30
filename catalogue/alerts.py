@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from content import service as copy
 
-from . import insights, mail
+from . import insights, mail, push
 from .images import EMAIL_WIDTH, sized_image_url
 from .manage_alerts import mail_link
 from .models import DailyPageView, Listing, Retailer, StockAlert
@@ -288,6 +288,8 @@ def send_due(now=None, stdout=None):
             if stdout:
                 stdout.write(f"not sent to alert {alert.pk}: {exc}")
             continue
+        # The same news on the devices that hear this address's alerts (catalogue/push.py).
+        push.alert(alert.email, subject, product_url, preheader)
         alert.delete()
         note("sent")
         sent += 1

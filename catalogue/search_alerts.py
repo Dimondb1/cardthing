@@ -49,7 +49,7 @@ from django.utils.formats import date_format
 
 from content import service as copy
 
-from . import insights, languages, mail
+from . import insights, languages, mail, push
 from .alerts import absolute
 from .drop_alerts import counted, render_mail
 from .images import EMAIL_WIDTH, sized_image_url
@@ -340,17 +340,20 @@ def price_text(price, delivered, store):
     return copy.get(key, store=store, price=money(price))
 
 
-def match_mail(alert, items, more, store):
-    """(subject, text, html, stop_url) for one alert's email. ``items`` are dicts already worked out."""
+def match_mail(alert, items, more, store, said=None):
+    """(subject, text, html, stop_url) for one alert's email. ``items`` are dicts already worked out. A ``said``
+    dict is given the email's one-line summary, for the push that follows it (catalogue/push.py)."""
     what = describe(alert.game, alert.product_type, alert.language, alert.max_price, store=store)
     values = {"what": what, "summary": alert_summary(alert, store), "site_name": settings.RIPRAPTOR_SITE_NAME}
     subject = copy.get("watchlist.email.match.subject", store=store, **values)
     first = items[0]
     stop_url = link("web:search_alert_stop", alert.token)
+    preheader = copy.get("watchlist.email.match.preheader", store=store, product=first["name"], price=first["price"])
+    if said is not None:
+        said["preheader"] = preheader
     text, html = render_mail("search_match", {
         "subject": subject,
-        "preheader": copy.get("watchlist.email.match.preheader", store=store, product=first["name"],
-                              price=first["price"]),
+        "preheader": preheader,
         "values": values,
         "items": items,
         "more": more,
@@ -457,7 +460,8 @@ def send_due(now=None, stdout=None):
         if undo is None:
             continue
         items = item_rows(shown, matching, products, words, store)
-        subject, text, html, stop_url = match_mail(alert, items, len(due) - len(shown), store)
+        said = {}
+        subject, text, html, stop_url = match_mail(alert, items, len(due) - len(shown), store, said=said)
         try:
             mail.send(alert.email, subject, text, html, unsubscribe=stop_url)
         except mail.MailError as exc:
@@ -466,6 +470,8 @@ def send_due(now=None, stdout=None):
             if stdout:
                 stdout.write(f"not sent to search alert {alert.pk}: {exc}")
             continue
+        # The same news on the devices that hear this address's alerts (catalogue/push.py).
+        push.alert(alert.email, subject, list_url(alert), said.get("preheader", ""))
         note("sent")
         sent += 1
     return sent, failed

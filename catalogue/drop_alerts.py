@@ -52,7 +52,7 @@ from django.utils.formats import date_format
 
 from content import service as copy
 
-from . import insights, mail
+from . import insights, mail, push
 from .drops import MARKETPLACES, in_drop, month_rows, month_start, next_month
 from .manage_alerts import mail_link
 from .models import DailyPageView, DropAlert, Listing, PreorderOpen
@@ -350,8 +350,9 @@ def offer_rows(listings, store):
     return rows
 
 
-def stage_mail(alert, stage, listings, store, opened=()):
-    """(subject, text, html) for one stage's email. ``opened`` names the shops a pre-orders email is about."""
+def stage_mail(alert, stage, listings, store, opened=(), said=None):
+    """(subject, text, html) for one stage's email. ``opened`` names the shops a pre-orders email is about. A
+    ``said`` dict is given the email's one-line summary, for the push that follows it (catalogue/push.py)."""
     product_set = alert.product_set
     day = product_set.release_date
     values = {
@@ -368,9 +369,12 @@ def stage_mail(alert, stage, listings, store, opened=()):
         values["names"] = ", ".join(sorted({listing.retailer.name for listing in listings})[:3])
     subject = copy.get(f"drops.email.{stage}.subject", store=store, **values)
     stop_url = link("web:drop_stop", alert.token)
+    preheader = copy.get(f"drops.email.{stage}.preheader", store=store, **values)
+    if said is not None:
+        said["preheader"] = preheader
     text, html = render_mail("drop_reminder", {
         "subject": subject,
-        "preheader": copy.get(f"drops.email.{stage}.preheader", store=store, **values),
+        "preheader": preheader,
         "stage": stage,
         "values": values,
         "product_set": product_set,
@@ -473,7 +477,8 @@ def send_restock(alert, now, local, in_stock, store, stdout=None):
     if not claimed:
         return None
     listings = sorted((in_stock[pk] for pk in news), key=lambda l: (not l.delivery_known, l.shown_price, l.retailer.name))
-    subject, text, html, stop_url = stage_mail(alert, RESTOCK, listings[:OFFERS_PER_EMAIL], store)
+    said = {}
+    subject, text, html, stop_url = stage_mail(alert, RESTOCK, listings[:OFFERS_PER_EMAIL], store, said=said)
     try:
         mail.send(alert.email, subject, text, html, unsubscribe=stop_url)
     except mail.MailError as exc:
@@ -482,6 +487,7 @@ def send_restock(alert, now, local, in_stock, store, stdout=None):
         if stdout:
             stdout.write(f"not sent to drop reminder {alert.pk}: {exc}")
         return "failed"
+    push.alert(alert.email, subject, drop_url(alert.product_set), said.get("preheader", ""))
     note(f"sent_{RESTOCK}")
     return "sent"
 
@@ -534,7 +540,8 @@ def send_due(now=None, stdout=None):
         if not claimed:
             continue
         store = copy.load_all() if store is None else store
-        subject, text, html, stop_url = stage_mail(alert, stage, listings, store, opened)
+        said = {}
+        subject, text, html, stop_url = stage_mail(alert, stage, listings, store, opened, said=said)
         try:
             mail.send(alert.email, subject, text, html, unsubscribe=stop_url)
         except mail.MailError as exc:
@@ -543,6 +550,8 @@ def send_due(now=None, stdout=None):
             if stdout:
                 stdout.write(f"not sent to drop reminder {alert.pk}: {exc}")
             continue
+        # The same news on the devices that hear this address's alerts (catalogue/push.py).
+        push.alert(alert.email, subject, drop_url(alert.product_set), said.get("preheader", ""))
         if stage == DAY and alert.restocks:
             # Restocks follow: what is in stock at a fair price now is in this email, so it is not news after it.
             if alert.product_set_id not in fair:

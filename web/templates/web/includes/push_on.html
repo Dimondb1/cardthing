@@ -1,0 +1,15 @@
+{% load sitecopy static %}{# Notify this device too (catalogue/push.py, web/push_views.py): on a page opened from an alert's own emailed link, so the same alerts come as a notification beside their emails. The owner, 30 Nov 2026: "could it send push notifications for all alerts?". Hidden until push.js finds the browser can do it: alerts work by email without it. Takes push (push_views.box). #}
+{% if push %}
+<div class="guide-box" hidden data-push data-push-key="{{ push.key }}" data-push-token="{{ push.token }}" data-push-url="{% url 'web:push_on' %}" data-push-off-url="{% url 'web:push_off' %}" data-worker="{% url 'web:service_worker' %}"
+     data-said-on="{% copy 'alerts.push.on' %}" data-said-off="{% copy 'alerts.push.off' %}" data-said-blocked="{% copy 'alerts.push.blocked' %}" data-said-failed="{% copy 'alerts.push.failed' %}">
+  {% csrf_token %}
+  <h2 class="guide-box__title">{% copy "alerts.push.title" %}</h2>
+  <p>{% copy "alerts.push.text" %}</p>
+  <p class="button-row">
+    <button class="button" type="button" data-push-on>{% copy "alerts.push.button" %}</button>
+    <button class="button button--quiet" type="button" data-push-stop hidden>{% copy "alerts.push.stop" %}</button>
+  </p>
+  <p role="status" data-push-status></p>
+</div>
+<script nonce="{{ csp_nonce }}" src="{% static 'js/push.js' %}" defer></script>
+{% endif %}

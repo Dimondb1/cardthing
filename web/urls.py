@@ -3,7 +3,7 @@ from django.urls import path
 
 from guides import views as guides
 
-from . import android_app, black_friday, dashboard, price_list, refer_views, report, views
+from . import android_app, black_friday, dashboard, price_list, push_views, refer_views, report, views
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -106,6 +106,9 @@ urlpatterns = [
     path("manifest.webmanifest", views.manifest, name="manifest"),
     # The Android app's service worker and the offline page it keeps (web/android_app.py).
     path("sw.js", android_app.service_worker, name="service_worker"),
+    # Push notifications for alerts, turned on and off from an alert's own page (web/push_views.py).
+    path("alerts/push/on/", push_views.push_on, name="push_on"),
+    path("alerts/push/off/", push_views.push_off, name="push_off"),
     path("offline/", android_app.offline, name="offline"),
     path("feeds/deals.xml", DealsFeed(), name="feed_deals"),
     path("feeds/<slug:game_slug>.xml", DealsFeed(), name="feed_game"),

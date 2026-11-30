@@ -65,20 +65,78 @@ def sport_of(name):
     return next((sport for sport, pattern in SPORT_WORDS if pattern.search(text)), FOOTBALL)
 
 
+# Who made it and what it is sold as, for the Sports list's other two filters: the owner, 30 Nov 2026, with a card
+# shop's Manufacturer and Product type filters, "We need better filters for sport cards". A maker is the brand a
+# name gives, else the brand of a line that names it alone ("Match Attax" is Topps), else one of OTHER_MAKERS.
+OTHER_MAKERS = [
+    ("Topps", re.compile(r"\bbowman\b|\bturbo attax\b|\bslam attax\b", re.I)),   # Topps's own lines
+    ("Upper Deck", re.compile(r"\bupper deck\b", re.I)),
+    ("Daka", re.compile(r"\bdaka\b", re.I)),
+    ("Jersey Fusion", re.compile(r"\bjersey fusion\b", re.I)),
+    ("Hit Parade", re.compile(r"\bhit parade\b", re.I)),
+]
+# What a product is sold as, the first that its name says, in the card shop's own words. Earlier ones win: a "Mega
+# Tin" is a tin, a "Mega Pack" a multipack, a "Hobby Box" of packs a hobby box. A name with none is left blank.
+FORMATS = [
+    ("breakers-delight", "Breaker's Delight", r"\bbreakers?'?s? ?delight\b"),
+    ("hobby", "Hobby box", r"\bhobby\b"),
+    ("jumbo", "Jumbo box", r"\bjumbo\b"),
+    ("blaster", "Blaster box", r"\bblaster\b"),
+    ("hanger", "Hanger box", r"\bhanger\b"),
+    ("mega-box", "Mega box", r"\bmega box(?:es)?\b"),
+    ("value", "Value box", r"\bvalue (?:box|pack)\b|\bfat pack\b|\bcello\b"),
+    ("retail", "Retail box", r"\bretail\b"),
+    ("tin", "Tin", r"\btins?\b"),
+    ("advent", "Advent calendar", r"\badvent\b|\bcalendar\b"),
+    ("starter", "Starter pack", r"\bstarter\b"),
+    ("eco", "Eco pack", r"\beco ?pack\b"),
+    ("multipack", "Multipack", r"\bmulti ?packs?\b|\bmega packs?\b|\bpack bundle\b"),
+    ("team-set", "Team set", r"\bteam set\b"),
+    ("fan-set", "Fan set", r"\bfan set\b"),
+    ("booster-box", "Booster box", r"\bbooster box(?:es)?\b|\bdisplay\b"),
+    ("pack", "Pack", r"\bpacks?\b|\bpackets?\b|\bboosters?\b"),
+]
+FORMATS = [(code, label, re.compile(pattern, re.I)) for code, label, pattern in FORMATS]
+FORMAT_LABELS = {code: label for code, label, _pattern in FORMATS}
+
+
+def maker_of(name):
+    """The maker a sports card product's name says ("Topps", "Panini"), or "" when it names none."""
+    text = tidy(name)
+    brand = brand_of(text)
+    if brand:
+        return brand
+    found = line_in(text, None)
+    if found is not None:
+        return found.brand
+    return next((maker for maker, pattern in OTHER_MAKERS if pattern.search(text)), "")
+
+
+def format_of(name):
+    """What a sports card product's name says it is sold as (a FORMATS code), or "" when it says none."""
+    text = tidy(name)
+    return next((code for code, _label, pattern in FORMATS if pattern.search(text)), "")
+
+
+def described(name):
+    """(sport, maker, format) as a sports card product's name gives them: what Product.save keeps."""
+    return sport_of(name), maker_of(name), format_of(name)
+
+
 def refresh_sports(game):
-    """Store each of the game's products' sport as its name says it now (Product.sport), for products saved before
-    the filter or before a change to SPORT_WORDS. Product.save keeps it from then on. One query to read and one
-    write for those that changed. Returns how many changed."""
+    """Store each of the game's products' sport, maker and format as its name says them now (Product.sport, maker,
+    sports_format), for products saved before the filters or before a change to their words. Product.save keeps them
+    from then on. One query to read and one write for those that changed. Returns how many changed."""
     from .models import Product
 
     changed = []
-    for product in Product.objects.filter(game=game).only("pk", "name", "sport"):
-        sport = sport_of(product.name)
-        if product.sport != sport:
-            product.sport = sport
+    for product in Product.objects.filter(game=game).only("pk", "name", "sport", "maker", "sports_format"):
+        now = described(product.name)
+        if (product.sport, product.maker, product.sports_format) != now:
+            product.sport, product.maker, product.sports_format = now
             changed.append(product)
     if changed:
-        Product.objects.bulk_update(changed, ["sport"], batch_size=500)
+        Product.objects.bulk_update(changed, ["sport", "maker", "sports_format"], batch_size=500)
         logger.info("Filed %s sports card product%s under their sport", len(changed), "" if len(changed) == 1 else "s")
         from .signals import clear_list_caches
 

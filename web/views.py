@@ -35,7 +35,7 @@ from catalogue.models import (
 )
 from catalogue.models import fresh as fresh_listing
 from catalogue.search import apply_search, nearest, read_query, suggest_sets, understand
-from catalogue.sports import SPORT_KINDS
+from catalogue.sports import FORMATS, SPORT_KINDS
 from catalogue.types import DEFAULT as DEFAULT_TYPES, GAME_TYPES, plural_words, type_choices, type_label
 from content import service as copy
 from inbox import service as inbox
@@ -103,6 +103,9 @@ class FilterForm(forms.Form):
     lang = forms.ChoiceField(label="Language", choices=[("", "Language")] + LANGUAGES, required=False)
     # Sports cards by sport (catalogue/sports.py; the owner, 30 Nov 2026: "Sport cards need to filter by sport").
     sport = forms.ChoiceField(label="Sport", choices=[("", "Sport")] + SPORT_KINDS, required=False)
+    maker = forms.CharField(label="Maker", max_length=30, required=False)
+    sold = forms.ChoiceField(label="Sold as", choices=[("", "Sold as")] + [(code, label) for code, label, _p in FORMATS],
+                             required=False)
 
     def __init__(self, *args, fixed_game=None, has_query=False, type_options=None, default_sort=None, **kwargs):
         super().__init__(*args, **kwargs)
@@ -128,32 +131,64 @@ class FilterForm(forms.Form):
         return self.cleaned_data.get(name) or default
 
 
-def sport_chips(request, game, chosen, base=""):
-    """[{code, label, url, active}] for the sports the Sports game's products are of, in the order a card shop lists
-    them, when there is more than one: a tap narrows the list to that sport, a tap on the chosen one clears it. []
-    for every other game. With ``base`` (a game's own page) each is a link to that list with the sport chosen. One
-    query, only for the Sports game."""
-    from catalogue.sports import GAME
+FILTER_MAKERS = 12   # makers offered on the Sports list, the most products first
+
+
+def sports_filter(request, game, chosen=None, base=""):
+    """The Sports list's own filters, or None for any other game: {"sports": [...], "makers": [...], "formats":
+    [...]}, each [{code, label, url, active}] (a sport's with its icon). Sports are a card shop's own, in its order
+    (the owner, 30 Nov 2026: "Sport cards need to filter by sport ... Could we have icons next to the sports names
+    and these were easy to miss"), with All sports first; then who made it and what it is sold as, as that shop's
+    Manufacturer and Product type filters are. Each row offers only what the rows before it leave: the makers of the
+    chosen sport, the formats of the chosen sport and maker. A tap chooses one; a tap on the chosen one clears it.
+    ``chosen``: {"sport", "maker", "sold"} in force. With ``base`` (the game's own page) each sport is a link to its
+    list. One query, only for the Sports game."""
+    from collections import Counter
+
+    from catalogue.sports import FORMAT_LABELS, FORMATS, GAME
 
     if game is None or game.slug != GAME:
-        return []
-    present = set(Product.objects.active().filter(game=game).exclude(sport="").order_by()
-                  .values_list("sport", flat=True).distinct())
-    if len(present) < 2:
-        return []
+        return None
+    chosen = {name: value for name, value in (chosen or {}).items() if value}
+    rows = list(Product.objects.active().filter(game=game).order_by().values_list("sport", "maker", "sports_format"))
+    sports_there = {sport for sport, _maker, _sold in rows if sport}
+    if len(sports_there) < 2:
+        return None
 
-    def link(code):
+    def link(name, value):
         if base:
-            return f"{base}&sport={code}"
+            return f"{base}&{name}={value}" if value else base
         params = request.GET.copy()
-        for name in ("page", "pane", "tab", "sport"):
-            params.pop(name, None)
-        if code != chosen:
-            params["sport"] = code
+        for gone in ("page", "pane", "tab", name):
+            params.pop(gone, None)
+        # A new sport leaves the maker and format behind: they belong to the sport they were chosen in.
+        if name == "sport":
+            params.pop("maker", None)
+            params.pop("sold", None)
+        if value and chosen.get(name) != value:
+            params[name] = value
         return "?" + params.urlencode() if params else request.path
 
-    return [{"code": code, "label": label, "url": link(code), "active": code == chosen}
-            for code, label in SPORT_KINDS if code in present]
+    sport = chosen.get("sport", "")
+    sports_row = [{"code": "", "label": text(request, "browse.sport.all"), "icon": "game-all", "url": link("sport", ""),
+                   "active": not sport}]
+    sports_row += [{"code": code, "label": label, "icon": f"sport-{code}", "url": link("sport", code),
+                    "active": code == sport} for code, label in SPORT_KINDS if code in sports_there]
+    if base:
+        return {"sports": sports_row, "makers": [], "formats": []}
+    in_sport = [(maker, sold) for this, maker, sold in rows if not sport or this == sport]
+    makers = Counter(maker for maker, _sold in in_sport if maker)
+    maker = chosen.get("maker", "")
+    makers_row = [{"code": name, "label": name, "url": link("maker", name), "active": name == maker}
+                  for name, _n in sorted(makers.items(), key=lambda item: (-item[1], item[0]))[:FILTER_MAKERS]]
+    if maker and maker not in makers:
+        makers_row.append({"code": maker, "label": maker, "url": link("maker", maker), "active": True})
+    formats = {sold for this_maker, sold in in_sport if sold and (not maker or this_maker == maker)}
+    sold = chosen.get("sold", "")
+    formats_row = [{"code": code, "label": label, "url": link("sold", code), "active": code == sold}
+                   for code, label, _pattern in FORMATS if code in formats or code == sold]
+    return {"sports": sports_row, "makers": makers_row if len(makers_row) > 1 or maker else [],
+            "formats": formats_row if len(formats_row) > 1 or sold else [], "format_labels": FORMAT_LABELS}
 
 
 def language_chips(request, products, chosen):
@@ -349,9 +384,13 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     product_type = form.value("type")
     if product_type:
         products = products.filter(product_type=product_type)
-    sport = form.value("sport")
+    sport, maker, sold = form.value("sport"), form.value("maker"), form.value("sold")
     if sport:
         products = products.filter(sport=sport)
+    if maker:
+        products = products.filter(maker=maker)
+    if sold:
+        products = products.filter(sports_format=sold)
     if form.value("in_stock") and not tabs:
         products = products.in_stock()
     if form.value("compared") and not tabs:
@@ -528,9 +567,10 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         context["compact_tiles"] = compact.list_tiles(request, fixed_game or game, product_type)
         # A desktop screen's step two (compact_set_row.html): the game's sets, keeping the type in view.
         context["set_row"] = compact.set_row(fixed_game or game,
-                                             kind=product_type or template_context.get("desk_kind", ""))
-        # The Sports game's sports as chips over the types (sport_chips): one query, only there.
-        context["sport_chips"] = sport_chips(request, fixed_game or game, sport or "")
+                                             kind=product_type or template_context.get("desk_kind", ""), sport=sport)
+        # The Sports game's sports, makers and formats over the types (sports_filter): one query, only there.
+        context["sports_filter"] = sports_filter(request, fixed_game or game,
+                                                 {"sport": sport, "maker": maker, "sold": sold})
         context["compact_switch"] = True
         context["stock_switch"] = not tabs
         context["in_stock_on"] = bool(form.value("in_stock")) and not tabs
@@ -540,13 +580,14 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # different types of products line, and then ... say use one of these switches to tailor your search".
         context["list_hints"] = not (query or product_type or band or rip or asked or request.GET.get("set")
                                      or request.GET.get("sort") or form.value("in_stock") or form.value("great")
-                                     or form.value("compared") or form.value("lang") or sport)
+                                     or form.value("compared") or form.value("lang") or sport or maker or sold)
         # What the switches' form carries on: every other choice in force.
         context["compact_keep"] = [
             ("q", query), ("game", game.slug if game is not None and fixed_game is None else ""),
             ("type", product_type), ("sort", request.GET.get("sort", "")), ("price", band),
             ("lang", form.value("lang") or ""), ("compared", "on" if form.value("compared") else ""),
             ("set", request.GET.get("set", "")), ("tab", asked), ("sport", sport or ""),
+            ("maker", maker or ""), ("sold", sold or ""),
         ]
     context.update(template_context)
     if not (page.object_list or context.get("set_upcoming")):
@@ -1424,7 +1465,7 @@ def moved(request, target):
 # The choices that make a game's page a filtered list: with any of them, the compact layout draws the usual list as rows
 # rather than the game's sets.
 COMPACT_LIST_PARAMS = ("type", "set", "lang", "sort", "page", "price", "compared", "tab", "in_stock", "rip", "great",
-                       "sport")
+                       "sport", "maker", "sold")
 
 
 def shared_for_game(name, build):
@@ -1788,6 +1829,7 @@ SOCIAL_PROFILES = (
     "https://www.instagram.com/ripraptor_uk/",
     "https://www.facebook.com/profile.php?id=61595165932722",
     "https://www.tiktok.com/@ripraptoruk",
+    "https://linktr.ee/Ripraptor",
 )
 
 

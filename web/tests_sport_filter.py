@@ -66,6 +66,59 @@ class SportOfTests(TestCase):
             self.assertEqual(sports.refresh_sports(game), 0)
 
 
+SPORT = re.compile(r'<a class="feed-game" href="([^"]*)"( data-browse-link)?( aria-current="page")?><span class="feed-game__pill">'
+                   r'<svg class="feed-ic" aria-hidden="true" focusable="false"><use href="#rr-([a-z0-9-]+)"/></svg></span>'
+                   r'<span class="feed-game__label">([^<]+)</span>')
+
+
+def sports_row(html):
+    """The sports buttons of the page (not the games' own, which are the same part)."""
+    start = html.index('<nav class="feed-games feed-games--sports"')
+    return SPORT.findall(html[start:html.index("</nav>", start)])
+
+
+class DescribedTests(TestCase):
+    """Who made it and what it is sold as, the Sports list's other filters: the owner, 30 Nov 2026, with a card shop's
+    Manufacturer and Product type filters, "We need better filters for sport cards"."""
+
+    def test_a_name_says_its_maker_and_what_it_is_sold_as(self):
+        for name, maker, sold in (
+            ("Topps Match Attax 2025/26 Mega Tin", "Topps", "tin"),
+            ("Topps Match Attax 2025/26 Mega Pack", "Topps", "multipack"),
+            ("Match Attax Extra 2025 Booster Pack", "Topps", "pack"),
+            ("Panini Prizm Premier League 2025 Hobby Box", "Panini", "hobby"),
+            ("Adrenalyn XL FIFA World Cup 2026 Booster Box", "Panini", "booster-box"),
+            ("2026 Topps Series 2 Baseball Mega Box", "Topps", "mega-box"),
+            ("Panini Prizm NFL 2025 Blaster Box", "Panini", "blaster"),
+            ("Panini NBA Hoops 2025 Hanger Box", "Panini", "hanger"),
+            ("Topps Chrome Formula 1 2025 Breakers Delight", "Topps", "breakers-delight"),
+            ("Topps Turbo Attax 2025 Starter Pack", "Topps", "starter"),
+            ("Bowman Chrome 2025 Jumbo Box", "Topps", "jumbo"),
+            ("Upper Deck NHL Series 1 Hobby Box", "Upper Deck", "hobby"),
+            ("Topps Match Attax 2025/26 Eco Pack", "Topps", "eco"),
+            ("Topps Arsenal FC Team Set 2025/26", "Topps", "team-set"),
+            ("Topps Match Attax Advent Calendar 2025", "Topps", "advent"),
+            ("Daka Football Hobby Box", "Daka", "hobby"),
+            ("Topps Chrome UEFA 2024/25 Retail Box", "Topps", "retail"),
+            ("Panini Donruss Optic NBA Fat Pack", "Panini", "value"),
+            ("Futera Unique 2025", "Futera", ""),
+            ("Football Card Collector's Album", "", ""),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual((sports.maker_of(name), sports.format_of(name)), (maker, sold))
+
+    def test_a_product_keeps_all_three_and_they_are_brought_up_to_date(self):
+        game = make_game(sports.NAME, sports.GAME)
+        line = make_set(game, name="Topps Chrome", slug="topps-chrome")
+        box = make_product(line, name="Topps Chrome Formula 1 2025 Hobby Box", slug="f1-hobby",
+                           product_type="booster_box")
+        self.assertEqual((box.sport, box.maker, box.sports_format), ("formula-1", "Topps", "hobby"))
+        Product.objects.filter(pk=box.pk).update(sport="", maker="", sports_format="")
+        self.assertEqual(sports.refresh_sports(game), 1)
+        box.refresh_from_db()
+        self.assertEqual((box.sport, box.maker, box.sports_format), ("formula-1", "Topps", "hobby"))
+
+
 class SportFilterTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -74,7 +127,8 @@ class SportFilterTests(TestCase):
         self.game = make_game(sports.NAME, sports.GAME)
         self.line = make_set(self.game, name="Topps Chrome", slug="topps-chrome")
         self.shop = make_retailer("Harbour Games")
-        self.football = self.box("Topps Match Attax 2025/26 Booster Box")
+        self.football = self.box("Topps Match Attax 2025/26 Mega Tin")
+        self.prizm = self.box("Panini Prizm Premier League 2025 Hobby Box")
         self.hoops = self.box("Panini NBA Hoops 2025 Hobby Box")
         self.f1 = self.box("Topps Chrome Formula 1 2025 Hobby Box")
         self.list_url = f"{reverse('web:search')}?game={sports.GAME}"
@@ -90,67 +144,104 @@ class SportFilterTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.content.decode()
 
-    def test_the_list_offers_the_sports_it_holds_in_the_shops_order(self):
-        html = self.page(self.list_url)
-        chips = CHIP.findall(html)
-        self.assertEqual([label for *_rest, label in chips], ["Football", "Basketball", "Formula 1"])
-        self.assertEqual([url for url, *_rest in chips],
-                         [f"?game={sports.GAME}&amp;sport={code}" for code in ("football", "basketball", "formula-1")])
-        self.assertTrue(all(in_place for _url, in_place, *_rest in chips))     # browse.js loads the list in place
-        self.assertIn('<nav class="feed-filters" aria-label="Sport">', html)
-        # Over the types and the switches.
-        self.assertLess(html.index('class="feed-filters"'), html.index("cx-tools"))
-        for box in (self.football, self.hoops, self.f1):
-            self.assertIn(box.name, html)
+    def chips(self, html, label):
+        start = html.index(f'<nav class="feed-filters feed-filters--sports" aria-label="{label}">')
+        return CHIP.findall(html[start:html.index("</nav>", start)])
 
-    def test_a_sport_narrows_the_list_and_a_tap_on_it_clears_it(self):
-        html = self.page(self.list_url + "&sport=basketball")
+    def test_the_sports_are_the_games_own_buttons_with_an_icon_each(self):
+        html = self.page(self.list_url)
+        found = sports_row(html)
+        self.assertEqual([(icon, label) for _url, _in_place, _current, icon, label in found], [
+            ("game-all", "All sports"), ("sport-football", "Football"), ("sport-basketball", "Basketball"),
+            ("sport-formula-1", "Formula 1")])
+        self.assertEqual([bool(current) for *_head, current, _icon, _label in found], [True, False, False, False])
+        self.assertEqual(found[1][0], f"?game={sports.GAME}&amp;sport=football")
+        self.assertTrue(all(in_place for _url, in_place, *_rest in found))
+        self.assertIn('<nav class="feed-games feed-games--sports" aria-label="Sport">', html)
+        self.assertIn('<p class="cx-step cx-step--sports" aria-hidden="true">Choose a sport</p>', html)
+        # Every icon is drawn in the sprite the page carries.
+        for _url, _in_place, _current, icon, _label in found:
+            self.assertIn(f'<symbol id="rr-{icon}"', html)
+        # Then who made it and what it is sold as, the most products first.
+        self.assertEqual([label for *_rest, label in self.chips(html, "Maker")], ["Panini", "Topps"])
+        self.assertEqual([label for *_rest, label in self.chips(html, "Sold as")], ["Hobby box", "Tin"])
+        self.assertLess(html.index("feed-games--sports"), html.index("cx-tools"))
+
+    def test_each_row_narrows_the_list_and_offers_only_what_is_left(self):
+        html = self.page(self.list_url + "&sport=football")
+        for box in (self.football, self.prizm):
+            self.assertIn(box.name, html)
+        for box in (self.hoops, self.f1):
+            self.assertNotIn(box.name, html)
+        self.assertEqual([label for *_rest, label in self.chips(html, "Maker")], ["Panini", "Topps"])
+        html = self.page(self.list_url + "&sport=football&maker=Topps")
+        self.assertIn(self.football.name, html)
+        self.assertNotIn(self.prizm.name, html)
+        # One maker left with one format: no row of one, but the chosen maker stays to be cleared.
+        made = self.chips(html, "Maker")
+        self.assertEqual([(url, label) for url, _in_place, current, label in made if current],
+                         [(f"?game={sports.GAME}&amp;sport=football", "Topps")])
+        self.assertNotIn('aria-label="Sold as"', html)
+        html = self.page(self.list_url + "&sold=hobby")
         self.assertIn(self.hoops.name, html)
-        for other in (self.football, self.f1):
-            self.assertNotIn(other.name, html)
-        chosen = [chip for chip in CHIP.findall(html) if chip[2]]
-        self.assertEqual([(url, label) for url, _in_place, _current, label in chosen],
-                         [(f"?game={sports.GAME}", "Basketball")])
-        self.assertIn('<span class="visually-hidden">, on, select to remove</span>', html)
-        # The switches keep the sport.
-        self.assertIn('<input type="hidden" name="sport" value="basketball">', html)
+        self.assertNotIn(self.football.name, html)
+        # The switches keep every choice.
+        html = self.page(self.list_url + "&sport=basketball&maker=Panini&sold=hobby")
+        for name, value in (("sport", "basketball"), ("maker", "Panini"), ("sold", "hobby")):
+            self.assertIn(f'<input type="hidden" name="{name}" value="{value}">', html)
+
+    def test_a_new_sport_leaves_the_maker_and_format_behind(self):
+        html = self.page(self.list_url + "&sport=football&maker=Topps&sold=tin")
+        f1 = next(url for url, _in_place, _current, icon, _label in sports_row(html) if icon == "sport-formula-1")
+        self.assertEqual(f1, f"?game={sports.GAME}&amp;sport=formula-1")
         # A sport that is not one is no filter at all.
-        self.assertIn(self.football.name, self.page(self.list_url + "&sport=curling"))
+        self.assertIn(self.hoops.name, self.page(self.list_url + "&sport=curling"))
 
     def test_the_games_own_page_links_each_sport_to_its_list(self):
         html = self.page(self.game.get_absolute_url())
-        chips = CHIP.findall(html)
-        self.assertEqual([(url, label) for url, _in_place, _current, label in chips],
-                         [(f"/search/?game={sports.GAME}&amp;sport={code}", label)
-                          for code, label in (("football", "Football"), ("basketball", "Basketball"),
-                                              ("formula-1", "Formula 1"))])
-        self.assertFalse(any(in_place for _url, in_place, *_rest in chips))
+        found = sports_row(html)
+        self.assertEqual([url for url, *_rest in found][1:],
+                         [f"/search/?game={sports.GAME}&amp;sport={code}" for code in ("football", "basketball",
+                                                                                     "formula-1")])
+        self.assertFalse(any(in_place for _url, in_place, *_rest in found))
+        self.assertNotIn('aria-label="Maker"', html)
         # With a sport in its address the game's page is that list.
         html = self.page(self.game.get_absolute_url() + "?sport=formula-1")
         self.assertIn(self.f1.name, html)
         self.assertNotIn(self.hoops.name, html)
 
-    def test_no_other_game_and_no_one_sport_list_has_the_chips(self):
+    def test_no_other_game_and_no_one_sport_list_has_them(self):
         pokemon = make_game()
         make_listing(make_product(make_set(pokemon), name="Surging Sparks Booster Box", slug="ssp-box",
                                   product_type="booster_box"), self.shop, price="140.00")
-        self.assertEqual(CHIP.findall(self.page(f"{reverse('web:search')}?game={pokemon.slug}")), [])
-        self.assertEqual(CHIP.findall(self.page(reverse("web:search"))), [])
+        self.assertNotIn("feed-games--sports", self.page(f"{reverse('web:search')}?game={pokemon.slug}"))
+        self.assertNotIn("feed-games--sports", self.page(reverse("web:search")))
         Product.objects.filter(pk__in=[self.hoops.pk, self.f1.pk]).delete()
         cache.clear()
-        self.assertEqual(CHIP.findall(self.page(self.list_url)), [])
+        self.assertNotIn("feed-games--sports", self.page(self.list_url))
 
-    def test_the_chips_cost_one_query_and_only_on_the_sports_list(self):
+    def test_they_cost_one_query_and_only_on_the_sports_list(self):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
 
-        from web.views import sport_chips
+        from web.views import sports_filter
 
         request = self.client.get(self.list_url).wsgi_request
         with CaptureQueriesContext(connection) as asked:
-            self.assertEqual(len(sport_chips(request, self.game, "")), 3)
+            found = sports_filter(request, self.game, {"sport": "football"})
         self.assertEqual(len(asked), 1)
+        self.assertEqual(len(found["sports"]), 4)
         pokemon = make_game()
         with self.assertNumQueries(0):
-            self.assertEqual(sport_chips(request, pokemon, ""), [])
-            self.assertEqual(sport_chips(request, None, ""), [])
+            self.assertIsNone(sports_filter(request, pokemon))
+            self.assertIsNone(sports_filter(request, None))
+
+    def test_the_row_of_sets_shows_only_the_chosen_sports(self):
+        from web import compact
+
+        nba = make_set(self.game, name="Panini NBA", slug="panini-nba")
+        self.box("Panini NBA Prizm 2025 Blaster Box", product_set=nba)
+        row = compact.set_row(self.game, sport="basketball")
+        self.assertEqual({item["set"].pk for item in row["items"]}, {nba.pk, self.line.pk})
+        row = compact.set_row(self.game, sport="formula-1")
+        self.assertEqual([item["set"].pk for item in row["items"]], [self.line.pk])

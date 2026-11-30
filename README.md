@@ -6879,12 +6879,31 @@ other game) on every save, and `refresh_sports` brings every product up to
 date whenever the game is looked over (`sports.attach`), so products saved
 before the filter, or before a change to the words, are filed within the hour.
 
-The Sports list and the Sports game's own page show the sports they hold as
-chips (`views.sport_chips`, `web/includes/sport_chips.html`), the part the
-language chips use: a tap narrows the list (`?sport=basketball`), a tap on
-the chosen one clears it, and the types and switches keep the choice. One
-query, only for the Sports game. A new sport or league word goes in
-`SPORT_WORDS`.
+The Sports list shows its own filters (`views.sports_filter`,
+`web/includes/sports_filter.html`; the owner, 30 Nov 2026: "We need better
+filters for sport cards. Could we have icons next to the sports names and
+these were easy to miss"):
+
+- **The sports** as the games' own buttons, each with its icon from the
+  feed sprite (`rr-sport-<code>`, drawn in the same line style), All sports
+  first. On a phone they scroll sideways as the games do; on a desktop screen
+  they wrap at their own widths under "Choose a sport".
+- **Maker** and **Sold as** as chips, the way a card shop's Manufacturer and
+  Product type filters are: who made it (`sports.maker_of`: the brand a name
+  gives, else the brand of a line that names it alone, else `OTHER_MAKERS`)
+  and what it is sold as (`sports.format_of`, `FORMATS`: Hobby box, Mega box,
+  Blaster box, Tin, Starter pack and so on, in the shop's words). Each row
+  offers only what the rows before it leave, a row of one is not shown, and a
+  new sport leaves the maker and format behind.
+
+All three are kept on the product (`Product.sport`, `maker`,
+`sports_format`, blank for every other game) on every save and brought up to
+date by `refresh_sports`. A tap narrows the list (`?sport=`, `?maker=`,
+`?sold=`), a tap on the chosen one clears it, the types and switches keep
+every choice, and the row of sets shows only the chosen sport's lines. One
+query, only for the Sports game. The Sports game's own page shows the sports
+as links to their lists. A new word goes in `SPORT_WORDS`, `OTHER_MAKERS` or
+`FORMATS`.
 
 ## Android app on Google Play
 

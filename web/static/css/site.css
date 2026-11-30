@@ -3045,6 +3045,11 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .feed-game__label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
 .feed-game[aria-current="page"] { color: var(--color-ink); font-weight: var(--weight-price); }
 .feed-game[aria-current="page"] .feed-game__pill { background: var(--color-brand-pill); }
+/* The Sports list's sports (sports_filter.html): the games' own buttons, each as wide as its name, so a sport is
+   never cut short; they scroll sideways on a phone as the games do. */
+.feed-games--sports { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
+.feed-games--sports .feed-game { width: auto; min-width: var(--feed-game); padding-inline: var(--space-1); }
+.feed-games--sports .feed-game__label { overflow: visible; }
 /* The down arrow on the dock's edge, while the page has more below the first screen and nothing has scrolled yet (feed.js;
    the owner, 5 Nov 2026: "a down arrow to indicate there is content further down"): the row arrow's own look, bobbing as the
    listening microphone breathes, transform only; still for those who ask. A tap scrolls on a screen; the first scroll takes it away. */
@@ -3812,6 +3817,10 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
   .compact-look .feed-game:hover { border-color: var(--color-brand); }
   .compact-look .feed-game__pill, .compact-look .feed-game[aria-current="page"] .feed-game__pill { width: auto; height: auto; border-radius: var(--radius-sm); background: none; }
   .compact-look .feed-game[aria-current="page"] { border-color: var(--color-brand); background: var(--color-brand-pill); font-weight: var(--weight-strong); }
+  /* The sports wrap as wide as their names ("American Football" whole), from the content's own edge. */
+  .compact-look .feed-games--sports { display: flex; flex-wrap: wrap; margin-inline: 0; padding-inline: 0; }
+  .compact-look .feed-games--sports .feed-game { flex: none; min-width: var(--desk-game); padding-inline: var(--space-3); }
+  .compact-look .feed-filters--sports .chip { padding: 0.5em 0.95em; font-size: var(--text-sm); }
   .feed-game--more { cursor: pointer; list-style: none; }
   .feed-game--more::-webkit-details-marker { display: none; }
   .feed-game--more .feed-ic { transform: rotate(90deg); transition: transform var(--motion-fast) var(--ease-standard); }

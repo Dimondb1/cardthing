@@ -1,0 +1,14 @@
+{% load sitecopy %}{# The Sports list's own filters (views.sports_filter): the sports as the games' own buttons, each with its icon (the owner, 30 Nov 2026: "Could we have icons next to the sports names and these were easy to miss"), then who made it and what it is sold as as chips, the way a card shop's Manufacturer and Product type filters are. Plain links, so they work without script; on a list page browse.js loads the list in place (in_place). Takes sports_filter, and in_place. #}
+{% if sports_filter %}
+<p class="cx-step cx-step--sports" aria-hidden="true">{% copy "browse.sport.step" %}</p>
+<nav class="feed-games feed-games--sports" aria-label="{% copy 'browse.sport.label' %}">
+  {% for item in sports_filter.sports %}<a class="feed-game" href="{{ item.url }}"{% if in_place %} data-browse-link{% endif %}{% if item.active %} aria-current="page"{% endif %}><span class="feed-game__pill"><svg class="feed-ic" aria-hidden="true" focusable="false"><use href="#rr-{{ item.icon }}"/></svg></span><span class="feed-game__label">{{ item.label }}</span></a>{% endfor %}
+</nav>
+{% for name, row in sports_filter.items %}{% if name == "makers" or name == "formats" %}{% if row %}
+<nav class="feed-filters feed-filters--sports" aria-label="{% if name == 'makers' %}{% copy 'browse.maker.label' %}{% else %}{% copy 'browse.sold.label' %}{% endif %}">
+  <div class="feed-filters__row">
+    {% for chip in row %}<a class="chip" href="{{ chip.url }}"{% if in_place %} data-browse-link{% endif %}{% if chip.active %} aria-current="true"{% endif %}>{{ chip.label }}{% if chip.active %}<span class="chip__off" aria-hidden="true">×</span><span class="visually-hidden">, {% copy "browse.quick.remove" %}</span>{% endif %}</a>{% endfor %}
+  </div>
+</nav>
+{% endif %}{% endif %}{% endfor %}
+{% endif %}

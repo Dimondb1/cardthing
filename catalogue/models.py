@@ -14,7 +14,7 @@ from django.utils.text import slugify
 
 from .languages import product_language
 from .search import build_search_text
-from .sports import GAME as SPORTS_GAME, sport_of
+from .sports import GAME as SPORTS_GAME, described
 
 
 def stale_cutoff(now=None):
@@ -341,6 +341,12 @@ class Product(models.Model):
     # Sports list can be narrowed to one. Blank for every other game.
     sport = models.CharField(max_length=20, blank=True, editable=False, db_index=True,
                              help_text="For sports cards: the sport. Blank for every other game.")
+    # Who made a sports card product and what it is sold as (sports.maker_of, format_of), for the Sports list's
+    # Maker and Box filters. Blank for every other game, and where its name does not say.
+    maker = models.CharField(max_length=30, blank=True, editable=False, db_index=True,
+                             help_text="For sports cards: the maker, such as Topps or Panini.")
+    sports_format = models.CharField("sold as", max_length=20, blank=True, editable=False, db_index=True,
+                                     help_text="For sports cards: hobby box, blaster box, tin and so on.")
     # The Price check's band for the cheapest delivered price now (catalogue/fair_price.py: 5 lowest yet to 1 high),
     # and what it rests on, kept by fair_price.refresh_bands each hour so lists can sort by it and show it at no
     # cost. Empty while there is no verdict. The product page works its own out fresh.
@@ -400,11 +406,12 @@ class Product(models.Model):
         if not self.slug:
             self.slug = slugify(self.name)[:220]
         self.language = product_language(self)
-        self.sport = sport_of(self.name) if self.game_id and self.game.slug == SPORTS_GAME else ""
+        is_sports = bool(self.game_id) and self.game.slug == SPORTS_GAME
+        self.sport, self.maker, self.sports_format = described(self.name) if is_sports else ("", "", "")
         self.search_text = build_search_text(self)
         update_fields = kwargs.get("update_fields")
         if update_fields is not None:
-            fields = set(update_fields) | {"search_text", "language", "sport"}
+            fields = set(update_fields) | {"search_text", "language", "sport", "maker", "sports_format"}
             if fields & self.PAGE_FIELDS:
                 fields.add("updated_at")
             kwargs["update_fields"] = list(fields)

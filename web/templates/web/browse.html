@@ -160,7 +160,7 @@
 
 {% if compact %}
 {# The compact layout: on a desktop screen the game's sets, then the types as small tiles above the rows, and the In stock switch where the stock tabs do not do that job (web/compact.py). #}
-{% include "web/includes/sport_chips.html" with in_place=True %}
+{% include "web/includes/sports_filter.html" with in_place=True %}
 {% include "web/includes/compact_set_row.html" %}
 {% include "web/includes/compact_tiles.html" with tiles=compact_tiles hint=list_hints %}
 {% if compact_switch %}{% include "web/includes/compact_switch.html" with keep=compact_keep hint=list_hints %}{% endif %}

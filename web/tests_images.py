@@ -409,7 +409,10 @@ class OrganizationTests(TestCase):
             "https://www.instagram.com/ripraptor_uk/",
             "https://www.facebook.com/profile.php?id=61595165932722",
             "https://www.tiktok.com/@ripraptoruk",
+            "https://linktr.ee/Ripraptor",
         ])
+        # In the footer too, with the others (the owner, 30 Nov 2026).
+        self.assertIn('<a class="social__link" href="https://linktr.ee/Ripraptor" target="_blank" rel="noopener">', body)
         self.assertNotIn("LocalBusiness", body)
         for absent in ("twitter.com", "x.com/", "linkedin.com", "youtube.com", "fbq(", "connect.facebook.net"):
             self.assertNotIn(absent, body)

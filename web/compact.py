@@ -152,7 +152,7 @@ def game_sets(game, fresh=False):
     return kept(f"sets/{game.pk}", lambda: newest_first(set_rows(game)), fresh)
 
 
-def set_row(game, current=None, kind="", rows=None):
+def set_row(game, current=None, kind="", rows=None, sport=""):
     """Step two of a desktop screen's three (game, set, type: compact_set_row.html): the game's newest sets, each with
     its picture and a link to its page that keeps the type in view, the one in view marked, after All sets, which goes
     back to the game's page (or the type's). The owner, 26 Nov 2026: "Game, Set or collection, Product type, Products
@@ -164,6 +164,11 @@ def set_row(game, current=None, kind="", rows=None):
         return None
     if rows is None:
         found = game_sets(game)
+        if sport:
+            # The Sports list narrowed to one sport: only its sets (product lines). One query.
+            with_sport = set(Product.objects.active().filter(game=game, sport=sport).order_by()
+                             .values_list("product_set_id", flat=True).distinct())
+            found = [row for row in found if row["set"].pk in with_sport]
         rows = found[:SET_ROW]
         if current is not None and all(row["set"].pk != current.pk for row in rows):
             rows = [row for row in found if row["set"].pk == current.pk] + rows[:SET_ROW - 1]
@@ -404,7 +409,7 @@ def game_page(request, game, extra, answer):
     ``answer``: {"words", "stats", "facts", "crumbs", "page_url"} from the view, the figures the words quote. Its
     structured data names the products the page shows (ItemList) and gives the questions again (FAQPage)."""
     from . import answers, hubs
-    from .views import ld_json, sport_chips
+    from .views import ld_json, sports_filter
 
     sets = with_covers(game_sets(game))
     deals = strip(game)
@@ -431,8 +436,8 @@ def game_page(request, game, extra, answer):
         # game's types, from what the page has already, plus one query for the types' pictures.
         "set_row": set_row(game, rows=sets),
         "desk_tiles": game_type_tiles(request, game, all_url),
-        # The Sports game's sports as chips, each a link to its list (views.sport_chips): one query, only there.
-        "sport_chips": sport_chips(request, game, "", base=all_url),
+        # The Sports game's sports, each a link to its list (views.sports_filter): one query, only there.
+        "sports_filter": sports_filter(request, game, base=all_url),
         # The light hints by the sets and the All products link on each landing (feed.js; the owner, 17 Nov 2026).
         "dock": dock(request, game, hints="game"),
     })

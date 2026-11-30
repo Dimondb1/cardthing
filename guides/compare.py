@@ -21,7 +21,7 @@ from django.core.cache import cache
 from django.db.models import Count, Max, Min, Q
 from django.utils import timezone
 
-from catalogue.models import DailyLowestPrice, Listing, Product, Retailer
+from catalogue.models import DailyLowestPrice, Listing, Product, Retailer, amazon_shown_cutoff
 from catalogue.pricing import MARKETPLACES
 
 SLUG = "compare-sealed-tcg-prices-uk"
@@ -31,6 +31,7 @@ KEEP = 60 * 60
 NEAR_LINE = 5                     # pounds under a shop's free delivery line that still count as just under it
 HISTORY_DAYS = 30
 GAMES_TRIED = 3                   # the biggest games looked through for a box and pack, and a Japanese box
+BOXES_TRIED = 12                  # a game's most stocked booster boxes looked through for one with a pack of its set
 SECTIONS = ("delivered", "threshold", "stock", "packs", "rrp", "language", "marketplaces")
 # The kinds of product the examples are picked from: the ones people compare, and few enough to read at once.
 KINDS = (Product.Type.BOOSTER_BOX, Product.Type.ELITE_TRAINER_BOX, Product.Type.BUNDLE)
@@ -148,30 +149,91 @@ def rrp_example(by_product):
             "rrp": rrp, "low": history["low"], "high": history["high"]}
 
 
+def most_stocked(offers, limit=1):
+    """The products most UK shops have in stock among ``offers``, the most first, as rows {"product",
+    "product__product_set", "product__packs", "product__packs_found", "shops"}. One query."""
+    return list(offers.order_by().values("product", "product__product_set", "product__packs", "product__packs_found")
+                .annotate(shops=Count("retailer", distinct=True), low=Min("delivered_price"))
+                .order_by("-shops", "low", "product")[:limit])
+
+
+def stocked_offer(offers):
+    """The cheapest offer of the product most UK shops have in stock among ``offers``, with its product and shop, or
+    None. Two queries."""
+    from web import answers
+
+    found = most_stocked(offers)
+    return answers.cheapest(offers.filter(product=found[0]["product"])) if found else None
+
+
+def pack_example(boxes, packs):
+    """A booster box's price a pack beside a single pack of the same set: {"box": the box's cheapest offer, "packs",
+    "each", "pack": the pack's cheapest offer, "single"}, or None. The box is the one most shops have in stock that
+    says how many packs it holds and has a single pack of its set in stock too, so the two are the same cards."""
+    from web import answers
+    from web.compact import pack_price
+
+    for row in most_stocked(boxes, BOXES_TRIED):
+        count = row["product__packs"] or row["product__packs_found"]
+        if not count or count < 2:
+            continue
+        pack = stocked_offer(packs.filter(product__product_set=row["product__product_set"]))
+        if pack is None or (pack.product.packs_inside or 1) > 1:
+            continue
+        box = answers.cheapest(boxes.filter(product=row["product"]))
+        each = pack_price(box.delivered_price, Product.Type.BOOSTER_BOX, count)
+        if each is not None:
+            return {"box": box, "packs": count, "each": each, "pack": pack, "single": pack.delivered_price}
+    return None
+
+
 def game_examples():
-    """{"packs": a booster box's price a pack beside a single pack's (answers.pack_facts) with its game, "language": a
-    game's cheapest English and Japanese booster boxes with how many of its products are Japanese}: each from the
-    first of the biggest games that has one, or None. The games' own figures come from their pages' kept copies."""
+    """{"packs": a booster box's price a pack beside a single pack of its set (pack_example) with its game,
+    "language": a game's English and Japanese booster boxes side by side with how many of its products are
+    Japanese}: each from the first of the biggest games that has one, or None.
+
+    Every product named is the one most UK shops have in stock, and never the cheapest of its kind: the cheapest
+    "booster box" of a game is too often something filed wrongly, and on 30 Nov 2026 the guide named another game's
+    box as the cheapest Japanese Pokémon one and a single card as a booster pack. Each is in one of the game's sets,
+    but for a Japanese box when none is: many are filed under no set, as the site has the sets in English."""
     from web import answers, feed, views
 
     packs = language = None
     for game in feed.games_with_products()[:GAMES_TRIED]:
-        facts = views.shared_for_game(f"answers/{game.pk}", lambda game=game: answers.game_facts(game))
+        offers = answers.shop_offers().filter(product__game=game)
+        filed = offers.filter(product__product_set__game=game)
+        boxes = filed.filter(product__product_type=Product.Type.BOOSTER_BOX)
         if packs is None:
-            found = answers.pack_facts(facts)
+            found = pack_example(boxes.filter(product__language=""),
+                                 filed.filter(product__language="", product__product_type=Product.Type.BOOSTER_PACK))
             if found:
                 packs = {**found, "game": game}
         if language is None:
-            english = next((pick for pick in facts["picks"] if pick.kind == Product.Type.BOOSTER_BOX), None)
-            japanese = answers.cheapest(answers.shop_offers().filter(
-                product__game=game, product__language="ja", product__product_type=Product.Type.BOOSTER_BOX))
+            english = stocked_offer(boxes.filter(product__language=""))
+            japanese = (stocked_offer(boxes.filter(product__language="ja"))
+                        or stocked_offer(offers.filter(product__language="ja",
+                                                       product__product_type=Product.Type.BOOSTER_BOX)))
             if english is not None and japanese is not None:
                 language = {
-                    "game": game, "english": english.listing, "japanese": japanese,
+                    "game": game, "english": english, "japanese": japanese,
                     "count": Product.objects.active().filter(game=game, language="ja").count(),
                     "listed": views.game_stats(game).products,
                 }
     return {"packs": packs, "language": language}
+
+
+def marketplace_counts():
+    """{"ebay", "amazon"}: the eBay and Amazon prices the site is showing now. eBay's are counted as every list
+    counts them. Amazon's price shows on a product's own page for the hours Amazon allows (amazon_shown_cutoff) and
+    is in no list (models.fresh), so it is counted by the product page's rule (web.views.amazon_offer): until
+    30 Nov 2026 it was counted as a list's and the guide said 0 Amazon prices whatever was held. Two queries."""
+    shown = Listing.objects.live().filter(availability__in=Listing.BUYABLE, product__is_active=True)
+    shown = shown.exclude(sanity=Listing.Sanity.EXCLUDED)
+    return {
+        "ebay": Listing.objects.buyable().filter(retailer__source_type=Retailer.Source.EBAY).count(),
+        "amazon": shown.filter(retailer__source_type=Retailer.Source.AMAZON,
+                               last_checked__gte=amazon_shown_cutoff()).count(),
+    }
 
 
 def build():
@@ -206,14 +268,8 @@ def build():
         "in_stock": everything.in_stock, "preorder": everything.preorder, "listed": everything.products,
         "lottery": Listing.objects.current().filter(availability=Listing.Availability.LOTTERY).count(),
     }
-    # The eBay and Amazon prices in the comparison now, counted in the database (one query).
-    counted = {row["retailer__source_type"]: row["n"] for row in (
-        Listing.objects.buyable().filter(retailer__source_type__in=MARKETPLACES).order_by()
-        .values("retailer__source_type").annotate(n=Count("pk")))}
     found["marketplaces"] = {
-        "ebay": counted.get(Retailer.Source.EBAY, 0),
-        "amazon": counted.get(Retailer.Source.AMAZON, 0),
-        "feedback": f"{ebay.MIN_FEEDBACK:g}", "ratings": ebay.MIN_RATINGS,
+        **marketplace_counts(), "feedback": f"{ebay.MIN_FEEDBACK:g}", "ratings": ebay.MIN_RATINGS,
     }
     found["checked"] = latest_check(found, rows)
     return found

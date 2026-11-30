@@ -343,18 +343,70 @@ class CompareGuideTests(AnswersCase):
         self.assertIn(f"Delta Reign Booster Box is due out on {due}. It can be pre-ordered now from £139.00 delivered "
                       "at Harbour Games.", text)
         self.assertIn("Surging Sparks Booster Box holds 36 packs and is £147.99 delivered at Kestrel Cards: £4.11 a "
-                      "pack. A single pack, Surging Sparks Booster Pack, is £4.50 delivered at Harbour Games.", text)
+                      "pack. A single pack of the same set, Surging Sparks Booster Pack, is £4.50 delivered at Harbour "
+                      "Games.", text)
         self.assertIn("Surging Sparks Booster Box has an RRP of £161.64. Its cheapest delivered price in stock today is "
                       "£147.99 at Kestrel Cards, 8% under the RRP.", text)
         self.assertIn("1 of the 7 sealed Pokémon products RipRaptor lists are Japanese-language.", text)
-        self.assertIn("The cheapest English-language Pokémon booster box in stock is Surging Sparks Booster Box at "
-                      "£147.99 delivered from Kestrel Cards. The cheapest Japanese-language one is Surging Sparks "
-                      "Booster Box (Japanese) at £60.00 delivered from Harbour Games.", text)
-        self.assertIn("from sellers with at least 95% positive feedback and 50 or more ratings.", text)
-        self.assertIn("Right now 1 eBay and 0 Amazon prices are in the comparison", text)
+        self.assertIn("The English-language Pokémon booster box most UK shops have in stock is Surging Sparks Booster "
+                      "Box, from £147.99 delivered at Kestrel Cards. The Japanese-language one most shops have is "
+                      "Surging Sparks Booster Box (Japanese), from £60.00 delivered at Harbour Games.", text)
+        self.assertIn("from sellers with at least 95% positive feedback and 50 or more ratings. Amazon prices are for "
+                      "new products only, and show on a product's own page with the time Amazon gave them.", text)
+        # Only what is there is counted: no Amazon price is held, so none is claimed.
+        self.assertIn("eBay prices in the comparison right now: 1, each labelled as eBay's.", text)
+        self.assertNotIn("0 from Amazon", text)
         self.assertIn(f"Every example on this page is a real price, last checked on {answers.stamp(self.box_best.last_checked)[:11]}",
                       text)
         self.assertIn(f'<a href="{self.pokemon.get_absolute_url()}">Pokémon</a>', html)
+
+    def test_an_example_is_the_product_most_shops_have_never_an_oddity_that_is_merely_cheapest(self):
+        # As the guide read on 30 Nov 2026: a blind box filed as a booster box was "the cheapest English booster box",
+        # another game's box filed under Pokémon "the cheapest Japanese one", and a single card "a single pack".
+        self.publish_a_guide()
+        blind = self.item("Charizard Display Set Blind Box", BOX)
+        self.offer(blind, self.moor, "15.50", "4.50")
+        other_game = Product.objects.create(game=self.pokemon, name="Build Divide Booster Box Japanese",
+                                            slug="build-divide-booster-box-japanese", product_type=BOX)
+        self.assertEqual(other_game.language, "ja")
+        self.offer(other_game, self.moor, "40.00", "4.50")
+        self.offer(self.japanese, self.kestrel, "70.00")
+        elsewhere = make_set(self.pokemon, name="Mystery Booster", slug="mystery-booster", code="MB2")
+        card = self.item("Iona Mystery Booster (Mythic)", PACK, product_set=elsewhere)
+        self.offer(card, self.moor, "0.69", "4.50")
+        text = shown_text(self.page(GUIDE))
+        self.assertIn("The English-language Pokémon booster box most UK shops have in stock is Surging Sparks Booster "
+                      "Box, from £147.99 delivered at Kestrel Cards. The Japanese-language one most shops have is "
+                      "Surging Sparks Booster Box (Japanese), from £60.00 delivered at Harbour Games.", text)
+        self.assertIn("A single pack of the same set, Surging Sparks Booster Pack, is £4.50 delivered at Harbour Games.",
+                      text)
+        for wrong in (blind, other_game, card):
+            self.assertNotIn(wrong.name, text)
+
+    def test_a_japanese_box_filed_under_no_set_is_still_an_example_when_none_is_in_a_set(self):
+        self.publish_a_guide()
+        Listing.objects.filter(product=self.japanese).delete()
+        loose = Product.objects.create(game=self.pokemon, name="Terastal Festival Booster Box (Japanese)",
+                                       slug="terastal-festival-booster-box-japanese", product_type=BOX)
+        self.offer(loose, self.harbour, "55.00")
+        self.assertIn("The Japanese-language one most shops have is Terastal Festival Booster Box (Japanese), from "
+                      "£55.00 delivered at Harbour Games.", shown_text(self.page(GUIDE)))
+
+    def test_amazons_prices_are_counted_as_its_product_pages_show_them(self):
+        self.publish_a_guide()
+        amazon = make_retailer("Amazon", source_type=Retailer.Source.AMAZON)
+        held = self.offer(self.box, amazon, "149.00")
+        self.offer(self.etb, amazon, "49.00", availability=Listing.Availability.OUT_OF_STOCK)
+        text = shown_text(self.page(GUIDE))
+        self.assertIn("eBay and Amazon prices in the comparison right now: 1 from eBay and 1 from Amazon, each labelled "
+                      "with where it is from.", text)
+        # Amazon lets its price show for a day: an older one is no longer shown, so no longer counted.
+        Listing.objects.filter(pk=held.pk).update(last_checked=timezone.now() - timedelta(hours=30))
+        cache.clear()
+        self.assertIn("eBay prices in the comparison right now: 1, each labelled as eBay's.", shown_text(self.page(GUIDE)))
+        Listing.objects.filter(retailer=self.ebay).delete()
+        cache.clear()
+        self.assertNotIn("in the comparison right now", shown_text(self.page(GUIDE)))
 
     def test_a_raffle_is_counted_as_neither_stock_nor_pre_order(self):
         self.publish_a_guide()

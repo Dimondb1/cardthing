@@ -35,8 +35,16 @@
       <p class="eyebrow">{% copy "guides.short" %}</p>
       <div class="guide-short__text">{{ section.short_html }}</div>
     </div>
-    {% if section.body %}<div class="prose guide-body">{{ section.body_html }}</div>{% endif %}
+    {# The section's picture, where guides/figures.py places it: under the short answer, in the detail before its first list, under the detail, or under the signs. #}
+    {% if section.figure_place == "short" %}{% include "web/includes/explain_figure.html" with figure=section.figure %}{% endif %}
+    {% if section.figure_place == "list" %}
+    {% if section.body_lead %}<div class="prose guide-body">{{ section.body_lead }}</div>{% endif %}
+    {% include "web/includes/explain_figure.html" with figure=section.figure %}
+    {% if section.body_rest %}<div class="prose guide-body">{{ section.body_rest }}</div>{% endif %}
+    {% elif section.body %}<div class="prose guide-body">{{ section.body_html }}</div>{% endif %}
+    {% if section.figure_place == "body" %}{% include "web/includes/explain_figure.html" with figure=section.figure %}{% endif %}
     {% if section.green or section.red %}{% include "guides/includes/flags.html" %}{% endif %}
+    {% if section.figure_place == "flags" %}{% include "web/includes/explain_figure.html" with figure=section.figure %}{% endif %}
     {% if section.box %}
     <div class="guide-box">
       <h3 class="guide-box__title">{% copy "guides.box" thing=section.box.0 %}</h3>

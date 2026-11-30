@@ -27,7 +27,7 @@ from catalogue.types import type_label
 from content import service as copy
 from inbox import service as inbox
 
-from . import checker, state, text
+from . import checker, figures, state, text
 from . import compare as compare_data
 from .models import Guide, Section, Vote
 
@@ -118,14 +118,26 @@ def shown_sections(request, guide):
         section.cards.sort(key=lambda product: product.name)
         section.box = box_card(request, section)
         section.source_list, _ = text.sources_in(section.sources)
+    figures.place(guide, sections, copy.for_request(request))
+    for section in sections:
+        if section.figure_place == figures.LIST:
+            section.body_lead, section.body_rest = text.body_parts(section.body)
     return sections
+
+
+def share_image(request, guide):
+    """What the head says of the picture a shared link to ``guide`` shows: the one uploaded in Admin, else the
+    guide's own from the site's files (figures.SHARE), else nothing, and the site's own is used."""
+    if guide.share_image:
+        return {"meta_image": request.build_absolute_uri(guide.share_image.url)}
+    return figures.share(request, guide.slug, guide.title)
 
 
 def guide_json(request, guide, page_url):
     from web.views import breadcrumbs_json
 
-    image = (request.build_absolute_uri(guide.share_image.url) if guide.share_image
-             else request.build_absolute_uri(static("img/share.png")))
+    image = (share_image(request, guide).get("meta_image")
+             or request.build_absolute_uri(static("img/share.png")))
     article = {
         "@context": "https://schema.org", "@type": "Article", "@id": page_url + "#article",
         "headline": guide.title[:110], "description": guide.one_line_answer, "url": page_url,
@@ -155,6 +167,9 @@ def staff_notes(request, guide, sections):
         notes += found["style"] + found["publish"]
     if guide.next_review and guide.next_review < today:
         notes.append(words(request, "guides.staff.review_due", day=f"{guide.next_review:%-d %B %Y}"))
+    lost = figures.unplaced(guide, sections)
+    if lost:
+        notes.append(words(request, "guides.staff.picture", addresses=", ".join(f"#{anchor}" for anchor in lost)))
     return notes
 
 
@@ -181,9 +196,10 @@ def compare_sections(request, found):
     from web.templatetags.ripraptor import gbp
 
     marker = "\x00product\x00"
+    store = copy.for_request(request)
 
     def say(key, **values):
-        return tidy_stops(words(request, f"guides.compare.{key}", **values))
+        return tidy_stops(copy.get(f"guides.compare.{key}", store=store, **values))
 
     def delivery_words(cost):
         return say("delivery.charge", charge=gbp(cost)) if cost else say("delivery.free")
@@ -234,7 +250,7 @@ def compare_sections(request, found):
             price=gbp(offer.delivered_price), shop=offer.retailer.name), marker, offer.product)
     if found["packs"]:
         packs = found["packs"]
-        box, pack = packs["box"].listing, packs["pack"]
+        box, pack = packs["box"], packs["pack"]
         live["packs"] = linked(say(
             "packs.live", product=marker, packs=packs["packs"], price=gbp(box.delivered_price),
             shop=box.retailer.name, each=gbp(packs["each"]), pack=pack.product.name, single=gbp(packs["single"]),
@@ -264,12 +280,15 @@ def compare_sections(request, found):
     markets = found["marketplaces"]
     numbers["marketplaces"] = say("marketplaces.numbers", feedback=markets["feedback"], ratings=markets["ratings"])
     if markets["ebay"] or markets["amazon"]:
-        numbers["marketplaces"] += " " + say("marketplaces.now", ebay=f"{markets['ebay']:,}",
+        # Only what is there is counted: never "0 Amazon prices".
+        which = "now" if markets["ebay"] and markets["amazon"] else "now_ebay" if markets["ebay"] else "now_amazon"
+        numbers["marketplaces"] += " " + say(f"marketplaces.{which}", ebay=f"{markets['ebay']:,}",
                                              amazon=f"{markets['amazon']:,}")
     return {
         "sections": [{"anchor": name, "question": say(f"{name}.q"), "short": say(f"{name}.short"),
-                      "body": say(f"{name}.body"), "numbers": numbers.get(name, ""), "live": live.get(name, "")}
-                     for name in compare_data.SECTIONS],
+                      "body": say(f"{name}.body"), "numbers": numbers.get(name, ""), "live": live.get(name, ""),
+                      "figure": figures.figure(name, store, eager=not n) if name in figures.COMPARE else None}
+                     for n, name in enumerate(compare_data.SECTIONS)],
         "checked": stamp(found["checked"]) if found["checked"] else "",
     }
 
@@ -285,10 +304,11 @@ def compare_guide(request):
     shown = compare_sections(request, found)
     title, answer = words(request, "guides.compare.title"), words(request, "guides.compare.answer")
     page_url = request.build_absolute_uri(reverse("web:guide_compare"))
+    shared = figures.share(request, compare_data.SLUG, title)
     article = {
         "@context": "https://schema.org", "@type": "Article", "@id": page_url + "#article",
         "headline": title[:110], "description": answer, "url": page_url, "mainEntityOfPage": page_url,
-        "inLanguage": "en-GB", "image": request.build_absolute_uri(static("img/share.png")),
+        "inLanguage": "en-GB", "image": shared["meta_image"],
         "author": organisation(request), "publisher": organisation(request),
         "datePublished": compare_data.PUBLISHED.isoformat(),
         "dateModified": compare_data.modified(found).isoformat(),
@@ -302,6 +322,7 @@ def compare_guide(request):
         "meta_title": title, "meta_description": answer, "canonical_url": page_url,
         "structured_json": ld_json([article, crumbs]),
         "share_url": page_url,
+        **shared,
     })
 
 
@@ -339,7 +360,7 @@ def guide(request, slug):
         "feedback": request.GET.get("feedback", "") if request.GET.get("feedback") in ("thanks", "busy") else "",
         "meta_title": found.search_title or found.title,
         "meta_description": found.one_line_answer,
-        "meta_image": request.build_absolute_uri(found.share_image.url) if found.share_image else "",
+        **share_image(request, found),
         "canonical_url": page_url,
         "structured_json": ld_json(guide_json(request, found, page_url)),
         "share_url": page_url,

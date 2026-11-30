@@ -196,21 +196,34 @@ def inline(text):
     return mark_safe("".join(str(part) for part in out))
 
 
-def body_html(text):
-    """A body as HTML: paragraphs, lists and links, nothing else."""
-    blocks = [block for block in re.split(r"\n\s*\n", (text or "").strip()) if block.strip()]
-    html = []
-    for block in blocks:
+def blocks_of(text):
+    """A body's blocks in order as (is a list, HTML): its paragraphs and its bulleted and numbered lists."""
+    found = []
+    for block in (block for block in re.split(r"\n\s*\n", (text or "").strip()) if block.strip()):
         rows = [row for row in block.splitlines() if row.strip()]
         if all(BULLET.match(row) for row in rows):
             items = "".join(format_html("<li>{}</li>", inline(BULLET.sub("", row))) for row in rows)
-            html.append(f"<ul>{items}</ul>")
+            found.append((True, f"<ul>{items}</ul>"))
         elif all(NUMBERED.match(row) for row in rows):
             items = "".join(format_html("<li>{}</li>", inline(NUMBERED.sub("", row))) for row in rows)
-            html.append(f"<ol>{items}</ol>")
+            found.append((True, f"<ol>{items}</ol>"))
         else:
-            html.append("<p>" + "<br>".join(str(inline(row.strip())) for row in rows) + "</p>")
-    return mark_safe("".join(html))
+            found.append((False, "<p>" + "<br>".join(str(inline(row.strip())) for row in rows) + "</p>"))
+    return found
+
+
+def body_html(text):
+    """A body as HTML: paragraphs, lists and links, nothing else."""
+    return mark_safe("".join(html for _is_list, html in blocks_of(text)))
+
+
+def body_parts(text):
+    """A body as two pieces of HTML, split before its first list, for a picture that sits between what a section
+    defines and the list that follows (guides/figures.py). With no list the second piece is empty."""
+    blocks = blocks_of(text)
+    at = next((n for n, (is_list, _html) in enumerate(blocks) if is_list), len(blocks))
+    return (mark_safe("".join(html for _is_list, html in blocks[:at])),
+            mark_safe("".join(html for _is_list, html in blocks[at:])))
 
 
 def anchors(questions):

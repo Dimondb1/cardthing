@@ -5915,6 +5915,24 @@ Drops and the footer; the flag is read from the shared cache
 (`guides/state.py`), refreshed on every guide save and by `warm_pages`, so no
 page gains a query.
 
+**Pictures** (`guides/figures.py`, the drawings in `web/static/guides/`; the
+owner, 30 Nov 2026). Each picture shows what the short answer beside it says
+and holds no price, shop or count, so it never goes out of date. They use the
+how it works page's picture part (`explain_figure.html`), with alt text in
+Site wording (`guides.figure.<key>.alt`); the first on a page loads with it
+and the rest when scrolled to. The comparing guide has one under each short
+answer. A guide written in Admin has its pictures placed by its questions'
+addresses (`PLACED`), which come from the questions' words: reword a question
+and its picture is left out, and staff see a note on the guide's page saying
+which. Each guide also has its own 1200 by 630 share image (`SHARE`) for link
+previews; one uploaded in Admin (Search and sharing) is used in its place.
+The checklist has no pictures.
+
+**The comparing guide's examples** (`guides/compare.py`) name the product most
+UK shops have in stock, never the cheapest of its kind, which is too often
+something filed wrongly; its single pack is from the box's own set. Amazon's
+prices are counted as a product page shows them, since they are in no list.
+
 **Importing a guide** (Admin, Guides, Import a guide) is how marketing adds and
 updates guides, without the Admin form (`guides/importer.py`). They download
 the template, a whole example guide as a Word file or plain text

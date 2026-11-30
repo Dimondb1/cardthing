@@ -26,6 +26,7 @@
       <p class="eyebrow">{% copy "guides.short" %}</p>
       <div class="guide-short__text"><p>{{ section.short }}</p></div>
     </div>
+    {% if section.figure %}{% include "web/includes/explain_figure.html" with figure=section.figure %}{% endif %}
     <div class="prose guide-body">
       <p>{{ section.body }}</p>
       {% if section.numbers %}<p>{{ section.numbers }}</p>{% endif %}

@@ -6182,9 +6182,10 @@ ENTRIES = [
           "wherever a product says how many it holds.",
           "Under the short answer."),
     Entry("guides.compare.packs.live", T, "Comparing guide: price per pack example",
-          "{product} holds {packs} packs and is {price} delivered at {shop}: {each} a pack. A single pack, {pack}, "
-          "is {single} delivered at {pack_shop}.",
-          "A booster box's price a pack beside a single pack's, from today's cheapest of each.",
+          "{product} holds {packs} packs and is {price} delivered at {shop}: {each} a pack. A single pack of the "
+          "same set, {pack}, is {single} delivered at {pack_shop}.",
+          "A booster box's price a pack beside a single pack of its set: the box most shops have in stock, each at "
+          "today's cheapest delivered price.",
           placeholders=("product", "packs", "price", "shop", "each", "pack", "single", "pack_shop")),
     Entry("guides.compare.rrp.q", H, "Comparing guide: RRP question",
           "How do I know if a price is fair against the RRP and its history?", "A question of the guide."),
@@ -6193,9 +6194,9 @@ ENTRIES = [
           "a product shops still restock is a reason to wait or look elsewhere.",
           "The short answer to the RRP question."),
     Entry("guides.compare.rrp.body", T, "Comparing guide: RRP detail",
-          "RipRaptor keeps the cheapest delivered price of every product each day, so a product page shows whether "
-          "today's price is low or high against the last month. The Fair Price Checker does the same for a price "
-          "you were offered anywhere else.",
+          "RipRaptor keeps the cheapest delivered price of every product each day. The Price check on a product "
+          "page sets today's price against the usual UK price, the average of those days, and says whether it is low "
+          "or high. The Fair Price Checker does the same for a price you were offered anywhere else.",
           "Under the short answer. A link to the Fair Price Checker follows it."),
     Entry("guides.compare.rrp.live", T, "Comparing guide: RRP example",
           "{product} has an RRP of {rrp}. Its cheapest delivered price in stock today is {price} at {shop}, "
@@ -6226,9 +6227,11 @@ ENTRIES = [
           "After the detail, for the biggest game with a Japanese booster box in stock.",
           placeholders=("count", "listed", "game")),
     Entry("guides.compare.language.live", T, "Comparing guide: language example",
-          "The cheapest English-language {game} booster box in stock is {product} at {price} delivered from {shop}. "
-          "The cheapest Japanese-language one is {japanese} at {japanese_price} delivered from {japanese_shop}.",
-          "The cheapest English and Japanese booster boxes of one game in stock today.",
+          "The English-language {game} booster box most UK shops have in stock is {product}, from {price} delivered "
+          "at {shop}. The Japanese-language one most shops have is {japanese}, from {japanese_price} delivered at "
+          "{japanese_shop}.",
+          "The English and the Japanese booster box of one game that most shops have in stock today, each at its "
+          "cheapest delivered price.",
           placeholders=("game", "product", "price", "shop", "japanese", "japanese_price", "japanese_shop")),
     Entry("guides.compare.marketplaces.q", H, "Comparing guide: eBay and Amazon question",
           "How should I check an eBay or Amazon seller?", "A question of the guide."),
@@ -6244,13 +6247,78 @@ ENTRIES = [
     Entry("guides.compare.marketplaces.numbers", T, "Comparing guide: what RipRaptor asks of a seller",
           "RipRaptor only lists eBay offers that are new, buy it now and posted from the UK, from sellers with at "
           "least {feedback}% positive feedback and {ratings} or more ratings. Amazon prices are for new products "
-          "only.",
+          "only, and show on a product's own page with the time Amazon gave them.",
           "After the detail. {feedback} and {ratings} are the limits the site applies.",
           placeholders=("feedback", "ratings")),
     Entry("guides.compare.marketplaces.now", T, "Comparing guide: marketplace prices counted",
-          "Right now {ebay} eBay and {amazon} Amazon prices are in the comparison, each labelled with where it is "
-          "from.",
-          "After it, while any eBay or Amazon price is in the comparison.", placeholders=("ebay", "amazon")),
+          "eBay and Amazon prices in the comparison right now: {ebay} from eBay and {amazon} from Amazon, each "
+          "labelled with where it is from.",
+          "After it, while both eBay and Amazon prices are in the comparison.", placeholders=("ebay", "amazon")),
+    Entry("guides.compare.marketplaces.now_ebay", T, "Comparing guide: eBay prices counted",
+          "eBay prices in the comparison right now: {ebay}, each labelled as eBay's.",
+          "After it, while eBay prices are in the comparison and no Amazon price is.", placeholders=("ebay",)),
+    Entry("guides.compare.marketplaces.now_amazon", T, "Comparing guide: Amazon prices counted",
+          "Amazon prices in the comparison right now: {amazon}, each labelled as Amazon's.",
+          "After it, while Amazon prices are in the comparison and no eBay price is.", placeholders=("amazon",)),
+    Entry("guides.figure.delivered.alt", T, "Guide picture, delivered price: what it shows",
+          "Shop A has the lower price on its page but charges more for delivery. Shop B costs less once delivery is "
+          "added, so Shop B is the cheapest delivered.",
+          "Read out in place of the picture under the delivered price question of the comparing guide, for people "
+          "using a screen reader. Say what the picture shows."),
+    Entry("guides.figure.threshold.alt", T, "Guide picture, free delivery line: what it shows",
+          "An order just under a shop's free delivery line pays for delivery. An order over the line is delivered "
+          "free.",
+          "Read out in place of the picture under the free delivery question of the comparing guide."),
+    Entry("guides.figure.stock.alt", T, "Guide picture, stock states: what it shows",
+          "In stock means a shop can post it now. A pre-order is for a product that is not out yet. A raffle or "
+          "ballot is only a chance to buy.",
+          "Read out in place of the picture under the in stock, pre-order and raffle question of the comparing guide."),
+    Entry("guides.figure.packs.alt", T, "Guide picture, price per pack: what it shows",
+          "Divide the delivered price by the number of booster packs inside to get the price per pack.",
+          "Read out in place of the picture under the price per pack question of the comparing guide."),
+    Entry("guides.figure.rrp.alt", T, "Guide picture, RRP and history: what it shows",
+          "Compare today's price with the RRP and with what the product has cost lately.",
+          "Read out in place of the picture under the RRP question of the comparing guide."),
+    Entry("guides.figure.language.alt", T, "Guide picture, language: what it shows",
+          "An English product and a Japanese product from the same set are different products. Check the language "
+          "before you buy.",
+          "Read out in place of the picture under the English or Japanese question, in the comparing guide and the "
+          "parent's guide."),
+    Entry("guides.figure.marketplaces.alt", T, "Guide picture, marketplace seller: what it shows",
+          "Check who is selling, not only the price: the seller's positive feedback, how many ratings they have, that "
+          "the item is new, buy it now, and posted from the UK.",
+          "Read out in place of the picture under the eBay and Amazon question of the comparing guide."),
+    Entry("guides.figure.kinds.alt", T, "Guide picture, pack, bundle and box: what it shows",
+          "A booster pack is one sealed pack of random cards. A booster bundle is several packs in one box. An Elite "
+          "Trainer Box is a larger gift box with packs inside.",
+          "Read out in place of the picture under What should I buy for my child? in the parent's guide."),
+    Entry("guides.figure.fair.alt", T, "Guide picture, fair price: what it shows",
+          "A price close to the usual price is a good sign. A price far below every other shop is a warning sign. If "
+          "it is twice the usual price or more, walk away.",
+          "Read out in place of the picture under Is this a fair price? in the parent's guide."),
+    Entry("guides.figure.sold_out.alt", T, "Guide picture, sold out: what it shows",
+          "When a product is sold out, set an alert and wait for it to come back in stock.",
+          "Read out in place of the picture under It is sold out everywhere in the parent's guide."),
+    Entry("guides.figure.single.alt", T, "Guide picture, a single or packs: what it shows",
+          "Packs are random, so you may not find the card they want. A single is one card sold on its own, so you "
+          "know exactly what you are getting.",
+          "Read out in place of the picture under They want one special card in the parent's guide."),
+    Entry("guides.figure.real_shop.alt", T, "Guide picture, a real shop: what it shows",
+          "Good signs: a UK address and phone number, reviews on more than one website, and card or PayPal at "
+          "checkout. Warning signs: bank or money transfer only, pressure to pay quickly, and being asked to carry on "
+          "in WhatsApp or another app.",
+          "Read out in place of the picture under How do I know a shop is real? in the parent's guide."),
+    Entry("guides.figure.pay.alt", T, "Guide picture, paying safely: what it shows",
+          "Good signs: paying by credit card, debit card or PayPal Goods and Services. Warning signs: being asked to "
+          "pay by PayPal Friends and Family, by gift card or through a money transfer service.",
+          "Read out in place of the picture under How do I pay safely? in the parent's guide."),
+    Entry("guides.figure.private.alt", T, "Guide picture, shop or private seller: what it shows",
+          "Buying from a UK shop gives you 14 days to change your mind. A private seller does not have to give you "
+          "that, so you have fewer rights.",
+          "Read out in place of the picture under What changes if I buy from a private seller? in the parent's guide."),
+    Entry("guides.share_image.alt", T, "Guide share image: what it shows", "{title}, from RipRaptor",
+          "Says what a guide's own share image shows, to apps that read it out when the guide's link is shared. "
+          "{title} is the guide's title.", placeholders=("title",)),
     Entry("guides.empty", T, "Guides page with none published", "No guides are published yet.",
           "Only staff see it: the Guides page is not public until a guide is published."),
     Entry("guides.minutes", T, "Reading time", "{minutes} min read", "Beside each guide.", placeholders=("minutes",)),
@@ -6312,6 +6380,11 @@ ENTRIES = [
     Entry("guides.staff.review_due", T, "Review due note for staff",
           "The fact check was due on {day}. Check the facts and set a new review date in Admin.",
           "Only staff see it, over a published guide whose review date has passed.", placeholders=("day",)),
+    Entry("guides.staff.picture", T, "Missing picture note for staff",
+          "A picture is not shown, because no question has its address any more: {addresses}. A picture follows the "
+          "wording of its question, so put the question back as it was or ask for the picture to be moved.",
+          "Only staff see it, over a guide whose question was reworded in Admin so its picture has nowhere to sit.",
+          placeholders=("addresses",)),
     Entry("guides.checker.title", H, "Fair Price Checker heading", "Fair Price Checker",
           "Heading of the checker, on its own page, on the Guides page and in guides."),
     Entry("guides.checker.intro", T, "Fair Price Checker introduction",

@@ -604,6 +604,69 @@ class CardNumberRuleTests(TestCase):
                 self.assertIsNone(classify(title, vendor="", tags=(), price=10), title)
 
 
+class CardFromAPackSetTests(TestCase):
+    """One card from a set whose own name has a word for a sealed product. The owner, 30 Nov 2026, with three cards
+    from the Chinese Gem Pack sets on the site as booster packs, one of them graded: "please correct these cards
+    that have made it on the site. Please prevent this"."""
+
+    CARDS = (
+        "Pokemon 2025 Gem Pack Captain Pikachu Gem Mint 10",                                   # Kenny's Kards
+        "Pokemon Glaceon V (Simplified Chinese) #0813/14 Gem Pack 2",                          # RareTCG
+        "Pokemon Gem Pack Vol 1 (Simplified Chinese) Choose Your Card (1701/04 Poké Ball)",    # Winston's Emporium
+        "Pokemon Captain Pikachu #0705 Gem Pack Reverse Foil Master Ball",
+        "Pokemon Pikachu Gem Pack Vol 2 BGS 9.5", "Pokemon Mewtwo Gem Pack Slab Mint 10",
+        "Pokemon Glaceon V Gem Pack 2 (Simplified Chinese)", "Pokemon Charizard ex Gem Pack Vol 3",
+        # Magic's Mystery Booster 2, filed as a booster pack and named as "a single pack" in the comparing guide.
+        "Magic: The Gathering Iona, Shield of Emeria Mystery Booster 2 (Mythic) (English / Excellent / Normal)",
+    )
+    SEALED = (
+        ("Pokemon Gem Pack Vol 2 Booster Box (Simplified Chinese)", "booster_box"),
+        ("Pokemon Gem Pack Vol 1 (Simplified Chinese)", "booster_pack"),
+        ("Pokemon Gem Pack Vol 3 Booster Pack Simplified Chinese", "booster_pack"),
+        ("Pokemon Charizard ex Gem Pack Vol 3 Booster Box", "booster_box"),
+        # A season is no card number, and a tin's own variant no card.
+        ("Topps Match Attax 2025/26 Booster Pack", "booster_pack"),
+        ("Panini Premier League 2025/26 Adrenalyn XL Booster Box", "booster_box"),
+        ("Pokemon Poké Ball Tin 2024 (Poké Ball)", "tin"),
+        ("Pokemon Base Set Booster Box 1999/2000 Sealed", "booster_box"),
+    )
+
+    def test_a_card_is_never_read_as_the_pack_its_set_is_named_after(self):
+        for title in self.CARDS:
+            with self.subTest(title=title):
+                self.assertIsNone(classify(title, price=10), title)
+
+    def test_the_sets_own_packs_and_boxes_and_a_season_still_are(self):
+        for title, kind in self.SEALED:
+            with self.subTest(title=title):
+                sealed = classify(title, price=30)
+                self.assertIsNotNone(sealed, title)
+                self.assertEqual(sealed.product_type, kind, title)
+
+    def test_the_hourly_tidy_takes_down_the_ones_already_on_the_site(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from catalogue.models import Product, RemovedProduct
+        from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
+
+        gem = make_set(make_game(), name="Gem Pack Vol 2", slug="gem-pack-vol-2")
+        shop = make_retailer("Kenny's Kards", slug="kennys-kards")
+        cards = [make_product(gem, name=name, slug=f"card-{n}", product_type="booster_pack") for n, name in enumerate((
+            "2025 Gem Pack Captain Pikachu Gem Mint 10", "Glaceon V (Simplified Chinese) #0813/14 Gem Pack 2",
+            "Gem Pack Vol 1 (Simplified Chinese) Choose Your Card (1701/04 Poké Ball)"))]
+        box = make_product(gem, name="Gem Pack Vol 2 Booster Box (Simplified Chinese)", slug="gem-box",
+                           product_type="booster_box")
+        for product in (*cards, box):
+            make_listing(product, shop, price="60.00", url=f"https://kennys.example/{product.slug}")
+        call_command("tidy_catalogue", stdout=StringIO())
+        self.assertEqual(list(Product.objects.values_list("slug", flat=True)), ["gem-box"])
+        # Each card's address says the page is gone, so search engines drop it.
+        self.assertEqual(RemovedProduct.objects.count(), 3)
+        self.assertEqual(self.client.get(cards[0].get_absolute_url()).status_code, 410)
+
+
 class SolentTitleTests(TestCase):
     """Solent Cards' titles, read on 15 Oct 2026."""
 

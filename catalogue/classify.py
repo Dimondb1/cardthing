@@ -153,6 +153,20 @@ NOT_SEALED = re.compile(
     r"\bshatterpoint\b|\bstar wars\W+(?:x-?\s?wing|armada|legion|imperial assault|destiny|outer rim|villainous|"
     r"rebellion|rivals)\b|"
     r"\bcode card\b|\bgraded\b|\bpsa\b|\bcgc\b|\bproxy\b|\bbulk\b|\blot of\b|\bjapanese single|\bpromo card\b|"
+    # One card from a set whose own name has a word for a sealed product: the Chinese Gem Pack sets put three cards
+    # on the site as booster packs (the owner, 30 Nov 2026: "please correct these cards that have made it on the
+    # site. Please prevent this"), and Magic's Mystery Booster a fourth. What only a card's title says: a grade
+    # ("Gem Mint 10", the graders PSA and CGC leave off), a card number of four digits or after a hash
+    # ("#0813/14", "1701/04", "#0705"; never a season, "2025/26"), a choice of card, a rarity or a card's condition
+    # in brackets ("(Mythic)", "(English / Excellent / Normal)").
+    r"\bbgs\b|\bbeckett\b|\bsgc\b|\bgem[\s-]*(?:mint|mt)\b|\bmint\s+(?:9|10)\b|\bace\s+grad(?:ing|ed)\b|\bslab(?:bed|s)?\b|"
+    # Not the "&#039;" a shop's page writes an apostrophe as ("Ursula&#039;s Return Booster Box").
+    r"(?<!&)#\s?\d{3,4}\b|(?<!&)#\s?\d{1,4}\s*/\s*\d{1,4}\b|\b(?!(?:19|20)\d\d\s*/)\d{4}\s*/\s*\d{2,4}\b|"
+    r"\b(?:choose|pick|select)\s+(?:your|a|any)\s+(?:own\s+)?(?:cards?|singles?)\b|\(mythic(?: rare)?\)|"
+    r"\(\s*[a-z]+\s*/\s*(?:mint|near mint|excellent|good|light(?:ly)? played|played|poor)\s*/\s*[a-z -]+\)|"
+    # A Gem Pack card with none of those ("Glaceon V Gem Pack 2"): the set's name with a card's suffix and no word for
+    # anything sealed. The set's own packs and boxes say booster, box or display, or name no card.
+    r"^(?=.*\bgem pack\b)(?!.*\b(?:booster|box|display|bundle|case)\b).*\b(?:vmax|vstar|v-union|gx|ex|v)\b|"
     r"\(near mint\)|\bnear mint\b|\blightly played\b|\bmoderately played\b|\(nm\)|\bpromo pack\b|\bpromotion pack\b|\bpower pack\b|"
     r"\bborderless\b|\bextended art\b|\(showcase\)|\bfoil etched\b|\bart card\b(?!.*tin)|"
     r"\b(?:x|×)\s?\d+\b|\b\d+\s?(?:x|×)\b|\bpack of \d+\b|\bbundle of \d+\b|"
@@ -204,7 +218,8 @@ SINGLE_CARD = re.compile(
     r"(?<![/\d])\b\d{1,3}\s*/\s*\d{1,3}\b(?!\s*/\s*\d)|\b(?:svp|swshp?|smp?|xyp?|bwp?)[ -]?\d{3}\b|"
     r"\b(?:super|ultra|secret|hyper|special|illustration|alternate|alt) ?(?:art )?rare\b|\brare foil\b|holofoil|"
     r"\bholo rare\b|\breverse holo\b|\bgraded\b|\bpsa\b|\bcgc\b|\bbgs\b|\bpromo cards?\b|\bnear mint\b|\(nm\)|"
-    r"\blightly played\b",
+    r"\blightly played\b|\bgem[\s-]*(?:mint|mt)\b|(?<!&)#\s?\d{1,4}\s*/\s*\d{1,4}\b|"
+    r"\b(?!(?:19|20)\d\d\s*/)\d{4}\s*/\s*\d{2,4}\b|\b(?:choose|pick|select)\s+(?:your|a|any)\s+(?:own\s+)?cards?\b",
     re.I,
 )
 # "Booster Box (36x Packs)" says what is inside the box, not that it is a multi-buy, but NOT_SEALED's

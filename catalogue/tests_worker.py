@@ -9,7 +9,8 @@ import sys
 import tempfile
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
 from io import StringIO
 from pathlib import Path
@@ -31,11 +32,28 @@ from .testing import make_game, make_listing, make_product, make_retailer, make_
 from .tests_db import file_database, open_in_thread
 
 
+def last_noon():
+    """The last twelve o'clock on the site's clock (settings.TIME_ZONE), in UTC as timezone.now() gives it: today's,
+    or in the morning yesterday's."""
+    now = timezone.localtime()
+    noon = now.replace(hour=12, minute=0, second=0, microsecond=0)
+    if noon > now:
+        noon -= timedelta(days=1)
+    return noon.astimezone(dt_timezone.utc)
+
+
 class FakeClock:
-    """A clock the test moves by hand; sleeping moves it on instead of waiting."""
+    """A clock the test moves by hand; sleeping moves it on instead of waiting.
+
+    It starts at the last noon, not at the real time, so a test that moves it on by minutes or hours stays in the day
+    it began. Heat counts today's page views (catalogue/heat.py), and a run that crossed midnight, 28 to 29 Nov 2026,
+    failed two tests: the views they recorded for today were yesterday's once the clock moved on. WorkerTestCase makes
+    timezone.now follow it. The last noon, never a later one: the fields with default=timezone.now (ImportRun's
+    started_at among them) took the real function when the models loaded, so they still stamp the real time, and the
+    reader finds a job's runs as those started since the job began by its clock."""
 
     def __init__(self, start=None):
-        self.now = start or timezone.now()
+        self.now = start or last_noon()
 
     def __call__(self):
         return self.now
@@ -101,6 +119,11 @@ def js_answer(price_pence, available=True):
 class WorkerTestCase(TestCase):
     def setUp(self):
         self.clock = FakeClock()
+        # The site's time is the test's clock, as in production, where the reader's clock is timezone.now: a command
+        # run here (run_worker, watch_stock), a probe's stamp and the rows a test makes all tell the same time.
+        follows = mock.patch.object(timezone, "now", lambda: self.clock())
+        follows.start()
+        self.addCleanup(follows.stop)
         self.set = make_set(make_game())
         # The limits the reader had before Crawler settings (four jobs at once, the next starting at once), which the
         # tests here were written for: the rules they check (three reads at most, two of website shops, a slot left for
@@ -172,6 +195,30 @@ class HeatTests(WorkerTestCase):
         self.assertEqual(scores[alerted.pk], 8 + 6)       # alert and a pre-order, two shops
         self.assertEqual(scores[fresh.pk], 5 + 5)         # new and one shop
         self.assertEqual(heat.tier_counts(scores), (3, 1))
+
+
+class FakeClockTests(WorkerTestCase):
+    """The tests' clock cannot carry a test over midnight, whatever the time it runs (FakeClock)."""
+
+    def test_it_starts_at_the_last_noon_on_the_sites_clock_never_after_the_real_time(self):
+        utc = dt_timezone.utc
+        for real, noon in (
+            (datetime(2026, 11, 28, 23, 59, 30, tzinfo=utc), datetime(2026, 11, 28, 12, tzinfo=utc)),
+            (datetime(2026, 11, 29, 0, 0, 30, tzinfo=utc), datetime(2026, 11, 28, 12, tzinfo=utc)),
+            (datetime(2026, 11, 29, 12, 0, 30, tzinfo=utc), datetime(2026, 11, 29, 12, tzinfo=utc)),
+            (datetime(2026, 7, 15, 22, 59, 30, tzinfo=utc), datetime(2026, 7, 15, 11, tzinfo=utc)),   # 23:59:30 BST
+        ):
+            with self.subTest(real=real), mock.patch.object(timezone, "now", return_value=real):
+                self.assertEqual(FakeClock()(), noon)
+
+    def test_views_recorded_just_before_midnight_still_count_hours_later(self):
+        with mock.patch.object(timezone, "now", return_value=datetime(2026, 11, 28, 23, 59, 30, tzinfo=dt_timezone.utc)):
+            self.clock = FakeClock()
+        hot = self.product("hot-box", views=3)
+        self.listing(hot, self.shop("Shop"), 30)
+        self.clock.advance(hours=11)
+        self.assertEqual(timezone.localdate(self.clock()), date(2026, 11, 28))
+        self.assertGreaterEqual(heat.heat_scores(self.clock())[hot.pk], heat.HOT)
 
 
 class PlanTests(WorkerTestCase):

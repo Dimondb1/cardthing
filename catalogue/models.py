@@ -3480,3 +3480,23 @@ class AndroidApp(models.Model):
     @classmethod
     def load(cls):
         return cls.objects.get_or_create(pk=1)[0]
+
+
+class WeeklyWrap(models.Model):
+    """One week's price wrap (web/weekly.py): the biggest price drops, new 90-day lows, restocks and releases of the
+    week before it was published, kept as published, so an old week reads as it did. The owner's brief, 1 Dec 2026:
+    "publish the weekly wrap every week on the same day ... and keep old weeks live on the site"."""
+
+    published_on = models.DateField(unique=True)
+    published_at = models.DateTimeField(default=timezone.now)
+    facts = models.JSONField(default=dict, help_text="The week's figures as published (web/weekly.py gather).")
+
+    class Meta:
+        ordering = ["-published_on"]
+        verbose_name = "weekly wrap"
+
+    def __str__(self):
+        return f"Weekly wrap {self.published_on:%d %b %Y}"
+
+    def get_absolute_url(self):
+        return reverse("web:weekly_wrap", args=[self.published_on.isoformat()])

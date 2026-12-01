@@ -9,7 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogue.models import DailyLowestPrice, Listing, OutboundClick, Product, Retailer
+from catalogue.models import DailyLowestPrice, Listing, OutboundClick, Product, Retailer, WeeklyWrap
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from content.registry import OWNERS_SLOGAN
 
@@ -42,6 +42,20 @@ class PageTestCase(TestCase):
             )
         # A click so the home page shows every section.
         OutboundClick.objects.create(listing=cls.cheap, product=cls.etb, retailer=cls.harbour)
+        # A weekly wrap with a row in every section, so its page is checked with the rest (web/weekly.py).
+        today = timezone.localdate()
+        cls.wrap = WeeklyWrap.objects.create(published_on=today, facts={
+            "start": (today - timedelta(days=7)).isoformat(), "end": today.isoformat(),
+            "checked": timezone.now().isoformat(), "numbers": {"offers": 2, "shops": 2, "products": 2},
+            "counts": {"drops": 1, "lows": 1, "restocks": 1, "out": 1, "coming": 1},
+            "drops": [{"pk": cls.etb.pk, "name": cls.etb.name, "was": "60.00", "now": "54.99"}],
+            "lows": [{"pk": cls.etb.pk, "name": cls.etb.name, "average": "58.00", "now": "54.99"}],
+            "restocks": [{"pk": cls.etb.pk, "name": cls.etb.name, "shop": "Harbour Games", "price": "54.99",
+                          "delivered": True, "at": timezone.now().isoformat()}],
+            "out": [{"pk": cls.pre.pk, "name": cls.pre.name, "game": "Pokémon", "date": today.isoformat()}],
+            "coming": [{"pk": cls.pre.pk, "name": cls.pre.name, "game": "Pokémon",
+                        "date": (today + timedelta(days=3)).isoformat()}],
+        })
 
     def public_urls(self):
         return [
@@ -70,6 +84,8 @@ class PageTestCase(TestCase):
             reverse("web:prices_game", args=[self.game.slug]),
             reverse("web:black_friday"),
             reverse("web:black_friday_game", args=[self.game.slug]),
+            reverse("web:weekly"),
+            self.wrap.get_absolute_url(),
             self.cheap.get_outbound_url(),   # opened away from our pages: the Continue page (web.views.gate)
         ]
 

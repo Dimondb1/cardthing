@@ -186,6 +186,24 @@ class BlackFridaySitemap(Sitemap):
         return path
 
 
+class WeeklySitemap(Sitemap):
+    """The weekly price wraps (web/weekly.py): the list of them, and every week's, each dated by when it was
+    published. One query."""
+
+    def items(self):
+        from catalogue.models import WeeklyWrap
+
+        wraps = list(WeeklyWrap.objects.only("published_on", "published_at"))
+        self.newest = max((wrap.published_at for wrap in wraps), default=None)
+        return (["web:weekly"] if wraps else []) + wraps
+
+    def location(self, item):
+        return reverse(item) if isinstance(item, str) else item.get_absolute_url()
+
+    def lastmod(self, item):
+        return self.newest if isinstance(item, str) else item.published_at
+
+
 SITEMAPS = {
     "products": ProductSitemap,
     "games": GameSitemap,
@@ -195,4 +213,5 @@ SITEMAPS = {
     "prices": PricesSitemap,
     "guides": GuideSitemap,
     "black-friday": BlackFridaySitemap,
+    "weekly": WeeklySitemap,
 }

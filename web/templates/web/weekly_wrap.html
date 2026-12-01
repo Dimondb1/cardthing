@@ -1,0 +1,80 @@
+{% extends "web/base.html" %}
+{% load sitecopy ripraptor %}
+{% block page_class %}page--wide{% endblock %}
+{% block content %}
+{# One week's wrap (web/weekly.py), as it was published: the biggest price drops, the products at their lowest in 90 days, those back in stock and the sets out and due, each a link to its page. Every figure is the site's own, from the day it was published, and the line under the heading says when. The rows are the Deals page's own (drop). #}
+<div class="page-head">
+  <h1 class="page-title">{{ heading }}</h1>
+  <p class="page-intro">{{ summary }}</p>
+  <p class="section-note">{% copy "weekly.wrap.checked" time=checked|date:"D j M Y, H:i" shops=numbers.shops %}</p>
+</div>
+
+{% if sections.drops %}
+<section class="home-section" aria-labelledby="weekly-drops">
+  <div class="section-head"><h2 id="weekly-drops" class="section-head__title">{% copy "weekly.drops.title" %}</h2></div>
+  <ul class="drops">
+    {% for row in sections.drops %}
+    <li class="drop">{% if row.thing %}<a class="drop__link" href="{{ row.thing.get_absolute_url }}">{% product_image row.thing "thumb" %}{% else %}<span class="drop__link">{% endif %}
+        <span class="drop__body"><span class="drop__name">{{ row.name }}</span>{% if row.thing %}<span class="drop__meta">{{ row.thing.game.display_short }} · {{ row.thing.type_name }}</span>{% endif %}</span>
+        <span class="drop__prices"><s class="drop__was">{% copy "home.price_drops.was" price=row.was|gbp %}</s>{% price row.now size="md" %}</span>
+    {% if row.thing %}</a>{% else %}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if sections.lows %}
+<section class="home-section" aria-labelledby="weekly-lows">
+  <div class="section-head"><h2 id="weekly-lows" class="section-head__title">{% copy "weekly.lows.title" %}</h2></div>
+  <ul class="drops">
+    {% for row in sections.lows %}
+    <li class="drop">{% if row.thing %}<a class="drop__link" href="{{ row.thing.get_absolute_url }}">{% product_image row.thing "thumb" %}{% else %}<span class="drop__link">{% endif %}
+        <span class="drop__body"><span class="drop__name">{{ row.name }}</span>{% if row.thing %}<span class="drop__meta">{{ row.thing.game.display_short }} · {{ row.thing.type_name }}</span>{% endif %}</span>
+        <span class="drop__prices"><span class="drop__was">{% copy "deals.lowest.average" price=row.average|gbp %}</span>{% price row.now size="md" %}</span>
+    {% if row.thing %}</a>{% else %}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if sections.restocks %}
+<section class="home-section" aria-labelledby="weekly-restocks">
+  <div class="section-head"><h2 id="weekly-restocks" class="section-head__title">{% copy "weekly.restocks.title" %}</h2></div>
+  <ul class="drops">
+    {% for row in sections.restocks %}
+    <li class="drop">{% if row.thing %}<a class="drop__link" href="{{ row.thing.get_absolute_url }}">{% product_image row.thing "thumb" %}{% else %}<span class="drop__link">{% endif %}
+        <span class="drop__body"><span class="drop__name">{{ row.name }}</span><span class="drop__meta">{{ row.shop }} · {{ row.when|date:"D j M" }}</span></span>
+        <span class="drop__prices">{% price row.price size="md" %}{% if not row.delivered %} <span class="delivered">{% copy "browse.price.plus" %}</span>{% endif %}</span>
+    {% if row.thing %}</a>{% else %}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if sections.out %}
+<section class="home-section" aria-labelledby="weekly-out">
+  <div class="section-head"><h2 id="weekly-out" class="section-head__title">{% copy "weekly.out.title" %}</h2></div>
+  <ul class="drops">
+    {% for row in sections.out %}
+    <li class="drop">{% if row.thing %}<a class="drop__link" href="{{ row.thing.get_absolute_url }}">{% else %}<span class="drop__link">{% endif %}<span class="drop__body"><span class="drop__name">{{ row.name }}</span><span class="drop__meta">{{ row.game }} · {{ row.day|date:"D j M" }}</span></span>{% if row.thing %}</a>{% else %}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if sections.coming %}
+<section class="home-section" aria-labelledby="weekly-coming">
+  <div class="section-head"><h2 id="weekly-coming" class="section-head__title">{% copy "weekly.coming.title" %}</h2></div>
+  <ul class="drops">
+    {% for row in sections.coming %}
+    <li class="drop">{% if row.thing %}<a class="drop__link" href="{{ row.thing.get_absolute_url }}">{% else %}<span class="drop__link">{% endif %}<span class="drop__body"><span class="drop__name">{{ row.name }}</span><span class="drop__meta">{{ row.game }} · {{ row.day|date:"D j M" }}</span></span>{% if row.thing %}</a>{% else %}</span>{% endif %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<div class="small-print">
+  <p>{% copy "weekly.wrap.note" %}</p>
+  <p>{% if older %}<a href="{{ older.url }}" rel="prev">{% copy "weekly.older" date=older.date %}</a><span aria-hidden="true"> · </span>{% endif %}{% if newer %}<a href="{{ newer.url }}" rel="next">{% copy "weekly.newer" date=newer.date %}</a><span aria-hidden="true"> · </span>{% endif %}<a href="{% url 'web:weekly' %}">{% copy "weekly.all" %}</a><span aria-hidden="true"> · </span><a href="{% url 'web:deals' %}">{% copy "weekly.today" %}</a></p>
+</div>
+{% endblock %}

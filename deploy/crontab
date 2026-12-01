@@ -16,6 +16,7 @@
 # spends only while Claude is switched on, within its monthly limit).
 # Claude looks for the RRPs of products without one daily at 7:15, on its own lock (find_rrps: it spends only
 # while Let Claude act is on, within the monthly limit).
+# The weekly price wrap (web/weekly.py) is published every Monday at 7:14, a minute no other job starts in.
 # deploy/install.sh writes the same lines (it is the source of truth); catalogue/tests_ops.py fails when they differ.
 # Every command runs at a lower priority than the website (RIPRAPTOR_NICE below, read as each command starts), so a visitor's
 # page is served first when a scheduled job and the website both want a processor.
@@ -45,3 +46,4 @@ RIPRAPTOR_NICE=10
 55 * * * * cd /srv/ripraptor && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-refer.lock .venv/bin/python manage.py tidy_referrals >> /var/log/ripraptor-import.log 2>&1
 25 * * * * cd /srv/ripraptor && set -a && . ./.env && set +a && timeout -k 30 300 flock -n /tmp/ripraptor-indexnow.lock .venv/bin/python manage.py indexnow >> /var/log/ripraptor-import.log 2>&1
 1-59/5 * * * * cd /srv/ripraptor && set -a && . ./.env && set +a && timeout -k 30 240 flock -n /tmp/ripraptor-warm.lock .venv/bin/python manage.py warm_pages --due >> /var/log/ripraptor-import.log 2>&1
+14 7 * * 1 cd /srv/ripraptor && set -a && . ./.env && set +a && timeout -k 30 900 .venv/bin/python manage.py publish_weekly_wrap >> /var/log/ripraptor-import.log 2>&1

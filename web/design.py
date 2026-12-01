@@ -56,7 +56,7 @@ PAGES = {
     "drop_confirm": STANDARD, "drop_stop": STANDARD, "search_alert_ask": STANDARD,
     "search_alert_confirm": STANDARD, "search_alert_stop": STANDARD, "report_listing": STANDARD,
     "ask_rip": STANDARD, "product_post": STANDARD, "go": STANDARD, "go_continue": STANDARD,
-    "dashboard": STANDARD, "offline": STANDARD,
+    "dashboard": STANDARD, "offline": STANDARD, "weekly": STANDARD, "weekly_wrap": STANDARD,
 }
 
 # Addresses that are not pages: data for scripts, pictures, files, form posts and redirects.

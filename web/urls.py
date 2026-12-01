@@ -3,7 +3,7 @@ from django.urls import path
 
 from guides import views as guides
 
-from . import android_app, black_friday, dashboard, price_list, push_views, refer_views, report, views
+from . import android_app, black_friday, dashboard, price_list, push_views, refer_views, report, views, weekly_views
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -29,6 +29,9 @@ urlpatterns = [
     path("drops/", views.drops, name="drops"),
     path("drops/remind/<int:set_id>/", views.drop_ask, name="drop_ask"),
     path("cheapest-per-card/", views.cheapest_per_card, name="per_card"),
+    # The weekly price wrap (web/weekly.py): every week's, and each one at its own dated address, kept up.
+    path("weekly/", weekly_views.weekly_index, name="weekly"),
+    path("weekly/<str:day>/", weekly_views.weekly_wrap, name="weekly_wrap"),
     path("prices/", price_list.prices_index, name="prices"),
     path("prices/<slug:game_slug>/", price_list.prices_for_game, name="prices_game"),
     path("watchlist/", views.watchlist, name="watchlist"),

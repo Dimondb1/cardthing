@@ -4977,6 +4977,36 @@ price waits until it is confirmed, as with price drops. It is built from the
 same daily record as the Price check (`fair_price.at_lowest`, one query) and
 covers the same games.
 
+## Weekly price wrap
+
+`/weekly/` lists every weekly price wrap, newest first, and each week's
+has its own dated address (`/weekly/2026-12-07/`) that stays up: the
+owner's SEO brief, 1 Dec 2026, "add a weekly dated wrap page that links to
+that week's products ... publish the weekly wrap every week on the same
+day ... and keep old weeks live on the site". A wrap shows the biggest
+price drops over the week (the Deals page's rule), the products at their
+lowest in 90 days, what came back in stock (once a product, newest first),
+the sets out that week and those due the next, ten rows a section with the
+full counts in its summary line. Every row links to its product or set.
+
+Every figure is the site's own, as checked when the wrap was published,
+and the line under the heading says when and at how many shops. A wrap is
+kept as published (`WeeklyWrap.facts`), so an old week reads as it did; its
+products are looked up when it is shown, so links and pictures follow a
+renamed or merged product, and a product gone since keeps its name without
+a link. Each wrap carries Article structured data with the day it was
+published, links to the weeks either side, and is in the sitemap with that
+date. The footer links to `/weekly/`.
+
+Cron publishes one every Monday at 7:14
+(`python manage.py publish_weekly_wrap`; running it again the same day
+does nothing). An update publishes the first when there is none
+(`--first`), so the first wrap is dated the day of that update and the
+next is the following Monday. The wording is in Site wording under
+Weekly price wraps (`weekly.*`). Four queries to show a wrap (it, the dates of
+the others, its products and its sets) and one for the
+list, whatever their size (`web/weekly.py`, `web/weekly_views.py`).
+
 ## Restock record
 
 Every time a shop goes from not having a product to having it in stock,

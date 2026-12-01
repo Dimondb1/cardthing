@@ -1,0 +1,21 @@
+{% extends "web/base.html" %}
+{% load sitecopy %}
+{% block content %}
+{# Every weekly wrap (web/weekly.py), newest first, each a dated page that stays up: the owner's brief, 1 Dec 2026, "keep old weeks live on the site". The list is the guides' own part. #}
+<div class="page-head">
+  <h1 class="page-title">{% copy "weekly.title" %}</h1>
+  <p class="page-intro">{% copy "weekly.intro" %}</p>
+</div>
+{% if items %}
+<ul class="guide-list">
+  {% for item in items %}
+  <li class="guide-tile">
+    <h2 class="guide-tile__title"><a href="{{ item.wrap.get_absolute_url }}">{% copy "weekly.wrap.title" date=item.date %}</a></h2>
+    <p class="guide-tile__answer">{{ item.summary }}</p>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="guide-empty">{% copy "weekly.empty" %}</p>
+{% endif %}
+{% endblock %}

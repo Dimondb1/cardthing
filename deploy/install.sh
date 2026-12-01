@@ -280,6 +280,8 @@ site $STEP .venv/bin/python manage.py shell -c 'from django.core.cache import ca
 # Then build the lists the home, Deals and drops pages read, so the first visitors after a deploy do not wait
 # for them. A failure leaves them to be built by the first visitor, as before.
 site $STEP .venv/bin/python manage.py warm_pages || true
+# The first weekly price wrap, when there is none yet; cron publishes the next each Monday. A failure leaves it to cron.
+site $STEP .venv/bin/python manage.py publish_weekly_wrap --first || true
 # Cardmarket's catalogue and prices, once, when none are held yet, so matching can start without waiting for the
 # daily read at 6:44. A failure leaves it to that read.
 site .venv/bin/python manage.py shell -c 'from catalogue.models import CardmarketProduct; raise SystemExit(0 if CardmarketProduct.objects.exists() else 1)' || site timeout -k 30 900 .venv/bin/python manage.py import_cardmarket || true
@@ -338,6 +340,7 @@ systemctl reload caddy
 # Cardmarket's sealed catalogue and price guide are read daily at 6:44 (after Cardmarket's own early update), and Claude
 # matches them to our products every 15 minutes from 7 past, on its own lock so it never waits behind the judge.
 # Claude looks for the RRPs of products without one daily at 7:15, on its own lock (find_rrps).
+# The weekly price wrap (web/weekly.py) is published every Monday at 7:14, a minute no other job starts in.
 # deploy/crontab carries the same lines; catalogue/tests_ops.py fails when they differ.
 echo "PYTHONUNBUFFERED=1
 RIPRAPTOR_NICE=10
@@ -362,7 +365,8 @@ RIPRAPTOR_NICE=10
 45 4 5 * * cd $DIR && set -a && . ./.env && set +a && timeout -k 60 1800 .venv/bin/python manage.py fetch_geoip >> /var/log/ripraptor-import.log 2>&1
 55 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-refer.lock .venv/bin/python manage.py tidy_referrals >> /var/log/ripraptor-import.log 2>&1
 25 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 300 flock -n /tmp/ripraptor-indexnow.lock .venv/bin/python manage.py indexnow >> /var/log/ripraptor-import.log 2>&1
-1-59/5 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 240 flock -n /tmp/ripraptor-warm.lock .venv/bin/python manage.py warm_pages --due >> /var/log/ripraptor-import.log 2>&1" | crontab -u ripraptor -
+1-59/5 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 240 flock -n /tmp/ripraptor-warm.lock .venv/bin/python manage.py warm_pages --due >> /var/log/ripraptor-import.log 2>&1
+14 7 * * 1 cd $DIR && set -a && . ./.env && set +a && timeout -k 30 900 .venv/bin/python manage.py publish_weekly_wrap >> /var/log/ripraptor-import.log 2>&1" | crontab -u ripraptor -
 touch /var/log/ripraptor-import.log && chown ripraptor /var/log/ripraptor-import.log
 
 # The background reader. A shop never read before has no next read, so on its first start it reads

@@ -167,13 +167,14 @@ class SitemapTests(TestCase):
         # (web/type_pages.py): their kinds and the sets' addresses.
         # The Black Friday section's two: which shops the owner marked Caution, whose prices are never put forward
         # (offers.without_caution_lead), and which games have enough genuine price drops (web/black_friday.py).
-        with self.assertNumQueries(11):
+        # The weekly wraps' one (web/weekly.py).
+        with self.assertNumQueries(12):
             self.client.get("/sitemap.xml")
         for n in range(15):
             product = make_product(self.set, name=f"Extra Box {n}", slug=f"extra-{n}")
             make_listing(product, self.shop)
             make_listing(product, self.other_shop, availability=OUT)
-        with self.assertNumQueries(11):
+        with self.assertNumQueries(12):
             response = self.client.get("/sitemap.xml")
         self.assertContains(response, "/products/extra-14/")
 
@@ -321,8 +322,8 @@ class PageEditTests(TestCase):
         product = make_product(self.set, slug="pe-etb")
         make_listing(product, self.shop)
         # The Black Friday section's two: the shops marked Caution, and which games have enough genuine price drops
-        # (web/black_friday.py).
-        with self.assertNumQueries(11):
+        # (web/black_friday.py). The weekly wraps' one (web/weekly.py).
+        with self.assertNumQueries(12):
             self.client.get("/sitemap.xml")
 
 

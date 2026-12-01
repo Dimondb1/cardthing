@@ -31,6 +31,13 @@
         {% for code, label in types %}<option value="{{ code }}"{% if type == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </div>
+    <div class="pill">
+      <label class="visually-hidden" for="deck-price">{% copy "deck.price" %}</label>
+      <select id="deck-price" name="price" class="pill__select">
+        <option value="">{% copy "deck.price" %}</option>
+        {% for code, label in price_bands %}<option value="{{ code }}"{% if price == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
     <div class="pill pill--sort">
       <label class="visually-hidden" for="deck-sort">Sort by</label>
       <select id="deck-sort" name="sort" class="pill__select">

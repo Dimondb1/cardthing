@@ -20,6 +20,7 @@ PRODUCT, LISTS = "product", "lists"
 SHOP_CYCLE = 60 * 60       # a shop is read at least hourly: the dots fill over the hour before its next read
 LISTS_CYCLE = 5 * 60       # the page lists are rebuilt when due every five minutes
 LISTS_MINUTE = 1           # at this minute of each five (the warm_pages line in deploy/install.sh)
+STALE = timedelta(minutes=15)   # a shop's read this overdue: the reader is behind, so a product page says nothing
 
 
 @dataclass
@@ -76,9 +77,17 @@ def shop_next(retailer, now):
 
 
 def for_product(listings, now=None):
-    """The next read of any shop among ``listings`` (their retailers loaded), else the lists' refresh."""
+    """The next read of any shop among ``listings`` (their retailers loaded), or None when the dots would not be
+    true: no shop of the product will be read within the hour (one waiting a day behind its closed sign, or none
+    read at all), or the soonest read is more than STALE overdue, which means the reader is behind and "now" would
+    stay up for hours. The page's own "checked ... ago" beside each price then says how fresh it is, and the header
+    has no dots. A review, 1 Dec 2026: a countdown of over 17 hours beside a promise of hourly checks; on the live
+    site the same day, "Rechecking stock now" beside prices last checked 6 to 20 hours ago."""
     now = now or timezone.now()
     whens = [when for when in (shop_next(listing.retailer, now) for listing in listings) if when is not None]
     if not whens:
-        return for_lists(now)
-    return Refresh(PRODUCT, min(whens), SHOP_CYCLE, now)
+        return None
+    soonest = min(whens)
+    if soonest < now - STALE or soonest > now + timedelta(seconds=SHOP_CYCLE):
+        return None
+    return Refresh(PRODUCT, soonest, SHOP_CYCLE, now)

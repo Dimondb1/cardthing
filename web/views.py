@@ -2758,7 +2758,7 @@ def card_data(request, product, summary):
 
 
 def deck_products(request):
-    """The deck's products under the page's game, language and sort choices."""
+    """The deck's products under the page's game, type, budget, language and sort choices."""
     products = Product.objects.for_lists().priced()
     game = request.GET.get("game")
     if game:
@@ -2767,6 +2767,14 @@ def deck_products(request):
     kind = request.GET.get("type", "")
     if kind in dict(Product.Type.choices):
         products = products.filter(product_type=kind)
+    # A budget, as the list pages' price bands (a review, 1 Dec 2026: let the deck be "pre-filtered by game and max
+    # budget").
+    band = request.GET.get("price", "")
+    if band and band in dict(PRICE_BANDS):
+        low, _, high = band.partition("-")
+        products = products.filter(lowest_price__gte=low)
+        if high:
+            products = products.filter(lowest_price__lt=high)
     sort = request.GET.get("sort") or "newest"
     if sort not in dict(SORTS):
         sort = "newest"
@@ -2810,6 +2818,8 @@ def deck(request):
             "types": types_for(game, scope),
             "type": request.GET.get("type", ""),
             "languages": [(code, label, code in chosen) for code, label in LANGUAGES],
+            "price_bands": PRICE_BANDS[1:],
+            "price": request.GET.get("price", "") if request.GET.get("price", "") in dict(PRICE_BANDS) else "",
             "total": products.count(),
             "meta_title": text(request, "deck.title"),
             "noindex": True,

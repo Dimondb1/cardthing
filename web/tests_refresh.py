@@ -53,7 +53,23 @@ class ProductTests(TestCase):
         found = refresh.for_product(self.listings, NOW)
         self.assertEqual(found.next, NOW + timedelta(minutes=50))     # the wait, not the read it holds back
         self.shop(self.harbour, next_read_at=None, backoff_until=None)
-        self.assertEqual(refresh.for_product(self.listings, NOW).kind, "lists")   # nothing to count down to
+        self.assertIsNone(refresh.for_product(self.listings, NOW))   # nothing to count down to: no dots
+
+    def test_no_dots_where_they_would_not_be_true(self):
+        """A review, 1 Dec 2026: a countdown of over 17 hours beside hourly checks; on the live site, "Rechecking
+        stock now" beside prices checked 6 to 20 hours ago."""
+        # The soonest read a day off (a shop behind its closed sign): over the hour, so nothing.
+        self.shop(self.harbour, next_read_at=NOW + timedelta(hours=17))
+        self.shop(self.north, next_read_at=NOW + timedelta(hours=24))
+        self.assertIsNone(refresh.for_product(self.listings, NOW))
+        # Within the hour, the dots.
+        self.shop(self.north, next_read_at=NOW + timedelta(minutes=59))
+        self.assertEqual(refresh.for_product(self.listings, NOW).next, NOW + timedelta(minutes=59))
+        # Due a few minutes ago: the reader is on it. Overdue by more than STALE: it is behind, so nothing.
+        self.shop(self.north, next_read_at=NOW - timedelta(minutes=10))
+        self.assertTrue(refresh.for_product(self.listings, NOW).due)
+        self.shop(self.north, next_read_at=NOW - refresh.STALE - timedelta(seconds=1))
+        self.assertIsNone(refresh.for_product(self.listings, NOW))
 
     def test_a_read_that_is_due_lights_every_dot_and_says_so(self):
         self.shop(self.harbour, next_read_at=NOW - timedelta(minutes=3))
@@ -82,6 +98,11 @@ class PageTests(TestCase):
         self.assertEqual(html.count('class="pulse__dot is-on"'), 5)
         Retailer.objects.filter(pk=shop.pk).update(next_read_at=timezone.now() + timedelta(seconds=30))
         self.assertRegex(self.client.get(box.get_absolute_url()).content.decode(), r"Rechecking stock in (29|30) s\.")
+        # Hours overdue (the reader is behind): no dots at all, and nothing says "now".
+        Retailer.objects.filter(pk=shop.pk).update(next_read_at=timezone.now() - timedelta(hours=6))
+        behind = self.client.get(box.get_absolute_url()).content.decode()
+        self.assertNotIn('class="pulse"', behind)
+        self.assertNotIn("Rechecking stock now.", behind)
         # The home page counts to the lists' rebuild.
         home = self.client.get("/").content.decode()
         self.assertIn('data-cycle="300" data-note="Rechecking stock in {time}."', home)

@@ -2674,8 +2674,11 @@ of that wording is under Admin > Site wording > Legal and disclosure text. The f
 ## Swipe page
 
 `/swipe/` shows one product at a time with its cheapest price, retailer and
-runner-up. Swipe right (or press the right arrow) to save it to a list kept
-in the browser, left to skip, tap to open the product. Cards come from
+runner-up. Swipe right (or press the right arrow) to add it to the
+watchlist, which the swipe page shares and says so ("Add to watchlist",
+"Your watchlist"), left to skip, tap to open the product. Above the deck,
+next to game, type, sort and language, a budget (`?price=`, the list pages'
+price bands) narrows the cards. Cards come from
 `/api/deck/` twelve at a time and the next batch loads before it is needed.
 
 The gesture (`js/deck.js`): a swipe may start anywhere on the card, Buy now
@@ -8220,7 +8223,13 @@ five seconds later (fading first; `site.js`), and "Rechecking stock now"
 while it is due. On a product page the recheck is the next read of one of
 its shops by the background reader (the soonest `next_read_at` among them,
 or the end of a shop's wait after errors, with paused and never-read shops
-left out), the dots filling over the hour before it. On every other page
+left out), the dots filling over the hour before it. A product page shows no
+dots when they would not be true: no shop of it is read within the hour (one
+behind its closed sign waits a day), or the soonest read is more than 15
+minutes overdue (`refresh.STALE`), which means the reader is behind and
+"now" would stay up for hours. The "checked ... ago" beside each price then
+says how fresh it is (a review, 1 Dec 2026: a countdown of 17 hours beside
+hourly checks). On every other page
 it is the next five-minute rebuild of the page lists (`warm_pages --due`,
 at 1, 6, 11... minutes past the hour). No page gains a query: a product
 page has its shops loaded with its listings, and the lists' tick is the

@@ -397,6 +397,23 @@ class DeckTests(PageTestCase):
         self.assertEqual(card["badge"], "best_week")
         self.assertIsNone(data["next"])
 
+    def test_the_deck_says_a_right_swipe_goes_on_the_watchlist_and_takes_a_budget(self):
+        """A review, 1 Dec 2026: "Unclear what swiping right does" and let it be "pre-filtered by game and max
+        budget"."""
+        page = self.client.get(reverse("web:deck")).content.decode()
+        self.assertIn("Swipe right to add a product to your watchlist, left to skip.", page)
+        self.assertIn("<span>Add to watchlist</span>", page)
+        self.assertIn("Your watchlist", page)
+        self.assertIn('<select id="deck-price" name="price" class="pill__select">', page)
+        self.assertIn('<option value="50-100">£50 to £100</option>', page)
+        # The ETB at £54.99 is in its band and not in another.
+        names = lambda band: [c["name"] for c in self.client.get(reverse("web:deck_api"), {"price": band}).json()["cards"]]
+        self.assertIn(self.etb.name, names("50-100"))
+        self.assertNotIn(self.etb.name, names("0-10"))
+        self.assertIn(self.etb.name, names("nonsense"))   # a band it does not know is no filter
+        chosen = self.client.get(reverse("web:deck"), {"price": "50-100"}).content.decode()
+        self.assertIn('<option value="50-100" selected>', chosen)
+
     def test_deck_only_includes_priced_products(self):
         names = [c["name"] for c in self.client.get(reverse("web:deck_api")).json()["cards"]]
         self.assertNotIn(self.unpriced.name, names)

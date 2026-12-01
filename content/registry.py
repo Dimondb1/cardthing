@@ -1942,22 +1942,29 @@ ENTRIES = [
     ),
     Entry(
         "deck.hint", T, "Swipe hint",
-        "Swipe right to save a product, left to skip. Tap a card for every price.",
+        "Swipe right to add a product to your watchlist, left to skip. Tap a card for every price.",
         "Shown above the first card, then hidden.",
     ),
     Entry(
-        "deck.save", B, "Save button", "Save", "Button under the deck, same as swiping right."),
+        "deck.save", B, "Save button", "Add to watchlist",
+        "Button under the deck, same as swiping right: the product goes on the watchlist, which the swipe page "
+        "shares."),
     Entry(
         "deck.skip", B, "Skip button", "Skip", "Button under the deck, same as swiping left."),
+    Entry("deck.price", B, "Budget filter", "Any price",
+          "First option in the swipe page's budget filter: cards at any price. The others are the list pages' "
+          "price bands."),
     Entry(
-        "deck.saved.title", H, "Saved heading", "Saved", "Heading above the products you swiped right on."),
+        "deck.saved.title", H, "Saved heading", "Your watchlist",
+        "Heading above the products you swiped right on: the watchlist, shared with the Watchlist page."),
     Entry(
         "deck.saved.empty", T, "Saved list empty",
-        "Nothing saved yet.",
-        "Shown under the saved heading before anything is saved.",
+        "Nothing on your watchlist yet.",
+        "Shown under the watchlist heading on the swipe page before anything is saved.",
     ),
     Entry(
-        "deck.saved.clear", B, "Clear saved", "Clear saved", "Removes every saved product."),
+        "deck.saved.clear", B, "Clear saved", "Clear watchlist",
+        "Removes every product from the watchlist, the same list the Watchlist page shows."),
     Entry("deck.raptor", T, "End of deck: the raptor's line", "Back tomorrow with fresh prices.",
           "Beside the raptor head at the end of the swipe deck, in its own words. Empty hides it.", optional=True),
     Entry(

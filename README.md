@@ -7616,7 +7616,9 @@ wording under "Visitor check" (`botcheck.*`).
 Every page carries a canonical link, Open Graph and Twitter sharing tags,
 and structured data: WebSite with site search and Organization on the
 home page; on product pages Product with its offers (AggregateOffer:
-lowest and highest price, number of offers, stock), a BreadcrumbList and
+lowest and highest price, number of offers, stock, and each shop's own
+Offer with its delivered price, stock, condition and the shop's name as
+`seller`, cheapest first), a description, a BreadcrumbList and
 an ItemPage whose `mainEntity` is that Product (linked by `@id`, the
 page's address plus `#product`, `#breadcrumb` and `#webpage`); on game
 and set pages a BreadcrumbList and, on the canonical view only (first
@@ -7713,9 +7715,13 @@ not a penalty. A page every shop has sold out of says what it last cost and
 when (`meta.product.description_last_price`), as the page itself does under
 its heading, so thousands of sold-out pages no longer share one sentence.
 Product titles take the longest wording that fits in about 60
-characters, from "{product} from {price} delivered: UK price comparison"
-through "{product} UK from {price} delivered" and "{product} UK from
-{price}" to "{product} from {price}"; the name is never cut. They say
+characters, from "{product} price UK: cheapest {price} delivered" through
+"{product} price UK: cheapest {price}" and "{product} price UK from
+{price}" to "{product} UK price {price}"; the name is never cut. They lead
+with the words people search for ("price UK", "cheapest": the SEO brief,
+1 Dec 2026). When a pre-order on the page is cheaper than the in-stock
+price the title quotes, the two forms that say "cheapest" are skipped, so
+the title never calls a price the cheapest when it is not. They say
 "pre-order from" only when the price quoted is a pre-order, no shop has
 it in stock and its release date is unknown or still to come, so a shop's
 stale pre-order flag on a product already out does not tell searchers it

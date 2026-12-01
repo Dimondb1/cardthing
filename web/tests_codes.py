@@ -139,30 +139,35 @@ class SearchNameTests(TestCase):
 
 
 class ProductTitleTests(TestCase):
+    """The owner's brief, 1 Dec 2026: "put the product name plus 'price UK' and 'cheapest' in them, so they match what
+    people search for"."""
+
     def test_the_full_wording_when_it_fits(self):
         self.assertEqual(hubs.product_title(words(), "OP-18 Booster Box", "£80.00", False),
-                         "OP-18 Booster Box from £80.00 delivered: UK price comparison")
+                         "OP-18 Booster Box price UK: cheapest £80.00 delivered")
 
-    def test_uk_then_delivered_then_the_bare_price_as_names_grow(self):
+    def test_delivered_then_cheapest_then_from_as_names_grow(self):
         cases = (
-            ("EB05 Heroines Edition Booster Box", "{} UK from £95.00 delivered"),
-            ("Heroines Edition Vol.2 EB05 Booster Box", "{} UK from £95.00"),
-            ("Heroines Edition Vol.2 EB05 Booster Box Display", "{} from £95.00"),
+            ("EB05 Heroines Edition Booster Box", "{} price UK: cheapest £95.00"),
+            ("Heroines Edition Vol.2 EB05 Booster Box", "{} price UK from £95.00"),
         )
         for name, wording in cases:
             with self.subTest(name=name):
                 title = hubs.product_title(words(), name, "£95.00", False)
                 self.assertEqual(title, wording.format(name))
                 self.assertLessEqual(len(title), hubs.TITLE_LIMIT)
+        # Past every wording's room, the shortest, which still says UK and the price: the name is never cut.
+        name = "Heroines Edition Vol.2 EB05 Booster Box Display"
+        self.assertEqual(hubs.product_title(words(), name, "£95.00", False), f"{name} UK price £95.00")
 
     def test_a_name_too_long_for_any_wording_is_kept_whole(self):
         name = "One Piece Card Game Premium Booster The Best Vol.3 PRB03 Booster Box Case of Twelve"
         title = hubs.product_title(words(), name, "£300.00", False)
-        self.assertEqual(title, f"{name} from £300.00")
+        self.assertEqual(title, f"{name} UK price £300.00")
 
     def test_pre_order_wording_only_for_a_pre_order(self):
         self.assertEqual(hubs.product_title(words(), "OP-18 Booster Box", "£80.00", True),
-                         "OP-18 Booster Box UK pre-order from £80.00 delivered")
+                         "OP-18 Booster Box pre-order price UK: cheapest £80.00")
         self.assertEqual(hubs.product_title(words(), "One Piece The Time Traveler OP-18 Booster Box", "£80.00", True),
                          "One Piece The Time Traveler OP-18 Booster Box pre-order from £80.00")
         self.assertNotIn("pre-order", hubs.product_title(words(), "OP-18 Booster Box", "£80.00", False))
@@ -187,7 +192,7 @@ class CodePageTests(TestCase):
     def test_product_title_and_description_carry_the_code(self):
         html, title, description = self.page(self.box)
         # 49 characters of name: only the bare price is left room, and the name is never cut.
-        self.assertEqual(title, site("One Piece Heroines Edition Vol.2 EB05 Booster Box from £95.00"))
+        self.assertEqual(title, site("One Piece Heroines Edition Vol.2 EB05 Booster Box UK price £95.00"))
         self.assertIn("EB05", description)
         # The heading and breadcrumbs keep the product's own name.
         self.assertIn("<h1", html)
@@ -226,7 +231,8 @@ class CodePageTests(TestCase):
         Listing.objects.filter(retailer=self.other).update(price="60.00")
         _html, title, description = self.page(self.box)
         self.assertNotIn("pre-order", title)
-        self.assertIn("from £95.00", title)
+        self.assertIn("UK price £95.00", title)
+        self.assertNotIn("cheapest", title)   # a pre-order is cheaper, so the price quoted is not the cheapest
         self.assertIn("in stock is £95.00 delivered at Harbour Games", description)
         self.assertIn("on pre-order from £60.00 at Northgate Cards", description)
 
@@ -237,7 +243,7 @@ class CodePageTests(TestCase):
         make_listing(box, self.shop, price="5.00", availability=Listing.Availability.PREORDER)
         title = self.page(box)[1]
         self.assertNotIn("pre-order", title)
-        self.assertIn("from £5.00", title)
+        self.assertIn("UK price £5.00", title)
 
     def test_a_pre_order_with_no_release_date_keeps_the_pre_order_title(self):
         undated = make_set(self.game, name="Undated Tides", slug="undated-tides", code="OP30")
@@ -250,7 +256,7 @@ class CodePageTests(TestCase):
         later = make_set(self.game, name="Paradise Found", slug="paradise-found", code="OP19", release_date=out)
         box = make_product(later, name="One Piece Paradise Found Booster Box", product_type=Product.Type.BOOSTER_BOX)
         _html, title, description = self.page(box)
-        self.assertEqual(title, site("One Piece Paradise Found OP19 Booster Box: UK prices"))
+        self.assertEqual(title, site("One Piece Paradise Found OP19 Booster Box price UK"))
         self.assertTrue(description.startswith(
             f"One Piece Paradise Found OP19 Booster Box is due out on {short_date(out)}."))
 
@@ -368,22 +374,22 @@ class GameInTitleTests(TestCase):
         make_listing(box, self.shop, price="119.95")
         title, description = self.page(box)
         # The report's own example. The set's spelling of the code, the price kept, the site's name after it.
-        self.assertEqual(title, "One Piece EB-05 Heroines Edition Vol.2 Booster Box from £119.95")
+        self.assertEqual(title, "One Piece EB-05 Heroines Edition Vol.2 Booster Box UK price £119.95")
         self.assertTrue(description.startswith(
             "Cheapest One Piece EB-05 Heroines Edition Vol.2 Booster Box today is £119.95 delivered at Harbour Games."))
 
-    def test_a_short_name_keeps_uk_and_the_sites_name(self):
+    def test_a_short_name_keeps_price_uk(self):
         op10 = make_set(self.one_piece, name="Royal Blood", slug="royal-blood", code="OP-10")
         box = make_product(op10, name="Royal Blood Booster Box", product_type=Product.Type.BOOSTER_BOX)
         make_listing(box, self.shop, price="80.00")
         title = self.page(box)[0]
-        self.assertEqual(title, "One Piece Royal Blood OP-10 Booster Box UK from £80.00 | RipRaptor")
+        self.assertEqual(title, "One Piece Royal Blood OP-10 Booster Box price UK from £80.00")
 
     def test_a_page_with_no_price_names_the_game(self):
         loose = make_set(self.one_piece, name="Premium Booster", slug="premium-booster", code="")
         pack = make_product(loose, name="Premium Booster Pack", product_type=Product.Type.BOOSTER_PACK)
         title, description = self.page(pack)
-        self.assertEqual(title, site("One Piece Premium Booster Pack: UK prices"))
+        self.assertEqual(title, site("One Piece Premium Booster Pack price UK"))
         self.assertTrue(description.startswith("Compare delivered prices for One Piece Premium Booster Pack "))
 
     def test_the_game_the_name_and_the_price_are_never_dropped(self):
@@ -391,15 +397,15 @@ class GameInTitleTests(TestCase):
         box = make_product(self.eb05, name=name, product_type=Product.Type.BOOSTER_BOX)
         make_listing(box, self.shop, price="91.90")
         title = self.page(box)[0]
-        self.assertEqual(title, "One Piece Heroines Edition Vol.2 EB-05 Japanese Booster Box With Special Promotional Card from £91.90")
+        self.assertEqual(title, "One Piece Heroines Edition Vol.2 EB-05 Japanese Booster Box With Special Promotional Card UK price £91.90")
         # The ladder alone: "delivered" goes first, then "UK".
         w = words()
         self.assertEqual(hubs.product_title(w, "Royal Blood Booster Box", "£80.00", False, game="One Piece"),
-                         "One Piece Royal Blood Booster Box UK from £80.00 delivered")
+                         "One Piece Royal Blood Booster Box price UK: cheapest £80.00")
         self.assertEqual(hubs.product_title(w, "Royal Blood OP-10 Booster Box", "£80.00", False, game="One Piece"),
-                         "One Piece Royal Blood OP-10 Booster Box UK from £80.00")
+                         "One Piece Royal Blood OP-10 Booster Box price UK from £80.00")
         self.assertEqual(hubs.product_title(w, "Royal Blood OP-10 Japanese Booster Box", "£80.00", False, game="One Piece"),
-                         "One Piece Royal Blood OP-10 Japanese Booster Box from £80.00")
+                         "One Piece Royal Blood OP-10 Japanese Booster Box UK price £80.00")
 
     def test_a_sold_out_page_says_what_it_last_cost_and_when(self):
         """About 9,000 pages with no price shared one sentence that differed only in the name."""
@@ -410,7 +416,7 @@ class GameInTitleTests(TestCase):
         day = timezone.localdate() - timedelta(days=9)
         DailyLowestPrice.objects.create(product=box, date=day, price="114.99")
         title, description = self.page(box)
-        self.assertEqual(title, site("One Piece EB-05 Heroines Edition Vol.2 Booster Box UK"))
+        self.assertEqual(title, site("One Piece EB-05 Heroines Edition Vol.2 Booster Box price UK"))
         self.assertEqual(description, "One Piece EB-05 Heroines Edition Vol.2 Booster Box is out of stock at the UK shops we "
                                       f"check. Its cheapest price when last available was £114.99 on {short_date(day)}.")
         self.assertLessEqual(len(description), 160)

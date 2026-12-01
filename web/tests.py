@@ -844,7 +844,7 @@ class DiscoverabilityTests(PageTestCase):
         response = self.client.get(self.etb.get_absolute_url())
         # The game in front, then the longest wording that fits in about 60 characters before the site name
         # (web/hubs.py): here "UK" gives way to the game, and the price stays.
-        self.assertContains(response, "<title>Pokémon Prismatic Evolutions Elite Trainer Box from £54.99 | RipRaptor</title>")
+        self.assertContains(response, "<title>Pokémon Prismatic Evolutions Elite Trainer Box UK price £54.99</title>")
         self.assertContains(response, 'content="Cheapest Pokémon Prismatic Evolutions Elite Trainer Box today is £54.99 delivered at Harbour Games. Compare 2 UK')
         self.assertContains(response, '<meta property="og:type" content="product">')
         self.assertContains(response, '<meta property="og:url" content="http://testserver' + self.etb.get_absolute_url() + '">')
@@ -895,9 +895,29 @@ class DiscoverabilityTests(PageTestCase):
                 if block["@type"] == "Product":
                     self.assertIn("offers", block)
 
+    def test_product_data_names_each_shops_offer(self):
+        """The owner's brief, 1 Dec 2026: Product and Offer data with "price, price currency GBP, availability, and
+        the shop name", so prices can show in search results."""
+        import json
+
+        html = self.client.get(self.etb.get_absolute_url()).content.decode()
+        start = html.index('<script type="application/ld+json">') + len('<script type="application/ld+json">')
+        product = {b["@type"]: b for b in json.loads(html[start:html.index("</script>", start)])}["Product"]
+        offers = product["offers"]
+        self.assertEqual((offers["@type"], offers["lowPrice"], offers["offerCount"]), ("AggregateOffer", "54.99", 2))
+        self.assertEqual(offers["offers"], [
+            {"@type": "Offer", "price": "54.99", "priceCurrency": "GBP", "availability": "https://schema.org/InStock",
+             "itemCondition": "https://schema.org/NewCondition", "seller": {"@type": "Organization", "name": "Harbour Games"}},
+            {"@type": "Offer", "price": "58.00", "priceCurrency": "GBP", "availability": "https://schema.org/InStock",
+             "itemCondition": "https://schema.org/NewCondition", "seller": {"@type": "Organization", "name": "Northgate Cards"}},
+        ])
+        # And the page's own description, as search engines are given it.
+        self.assertTrue(product["description"].startswith("Cheapest Pokémon Prismatic Evolutions Elite Trainer Box"),
+                        product["description"])
+
     def test_unpriced_product_keeps_the_plain_title(self):
         response = self.client.get(self.unpriced.get_absolute_url())
-        self.assertContains(response, "<title>Pokémon Prismatic Evolutions Booster Bundle: UK prices | RipRaptor</title>")
+        self.assertContains(response, "<title>Pokémon Prismatic Evolutions Booster Bundle price UK | RipRaptor</title>")
 
     def test_home_declares_the_site_and_its_search(self):
         response = self.client.get(reverse("web:home"))

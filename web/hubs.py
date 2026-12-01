@@ -380,16 +380,22 @@ def with_game(name, game):
     return f"{game} {name}" if game else name
 
 
-def product_title(words, name, price, preorder, game="", **values):
-    """A product page's title quoting ``price``: the longest wording that fits, keeping "UK" (what searchers type)
-    and then "delivered" as long as they fit, and "pre-order" when the price quoted is a pre-order. ``name`` keeps its set code even
-    when the title then runs long: the code is what searchers type, and the name is never cut.
+def product_title(words, name, price, preorder, game="", cheapest=True, **values):
+    """A product page's title quoting ``price``: the longest wording that fits, keeping "price UK" and "cheapest"
+    (what searchers type: a brief from the owner, 1 Dec 2026, "put the product name plus 'price UK' and 'cheapest'
+    in them") and then "delivered" as long as they fit, and "pre-order" when the price quoted is a pre-order.
+    ``name`` keeps its set code even when the title then runs long: the code is what searchers type, and the name is
+    never cut.
 
     ``game`` (game_word) goes in front of the name. As the title runs long its parts go in this order:
-    "delivered", then "UK", then the site's name after it (with_site_name). The game, the name and the price are
+    "delivered", then "cheapest", then "UK", then the site's name after it (with_site_name). The game, the name and the price are
     never dropped, so a long name's title runs past TITLE_LIMIT: the owner approved that order on 17 Nov 2026
     ("Approve all": the game in titles, the price kept)."""
-    titles = [words(key, product=with_game(name, game), price=price, **values) for key in PRODUCT_TITLES[bool(preorder)]]
+    keys = PRODUCT_TITLES[bool(preorder)]
+    if not cheapest:
+        # The price quoted is not the cheapest on the page (a pre-order is cheaper): no wording that says it is.
+        keys = keys[2:]
+    titles = [words(key, product=with_game(name, game), price=price, **values) for key in keys]
     return fitted(titles) or titles[-1]
 
 

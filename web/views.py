@@ -1969,6 +1969,25 @@ def buy_order(listings):
     )
 
 
+OFFER_AVAILABILITY = {
+    Listing.Availability.IN_STOCK: "https://schema.org/InStock",
+    Listing.Availability.PREORDER: "https://schema.org/PreOrder",
+}
+
+
+def offer_json(listing):
+    """One shop's offer on a product page, for its structured data: the price the page shows, in pounds, whether it is
+    in stock or a pre-order, new, and the shop by name. No address: the page's link to the shop goes through RipRaptor."""
+    return {
+        "@type": "Offer",
+        "price": str(listing.shown_price),
+        "priceCurrency": "GBP",
+        "availability": OFFER_AVAILABILITY.get(listing.availability, "https://schema.org/InStock"),
+        "itemCondition": "https://schema.org/NewCondition",
+        "seller": {"@type": "Organization", "name": listing.retailer.name},
+    }
+
+
 def price_check(product, listings, cheapest, today):
     """The Price check a product page shows (fair_price.Verdict), or None: today's cheapest delivered price against
     our own daily record, which counts only UK shops (not eBay or Amazon searches). None without enough days, when the
@@ -2122,6 +2141,9 @@ def product_detail(request, slug):
             "highPrice": str(max(listing.shown_price for listing in current)),
             "offerCount": len(current),
             "availability": "https://schema.org/InStock" if in_stock_count else "https://schema.org/PreOrder",
+            # Each shop's own offer, cheapest first, as the page lists them: its price, stock and name (the owner's
+            # brief, 1 Dec 2026: "price, price currency GBP, availability, and the shop name").
+            "offers": [offer_json(listing) for listing in sorted(current, key=lambda listing: listing.shown_price)],
         }
     elif any(listing.sanity != Listing.Sanity.EXCLUDED for listing in unavailable):
         # Sold out everywhere: Google still needs offers, so give the shops' last prices, marked out of stock.
@@ -2162,6 +2184,7 @@ def product_detail(request, slug):
         preorder = (cheapest.availability == Listing.Availability.PREORDER and not in_stock_count
                     and (release is None or release > today))
         meta_title = hubs.product_title(words, search_name, meta_values["price"], preorder, game=game_word,
+                                        cheapest=cheaper_preorder is None,
                                         retailer=meta_values["retailer"], count=shop_count)
         # "Cheapest today" only when the price quoted is in stock and nothing is cheaper. With a cheaper
         # pre-order under it, the description names both; when only pre-orders are left, it says so.
@@ -2192,6 +2215,8 @@ def product_detail(request, slug):
                 price=gbp(last_known.price), date=short_date(last_known.date)))
         else:
             meta_description = hubs.fit_description(text(request, "meta.product.description", product=described_name))
+    if product_json:
+        structured["description"] = meta_description
     breadcrumbs = breadcrumbs_json(request, crumbs, page_url=page_url)
     list_slugs = shopping.read(request)
     # The page itself: a page about one item, whose main entity is the Product above (when there is one).

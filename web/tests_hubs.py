@@ -311,10 +311,11 @@ class ProductMetaTests(PageTestCase):
         ), description)
         self.assertNotIn("today", description)
         self.assertLessEqual(len(description), 160)
-        # The title quotes the price the page leads with. It does not say pre-order: a shop has it in stock.
-        # With the game in front, "UK" no longer fits beside the price.
-        self.assertTrue(title_of(html).startswith(f"Pokémon {self.etb.name} from £54.99"), title_of(html))
+        # The title quotes the price the page leads with. It does not say pre-order: a shop has it in stock. Nor
+        # cheapest: the pre-order is cheaper.
+        self.assertTrue(title_of(html).startswith(f"Pokémon {self.etb.name} UK price £54.99"), title_of(html))
         self.assertNotIn("pre-order", title_of(html))
+        self.assertNotIn("cheapest", title_of(html))
 
 
 class FitDescriptionTests(TestCase):
@@ -370,7 +371,7 @@ class HubStructuredDataTests(PageTestCase):
                          list(range(1, len(crumb_names) + 1)))
         self.assertEqual(page["@id"], page_url + "#webpage")
         self.assertEqual(page["url"], page_url)
-        self.assertEqual(page["name"] + " | RipRaptor", title_of(html))
+        self.assertEqual(page["name"], title_of(html).removesuffix(" | RipRaptor"))
         self.assertEqual(page["description"], description_of(html))
         self.assertEqual(page["breadcrumb"], {"@id": crumbs["@id"]})
         items = page["mainEntity"]
@@ -437,7 +438,7 @@ class ProductStructuredDataTests(PageTestCase):
             self.assertIn(key, product["offers"])
         self.assertEqual(page["@id"], page_url + "#webpage")
         self.assertEqual(page["url"], page_url)
-        self.assertEqual(page["name"] + " | RipRaptor", title_of(html))
+        self.assertEqual(page["name"], title_of(html).removesuffix(" | RipRaptor"))
         self.assertEqual(page["mainEntity"], {"@id": product["@id"]})
         self.assertEqual(page["breadcrumb"], {"@id": crumbs["@id"]})
         self.assertEqual(crumbs["@id"], page_url + "#breadcrumb")

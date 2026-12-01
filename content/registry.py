@@ -5141,7 +5141,7 @@ ENTRIES = [
     ),
     Entry(
         "meta.product.title", T, "Product page title",
-        "{product}: UK prices",
+        "{product} price UK",
         "Browser tab title for product pages with no current price. {product} carries the game's name and the "
         "set's code when the name does not. The site name is added after it.",
         placeholders=("product",),
@@ -5170,7 +5170,7 @@ ENTRIES = [
     ),
     Entry(
         "meta.product.title_priced", T, "Product page title with a price",
-        "{product} from {price} delivered: UK price comparison",
+        "{product} price UK: cheapest {price} delivered",
         "Browser tab title for product pages whose cheapest price is in stock. {product} carries the game's "
         "name and the set's code when the name does not. When it runs past about 60 characters the next shorter "
         "form is used. The site name is added after it.",
@@ -5178,39 +5178,39 @@ ENTRIES = [
     ),
     Entry(
         "meta.product.title_priced_uk", T, "Product page title with a price, shorter",
-        "{product} UK from {price} delivered",
+        "{product} price UK: cheapest {price}",
         "Used instead of the product page title with a price when that would run past about 60 characters.",
         placeholders=("product", "price"),
     ),
     Entry(
         "meta.product.title_priced_short", T, "Product page title with a price, shorter still",
-        "{product} UK from {price}",
+        "{product} price UK from {price}",
         "Used when the shorter product page title with a price would still run past about 60 characters.",
         placeholders=("product", "price"),
     ),
     Entry(
         "meta.product.title_priced_shortest", T, "Product page title with a price, shortest",
-        "{product} from {price}",
+        "{product} UK price {price}",
         "Used for long product names, when every other form would run past about 60 characters.",
         placeholders=("product", "price"),
     ),
     Entry(
         "meta.product.title_preorder", T, "Product page title with a pre-order price",
-        "{product} pre-order from {price} delivered: UK price comparison",
+        "{product} pre-order price UK: cheapest {price} delivered",
         "Browser tab title for product pages whose cheapest price is a pre-order. When it runs past about 60 "
         "characters the next shorter form is used. The site name is added after it.",
         placeholders=("product", "price"),
     ),
     Entry(
         "meta.product.title_preorder_uk", T, "Product page title with a pre-order price, shorter",
-        "{product} UK pre-order from {price} delivered",
+        "{product} pre-order price UK: cheapest {price}",
         "Used instead of the product page title with a pre-order price when that would run past about 60 "
         "characters.",
         placeholders=("product", "price"),
     ),
     Entry(
         "meta.product.title_preorder_short", T, "Product page title with a pre-order price, shorter still",
-        "{product} UK pre-order from {price}",
+        "{product} pre-order UK from {price}",
         "Used when the shorter product page title with a pre-order price would still run past about 60 "
         "characters.",
         placeholders=("product", "price"),

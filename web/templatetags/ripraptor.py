@@ -233,11 +233,12 @@ def with_site_name(title, site_name):
 
 
 @register.filter
-def per_pack(price, packs):
-    """A price shared over the packs a product holds (catalogue/contents.py), or None for fewer than two."""
-    from catalogue.contents import price_a_pack
+def per_pack(price, product):
+    """A price shared over the packs ``product`` holds (catalogue/contents.py), or None for fewer than two, an unknown
+    count, or a figure the single packs' band does not believe (contents.believable)."""
+    from catalogue.contents import product_price_a_pack
 
-    return price_a_pack(price, packs)
+    return product_price_a_pack(price, product)
 
 
 @register.filter

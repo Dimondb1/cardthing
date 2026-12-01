@@ -132,16 +132,19 @@ def stock_line(words, game, stats, sets):
 def pack_facts(facts):
     """{"box": the booster box Pick, "packs", "each": its price a pack, "pack": the cheapest single pack offer,
     "single": its price} from game_facts, or None unless a booster box in stock says how many packs it holds and a
-    single booster pack is in stock too."""
-    from .compact import pack_price
+    single booster pack is in stock too, and the single packs' band believes the box's price a pack
+    (catalogue/contents.py believable)."""
+    from catalogue.contents import product_pack_price
 
     box = next((pick for pick in facts["picks"] if pick.kind == Product.Type.BOOSTER_BOX), None)
     pack = facts["pack"]
     if box is None or pack is None or (pack.product.packs_inside or 1) > 1:
         return None
     packs = box.listing.product.packs_inside
-    each = pack_price(box.listing.delivered_price, box.kind, packs)
-    if not packs or packs < 2 or each is None:
+    if not packs or packs < 2:
+        return None
+    each = product_pack_price(box.listing.delivered_price, box.listing.product)
+    if each is None:
         return None
     return {"box": box, "packs": packs, "each": each, "pack": pack, "single": pack.delivered_price}
 

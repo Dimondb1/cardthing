@@ -2014,7 +2014,8 @@ def switched_off(slug):
 
 @require_GET
 def product_detail(request, slug):
-    product = Product.objects.active().select_related("game", "product_set").filter(slug=slug).first()
+    product = (Product.objects.active().select_related("game", "product_set").with_pack_band().filter(slug=slug)
+               .first())
     if product is None:
         alias = ProductAlias.objects.filter(slug=slug, product__is_active=True).select_related("product").first()
         if alias is not None:
@@ -3359,11 +3360,11 @@ def page_match(path):
 
 
 def per_pack(cheapest, product):
-    """The cheapest price shared over the packs the product holds, or None when it holds fewer than two or the number
-    is not known."""
-    from catalogue.contents import price_a_pack
+    """The cheapest price shared over the packs the product holds, or None when it holds fewer than two, the number
+    is not known, or the single packs' band does not believe it (catalogue/contents.py believable)."""
+    from catalogue.contents import product_price_a_pack
 
-    return price_a_pack(cheapest.shown_price if cheapest else None, product.packs_inside)
+    return product_price_a_pack(cheapest.shown_price if cheapest else None, product)
 
 
 def guides_line(request, cheapest):

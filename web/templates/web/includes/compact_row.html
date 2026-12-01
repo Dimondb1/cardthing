@@ -15,7 +15,7 @@
       <span class="crow__price">{{ summary.best.shown_price|gbp }}{% if not summary.best.delivery_known %} <small>{% copy "browse.price.plus" %}</small>{% endif %}</span>
       <span class="crow__meta">{% copy_count "compact.row.shops" product.offers|length %}</span>
       {% if summary.cheaper_preorder %}<span class="crow__meta">{% copy "browse.preorder_from" price=summary.cheaper_preorder.shown_price|gbp %}</span>{% endif %}
-      {% with each=summary.best.shown_price|per_pack:product.packs_inside %}{% if each %}<span class="crow__meta">{% copy "compact.row.packs" packs=product.packs_inside each=each|gbp %}</span>{% endif %}{% endwith %}
+      {% with each=summary.best.shown_price|per_pack:product %}{% if each %}<span class="crow__meta">{% copy "compact.row.packs" packs=product.packs_inside each=each|gbp %}</span>{% endif %}{% endwith %}
       {% if rip_on %}{% with card=summary.best.shown_price|per_card:product %}{% if card %}<span class="crow__meta crow__meta--card">{% copy "browse.card.per_card" each=card %}</span>{% endif %}{% endwith %}{% endif %}
     </span>{% else %}<span class="crow__offer crow__offer--none">{% copy "compact.row.none" %}</span>{% endif %}
     <span class="crow__cta" aria-hidden="true">{% copy "compact.desk.compare" %}<svg class="crow__arrow" viewBox="0 0 24 24" focusable="false"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>

@@ -222,6 +222,19 @@ class ProductQuerySet(models.QuerySet):
     def with_release(self):
         return self.annotate(release=Coalesce("release_date", "product_set__release_date"))
 
+    def with_pack_band(self):
+        """Annotate ``pack_band_low``: the cheapest tenth of single booster packs' prices in the product's set, else
+        in its game (a TypeBand, built nightly by catalogue/sanity.py rebuild_bands), or None with no band. What a
+        price a pack is weighed against (catalogue/contents.py believable), in the same query."""
+        # A band is unique to its game, type and set, so no order is needed (TypeBand's own would join three tables).
+        bands = TypeBand.objects.filter(game=models.OuterRef("game"), product_type=Product.Type.BOOSTER_PACK).order_by()
+        low = models.DecimalField(max_digits=9, decimal_places=2)
+        return self.annotate(pack_band_low=Coalesce(
+            models.Subquery(bands.filter(product_set=models.OuterRef("product_set")).values("p10")[:1], output_field=low),
+            models.Subquery(bands.filter(product_set__isnull=True).values("p10")[:1], output_field=low),
+            output_field=low,
+        ))
+
     def _with_offer(self, *availability):
         """Products with at least one current, counted offer in ``availability``, as a WHERE test.
 
@@ -252,6 +265,7 @@ class ProductQuerySet(models.QuerySet):
             .select_related("game", "product_set")
             .with_prices()
             .with_release()
+            .with_pack_band()
         )
 
 

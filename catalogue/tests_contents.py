@@ -69,6 +69,17 @@ DESCRIPTIONS = [
  ("Oshi no Ko Vol 3 Japanese Booster Box. 10 packs per box.", 10, None),
  ("Gem Pack Vol 5 Booster Pack Bundle: 10 booster packs", 10, None),
  ("Ascended Heroes Collection 2 Pack Blister", 2, None),
+ # A carton, or several blisters or tins multiplied out, is not counted: "12 x 2 Pack Blisters" is not 12 packs. The
+ # owner's screenshot of 28 Nov 2026 pictured a set by a carton labelled "2-PACK BLISTER ... QTY: 12 per Carton".
+ ("Pokemon TCG 30th Celebration 2-Pack Blister. QTY: 12 per Carton", None, None),
+ ("Carton of 12 x 2-Pack Blisters", None, None),
+ ("12 x 2 Pack Blisters", None, None),
+ ("24 Booster Packs (12 x 2 Pack Blisters)", None, None),
+ ("Counter display of 12 two-pack blisters: 24 booster packs", None, None),
+ ("Mini tin display of 10 tins, each with 2 booster packs", None, None),
+ ("10 x Mini Tins, 2 booster packs each", None, None),
+ # A single tin naming the others to collect keeps its own count.
+ ("Each mini tin contains 2 booster packs. Collect all 5 mini tins.", 2, None),
  ("", None, None),
 ]
 
@@ -298,3 +309,105 @@ class CardTests(TestCase):
         self.assertIsNone(contents.price_a_pack(Decimal("4.50"), 1))
         self.assertIsNone(contents.price_a_pack(None, 36))
         self.assertIsNone(contents.price_a_pack(Decimal("87.00"), None))
+
+
+class BelievableTests(TestCase):
+    """A price a pack is shown only where single booster packs' prices allow it (contents.believable). The owner's
+    screenshot of 28 Nov 2026: a set under Sets people want now read "From £0.60 a pack" when its packs sell for about
+    £4. Every product, shop and price here is fictional."""
+
+    def setUp(self):
+        from . import sanity
+
+        self.game = make_game()
+        self.set = make_set(self.game, name="30th Celebration", slug="30th-celebration", code="CEL")
+        self.shop = make_retailer("Harbour Games")
+        # Eight single packs make the set's band and the game's: the cheapest tenth is £4.00, so a price a pack under
+        # £2.00 is not believed.
+        for n in range(8):
+            pack = make_product(self.set, name=f"30th Celebration Booster Pack {n}", slug=f"cel-pack-{n}",
+                                product_type="booster_pack")
+            make_listing(pack, self.shop, price=f"{4 + n / 4:.2f}")
+        sanity.rebuild_bands()
+        self.carton = make_product(self.set, name="30th Celebration 2-Pack Blister Carton", slug="cel-carton",
+                                   product_type="bundle", packs_found=12, cards_found=10)
+        self.box = make_product(self.set, name="30th Celebration Booster Box", slug="cel-box",
+                                product_type="booster_box", packs_found=36, cards_found=10)
+
+    def test_under_half_the_cheapest_tenth_of_single_packs_is_not_believed(self):
+        from decimal import Decimal
+
+        low = Decimal("4.00")
+        self.assertIsNone(contents.believable(Decimal("0.60"), low))
+        self.assertIsNone(contents.believable(Decimal("1.99"), low))
+        self.assertEqual(contents.believable(Decimal("2.00"), low), Decimal("2.00"))
+        self.assertEqual(contents.believable(Decimal("3.00"), low), Decimal("3.00"))
+        self.assertEqual(contents.believable(Decimal("0.60"), None), Decimal("0.60"))   # no band, nothing against it
+        self.assertIsNone(contents.believable(None, low))
+
+    def test_every_price_a_pack_goes_through_it(self):
+        from decimal import Decimal
+
+        # A carton's count beside a single blister's price: £7.20 over 12 packs would be £0.60 a pack.
+        self.assertIsNone(contents.product_price_a_pack(Decimal("7.20"), self.carton))
+        self.assertIsNone(contents.product_pack_price(Decimal("7.20"), self.carton))
+        self.assertIsNone(contents.pack_price(Decimal("7.20"), "bundle", 12, Decimal("4.00")))
+        self.assertEqual(contents.product_price_a_pack(Decimal("108.00"), self.box), Decimal("3.00"))
+        self.assertEqual(contents.product_pack_price(Decimal("108.00"), self.box), Decimal("3.00"))
+        # A single pack's own price is weighed the same way.
+        self.assertIsNone(contents.pack_price(Decimal("1.50"), "booster_pack", None, Decimal("4.00")))
+        self.assertEqual(contents.pack_price(Decimal("4.50"), "booster_pack", None, Decimal("4.00")), Decimal("4.50"))
+
+    def test_a_card_is_never_cheap_because_a_pack_is_wrongly_so(self):
+        from decimal import Decimal
+
+        self.assertIsNone(contents.price_a_card(Decimal("7.20"), self.carton))
+        self.assertEqual(contents.price_a_card(Decimal("108.00"), self.box), Decimal("0.300"))
+
+    def test_the_sets_band_first_else_the_games(self):
+        from decimal import Decimal
+
+        from .models import TypeBand
+
+        self.assertEqual(contents.band_low(Product.objects.get(pk=self.box.pk)), Decimal("4.00"))
+        TypeBand.objects.filter(product_set=self.set).update(p10=Decimal("6.00"))
+        self.assertEqual(contents.band_low(Product.objects.get(pk=self.box.pk)), Decimal("6.00"))
+        other = make_product(make_set(self.game, name="Ascended Heroes", slug="ascended-heroes", code="ASC"),
+                             name="Ascended Heroes Booster Box", slug="asc-box", product_type="booster_box")
+        self.assertEqual(contents.band_low(other), Decimal("4.00"))   # no band of its own set: the game's
+        lorcana = make_product(make_set(make_game(name="Lorcana", slug="lorcana"), name="Archazia", slug="archazia",
+                                        code="ARC"), name="Archazia Booster Box", slug="arc-box", product_type="booster_box")
+        self.assertIsNone(contents.band_low(lorcana))
+
+    def test_a_list_carries_the_band_and_a_lone_product_reads_it_once(self):
+        from decimal import Decimal
+
+        listed = Product.objects.for_lists().get(pk=self.carton.pk)
+        with self.assertNumQueries(0):
+            self.assertEqual(contents.band_low(listed), Decimal("4.00"))
+        lone = Product.objects.get(pk=self.carton.pk)
+        with self.assertNumQueries(1):
+            contents.band_low(lone)
+            contents.band_low(lone)
+        # A product with no count costs no query at all.
+        tin = make_product(self.set, name="30th Celebration Tin", slug="cel-tin", product_type="tin")
+        with self.assertNumQueries(0):
+            self.assertIsNone(contents.product_price_a_pack(Decimal("20.00"), tin))
+
+    def test_cheapest_per_card_leaves_it_out(self):
+        from .ordering import with_card_price
+
+        make_listing(self.carton, self.shop, price="7.20")
+        make_listing(self.box, self.shop, price="108.00")
+        found = dict(with_card_price(Product.objects.for_lists().filter(pk__in=[self.carton.pk, self.box.pk]))
+                     .values_list("pk", "price_per_card"))
+        self.assertIsNone(found[self.carton.pk])
+        self.assertAlmostEqual(found[self.box.pk], 0.3)
+        # Without a band to weigh it against, it stands as before.
+        from .models import TypeBand
+
+        TypeBand.objects.all().delete()
+        found = dict(with_card_price(Product.objects.active().with_prices().filter(pk=self.carton.pk))
+                     .values_list("pk", "price_per_card"))
+        self.assertAlmostEqual(found[self.carton.pk], 0.06)
+

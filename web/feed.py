@@ -242,7 +242,7 @@ def rail_insights(built):
     "pack": (price a pack, card) for the deal with the lowest price a pack, or None when no deal's packs are known,
     "shops": [(shop, deals)] the three shops with most of the rail's shown deals}} for each rail with deals. All from
     the cards in hand: nothing is read."""
-    from .compact import pack_price   # compact imports this module
+    from catalogue.contents import product_pack_price
 
     found = {}
     for scope, cards in built.items():
@@ -255,7 +255,7 @@ def rail_insights(built):
         for card in shown:
             name = card.summary.best.retailer.name
             shops[name] = shops.get(name, 0) + 1
-            each = pack_price(card.summary.best.shown_price, card.product.product_type, card.product.packs_inside)
+            each = product_pack_price(card.summary.best.shown_price, card.product)
             if each is not None:
                 packs.append((each, card))
         found[scope] = {

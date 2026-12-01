@@ -1585,8 +1585,10 @@ class HealTests(TestCase):
                 self.assertEqual(self.heal(state), ([], ""))
 
     def test_it_waits_while_an_update_is_under_way_but_not_for_one_that_died(self):
-        self.assertEqual(self.heal("inactive", mark=3), ([], ""))
-        calls, log = self.heal("inactive", mark=45)   # the update hung or was killed: its mark is old
+        # A running update keeps its mark under a minute old (install.sh, every half minute). 1 Dec 2026: two updates
+        # killed outright each left the reader stopped for 25 minutes while the check waited 20 for their marks.
+        self.assertEqual(self.heal("inactive", mark=1), ([], ""))
+        calls, log = self.heal("inactive", mark=5)   # the update hung or was killed: its mark has gone stale
         self.assertEqual(calls[-1], "start ripraptor-worker")
         self.assertIn("started it", log)
 
@@ -1653,8 +1655,14 @@ class UpdateRestartsTheReaderTests(TestCase):
                      "touch /run/ripraptor-updating"):
             with self.subTest(line=line):
                 self.assertLess(text.index(line), stop)
+        # While the script lives the mark is kept fresh, every half minute, so the check need wait only minutes.
+        keeper = ('( while kill -0 "$UPDATE_PID" 2>/dev/null && [ -e /run/ripraptor-updating ]; do touch '
+                  '/run/ripraptor-updating; sleep 30; done ) </dev/null >/dev/null 2>&1 &')
+        self.assertLess(text.index("touch /run/ripraptor-updating"), text.index(keeper))
+        self.assertLess(text.index(keeper), stop)
         # The mark is the one the check reads, and the way out takes it away.
         heal = (Path(__file__).resolve().parent.parent / "deploy" / "heal.sh").read_text()
+        self.assertIn('HOLD_MINUTES="${RIPRAPTOR_HEAL_HOLD_MINUTES:-3}"', heal)
         self.assertIn('MARK="${RIPRAPTOR_HEAL_MARK:-/run/ripraptor-updating}"', heal)
         self.assertIn("rm -f /run/ripraptor-updating;", TRAP)
 

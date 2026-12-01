@@ -1267,6 +1267,13 @@ class Worker:
         self.last_beat = now
         sd_notify("WATCHDOG=1")
 
+    def alive(self):
+        """Between the steps of long work on the main loop (the page lists, warming.warm_pages): tell systemd the loop
+        is still moving, so a build of many lists on busy processors is not taken for a hang. Only the watchdog's ping:
+        the heartbeat in the database waits for the next turn. A single step that hangs for WatchdogSec still has the
+        reader restarted."""
+        sd_notify("WATCHDOG=1")
+
     def check_deadlines(self, now):
         with self.lock:
             late = [job for job in self.running.values() if now > job.deadline]
@@ -1544,7 +1551,7 @@ class Worker:
             if looked_lately and hard == self.warm_forced and not warming.missing():
                 return
             with self.spent(LISTS):
-                warming.warm_pages(patient=self.held_since is not None)
+                warming.warm_pages(patient=self.held_since is not None, progress=self.alive)
             self.last_warm, self.warm_forced = now, hard
         except Exception:  # noqa: BLE001 - tried again on the next turn
             logger.exception("Could not build the cached page lists")

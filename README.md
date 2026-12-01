@@ -3627,10 +3627,27 @@ running is started, and the import log says so ("heal: the background reader
 was not running (inactive); started it"). It depends on neither the update,
 the site nor the reader's code. It leaves the reader alone while it is
 running or systemd is already starting it, while an update is under way
-(`install.sh` touches `/run/ripraptor-updating` when it stops the reader and
-removes it on the way out; a mark over 20 minutes old is an update that died
-and no longer counts), and when the reader was switched off for good. So the
-longest an update can leave it stopped is about 25 minutes.
+(`install.sh` touches `/run/ripraptor-updating` when it stops the reader,
+again every half minute while it is still running, and removes it on the way
+out; a mark over 3 minutes old is an update that died and no longer counts),
+and when the reader was switched off for good. So an update killed outright
+leaves it stopped for about 8 minutes at most. Until 1 Dec 2026 the check
+waited 20 minutes for a mark, and two updates killed that day each left the
+reader stopped for 25.
+
+**The watchdog and the main loop.** The reader tells systemd it is alive from
+its main loop (`WatchdogSec=180`), and that loop also builds the cached page
+lists (`keep_pages_warm`, every half minute when due). On 1 Dec 2026 the
+live reader had been restarted by its watchdog 41 times and prices were 6 to
+20 hours old: the compact layout's numbers and set lists (`compact.warm`) were
+built again at every look, two passes over the whole catalogue's prices and
+one for each game, whether due or not. They are now built only once the last
+build is `RIPRAPTOR_LIST_REBUILD_SECONDS` old (the page cache's time while the
+processors are busy) or a copy is missing, and `warm_pages` tells systemd the
+loop is moving after each list and page it builds (`progress`, the reader's
+`alive`), so a long build on busy processors is not taken for a hang. A
+single step that truly hangs for three minutes still has the reader
+restarted.
 
 - Every step `install.sh` runs while the reader is stopped has a time limit
   (`$STEP`, 15 minutes): one that hangs is ended, which ends the script and

@@ -229,13 +229,18 @@ site .venv/bin/python manage.py migrate -v0
 # its old code never meets the new address (it is started again at the end). The old pages send visitors on.
 # The reader's safety net (deploy/heal.sh), in place before the reader is stopped: root's cron starts the reader within
 # five minutes whenever it is found not running, whatever became of this script. It holds off only while the mark
-# below is fresh (20 minutes), so an update that hangs or is killed outright (which no trap survives) costs 25 minutes
-# of reading at most, not a night. On 21 Nov 2026 the reader stayed stopped from 18:15 until the owner looked the
+# below is fresh (kept so every half minute while this script runs), so an update that hangs or is killed outright
+# (which no trap survives) costs a few minutes of reading at most, not a night. On 21 Nov 2026 the reader stayed stopped from 18:15 until the owner looked the
 # next morning: "This needs to self heal or recover or not break as much".
 install -m 755 deploy/heal.sh /usr/local/sbin/ripraptor-heal
 printf '%s\n' 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' '*/5 * * * * root /usr/local/sbin/ripraptor-heal' > /etc/cron.d/ripraptor-heal
 chmod 644 /etc/cron.d/ripraptor-heal
 touch /run/ripraptor-updating
+# While this script lives the mark is kept fresh, and the safety net holds off only while it is a few minutes old
+# (heal.sh HOLD_MINUTES): an update killed outright, which no trap survives, now costs a few minutes of reading, not
+# twenty. On 1 Dec 2026 two updates in a row ended that way and the reader was stopped for 25 minutes each time.
+UPDATE_PID=$$
+( while kill -0 "$UPDATE_PID" 2>/dev/null && [ -e /run/ripraptor-updating ]; do touch /run/ripraptor-updating; sleep 30; done ) </dev/null >/dev/null 2>&1 &
 systemctl stop ripraptor-worker 2>/dev/null || true
 # Whatever ends this script from here (a step that fails, the console closed or reconnected, Ctrl+C), the reader
 # starts again on the way out: it is only started at the very end otherwise. On 18 Nov 2026 an update cut short

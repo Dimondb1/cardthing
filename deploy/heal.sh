@@ -10,15 +10,16 @@
 #
 # It leaves the reader alone when:
 # - it is running, or systemd is already starting or stopping it;
-# - an update is in progress: install.sh touches $MARK when it stops the reader and removes it on the way out. A mark
-#   older than HOLD_MINUTES is an update that died, and no longer counts;
+# - an update is in progress: install.sh touches $MARK when it stops the reader, every half minute while it runs, and
+#   removes it on the way out. A mark older than HOLD_MINUTES is an update that died, and no longer counts (it was 20
+#   minutes until 1 Dec 2026, when two updates killed outright each left the reader stopped for 25);
 # - it was switched off for good (systemctl disable --now ripraptor-worker), the way to keep it stopped.
 # Pause all on the Crawl health page stops its reads while it keeps running, and is not this check's business.
 set -u
 UNIT="${RIPRAPTOR_HEAL_UNIT:-ripraptor-worker}"
 MARK="${RIPRAPTOR_HEAL_MARK:-/run/ripraptor-updating}"
 LOG="${RIPRAPTOR_HEAL_LOG:-/var/log/ripraptor-import.log}"
-HOLD_MINUTES="${RIPRAPTOR_HEAL_HOLD_MINUTES:-20}"
+HOLD_MINUTES="${RIPRAPTOR_HEAL_HOLD_MINUTES:-3}"
 
 state="$(systemctl show "$UNIT" -p ActiveState --value 2>/dev/null || true)"
 case "$state" in

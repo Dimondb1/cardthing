@@ -311,7 +311,7 @@ class WorkerWarmingTests(Catalogue):
         now = timezone.now()
         with mock.patch.object(warming, "warm_pages", wraps=warming.warm_pages) as warm:
             reader.keep_pages_warm(now)
-            self.assertEqual(warm.call_args_list, [mock.call(patient=False)])
+            self.assertEqual(warm.call_args_list, [mock.call(patient=False, progress=reader.alive)])
             self.assertEqual(warming.missing(), [])
             # Nothing cleared and looked a moment ago: a turn costs one small cache read.
             reader.keep_pages_warm(now + timedelta(seconds=5))
@@ -338,7 +338,7 @@ class WorkerWarmingTests(Catalogue):
         reader.held_since = now   # the processors are over the crawler settings' hold figure
         with mock.patch.object(warming, "warm_pages", wraps=warming.warm_pages) as warm:
             reader.keep_pages_warm(now + worker.WARM_CHECK)
-        self.assertEqual(warm.call_args_list, [mock.call(patient=True)])
+        self.assertEqual(warm.call_args_list, [mock.call(patient=True, progress=reader.alive)])
         self.assertEqual(listcache.entry(signals.HOME_CACHE_KEY).built_at, built)   # the job's clear waits
         reader.held_since = None
         reader.keep_pages_warm(now + worker.WARM_CHECK * 2)

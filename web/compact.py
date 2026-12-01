@@ -505,15 +505,34 @@ def set_page(request, product_set, extra, answer):
     })
 
 
-def warm(games):
+def warm(games, patient=False, progress=None):
     """Build the compact layout's numbers and set lists again, for warm_pages: only while the layout is on and pages
-    are kept. Returns whether it built them."""
+    are kept, and only when they are due: once the last build is RIPRAPTOR_LIST_REBUILD_SECONDS old (the page
+    cache's own time while the processors are busy, ``patient``), or a copy is missing (an update, the owner's edit,
+    a new game). The reader looks every half minute (catalogue/worker.py WARM_CHECK), and this once built them at
+    every look: two passes over the whole catalogue's prices and one for each game, on the loop that tells systemd
+    the reader is alive. On 1 Dec 2026 the live reader had been restarted by its watchdog 41 times and prices were
+    hours old. ``progress`` is called after each game, so a long build still tells the watchdog it is moving.
+    Returns whether it built them."""
+    import time
+
+    from django.conf import settings
+
     from . import look
 
     if not look.compact_on() or pagecache.seconds() <= 0:
+        return False
+    built_key = pagecache.key_for("compact/built")
+    built = cache.get(built_key)
+    wait = pagecache.seconds() if patient else min(settings.RIPRAPTOR_LIST_REBUILD_SECONDS, pagecache.seconds())
+    missing = any(peek(name) is None for name in ["numbers", "wanted-sets"] + [f"sets/{game.pk}" for game in games])
+    if built is not None and time.time() - built < wait and not missing:
         return False
     numbers(fresh=True)
     wanted_sets(fresh=True)
     for game in games:
         game_sets(game, fresh=True)
+        if progress is not None:
+            progress()
+    cache.set(built_key, time.time(), pagecache.seconds() * 2)
     return True

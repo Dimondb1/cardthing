@@ -68,14 +68,15 @@ def due(games=None, patient=False):
             + [f"page:{path}" for path in pagecache.warm_paths(games) if not pagecache.has(path)])
 
 
-def warm_pages(fresh=False, only=None, patient=False):
+def warm_pages(fresh=False, only=None, patient=False, progress=None):
     """Build the cached lists the main pages read, in place, and return {list name: seconds taken}.
 
     Without ``fresh`` only the lists that are due are built (a list already fresh costs a cache read); with
     it every list is built again. ``only`` narrows that to the keys given (warming.missing(), say). The coming
     soon sets go first: the home page's Coming soon rows are made from them. A list another process is
     building just then is left to it. ``patient`` (the reader while the processors are busy) builds only what
-    cannot wait (listcache.entry_due).
+    cannot wait (listcache.entry_due). ``progress``, when given, is called after each list and page built: the
+    reader builds them on the loop that tells systemd it is alive, and a long build must not look like a hang.
     """
     from catalogue.signals import (
         BEST_CACHE_KEY, COMING_SOON_CACHE_KEY, DEALS_CACHE_KEY, HOME_CACHE_KEY, HOME_DROPS_CACHE_KEY, NEW_CACHE_KEY,
@@ -107,6 +108,8 @@ def warm_pages(fresh=False, only=None, patient=False):
         started = time.monotonic()
         build()
         took[name] = time.monotonic() - started
+        if progress is not None:
+            progress()
     # The count of shops under the home page's headline, so no visitor counts them either (one query when due).
     from catalogue.pricing import shops_compared
 
@@ -123,7 +126,7 @@ def warm_pages(fresh=False, only=None, patient=False):
     from web import compact
 
     started = time.monotonic()
-    if compact.warm(games):
+    if compact.warm(games, patient=patient, progress=progress):
         took["compact"] = time.monotonic() - started
     # Each game's own page, built whole and kept (web.pagecache), so the tap from the home page never waits; and the
     # Black Friday hub while its season shows.
@@ -152,6 +155,8 @@ def warm_pages(fresh=False, only=None, patient=False):
             black_friday.shared(fresh=True)
         pagecache.warm(path)
         took[f"page: {path}"] = time.monotonic() - started
+        if progress is not None:
+            progress()
     return took
 
 

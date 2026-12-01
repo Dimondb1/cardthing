@@ -4,11 +4,13 @@ much as possible please do this a version I can turn on and off in admin"."""
 
 import re
 from datetime import date
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from catalogue.models import Listing, Product, SiteLook
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
@@ -316,6 +318,48 @@ class DeskTests(CompactCase):
         self.assertEqual(navigation.games(), [])
         warming.warm_pages()
         self.assertEqual([game["slug"] for game in navigation.games()], ["pokemon"])
+
+    @override_settings(RIPRAPTOR_PAGE_CACHE_SECONDS=300, RIPRAPTOR_LIST_REBUILD_SECONDS=120)
+    def test_the_lists_are_built_again_only_when_due(self):
+        """1 Dec 2026: the reader looks every half minute and built these at every look, two passes over the whole
+        catalogue's prices and one a game, on the loop that tells systemd it is alive: its watchdog restarted it 41
+        times and prices were hours old."""
+        cache.clear()
+        switch()
+        look.remember()
+        games = [self.pokemon]
+        steps = []
+        clock = [1_000_000.0]
+        with mock.patch("time.time", side_effect=lambda: clock[0]):
+            self.assertTrue(compact.warm(games, progress=lambda: steps.append(1)))
+            self.assertEqual(len(steps), len(games))   # the watchdog hears after each game
+            clock[0] += 30
+            self.assertFalse(compact.warm(games))       # the next look, half a minute on: nothing to build
+            clock[0] += 91
+            self.assertTrue(compact.warm(games))        # two minutes on: built again
+            clock[0] += 121
+            self.assertFalse(compact.warm(games, patient=True))   # processors busy: the page cache's own time
+            clock[0] += 180
+            self.assertTrue(compact.warm(games, patient=True))
+            # A copy gone (an update, a new game): built at the next look whatever the clock says.
+            cache.delete(compact.pagecache.key_for(f"compact/sets/{self.pokemon.pk}"))
+            self.assertTrue(compact.warm(games))
+
+    def test_the_page_lists_tell_the_reader_they_are_moving(self):
+        from catalogue import worker
+        from web import warming
+
+        cache.clear()
+        calls = []
+        warming.warm_pages(progress=lambda: calls.append(1))
+        self.assertGreater(len(calls), 3)   # after each list built
+        # The reader passes its watchdog ping, which needs no database.
+        reader = worker.Worker(warm=True)
+        with mock.patch.object(warming, "warm_pages") as warm, mock.patch.object(worker, "sd_notify") as notify:
+            reader.keep_pages_warm(timezone.now())
+            self.assertEqual(warm.call_args.kwargs["progress"], reader.alive)
+            reader.alive()
+            notify.assert_called_once_with("WATCHDOG=1")
 
     def test_phone_parts_are_unchanged_and_desktop_parts_hidden_below_64rem(self):
         text = static_text("css/site.css")

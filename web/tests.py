@@ -1186,8 +1186,16 @@ class HomeScreenTests(PageTestCase):
         self.assertIn('const notNow = () => { set(STATE, `not-now:${today}`); hide(); note("dismissed"); };', script)
         self.assertIn("/^not-now:(\\d{4}-\\d{2}-\\d{2})$/", script)
         self.assertNotIn('"done"', script.split("function offer()")[1])
-        # The card asks by itself only on a phone after a few pages; the link is there wherever the site can be added.
-        self.assertIn('pages >= ASK_AFTER && matchMedia("(max-width: 47.99rem)").matches && !installed() && !waiting()', script)
+        # The card asks by itself only on a phone, once the visitor has shown interest (a save, the list, an alert
+        # or a shop: site.js notes it; a review, 1 Dec 2026); the link is there wherever the site can be added.
+        self.assertIn('keen && matchMedia("(max-width: 47.99rem)").matches && !installed() && !waiting()', script)
+        self.assertIn('const keen = !!get(KEEN);', script)
+        site = open(finders.find("js/site.js"), encoding="utf-8").read()
+        block = site[site.index("// Interest, for the cards"):site.index("// Light or dark (tokens.css")]
+        self.assertIn('const KEEN = "ripraptor.keen";', block)
+        self.assertIn("""event.target.closest('a[href^="/go/"], [data-watch], [data-deck-save]')""", block)
+        self.assertIn('event.target.closest("[data-list-form], .alert-box__form")', block)
+        self.assertIn("window.ripKeen", open(finders.find("js/deck.js"), encoding="utf-8").read())
         self.assertIn("if (link) link.hidden = false;\n    if (due()) show(false);", script)
         self.assertIn('link.addEventListener("click", () => show(true));', script)   # an iPhone: the card with the Share steps
         self.assertIn('if (link) link.addEventListener("click", ask);', script)        # Android and computers: Chrome's question

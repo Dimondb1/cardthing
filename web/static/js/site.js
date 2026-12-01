@@ -489,6 +489,24 @@ document.addEventListener("ripraptor:content", (event) => {
   document.querySelectorAll("[data-list-count]").forEach((el) => { el.textContent = count > 0 ? `(${count})` : ""; });
 })();
 
+// Interest, for the cards that ask something of the visitor (install.js, refer-card.js): a review, 1 Dec 2026, asked
+// to "delay PWA and referral banners until after a high-intent action", and the owner agreed. This browser notes the
+// day of the first such action, saving a product, adding one to the shopping list, asking for an alert or going to a
+// shop, and the cards wait until it has. It never leaves the browser.
+{
+  const KEEN = "ripraptor.keen";
+  const keen = () => {
+    try { if (!localStorage.getItem(KEEN)) localStorage.setItem(KEEN, new Date().toISOString().slice(0, 10)); } catch (e) { /* storage blocked: the cards never ask */ }
+  };
+  document.addEventListener("click", (event) => {
+    if (event.target.closest('a[href^="/go/"], [data-watch], [data-deck-save]')) keen();
+  });
+  document.addEventListener("submit", (event) => {
+    if (event.target.closest("[data-list-form], .alert-box__form")) keen();
+  });
+  window.ripKeen = keen;
+}
+
 // Light or dark (tokens.css, Dark mode). The page follows the device by itself; this shows the choice in the footer
 // and keeps it in this browser (ripraptor.theme), where the small script in the head reads it before the first
 // paint. A phone's header has one button that turns the page to the other look (header.html): site.css shows the

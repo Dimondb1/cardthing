@@ -1,5 +1,7 @@
-// Offer the site for the phone's home screen. The card asks on a phone after a few pages; a Get the app link in the
-// footer is there whenever the site can be added and is not already, on any screen. Each step is counted in
+// Offer the site for the phone's home screen. The card asks on a phone once the visitor has shown interest, saving a
+// product, adding one to the list, asking for an alert or going to a shop (ripraptor.keen, site.js; a review, 1 Dec
+// 2026: "delay PWA and referral banners until after a high-intent action"), on a page after that; a Get the app link
+// in the footer is there whenever the site can be added and is not already, on any screen. Each step is counted in
 // Insights with no record of who.
 //
 // What this browser remembers (ripraptor.install): "installed" once the site has been opened from its icon or added,
@@ -16,8 +18,7 @@ function offer() {
   const link = document.querySelector("[data-install-open]");
   if (!card) return;
   const STATE = "ripraptor.install";
-  const VISITS = "ripraptor.pages";     // pages seen in this browser, so the first page is never interrupted
-  const ASK_AFTER = 3;
+  const KEEN = "ripraptor.keen";        // the day of the visitor's first save, list, alert or shop (site.js)
   const WAIT_DAYS = 30;
   const get = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
   const set = (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* private mode */ } };
@@ -43,9 +44,9 @@ function offer() {
     const since = /^not-now:(\d{4}-\d{2}-\d{2})$/.exec(get(STATE) || "");
     return !!since && Date.now() - Date.parse(since[1]) < WAIT_DAYS * 86400000;
   };
-  const pages = (parseInt(get(VISITS), 10) || 0) + 1;
-  set(VISITS, String(pages));
-  const due = () => pages >= ASK_AFTER && matchMedia("(max-width: 47.99rem)").matches && !installed() && !waiting();
+  // Read once, as the page opens: interest shown on this page is asked about on a later one, never in its middle.
+  const keen = !!get(KEEN);
+  const due = () => keen && matchMedia("(max-width: 47.99rem)").matches && !installed() && !waiting();
 
   const hide = () => { card.classList.remove("is-shown"); card.hidden = true; };
   const added = () => { set(STATE, "installed"); hide(); if (link) link.hidden = true; note("added"); };

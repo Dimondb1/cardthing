@@ -1114,9 +1114,10 @@ class ReferCardTests(ReferTestCase):
             if "localStorage." in line or "sessionStorage." in line or "[name].getItem" in line:
                 with self.subTest(line=line.strip()):
                     self.assertIn("try {", line)
-        self.assertIn("const CHANCE = 0.2;", script)
-        self.assertIn("if (pages < 2 ||", script)          # never the first page
-        self.assertIn("get(SHOWN) === today()", script)    # at most once a day
+        # Only once the visitor has shown interest (site.js notes the day; a review, 1 Dec 2026), at most once a day.
+        self.assertIn('const KEEN = "ripraptor.keen";', script)
+        self.assertIn("if (!get(KEEN) || get(SHOWN) === today()) return;", script)
+        self.assertNotIn("Math.random", script)
         self.assertIn('[data-consent]:not([hidden]), [data-install]:not([hidden])', script)
         self.assertIn('e.key === "Escape"', script)
         self.assertNotIn(".focus()", script.split("const show")[1].split("const onScroll")[0])   # focus never stolen

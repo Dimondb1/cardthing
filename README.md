@@ -6292,9 +6292,10 @@ drawn one.
 
 **The refer a friend card.** While the offer is advertised, a small card ("Raptors save in packs.", the keyring
 picture, Get my link and No thanks) now and then invites visitors to refer a friend
-(`web/static/js/refer-card.js`, `web/templates/web/includes/refer_card.html`). It never shows on a browser's
-first page, then on about one page in five, at most once a day, after 8 seconds or once the visitor has scrolled
-halfway. It waits while the analytics or home screen card is up, and the home screen card waits for it. No
+(`web/static/js/refer-card.js`, `web/templates/web/includes/refer_card.html`). It shows only once the visitor
+has shown interest (saved a product, added one to the shopping list, asked for an alert or gone to a shop; the
+browser notes the day as `ripraptor.keen`, `site.js`; a review, 1 Dec 2026), on a page after that, at most once a
+day, after 8 seconds or once the visitor has scrolled halfway. It waits while the analytics or home screen card is up, and the home screen card waits for it. No
 thanks hides it for good in that browser, and so does reaching the "Check your inbox" or share page; Escape
 hides it for that page only. It never shows on `/refer/`, `/r/` links, the private links, product pages (on a phone it
 would cover the buy box), the swipe page, the contact, list your shop and alert forms, admin or error pages (`NO_REFER_CARD` in
@@ -7078,8 +7079,12 @@ no push. Opened as an app, the site registers a small service worker that
 keeps only the offline page (see "Android app on Google Play"); a browser
 tab has none.
 
-On a phone, after the third page in that browser, a small card offers to
-add the site to the home screen (`web/static/js/install.js`). Android
+On a phone, once the visitor has shown interest (saved a product, added
+one to the shopping list, asked for an alert or gone to a shop;
+`ripraptor.keen`, noted by `site.js`), on a page after that, a small card
+offers to add the site to the home screen (`web/static/js/install.js`). A
+review, 1 Dec 2026, asked to "delay PWA and referral banners until after a
+high-intent action", and the owner agreed. Android
 Chrome supplies its install prompt; iPhone Safari has none, so there the
 card explains Share, then Add to Home Screen. **Get the app** in the footer
 offers the same whenever the site can be added and is not already, on any

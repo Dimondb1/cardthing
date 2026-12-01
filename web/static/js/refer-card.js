@@ -1,14 +1,15 @@
-// The refer a friend card: now and then, while the keyring offer is open, a small card invites the visitor to
-// refer a friend. Never on a browser's first page, on about one page in five after that, at most once a day,
-// and only after a few seconds or once the visitor has scrolled halfway. "No thanks" means never again in this
+// The refer a friend card: while the keyring offer is open, a small card invites the visitor to refer a friend. Only
+// once the visitor has shown interest, saving a product, adding one to the list, asking for an alert or going to a
+// shop (ripraptor.keen, site.js; a review, 1 Dec 2026: "delay PWA and referral banners until after a high-intent
+// action"), on a page after that, at most once a day, and only after a few seconds or once the visitor has scrolled
+// halfway. "No thanks" means never again in this
 // browser, and so does asking for a link (the pages after the form load this file with data-refer-asked).
 // One card at a time: it waits while the analytics or home screen card is up. Nothing here talks to the server.
 // Without JavaScript the card never shows and the footer link is still there.
 (() => {
   const DONE = "ripraptor.refer";          // "done" once dismissed or once a link was asked for
-  const PAGES = "ripraptor.refer.pages";   // pages seen with the card on offer, so the first is never interrupted
+  const KEEN = "ripraptor.keen";           // the day of the visitor's first save, list, alert or shop (site.js)
   const SHOWN = "ripraptor.refer.shown";   // the day it last showed, so at most once a day
-  const CHANCE = 0.2;
   const DELAY = 8000;
   const get = (key) => {
     for (const name of ["localStorage", "sessionStorage"]) {
@@ -30,9 +31,8 @@
   const card = document.querySelector("[data-refer-card]");
   if (!card || get(DONE) === "done") return;
 
-  let pages = 0;
-  try { pages = (parseInt(localStorage.getItem(PAGES), 10) || 0) + 1; localStorage.setItem(PAGES, String(Math.min(pages, 99))); } catch (e) { return; }
-  if (pages < 2 || get(SHOWN) === today() || Math.random() >= CHANCE) return;
+  // Read once, as the page opens: interest shown on this page is asked about on a later one.
+  if (!get(KEEN) || get(SHOWN) === today()) return;
 
   const other = () => document.querySelector("[data-consent]:not([hidden]), [data-install]:not([hidden])");
   const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) hide(); };

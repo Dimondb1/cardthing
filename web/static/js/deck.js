@@ -283,6 +283,7 @@
     setTimeout(gone, ms + 100);
     seen.add(item.id); store(SEEN, [...seen].slice(-500));
     if (dir > 0 && !saved.some((s) => s.id === item.id)) { saved.push(item); store(STORE, saved); renderSaved(); }
+    if (dir > 0 && window.ripKeen) window.ripKeen();   // interest, for the cards that wait for it (site.js)
     if (hint) hint.hidden = true;
     render();
   }

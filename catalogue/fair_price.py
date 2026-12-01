@@ -371,11 +371,11 @@ class RRPLine:
     side: str = ""               # "under", "over", "at", or "" when not said
 
 
-def rrp_line(product, price, pays_commission=False):
+def rrp_line(product, price):
     """The RRPLine for ``product`` at ``price``, the item price of the cheapest offer the page shows without its
     delivery (an RRP never includes postage: the owner, 16 Nov 2026, of "£4.69 over RRP" on a £4.29 pack at £5.99
-    with £2.99 delivery), or None without an RRP. As with the Price check, nothing calls a price over the RRP beside
-    a shop that pays a commission: the RRP is shown and the gap left off."""
+    with £2.99 delivery), or None without an RRP. Under, at or over, whichever shop it is (the owner, 1 Dec 2026:
+    "Show it for every shop")."""
     source = product.rrp_from
     if source is None:
         return None
@@ -384,8 +384,6 @@ def rrp_line(product, price, pays_commission=False):
     if price is None:
         return line
     gap = (price - rrp).quantize(Decimal("0.01"))
-    if gap > 0 and pays_commission:
-        return line
     line.gap, line.side = abs(gap), "over" if gap > 0 else "under" if gap < 0 else "at"
     return line
 

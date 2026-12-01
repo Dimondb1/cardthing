@@ -2086,7 +2086,7 @@ ENTRIES = [
           "is below it.", placeholders=("amount",)),
     Entry("product.rrp.over", T, "Price over the RRP", "{amount} over RRP (excl. delivery)",
           "In red beside the RRP, after an up arrow, when the cheapest offer's item price, without its delivery, is "
-          "above it. Left off beside a shop that pays a commission.", placeholders=("amount",)),
+          "above it, whichever shop it is.", placeholders=("amount",)),
     Entry("product.rrp.at", T, "Price at the RRP", "At RRP (excl. delivery)",
           "Beside the RRP, when the cheapest offer's item price, without its delivery, is the RRP."),
     Entry(
@@ -3063,8 +3063,8 @@ ENTRIES = [
         "The Rip's Deals row on the home page is different: it favours deals at "
         "retailers that pay us a commission. Every deal in it is still a genuine low "
         "price or saving.\n\n"
-        "The Price check's High price warning is not shown when the cheapest price is at a "
-        "retailer that pays us a commission. Every shop's price is still listed, cheapest first.",
+        "The Price check rates the cheapest price the same way whether or not the retailer pays us a "
+        "commission, High price included.",
         "Affiliate disclosure on the how it works page.",
         legal=True,
     ),

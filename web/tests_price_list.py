@@ -86,15 +86,16 @@ class PriceListTests(Base):
                       .content.decode())
         self.assertEqual(len(self.page(self.url, type="tin").context["rows"]), 2)
 
-    def test_never_high_price_beside_a_shop_that_pays_a_commission(self):
+    def test_high_price_whether_or_not_the_shop_pays_a_commission(self):
+        # The owner, 1 Dec 2026: "Show it for every shop".
         paid = make_retailer("Kestrel Cards", affiliate_url_template="https://track.example/?u={url}")
         self.product("paid-box", "75.00", ["60.00"] * 20, shop=paid)
         self.product("plain-box", "75.00", ["60.00"] * 20)
         self.bands()
         rows = {row.slug: row for row in self.page(self.url).context["rows"]}
-        self.assertIsNone(rows["paid-box"].check)
+        self.assertEqual(rows["paid-box"].check.key, "high")
         self.assertEqual(rows["plain-box"].check.key, "high")
-        self.assertEqual(rows["paid-box"].usual, Decimal("60.00"))   # the figure is still given
+        self.assertEqual(rows["paid-box"].usual, Decimal("60.00"))
 
     def test_the_index_lists_the_games_with_a_list_and_an_unknown_game_is_not_found(self):
         html = self.page(reverse("web:prices")).content.decode()

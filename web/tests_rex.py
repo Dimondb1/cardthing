@@ -59,25 +59,23 @@ class ProductPageTests(RexTestCase):
         self.assertNotIn("fair__rex", html)
         self.assertIn("fair__dot", html)
 
-    def test_never_beside_a_shop_that_pays_a_commission(self):
+    def test_also_beside_a_shop_that_pays_a_commission(self):
+        """The owner, 1 Dec 2026, after a review said leaving High price off beside such shops "undermines user
+        trust": "Show it for every shop"."""
         self.shop.affiliate_url_template = AFFILIATE
         self.shop.save()
         html = self.page()
-        # The whole Price check is left off, not softened: no chip, no sheet, no other verdict.
-        self.assertNotIn('class="fair fair--', html)
-        self.assertNotIn('id="fair-sheet"', html)
-        self.assertNotIn("High price", html)
-        # The other shop's price still shows, and a fair price at the paying shop still gets its check.
+        self.assertIn('class="fair fair--high"', html)
+        self.assertIn('id="fair-sheet"', html)
         self.assertIn("Quay Cards", html)
-        self.cheapest.price = Decimal("100.00")
-        self.cheapest.save()
-        self.assertIn('class="fair fair--fair"', self.page())
 
-    def test_the_terms_and_how_it_works_pages_say_so(self):
+    def test_the_how_it_works_page_says_every_shop_is_rated_alike(self):
+        html = self.client.get(reverse("web:about")).content.decode()
+        self.assertIn("The Price check rates the cheapest price the same way whether or not the retailer pays us a "
+                      "commission, High price included.", html)
         for name in ("web:terms", "web:about"):
             with self.subTest(name):
-                self.assertContains(self.client.get(reverse(name)), "High price warning is not shown when the cheapest "
-                                    "price is at a retailer that pays us a commission.")
+                self.assertNotContains(self.client.get(reverse(name)), "High price warning is not shown")
 
 
 class CardTests(RexTestCase):
@@ -94,18 +92,12 @@ class CardTests(RexTestCase):
         self.assertIn('<span class="fair__rex"></span>', chip)
         self.assertNotIn("<svg", chip)
 
-    def test_not_when_the_card_leads_with_a_shop_that_pays(self):
+    def test_also_when_the_card_leads_with_a_shop_that_pays(self):
         self.shop.affiliate_url_template = AFFILIATE
         self.shop.save()
-        html = self.cards()
-        self.assertNotIn("fair--high", html)
-        self.assertNotIn("fair__rex", html)
-        # Led by the other shop instead (it is cheaper now), the chip is back.
-        self.cheapest.price = Decimal("140.00")
-        self.cheapest.save()
         self.assertIn("fair--high", self.cards())
 
-    def test_card_check_reads_the_leading_offer(self):
+    def test_card_check_is_the_stored_one_whoever_leads(self):
         from catalogue.models import Product
         from catalogue.offers import buyable_prefetch
 
@@ -114,8 +106,7 @@ class CardTests(RexTestCase):
         self.shop.affiliate_url_template = AFFILIATE
         self.shop.save()
         product = Product.objects.prefetch_related(buyable_prefetch()).get(pk=self.product.pk)
-        self.assertIsNone(product.card_check)
-        self.assertIsNone(Product.objects.get(pk=self.product.pk).card_check.key if False else None)
+        self.assertEqual(product.card_check.key, "high")
 
 
 class ArtworkTests(TestCase):

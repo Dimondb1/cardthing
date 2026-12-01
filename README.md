@@ -1714,8 +1714,7 @@ we need to."
   prices taken out. He never calls a shop, seller or listing a scam, fake
   or a scalper, and never says a purchase is safe: with no signs he says
   nothing we check looks wrong and to check the listing. This applies to
-  eBay listings too, though the Price check chip never says High price
-  beside a shop that pays a commission: the shopper asked. The owner, 12
+  eBay listings too. The owner, 12
   Nov 2026: "Can ask rip check if the product is a scam or likely to be a
   scalper ... Is the product a real produxt is the listing name dodgy?".
 - Is it good value? always has an answer. With the page's Price check he
@@ -2217,8 +2216,8 @@ heading and the title, never the address, and a name that then equals
 another product's is merged with Undo.
 
 **RRPs.** A product page shows the RRP under the cheapest price, with how far
-the price is under it (green) or over it (red; left off beside a shop that pays
-a commission): yours from Django Admin first, then the one two UK shops agree
+the price is under it (green) or over it (red), whichever shop it is: yours
+from Django Admin first, then the one two UK shops agree
 on, then one Claude found (`catalogue/rrp_finder.py`, `Product.found_rrp`).
 Cron runs `find_rrps` daily at 7:15 on its own lock, only while Claude can act.
 It asks about up to 20 English products a UK shop sells now that have no RRP,
@@ -3011,9 +3010,8 @@ check's verdict but are never shown as the usual price.
   record (`price_basis` record or both, kept hourly by `refresh_bands`): the
   usual UK price, today's cheapest delivered price, the Price check chip and
   the RRP, newest set first, by kind with `?type=`, 100 a page, with when
-  today's prices were checked and how the figure is worked out. It never says
-  High price beside a shop that pays a commission, as product pages and
-  cards do not. A table from a tablet up, labelled blocks on a phone. One
+  today's prices were checked and how the figure is worked out. The chip is
+  the same whichever shop is cheapest. A table from a tablet up, labelled blocks on a phone. One
   query for the rows and one for the count, however many products.
 - `/prices/` lists the games with a list. Both are in the sitemap and the
   footer links to them as "Usual UK prices".
@@ -5357,11 +5355,11 @@ up to a year back and not counting today:
 A High price chip carries Rip off Rex, the owner's own character
 (`web/static/img/rex-small.svg` on the chips, `rex.svg` on the Price check
 sheet), drawn through a mask in the chip's ink like every other icon on
-the site, in place of the arrows. It is never shown beside a shop that
-pays a commission (an affiliate link, eBay or Amazon), at the owner's
-request: the Price check is left off the page rather than softened, on the
-product page (`web.views.product_detail`) and on a card led by that shop
-(`Product.card_check`), and the Terms page says so.
+the site, in place of the arrows. It shows the same whether or not the
+cheapest shop pays a commission (an affiliate link, eBay or Amazon): until
+1 Dec 2026 it was left off beside such a shop, at the owner's request, and a
+review that said this "undermines user trust" led the owner to choose "Show
+it for every shop". The how it works page says so.
 
 - No price check shows until a product has 14 days of prices before today,
   or when the cheapest shop's delivery cost is unknown. Nothing is guessed.
@@ -6088,8 +6086,8 @@ counts it, and the dashboard marks it.
 **Live price cards** name no shop and have no buy button: the cheapest
 delivered price now at a UK shop we track (in stock first, eBay, Amazon and
 doubtful prices left out), how many have it in stock, when the prices were
-checked, the stored Price check chip (never High price beside a shop that
-pays a commission, as everywhere), Compare prices to the product page, and
+checked, the stored Price check chip (the same whichever shop it is, as
+everywhere), Compare prices to the product page, and
 Watch the price to its price alert (its back in stock alert when sold out),
 the strongest reason for a parent reading in November to come back.
 All the cards on a guide cost two queries, however many.

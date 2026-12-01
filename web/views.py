@@ -1978,10 +1978,8 @@ def price_check(product, listings, cheapest, today):
                     and listing.retailer.source_type not in pricing.MARKETPLACES})
     fair = (fair_price.verdict(product, cheapest.delivered_price, today, shops=uk_shops, item_price=cheapest.price)
             if cheapest and cheapest.delivery_known and cheapest.sanity != Listing.Sanity.DOUBTFUL else None)
-    # The owner: never "High price" beside a shop that pays a commission, whatever the price. The check is left
-    # off, not softened, so nothing on the page calls the price better than it is; the Terms page says so.
-    if fair is not None and fair.band == fair_price.HIGH_PRICE and cheapest.retailer.pays_commission:
-        fair = None
+    # The same for every shop, whether or not it pays a commission (the owner, 1 Dec 2026, after a review said
+    # leaving High price off beside such shops "undermines user trust": "Show it for every shop").
     # Its lowest counts today too, as the price history does, so the two name the same day: today at or under the
     # record's lowest is the lowest, today. A review, 13 Nov 2026: "The page gives two different dates for the
     # £99.99 low: 12 Nov in the price check and 13 Nov in the price history".
@@ -2245,7 +2243,7 @@ def product_detail(request, slug):
             "cards_total": cards_total(product),
             # The RRP under the price, where one is known, and how far the cheapest offer's item price is from it:
             # an RRP never includes delivery.
-            "rrp_line": fair_price.rrp_line(product, cheapest.price, cheapest.retailer.pays_commission)
+            "rrp_line": fair_price.rrp_line(product, cheapest.price)
             if cheapest else None,
             "shop_count": shop_count,
             "summary": summary,

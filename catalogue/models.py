@@ -501,15 +501,11 @@ class Product(models.Model):
     @property
     def card_check(self):
         """The Price check a product card shows: the stored one, unless the card leads with another price than the
-        one it was worked out on (web.views.in_stock_offers marks that ``narrowed``), and never "High price" beside
-        a shop that pays a commission (the owner's rule, as on the product page)."""
+        one it was worked out on (web.views.in_stock_offers marks that ``narrowed``). The same for every shop, whether
+        or not it pays a commission, as on the product page."""
         if getattr(self, "narrowed", False):
             return None
-        check = self.price_check
-        offers = getattr(self, "offers", None)
-        if check is not None and check.key == "high" and offers and offers[0].retailer.pays_commission:
-            return None
-        return check
+        return self.price_check
 
     @property
     def language_name(self):

@@ -102,11 +102,7 @@ def price_cards(product_ids, store=None):
         found[product.pk] = product
     checks = fair_price.verdicts(list(found.values()), prices)
     for product in found.values():
-        check = product.guide_fair = checks.get(product.pk)
-        # As everywhere: never "High price" beside a shop that pays a commission.
-        if check is not None and check.key == "high" and product.guide_offer.retailer.pays_commission:
-            check = None
-        product.guide_check = check
+        check = product.guide_fair = product.guide_check = checks.get(product.pk)
         product.guide_why = why_line(store, check, prices[product.pk][1]) if check is not None else ""
     return found
 

@@ -281,11 +281,12 @@ class LineTests(RRPBase):
         html = self.client.get(pack.get_absolute_url()).content.decode()
         self.assertIn("10 cards inside, 40p a card<", html)
 
-    def test_over_the_rrp_is_never_said_beside_a_shop_that_pays_a_commission(self):
+    def test_over_the_rrp_is_said_whichever_shop_it_is(self):
+        # The owner, 1 Dec 2026: "Show it for every shop". The line no longer asks who the shop is.
         Product.objects.filter(pk=self.etb.pk).update(rrp=Decimal("44.99"))
-        line = fair_price.rrp_line(Product.objects.get(pk=self.etb.pk), Decimal("49.99"), pays_commission=True)
-        self.assertEqual((line.rrp, line.side, line.gap), (Decimal("44.99"), "", None))
-        line = fair_price.rrp_line(Product.objects.get(pk=self.etb.pk), Decimal("39.99"), pays_commission=True)
+        line = fair_price.rrp_line(Product.objects.get(pk=self.etb.pk), Decimal("49.99"))
+        self.assertEqual((line.rrp, line.side, line.gap), (Decimal("44.99"), "over", Decimal("5.00")))
+        line = fair_price.rrp_line(Product.objects.get(pk=self.etb.pk), Decimal("39.99"))
         self.assertEqual((line.side, line.gap), ("under", Decimal("5.00")))
 
     def test_the_price_check_measures_against_claudes_rrp(self):

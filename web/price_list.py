@@ -26,7 +26,6 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from catalogue import fair_price
-from catalogue.pricing import MARKETPLACES
 from catalogue.models import DailyLowestPrice, Game, Listing, Product, fresh
 from catalogue.types import DEFAULT as DEFAULT_TYPES, GAME_TYPES, type_label
 from content import service as copy
@@ -53,17 +52,11 @@ def with_usual(products, today=None):
     ).values("product")
     buyable = (Q(listings__is_active=True, listings__retailer__is_active=True) & fresh("listings__")
                & Q(listings__availability__in=Listing.BUYABLE, listings__sanity__in=Listing.COUNTED))
-    # The shop with today's cheapest delivered price: the Price check never says "High price" beside one that pays
-    # a commission (Product.card_check, the owner's rule on product pages and cards).
-    cheapest = (Listing.objects.buyable().filter(product=OuterRef("pk"), delivery_known=True)
-                .order_by("delivered_price", "price"))
     return products.annotate(
         usual=Subquery(window.annotate(value=Avg("price")).values("value"),
                        output_field=DecimalField(max_digits=12, decimal_places=4)),
         usual_days=Subquery(window.annotate(value=Count("pk")).values("value"), output_field=IntegerField()),
         checked=Max("listings__last_checked", filter=buyable),
-        cheapest_link=Subquery(cheapest.values("retailer__affiliate_url_template")[:1]),
-        cheapest_source=Subquery(cheapest.values("retailer__source_type")[:1]),
     ).filter(usual_days__gte=fair_price.MIN_DAYS)
 
 
@@ -87,14 +80,11 @@ def kinds_for(game):
 
 def finished(row):
     """The row ready to show: its usual price to the penny, as the product page's Price check gives it, today's
-    cheapest delivered price, the RRP, and the Price check, left off where it would call a commission-paying shop's
-    price high."""
+    cheapest delivered price, the RRP, and the Price check, the same whichever shop is cheapest."""
     row.usual = Decimal(row.usual).quantize(PENCE) if row.usual is not None else None
     row.today = row.lowest_known
     row.rrp_figure = row.rrp_now[0] if row.rrp_now else None
-    check = row.card_check
-    pays = bool((row.cheapest_link or "").strip()) or row.cheapest_source in MARKETPLACES
-    row.check = None if check is not None and check.key == "high" and pays else check
+    row.check = row.card_check
     return row
 
 

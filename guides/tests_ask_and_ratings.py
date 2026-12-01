@@ -213,14 +213,14 @@ class CardReasonTests(PageCase):
         self.assertIn("High price: £13.98 over its usual price of £40.00.", card)
         self.assertNotIn("fair-facts", card)
 
-    def test_high_price_is_never_said_beside_a_shop_that_pays_commission(self):
+    def test_high_price_is_said_beside_a_shop_that_pays_commission_too(self):
+        # The owner, 1 Dec 2026: "Show it for every shop".
         record(self.etb, ["40.00"] * 20, self.today)
         self.quay.affiliate_url_template = "https://track.example/?to={url}"
         self.quay.save()
         self.assertTrue(Listing.objects.filter(product=self.etb, retailer=self.quay).first().retailer.pays_commission)
         card = card_of(self.page(), self.etb)
-        self.assertNotIn("High price", card)
-        self.assertNotIn("fair fair--", card)
+        self.assertIn("High price", card)
 
     def test_the_rrp_is_set_against_the_price_before_delivery(self):
         # No record and no market: only the RRP measures it. £49.99 before delivery is 67% over a £29.99 RRP.

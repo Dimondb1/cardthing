@@ -7022,7 +7022,10 @@ its owner turns notifications on.
 **Admin, Android app** also has the Play listing to copy: the app's name,
 short and full description (Site text, Google Play listing), the icon and
 the feature graphic (`android/art.py` draws them from the site's own
-artwork), the addresses Play asks for, and the steps in order. Visits from
+artwork), the addresses Play asks for, and the steps in order. The privacy
+policy is the Terms page's data section (`/terms/#terms-data`), and the Data
+safety form's delete data link is its last part, the steps to have data
+deleted and what is kept (`/terms/#terms-delete`, `terms.data.delete`). Visits from
 the app show under Insights as coming from `com.ripraptor.app`, and count as
 Opened from the icon.
 

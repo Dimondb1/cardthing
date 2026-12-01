@@ -151,6 +151,7 @@ def android_app_page(request):
         **admin.site.each_context(request), "title": "Android app",
         "package": settings.RIPRAPTOR_ANDROID_PACKAGE, "fingerprints": saved, "row": row,
         "links_url": site + reverse("assetlinks"), "privacy_url": site + reverse("web:terms") + "#terms-data",
+        "delete_url": site + reverse("web:terms") + "#terms-delete",
         "site_url": site + "/", "listing": listing(copy.for_request(request)),
         "icon_url": static("img/app-icon-512.png"), "feature_url": static("img/play-feature.png"),
     })

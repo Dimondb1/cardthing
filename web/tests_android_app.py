@@ -67,6 +67,18 @@ class AssetLinksTests(TestCase):
         self.client.post(reverse("android_app"), {"fingerprints": " "})
         self.assertEqual(self.client.get(LINKS).json(), [])
 
+    def test_the_terms_say_how_to_have_data_deleted_where_play_links(self):
+        """Google Play's Data safety form asks for a link that shows the steps to have data deleted and says what
+        is deleted and what is kept (the owner, 1 Dec 2026, filling it in)."""
+        html = self.client.get(reverse("web:terms")).content.decode()
+        part = html[html.index('id="terms-delete"'):]
+        part = part[:part.index("</div>")]
+        for words in ("you need no account or password", "use the link in any email we send you",
+                      "Your alerts on the watchlist page", "notifications off", "Contact us",
+                      "We delete it within a month", "cannot be traced to you"):
+            self.assertIn(words, part)
+        self.assertLess(html.index('id="terms-data"'), html.index('id="terms-delete"'))
+
     def test_the_page_is_the_owners_and_holds_the_listing_within_plays_limits(self):
         self.assertEqual(self.client.get(reverse("android_app")).status_code, 302)
         self.owner()
@@ -74,6 +86,7 @@ class AssetLinksTests(TestCase):
         self.assertContains(response, "No fingerprint saved yet.")
         self.assertContains(response, "<code>com.ripraptor.app</code>")
         self.assertContains(response, "/terms/#terms-data")
+        self.assertContains(response, "/terms/#terms-delete")
         for key, most in (("play.listing.name", 30), ("play.listing.short", 80), ("play.listing.full", 4000)):
             self.assertLessEqual(len(REGISTRY[key].default), most, key)
         self.assertTrue(all(item["fits"] for item in response.context["listing"]))

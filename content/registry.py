@@ -5037,6 +5037,22 @@ ENTRIES = [
         legal=True,
     ),
     Entry(
+        "terms.data.delete", P, "Deleting your data",
+        "To delete what we keep about you, you need no account or password.\n\n"
+        "Alerts, drop reminders and Track price: use the link in any email we send you, which deletes that "
+        "request at once, or stop them all from Your alerts on the watchlist page, using a link we email you. "
+        "Turning notifications off on that page deletes your device's notification address too.\n\n"
+        "Anything else, such as a message to us, a refer a friend sign-up or a request to list your shop: "
+        "send us a message from Contact us with the email address you used. We delete it within a month and "
+        "tell you when it is done.\n\n"
+        "What is kept in your browser, such as saved products, recent searches and your shopping list, you can "
+        "clear from the home page or your browser's settings. Our visit counts and Rip's questions are kept "
+        "without anything that says who you are, so they cannot be traced to you.",
+        "Data section of the terms page, last: how to have your data deleted. Google Play shows a link to it "
+        "(terms page, #terms-delete) on the app's listing, so keep the steps and say what is deleted and what "
+        "is kept.",
+    ),
+    Entry(
         "terms.analytics", P, "Analytics explanation",
         "We use Google Analytics only if you allow it, on the card that asks you. It tells us how many people "
         "visit, which pages and searches they use and how often they go on to a shop. Google receives the address "

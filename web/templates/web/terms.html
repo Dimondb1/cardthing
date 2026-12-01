@@ -47,6 +47,8 @@
     <div class="prose">{% copy "terms.data.shops" %}</div>
     {% if refer_terms %}<div class="prose">{% copy "terms.data.refer" %}</div>{% endif %}
     {% if ga_id %}<div class="prose">{% copy "terms.analytics" %}</div>{% endif %}
+    {# How to have your data deleted, last, where the app's Play listing links (web/android_app.py, delete_url). #}
+    <div class="prose" id="terms-delete">{% copy "terms.data.delete" %}</div>
   </section>
   {% if refer_terms %}
   <section aria-labelledby="terms-refer">

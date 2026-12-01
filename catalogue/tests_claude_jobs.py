@@ -1,8 +1,10 @@
 """Claude's jobs and spending (the Claude page, web/views.py claude_page; judge.JOBS, catalogue.ClaudeJob). The owner,
 3 Nov 2026, with Sort everything through $67 in three days: "control and set what it does in a settings menu"."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import timezone as dt_timezone
 from decimal import Decimal
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.db import connection
@@ -141,6 +143,11 @@ class PageTests(Base):
         self.assertEqual(self.client.get(URL).status_code, 302)
 
     def test_it_shows_what_each_job_asked_and_spent_this_month_and_today(self):
+        # Mid-month, so the question asked two days ago is this month's whatever day the tests run (on the 1st or
+        # 2nd it was last month's).
+        middle = mock.patch("django.utils.timezone.now", return_value=datetime(2026, 11, 15, 12, tzinfo=dt_timezone.utc))
+        middle.start()
+        self.addCleanup(middle.stop)
         self.switch_on(sort_all=True)
         ask(Kind.PAIR, cost=3_000_000, read=1_600, fresh=2_400)
         ask(Kind.PAIR, cost=1_000_000, days_ago=2, read=0, fresh=2_400, written=1_600)

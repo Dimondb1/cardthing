@@ -6926,7 +6926,7 @@ ENTRIES = [
           "• Price history, and a Price check that says when a price is a good one.\n"
           "• Deals and price drops, checked against 30 days of prices.\n"
           "• Drops: what is coming out, and when.\n"
-          "• Back in stock and price alerts by email.\n"
+          "• Back in stock and price alerts by email, and as notifications on your phone.\n"
           "• A watchlist, and a shopping list that finds the cheapest way to buy several products.\n"
           "• Ask Rip, an AI shopping assistant, to find products and check prices.\n\n"
           "Sealed products only: no single cards, graded cards or used items.\n\n"

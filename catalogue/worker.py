@@ -159,6 +159,9 @@ RECENTLY_CHECKED = timedelta(minutes=8)
 # The reader looks for cached page lists that are due a build (web/warming.py) at least this often, and at
 # once after a forced clear or when one is missing. Looking reads every list, so not on every five-second turn.
 WARM_CHECK = timedelta(seconds=30)
+# The lists are built in a thread of their own (Worker.keep_pages_warm). A build takes minutes when the processors are
+# busy; one still going after this long is stuck, and the reader restarts, as it does for a job past its deadline.
+LIST_BUILD_LIMIT = timedelta(minutes=30)
 # Every this often the reader marks today's automated visitors and clicks (catalogue/automated.py), and forgets the
 # addresses of those who have gone (catalogue/online.py); who is online is counted once every five minutes of it.
 VISITS_EVERY = timedelta(minutes=1)
@@ -628,6 +631,12 @@ class Worker:
         self.shop_thread = None
         self.last_warm = None
         self.warm_forced = None
+        # The page lists are built in a thread of their own while the reader runs for good (run_forever turns
+        # ``lists_aside`` on), so the main loop goes on starting jobs meanwhile; run_once and the tests build them in
+        # the calling thread. The thread building them now, and when it began.
+        self.lists_aside = False
+        self.list_thread = None
+        self.list_started = None
         # Memory (MEMORY_SHARE): what this process uses and is held to (run_worker passes memory_limit(); without
         # one it never restarts for memory), how it hands memory back and ends itself.
         self.memory = memory or memory_used
@@ -1268,7 +1277,8 @@ class Worker:
         sd_notify("WATCHDOG=1")
 
     def alive(self):
-        """Between the steps of long work on the main loop (the page lists, warming.warm_pages): tell systemd the loop
+        """Between the steps of long work on the main loop (the page lists when it builds them itself, in run_once:
+        warming.warm_pages): tell systemd the loop
         is still moving, so a build of many lists on busy processors is not taken for a hang. Only the watchdog's ping:
         the heartbeat in the database waits for the next turn. A single step that hangs for WatchdogSec still has the
         reader restarted."""
@@ -1538,23 +1548,81 @@ class Worker:
         it is done on a budget: it looks every WARM_CHECK; a list background work changed is due once its copy is
         RIPRAPTOR_LIST_REBUILD_SECONDS old, however many jobs finished meanwhile (web.listcache.entry_due); and while
         new jobs are held for the processors it builds only what cannot wait (``patient``). The owner's own edit and
-        a missing list are built at the next turn. Runs on the main loop, never in a reading thread, and a failure
-        only waits for the next turn: visitors are served the copy they have meanwhile, and build one themselves
-        only when there is none or it passed RIPRAPTOR_LIST_MAX_STALE_SECONDS."""
+        a missing list are built at the next turn.
+
+        They are built in a thread of their own (``lists_aside``), one build at a time, never in a reading thread and
+        never on the main loop. Until 1 Dec 2026 the main loop built them itself, and it starts one job a turn: on the
+        live server, with the reader held to half a processor, a build took three or four minutes, the lists were due
+        again two minutes after, and so the reader started about one shop read every four minutes. The owner, 1 Dec
+        2026, of prices 6 to 11 hours old: "Is the crawler not working still?" His Server health page had one job
+        running of the four allowed and 59% of the reader's processor time on the lists. A failure only waits for
+        the next turn: visitors are served the copy they have meanwhile, and build one themselves only when there is
+        none or it passed RIPRAPTOR_LIST_MAX_STALE_SECONDS."""
         if not self.warm:
             return
         from web import listcache, warming
 
+        if self.list_thread is not None:
+            if self.list_thread.is_alive():
+                if now - self.list_started >= LIST_BUILD_LIMIT:
+                    self.lists_stuck(now)
+                return
+            self.list_thread = None
         try:
             hard = listcache.cleared().get("hard_at")   # the owner's own edit: built at once
             looked_lately = self.last_warm is not None and now - self.last_warm < WARM_CHECK
             if looked_lately and hard == self.warm_forced and not warming.missing():
                 return
+        except Exception:  # noqa: BLE001 - looked at again on the next turn
+            logger.exception("Could not look at the cached page lists")
+            return
+        patient = self.held_since is not None
+        if not self.lists_aside:
+            # In the calling thread, which is the one that tells systemd the reader is alive: a long build says so
+            # after each list (alive).
+            self.build_lists(now, hard, patient, progress=self.alive)
+            return
+        self.list_started = now
+        self.list_thread = threading.Thread(target=self.build_lists_aside, args=(now, hard, patient),
+                                            name="page-lists", daemon=True)
+        self.list_thread.start()
+
+    def build_lists(self, now, hard, patient, progress=None):
+        """One build of what is due, counted as building the page lists (LISTS) on the thread that runs it. ``now``
+        and ``hard`` are the look that asked for it: kept once it is built, so a build that fails is asked for again
+        at the next turn."""
+        from web import warming
+
+        try:
             with self.spent(LISTS):
-                warming.warm_pages(patient=self.held_since is not None, progress=self.alive)
+                warming.warm_pages(patient=patient, progress=progress)
             self.last_warm, self.warm_forced = now, hard
         except Exception:  # noqa: BLE001 - tried again on the next turn
             logger.exception("Could not build the cached page lists")
+
+    def build_lists_aside(self, now, hard, patient):
+        """build_lists in the lists' own thread, which closes its database connection when done. It never tells
+        systemd the reader is alive: the main loop does, and is free to."""
+        try:
+            self.build_lists(now, hard, patient)
+        finally:
+            connections.close_all()
+
+    def lists_stuck(self, now):
+        """The page lists have been building for LIST_BUILD_LIMIT: say so and end the process for systemd, as for a
+        job past its deadline. Nothing else ends a thread, and while it holds a list's build lock no other process
+        builds that list. The reads running are handed back, to be read again as soon as the process is back."""
+        note = (f"The page lists had been building since {crawl.clock(self.list_started, now)}, past their "
+                f"{int(minutes(LIST_BUILD_LIMIT))} minute limit, so the reader restarted.")
+        logger.error(note)
+        try:
+            WorkerState.objects.update_or_create(pk=1, defaults={"note": note[:300]})
+            with self.lock:
+                reads = [job for job in self.running.values() if job.task.kind == SHOP_READ]
+            self.hand_back(reads, now)
+        except Exception:  # noqa: BLE001 - the restart matters more than the bookkeeping
+            logger.exception("Could not record the stuck page lists")
+        self.exit(1)
 
     def notify_safely(self, now):
         """A notice that cannot be sent or noted waits for the next planning pass; it never stops the reader."""
@@ -1581,6 +1649,7 @@ class Worker:
 
         if self.executor is None:
             self.executor = ThreadPoolExecutor(self.threads, thread_name_prefix="reader")
+        self.lists_aside = True   # the page lists in their own thread, so this loop goes on starting jobs
         try:
             while True:
                 self.tick(self.clock())

@@ -371,6 +371,151 @@ class WorkerWarmingTests(Catalogue):
             self.reader().keep_pages_warm(timezone.now())
         warm.assert_not_called()
 
+
+class ListsAsideTests(Catalogue):
+    """The reader running for good builds the page lists in a thread of their own, so its main loop goes on starting
+    jobs. The owner, 1 Dec 2026, of prices 6 to 11 hours old: "Is the crawler not working still?" The main loop
+    built the lists itself, a build took minutes on the live server, and it starts one job a turn: one job was
+    running of the four allowed."""
+
+    def reader(self, **kwargs):
+        reader = worker.Worker(clock=timezone.now, sleep=lambda seconds: None, warm=True, **kwargs)
+        reader.lists_aside = True
+        return reader
+
+    def held_build(self):
+        """A build that waits to be let go, and the calls made to it: (started, let_go, calls, build)."""
+        started, let_go, calls = threading.Event(), threading.Event(), []
+
+        def build(**kwargs):
+            calls.append((threading.current_thread().name, kwargs))
+            started.set()
+            let_go.wait(10)   # a test that never lets go fails rather than hangs
+            return {}
+
+        return started, let_go, calls, build
+
+    def test_the_main_loop_is_not_kept_waiting_and_one_build_runs_at_a_time(self):
+        reader, now = self.reader(), timezone.now()
+        started, let_go, calls, build = self.held_build()
+        with mock.patch.object(warming, "warm_pages", side_effect=build), \
+                mock.patch.object(warming, "missing", return_value=[]):
+            reader.keep_pages_warm(now)             # comes back while the build is still going
+            self.assertTrue(started.wait(5))
+            self.assertTrue(reader.list_thread.is_alive())
+            # However long it takes, no second build starts beside it.
+            reader.keep_pages_warm(now + worker.WARM_CHECK)
+            reader.keep_pages_warm(now + worker.WARM_CHECK * 4)
+            self.assertEqual(len(calls), 1)
+            let_go.set()
+            reader.list_thread.join(5)
+            self.assertFalse(reader.list_thread.is_alive())
+            # Built: looked a moment ago, so nothing more until the next look.
+            reader.keep_pages_warm(now + timedelta(seconds=5))
+            self.assertEqual(len(calls), 1)
+            self.assertIsNone(reader.list_thread)
+        # In the lists' own thread, and without the watchdog's ping: the main loop sends its own.
+        self.assertEqual(calls, [("page-lists", {"patient": False, "progress": None})])
+        self.assertEqual(reader.last_warm, now)
+
+    def test_its_processor_time_is_counted_as_page_lists(self):
+        reader = self.reader()
+
+        def build(**kwargs):
+            started = time.thread_time()
+            while time.thread_time() - started < 0.05:
+                sum(range(10_000))
+            return {}
+
+        with mock.patch.object(warming, "warm_pages", side_effect=build):
+            reader.keep_pages_warm(timezone.now())
+            reader.list_thread.join(5)
+        self.assertGreater(reader.take_work()[worker.LISTS], 0)
+
+    def test_a_build_that_fails_is_logged_and_asked_for_again(self):
+        reader, now = self.reader(), timezone.now()
+        with mock.patch.object(warming, "warm_pages", side_effect=RuntimeError("busy")) as warm, \
+                self.assertLogs("catalogue.worker", "ERROR"):
+            reader.keep_pages_warm(now)
+            reader.list_thread.join(5)
+            self.assertIsNone(reader.last_warm)
+            reader.keep_pages_warm(now + timedelta(seconds=5))
+            reader.list_thread.join(5)
+        self.assertEqual(warm.call_count, 2)
+
+    def test_while_new_jobs_are_held_it_builds_only_what_cannot_wait(self):
+        reader, now = self.reader(), timezone.now()
+        reader.held_since = now
+        with mock.patch.object(warming, "warm_pages", return_value={}) as warm:
+            reader.keep_pages_warm(now)
+            reader.list_thread.join(5)
+        warm.assert_called_once_with(patient=True, progress=None)
+
+    def test_a_build_still_going_past_its_limit_restarts_the_reader(self):
+        from catalogue.models import WorkerState
+
+        exits = []
+        reader, now = self.reader(exit=exits.append), timezone.now()
+        started, let_go, calls, build = self.held_build()
+        with mock.patch.object(warming, "warm_pages", side_effect=build):
+            reader.keep_pages_warm(now)
+            self.assertTrue(started.wait(5))
+            reader.keep_pages_warm(now + worker.LIST_BUILD_LIMIT - timedelta(seconds=5))
+            self.assertEqual(exits, [])
+            with self.assertLogs("catalogue.worker", "ERROR") as logs:
+                reader.keep_pages_warm(now + worker.LIST_BUILD_LIMIT)
+            let_go.set()
+            reader.list_thread.join(5)
+        self.assertEqual(exits, [1])
+        self.assertIn("The page lists had been building since", logs.output[0])
+        self.assertIn("30 minute limit", WorkerState.objects.get(pk=1).note)
+
+    def test_running_for_good_turns_it_on_and_one_pass_does_not(self):
+        reader = worker.Worker(clock=timezone.now, sleep=lambda seconds: None, warm=True)
+        self.assertFalse(reader.lists_aside)
+        with mock.patch.object(reader, "tick", side_effect=KeyboardInterrupt), mock.patch.object(reader, "stop"):
+            reader.run_forever()
+        self.assertTrue(reader.lists_aside)
+        reader.executor.shutdown(wait=False)
+        # run_once and the tests build them where they stand, so nothing is left running behind a test.
+        once = worker.Worker(clock=timezone.now, sleep=lambda seconds: None, warm=True)
+        with mock.patch.object(warming, "warm_pages", return_value={}) as warm:
+            once.keep_pages_warm(timezone.now())
+        warm.assert_called_once_with(patient=False, progress=once.alive)
+        self.assertIsNone(once.list_thread)
+
+
+class ListTimingTests(SimpleTestCase):
+    """Ten minutes between builds, from 1 Dec 2026 (the owner: "Rebuild lists less, off to one side"): the lists were
+    59% of the reader's processor time on the live server, against 35% for reading shops."""
+
+    def default(self, name):
+        source = (Path(settings.BASE_DIR) / "ripraptor/settings.py").read_text()
+        return int(re.search(rf'os\.environ\.get\("{name}", "(\d+)"\)', source).group(1))
+
+    def test_the_lists_and_the_kept_pages_are_built_every_ten_minutes(self):
+        self.assertEqual(self.default("RIPRAPTOR_LIST_REBUILD_SECONDS"), 600)
+        self.assertEqual(self.default("RIPRAPTOR_PAGE_CACHE_SECONDS"), 600)
+
+    def test_the_jobs_have_time_to_build_a_list_before_a_visitor_must(self):
+        # At the same figure every visitor would find the list too old just as the jobs came to it, and build it
+        # in a website process.
+        self.assertGreaterEqual(self.default("RIPRAPTOR_LIST_MAX_STALE_SECONDS"),
+                                2 * self.default("RIPRAPTOR_LIST_REBUILD_SECONDS"))
+
+    @override_settings(RIPRAPTOR_LIST_REBUILD_SECONDS=600, RIPRAPTOR_CACHE_CLEAR_SECONDS=30,
+                       RIPRAPTOR_HOME_CACHE_SECONDS=300)
+    def test_a_list_nothing_cleared_waits_as_long_as_one_that_was(self):
+        # At nearly the cache time (four minutes) every list was still built every four minutes, cleared or not.
+        self.assertEqual(listcache.refresh_age(), 600)
+        entry = listcache.Entry("rows", 1000.0)
+        self.assertFalse(listcache.entry_due(entry, 1000.0 + 599, {}))
+        self.assertTrue(listcache.entry_due(entry, 1000.0 + 600, {}))
+        self.assertFalse(listcache.entry_due(entry, 1000.0 + 599, {"at": 1001.0, "forced_at": 1001.0}))
+        self.assertTrue(listcache.entry_due(entry, 1000.0 + 600, {"at": 1001.0, "forced_at": 1001.0}))
+        # The owner's own edit never waits.
+        self.assertTrue(listcache.entry_due(entry, 1000.0 + 5, {"at": 1001.0, "hard_at": 1001.0}))
+
     def test_run_worker_turns_it_on(self):
         source = (Path(settings.BASE_DIR) / "catalogue/management/commands/run_worker.py").read_text()
         self.assertIn("worker.Worker(threads=max_threads, warm=True, limit=worker.memory_limit(),", source)
@@ -615,7 +760,7 @@ class RebuildBudgetTests(SimpleTestCase):
             self.assertTrue(self.due(30, at=1001.0))
             self.assertTrue(self.due(10, at=1001.0, forced_at=1001.0))
 
-    def test_the_live_site_waits_two_minutes_unless_told_otherwise(self):
+    def test_the_live_site_waits_ten_minutes_unless_told_otherwise(self):
         import os
         import subprocess
         import sys
@@ -625,7 +770,7 @@ class RebuildBudgetTests(SimpleTestCase):
             [sys.executable, "-c", "import django; from django.conf import settings; django.setup(); "
                                    "print(settings.RIPRAPTOR_LIST_REBUILD_SECONDS)"],
             env={**env, "DJANGO_SETTINGS_MODULE": "ripraptor.settings"}, capture_output=True, text=True, check=True)
-        self.assertEqual(said.stdout.strip(), "120")
+        self.assertEqual(said.stdout.strip(), "600")   # two minutes until 1 Dec 2026 (ListTimingTests)
 
 
 @override_settings(RIPRAPTOR_SERVE_STALE=True)

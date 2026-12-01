@@ -751,9 +751,9 @@ Measured on a full-size copy (6,000 products, 139 shops, 60,000 listings):
 - over four fifths of the reader's processor time was building the page
   lists, not reading shops: it built every list after every job and every
   30 seconds between, 17 builds in 5 minutes. Now a list that background
-  work changed is built again once it is two minutes old (below, Shared
-  cache), and the reader holds even that back while the processors are
-  busy;
+  work changed is built again once it is two minutes old (ten from 1 Dec
+  2026; below, Shared cache), and the reader holds even that back while
+  the processors are busy;
 - two thirds of the hourly tidy was reading every listing whole and judging
   it against its product afresh, for an answer that could not differ. Now
   a listing found fine is judged again only when what it was judged on
@@ -3649,6 +3649,41 @@ loop is moving after each list and page it builds (`progress`, the reader's
 single step that truly hangs for three minutes still has the reader
 restarted.
 
+**The lists have a thread of their own.** That fix stopped the restarts, and
+prices were still 6 to 11 hours old. The owner, 1 Dec 2026: "Is the crawler
+not working still?" His Server health page showed one job running of the
+four allowed, 59% of the reader's processor time on the page lists against
+35% reading shops, and a sample only every three or four minutes where there
+should be one a minute. The main loop starts one job a turn (the settings'
+gap between jobs), and a turn lasted as long as a build of the lists: held
+to half a processor, three or four minutes. The lists were due again two
+minutes after each build, so the loop did little else and started about one
+shop read every four minutes, against some 140 shops due every 90. Now:
+
+- while the reader runs for good the lists are built in a thread of their
+  own (`page-lists`, `Worker.keep_pages_warm`), one build at a time, so the
+  main loop turns every five seconds and starts jobs as slots come free.
+  `run_once` and the tests build them where they stand. The thread never
+  tells systemd the reader is alive: the main loop does. A build still going
+  after 30 minutes (`LIST_BUILD_LIMIT`) is stuck, and the reader restarts as
+  it does for a job past its deadline;
+- the lists, the compact layout's numbers and the whole pages kept are built
+  every ten minutes, not every two (five for the pages): the owner chose
+  lists up to ten minutes behind so the shops are read
+  (`RIPRAPTOR_LIST_REBUILD_SECONDS` and `RIPRAPTOR_PAGE_CACHE_SECONDS`, 600).
+  A list nothing cleared waits as long (`listcache.refresh_age`): at four
+  minutes it would still have been built every four. A visitor builds a list
+  only past twenty minutes (`RIPRAPTOR_LIST_MAX_STALE_SECONDS`, 1200), which
+  is the ceiling for when no job is running, not the usual age. The product
+  page is never cached and always shows the latest price.
+
+Measured on the full-size copy (6,000 products, 139 shops, 60,000
+listings) with each build made to take 90 seconds, a cautious stand-in for
+the live server's, five minutes of the real loop finished 6 shop reads with
+the lists on the main loop every two minutes and 17 with the new timings
+and thread. With builds forced every 45 seconds, three ran in the lists'
+thread in 200 seconds while 16 shop reads finished beside them.
+
 - Every step `install.sh` runs while the reader is stopped has a time limit
   (`$STEP`, 15 minutes): one that hangs is ended, which ends the script and
   starts the reader on the way out.
@@ -4173,7 +4208,7 @@ fill the cache is never empty and a visitor never waits for a list because
 prices changed:
 
 - a list is built by a visitor only when there is none (an emptied cache) or
-  its build started more than `RIPRAPTOR_LIST_MAX_STALE_SECONDS` (ten
+  its build started more than `RIPRAPTOR_LIST_MAX_STALE_SECONDS` (twenty
   minutes) ago. That build holds a lock file (`flock`, which the system
   lets go of if the process dies): other visitors and workers who need the
   same list wait for it (up to 20 seconds, then build their own) instead of
@@ -4182,13 +4217,13 @@ prices changed:
 - the end of every import, a restock found by the stock watcher,
   `tidy_listings` hiding eBay prices, a delivery rule change and an
   ordinary save all clear the lists, and the jobs build a cleared list
-  again once its copy is two minutes old (`RIPRAPTOR_LIST_REBUILD_SECONDS`,
-  120), not sooner. Until 28 Nov 2026 a forced clear was built at the
-  reader's next turn and an ordinary one after 30 seconds; every job ends
-  with a forced clear, so the reader built every list several times a
-  minute, over four fifths of the processor time it used. A price change
-  now shows on the lists within about two minutes; the product page itself
-  is never behind;
+  again once its copy is ten minutes old (`RIPRAPTOR_LIST_REBUILD_SECONDS`,
+  600; two minutes until 1 Dec 2026), not sooner. Until 28 Nov 2026 a forced
+  clear was built at the reader's next turn and an ordinary one after 30
+  seconds; every job ends with a forced clear, so the reader built every
+  list several times a minute, over four fifths of the processor time it
+  used. A price change now shows on the lists within about ten minutes; the
+  product page itself is never behind;
 - the owner's own changes clear hard: any form the owner sends while
   signed in (a save in Django Admin, a hide or a merge on Things to check)
   stops the copies built before it being served at all
@@ -4213,11 +4248,12 @@ The background jobs that build the lists again (`web/warming.py`):
 
 - the background reader looks at the start of its loop (every 5 seconds)
   for the owner's own edit or a missing list, and every 30 seconds for
-  lists that are due (cleared and two minutes old, or nearly
-  `RIPRAPTOR_HOME_CACHE_SECONDS` old), and builds only those. While it
-  holds new jobs because the processors are busy (Crawler settings), it
-  builds only what cannot wait: the owner's edits, missing lists and lists
-  nearly `RIPRAPTOR_HOME_CACHE_SECONDS` old;
+  lists that are due (ten minutes old, cleared or not), and builds only
+  those, in a thread of their own so its shop reads never wait for a build
+  (Background reader, above). While it holds new jobs because the
+  processors are busy (Crawler settings), it builds only what cannot wait:
+  the owner's edits, missing lists and lists ten minutes old that nothing
+  cleared;
 - `tidy_all`, `import_prices` and `watch_stock` build what is due when they
   finish;
 - cron runs `python manage.py warm_pages --due` every five minutes on its
@@ -4260,11 +4296,11 @@ index.
 | `RIPRAPTOR_EBAY_STALE_AFTER_HOURS` | 24  | How long an eBay price counts before it must be checked again to be shown as buyable. Never more than `RIPRAPTOR_STALE_AFTER_HOURS`. Was 4 until 16 Nov 2026, when eBay's item checks turned out to be refused to this application. |
 | `RIPRAPTOR_USE_FEED_IMAGES`    | on      | Keep retailer images for products without one. |
 | `RIPRAPTOR_CHECK_PICTURES`     | on      | Ask shops every hour whether product pictures are still there, and take gone ones off (off in the tests). |
-| `RIPRAPTOR_HOME_CACHE_SECONDS` | 300     | How old the cached page lists may grow before the background jobs build them again. Imports and edits mark them stale sooner. |
-| `RIPRAPTOR_PAGE_CACHE_SECONDS` | 300     | How long a built game or set page (each tab and set of filters under its own address) is served whole from the shared cache. 0 turns it off. |
-| `RIPRAPTOR_LIST_REBUILD_SECONDS` | 120 | A cached page list that background work changed (a shop read, a stock check, a tidy) is built again once its copy is this old, and no sooner. Lower shows price changes on the lists sooner and costs more processor time; the owner's own edits are never held to it. |
+| `RIPRAPTOR_HOME_CACHE_SECONDS` | 300     | How long a feed is kept, and how old a cached page list nothing cleared may grow before the background jobs build it again, when that is longer than `RIPRAPTOR_LIST_REBUILD_SECONDS`. |
+| `RIPRAPTOR_PAGE_CACHE_SECONDS` | 600     | How long a built game or set page (each tab and set of filters under its own address) is served whole from the shared cache. 0 turns it off. |
+| `RIPRAPTOR_LIST_REBUILD_SECONDS` | 600 | A cached page list is built again once its copy is this old, and no sooner, whether background work changed it (a shop read, a stock check, a tidy) or not. Lower shows price changes on the lists sooner and costs the reader processor time it would spend reading shops; the owner's own edits are never held to it. |
 | `RIPRAPTOR_WORKER_CPU_PERCENT` | 50 | The most of one processor the background reader may use, as a whole number (10 to 400). `deploy/install.sh` writes it into the reader's service as `CPUQuota` at each update. |
-| `RIPRAPTOR_LIST_MAX_STALE_SECONDS` | 600 | A cached page list is never served once its build started longer ago than this: the visitor who finds it builds it first. |
+| `RIPRAPTOR_LIST_MAX_STALE_SECONDS` | 1200 | A cached page list is never served once its build started longer ago than this: the visitor who finds it builds it first. Keep it at twice `RIPRAPTOR_LIST_REBUILD_SECONDS` or more, so the jobs reach a list before a visitor must build it. |
 | `RIPRAPTOR_CACHE_DIR`          | `/var/lib/ripraptor/cache` (`.cache` with `DJANGO_DEBUG` on) | The cache folder the site and every command share. Must be writable by the user the site runs as. |
 | `RIPRAPTOR_WORKER_THREADS`     | 4       | Jobs the background reader runs at once. 2 suits a server with under 1.5 GB of memory, and `deploy/install.sh` writes 2 on such a server when the setting is missing, and removes that 2 once the server has 1.5 GB or more. Restart `ripraptor-worker` after changing it. |
 | `RIPRAPTOR_AMAZON_CREDENTIAL_ID` |       | Creators API Credential ID from Amazon Associates. Usually typed in Admin, Amazon instead; set here, it wins. |

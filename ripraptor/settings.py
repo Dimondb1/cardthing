@@ -175,7 +175,12 @@ RIPRAPTOR_CACHE_CLEAR_SECONDS = 0 if TESTING else 30
 # a server with a second processor: "here we are cpu sitting at 99 percent again". The owner's own edits are never
 # held to this (a hard clear builds at once), and visitors are served the copy there is meanwhile. The tests build
 # at once, as they clear at once.
-RIPRAPTOR_LIST_REBUILD_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_LIST_REBUILD_SECONDS", "120"))
+# Ten minutes from 1 Dec 2026, in place of two. On the live server the lists were 59% of the reader's processor
+# time against 35% for reading shops, and prices were 6 to 11 hours old; the owner chose lists up to ten minutes
+# behind so the shops are read ("Rebuild lists less, off to one side"). A list nothing cleared waits as long
+# (web.listcache.refresh_age), and so do the whole pages kept (RIPRAPTOR_PAGE_CACHE_SECONDS below). The product
+# page, the money page, is never cached and always shows the latest price.
+RIPRAPTOR_LIST_REBUILD_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_LIST_REBUILD_SECONDS", "600"))
 
 # A clear waits for the transaction that changed the rows to commit: another
 # worker could otherwise refill the lists from the rows as they were. Django's
@@ -274,10 +279,15 @@ RIPRAPTOR_HOME_CACHE_SECONDS = int(os.environ.get("RIPRAPTOR_HOME_CACHE_SECONDS"
 
 # A cached list (web/listcache.py) is served while the background jobs build it again, stale or not, but
 # never once its build started longer ago than this: the visitor who finds it that old builds it first.
-RIPRAPTOR_LIST_MAX_STALE_SECONDS = int(os.environ.get("RIPRAPTOR_LIST_MAX_STALE_SECONDS", "600"))
+# Twice RIPRAPTOR_LIST_REBUILD_SECONDS, so the jobs have that long again to build a list before a visitor must:
+# at the same figure every visitor would find the list too old just as the jobs came to it. It is the ceiling
+# for when no job is running, not the usual age.
+RIPRAPTOR_LIST_MAX_STALE_SECONDS = int(os.environ.get("RIPRAPTOR_LIST_MAX_STALE_SECONDS", "1200"))
 # How long a built game or set page is served whole from the shared cache (web.pagecache). 0 turns it off,
 # as the tests do: a test reads a page, changes something and reads it again, and its own tests turn it on.
-RIPRAPTOR_PAGE_CACHE_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_PAGE_CACHE_SECONDS", "300"))
+# Ten minutes, as the lists (RIPRAPTOR_LIST_REBUILD_SECONDS): each game's page is built again by the reader
+# once its copy has gone, and at five minutes that was every game's whole page twelve times an hour.
+RIPRAPTOR_PAGE_CACHE_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_PAGE_CACHE_SECONDS", "600"))
 
 # A product counts as "back in stock" for this long after a shop restocks it.
 

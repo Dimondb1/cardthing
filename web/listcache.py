@@ -241,8 +241,9 @@ def entry_due(found, now, marks, patient=False):
 
     The owner's own edit (a hard clear): at once. Background work (a shop read's forced clear, a save's ordinary
     one): once the copy is RIPRAPTOR_LIST_REBUILD_SECONDS old, so a reader that changes prices all day builds the
-    lists every couple of minutes, not after every job; an ordinary clear waits for RIPRAPTOR_CACHE_CLEAR_SECONDS
-    too, when that is longer. Nothing cleared: when it nears RIPRAPTOR_HOME_CACHE_SECONDS old.
+    lists every ten minutes, not after every job; an ordinary clear waits for RIPRAPTOR_CACHE_CLEAR_SECONDS
+    too, when that is longer. Nothing cleared: when it nears RIPRAPTOR_HOME_CACHE_SECONDS old, or
+    RIPRAPTOR_LIST_REBUILD_SECONDS when that is longer (refresh_age).
 
     ``patient`` (the reader, while the processors are busy and it holds new jobs) leaves background work's clears
     to that last rule, so the lists cost nothing more until the server has room."""
@@ -259,9 +260,11 @@ def entry_due(found, now, marks, patient=False):
 
 
 def refresh_age():
-    """How old a list may grow before the jobs build it again although nothing cleared it."""
+    """How old a list may grow before the jobs build it again although nothing cleared it: nearly
+    RIPRAPTOR_HOME_CACHE_SECONDS, and never sooner than a list that was cleared (rebuild_after). At four minutes
+    with the cleared lists at ten, every list was still built every four."""
     seconds = settings.RIPRAPTOR_HOME_CACHE_SECONDS
-    return max(seconds - 60, seconds // 2)
+    return max(seconds - 60, seconds // 2, rebuild_after())
 
 
 def usable(found, now, cache=None):

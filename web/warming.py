@@ -7,7 +7,7 @@ reader marks them stale whenever prices change (catalogue.signals.clear_list_cac
 served the stale copy, and these jobs build them again and replace them in place:
 
 - the background reader (catalogue.worker) looks every half minute and builds whatever is due, and at its next
-  turn after the owner's own edit;
+  turn after the owner's own edit, in a thread of its own so its shop reads never wait for a build;
 - tidy_all, import_prices and watch_stock build what is due when they finish;
 - cron runs ``manage.py warm_pages --due`` every five minutes, the floor for when the reader is not running;
 - ``manage.py warm_pages`` builds them all by hand, and the installer runs it after emptying the cache.
@@ -75,8 +75,9 @@ def warm_pages(fresh=False, only=None, patient=False, progress=None):
     it every list is built again. ``only`` narrows that to the keys given (warming.missing(), say). The coming
     soon sets go first: the home page's Coming soon rows are made from them. A list another process is
     building just then is left to it. ``patient`` (the reader while the processors are busy) builds only what
-    cannot wait (listcache.entry_due). ``progress``, when given, is called after each list and page built: the
-    reader builds them on the loop that tells systemd it is alive, and a long build must not look like a hang.
+    cannot wait (listcache.entry_due). ``progress``, when given, is called after each list and page built: a
+    reader that builds them on the loop that tells systemd it is alive (run_once) must not look hung by a long
+    build. The reader running for good builds them in a thread of their own and passes none.
     """
     from catalogue.signals import (
         BEST_CACHE_KEY, COMING_SOON_CACHE_KEY, DEALS_CACHE_KEY, HOME_CACHE_KEY, HOME_DROPS_CACHE_KEY, NEW_CACHE_KEY,

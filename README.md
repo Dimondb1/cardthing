@@ -5085,6 +5085,17 @@ search on each game page. Best value stocking fillers, gifts by budget"):
 
 The words are in Admin, Site text, under Home (`home.gifts.*`).
 
+**Snow** (the owner, 1 Dec 2026: "Could we add snowy themes to the Christmas
+theme"): while Christmas is on, snow settles on the top corner of each gift
+tile (the left corner of the left tiles, the right of the right) and lies in
+a drift under each section heading on the list pages ("Gifts by budget",
+"Today's best deals", a game's sets). Beside a raptor, the drift lies under
+the heading's words only. It is all CSS (`site.css`, "Snow"): shapes cut from
+two tokens, `--season-drift` and `--season-drift-shade`, a cold white with a
+shaded underside that shows on the white page and is bright on the dark one.
+Nothing falls or moves, it takes no room, so nothing shifts when the season
+starts or ends, and it never touches a product, a price or the product page.
+
 The switch is read from the shared cache, so no page gains a query: it is put
 there when it is saved and by `warm_pages` every five minutes. Game and set
 pages kept whole (`web/pagecache.py`) are kept per theme, so a theme's art

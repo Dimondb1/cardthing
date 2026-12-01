@@ -192,6 +192,8 @@
   --season-snow: #ffffff;         /* fur, snow, a ghost: drawn with a soft line so it shows on the white page */
   --season-snow-shade: #d9dee6;
   --season-flake: #c7d3e3;        /* snowflakes in the air */
+  --season-drift: #eef3f9;        /* Christmas: settled snow, a cold white that still shows on the white page */
+  --season-drift-shade: #c4d0df;  /* its shaded underside */
   --season-night: #2a2438;        /* the witch's hat and the bats */
   --season-violet: #6b3fa0;       /* the witch's hat band */
   --season-shell: #fbf3dc;        /* eggshell */
@@ -287,6 +289,11 @@
   --season-crimp-tooth: 0.75rem;    /* one tooth of that edge, as wide as this */
   --season-crimp-ridge: 0.3125rem;  /* one pressed line of it and the gap to the next */
   --season-print: 10rem;            /* one repeat of the sparkle print on the foil: wide, so it scatters and no grid shows */
+  --season-cap: 4.5rem;             /* Christmas: the snow on a gift tile's top corner, this wide */
+  --season-cap-high: 1.5rem;        /* and this high, from where it rises above the tile */
+  --season-cap-rise: 0.375rem;      /* how far it heaps above the tile's top edge */
+  --season-drift-line: 0.5rem;      /* the drift of snow under a section's heading, this high at its deepest */
+  --season-drift-under: 0.7em;      /* under a heading beside a raptor: this far below the middle of its words */
   --masthead-search: 2.5rem;        /* the header search box: compact, still a full finger wide */
   --masthead-logo: 1.75rem;         /* the header logo's height on phones */
   --masthead-logo-wide: 2rem;       /* the same on tablets and desktops */
@@ -632,6 +639,8 @@
     --shadow-lift: 0 12px 32px light-dark(rgb(31 36 48 / 0.14), rgb(0 0 0 / 0.55)), 0 2px 6px light-dark(rgb(31 36 48 / 0.06), rgb(0 0 0 / 0.3));
     --ask-bubble-shadow: 0 0.25rem 0.625rem light-dark(rgb(31 36 48 / 0.22), rgb(0 0 0 / 0.5));
     --season-flake: light-dark(#c7d3e3, #5b6677);        /* snowflakes in the air, quiet on either page */
+    --season-drift: light-dark(#eef3f9, #ffffff);        /* settled snow: bright white on the dark page */
+    --season-drift-shade: light-dark(#c4d0df, #c3cdd9);
   }
   /* --page-scheme is the page's own look as a value, for a part that sits inside a part with its own look (the
      Christmas wrap is always dark) yet belongs to the page: a search box's results, a menu. */

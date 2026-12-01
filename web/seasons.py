@@ -16,7 +16,9 @@ help a present buyer on the home page (includes/season/christmas_gifts.html): Gi
 price lists the site already has, and Royal Mail's next last posting day. Each game's own page has the same, its
 tiles opening that game's lists (the owner, 1 Dec 2026: "could it add a Christmas gift search on each game page.
 Best value stocking fillers, gifts by budget"). A tile's list puts the best value first: the Price check's fairest
-prices, then the rest, the cheaper first within each (catalogue/ordering.py, "fair").
+prices, then the rest, the cheaper first within each (catalogue/ordering.py, "fair"). Snow settles on the tiles'
+corners and under the list pages' section headings (site.css, Snow; the owner, 1 Dec 2026: "Could we add snowy
+themes to the Christmas theme"), never on a product or a price.
 
 Whether the owner's switch (catalogue.SeasonalThemes, in Admin) is on is kept in the shared cache, so no page gains
 a query: remember() reads it after the switch is saved and from warm_pages every five minutes, so an emptied cache

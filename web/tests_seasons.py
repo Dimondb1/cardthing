@@ -441,6 +441,38 @@ class ChristmasTests(TestCase):
         self.assertEqual(len(queries), 1)
         self.assertIsNone(cache.get(seasons.GIFTS_KEY))
 
+    def test_snow_settles_on_the_gift_tiles_and_under_the_list_headings_and_nowhere_near_a_price(self):
+        """The owner, 1 Dec 2026: "Could we add snowy themes to the Christmas theme"."""
+        block = CSS[CSS.index("/* Snow (Christmas;"):]
+        block = block[:block.index("\n.s-red {")]
+        # Only while Christmas is on, and never on the product page, a product or a price.
+        rules = [line for line in block.splitlines() if line.startswith("[data-season")]
+        self.assertTrue(rules)
+        self.assertTrue(all(line.startswith('[data-season="christmas"]') for line in rules), rules)
+        self.assertIn('.page:not(.page--product) :is(.section-head, .cx-section__head, .cx-strip__head) > '
+                      ':is(.section-head__title, .cx-section__title, .cx-strip__title)::after', block)
+        self.assertIn('[data-season="christmas"] .gifts__tile::before', block)
+        self.assertIn('[data-season="christmas"] .gifts__row > li:nth-child(even) .gifts__tile::before { left: auto; '
+                      'right: calc(-1 * var(--border-width)); transform: scaleX(-1); }', block)
+        for part in ("crow", "card", "price", "product", "cx-deal"):
+            self.assertNotRegex(block, rf"\.{part}\b")
+        # Tokens only (a mask's shape aside), nothing falls or moves, and it takes no room.
+        plain = re.sub(r'url\("data:image/svg\+xml,[^"]*"\)', "", block)
+        self.assertNotRegex(plain, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|\d+px|\d+rem|\d+em\b")
+        self.assertNotIn("animation", block)
+        self.assertNotIn("transition", block)
+        self.assertEqual(block.count("position: absolute;"), 2)
+        for token in ("--season-drift", "--season-drift-shade", "--season-cap", "--season-cap-high",
+                      "--season-cap-rise", "--season-drift-line", "--season-drift-under"):
+            self.assertIn(f"  {token}:", TOKENS)
+            self.assertIn(f"var({token})", block)
+        # A cold white on the white page, bright white on the dark one.
+        self.assertIn("--season-drift: light-dark(#eef3f9, #ffffff);", TOKENS)
+        # The tiles and headings it settles on are on the page; the snow is drawn by the stylesheet alone.
+        html = self.home()
+        self.assertIn('class="gifts__tile"', html)
+        self.assertIn('class="section-head__title"', html)
+
     def test_the_christmas_home_page_keeps_the_house_style(self):
         from web.tests import CopyStyleTests
 

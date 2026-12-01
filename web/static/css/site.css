@@ -780,7 +780,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 }
 /* Gifts by budget (Christmas, a home page: includes/season/christmas_gifts.html). A tile for each budget, two
    across on a phone and four from a tablet up, each the price list of what is in stock, and under them Royal
-   Mail's next last posting day. Cards as everywhere else, no decoration. */
+   Mail's next last posting day. Cards as everywhere else, with snow on their corners (Snow, below). */
 .gifts__row { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .gifts__tile {
   display: grid; gap: var(--space-1); height: 100%; padding: var(--space-3) var(--space-4);
@@ -795,6 +795,32 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .gifts__post { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-ink-muted); }
 .feed-look .gifts { margin-bottom: var(--space-4); }   /* the feed's and the compact layout's next row starts closer than a section does */
 @media (min-width: 48rem) { .gifts__row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); } }
+/* Snow (Christmas; the owner, 1 Dec 2026: "Could we add snowy themes to the Christmas theme"). Snow settled on the
+   top corner of each gift tile, the left corner of the left ones and the right of the right, and a drift under each
+   section's heading on the list pages. Nothing falls and nothing moves, and none of it is on a product, a price or
+   the product page. A cold white with a shaded underside (--season-drift), so it shows on the white page and is
+   bright on the dark one; the shapes are masks, so no colour is written here, and they hang over the edges rather
+   than taking room, so nothing moves when the season starts or ends. */
+[data-season="christmas"] .gifts__tile { position: relative; }
+[data-season="christmas"] .gifts__tile::before {
+  content: ""; position: absolute; top: calc(-1 * (var(--border-width) + var(--season-cap-rise))); left: calc(-1 * var(--border-width));
+  width: var(--season-cap); height: var(--season-cap-high); pointer-events: none;
+  background: linear-gradient(var(--season-drift) 45%, var(--season-drift-shade));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 24' preserveAspectRatio='none'%3E%3Cpath d='M0 20C0 10 6 2 18 1.5C30 1 44 3 56 3.5C64 4 70 4 72 6C68 8.5 60 8 50 8.5C40 9 30 8.5 22 9.5C14 10.5 9 13 8 17C7.5 20 8 22 6 23.5C4 24.5 1 24 0 20z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 24' preserveAspectRatio='none'%3E%3Cpath d='M0 20C0 10 6 2 18 1.5C30 1 44 3 56 3.5C64 4 70 4 72 6C68 8.5 60 8 50 8.5C40 9 30 8.5 22 9.5C14 10.5 9 13 8 17C7.5 20 8 22 6 23.5C4 24.5 1 24 0 20z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
+[data-season="christmas"] .gifts__row > li:nth-child(even) .gifts__tile::before { left: auto; right: calc(-1 * var(--border-width)); transform: scaleX(-1); }
+[data-season="christmas"] .page:not(.page--product) :is(.section-head, .cx-section__head, .cx-strip__head) > :is(.section-head__title, .cx-section__title, .cx-strip__title) { position: relative; }
+/* A heading with a raptor beside it: the drift lies under its words alone, not under the raptor. */
+[data-season="christmas"] :is(.section-head__title, .cx-section__title, .cx-strip__title):has(> .mark) { --drift-from: calc(var(--mark-sm) + var(--space-2)); --drift-top: calc(50% + var(--season-drift-under)); }
+[data-season="christmas"] :is(.section-head__title, .cx-section__title, .cx-strip__title):has(> .hunt-mark) { --drift-from: calc(var(--mark-sm) / (var(--mark-ratio)) * var(--hunt-mark-wide) + var(--space-2)); --drift-top: calc(50% + var(--season-drift-under)); }
+[data-season="christmas"] .page:not(.page--product) :is(.section-head, .cx-section__head, .cx-strip__head) > :is(.section-head__title, .cx-section__title, .cx-strip__title)::after {
+  content: ""; position: absolute; top: var(--drift-top, 100%); left: var(--drift-from, 0%); width: calc(100% - var(--drift-from, 0%));
+  height: var(--season-drift-line); pointer-events: none;
+  background: linear-gradient(var(--season-drift) 40%, var(--season-drift-shade));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M0 7C12 4 22 2 36 3C48 1 58 2 70 2.5C84 0.5 98 1.5 112 2C128 0.5 144 2 158 3C172 2 186 4 200 7C186 9 170 8.5 154 9C136 10 118 9 100 9.5C82 10 64 9 46 9.5C28 10 12 9.5 0 7z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M0 7C12 4 22 2 36 3C48 1 58 2 70 2.5C84 0.5 98 1.5 112 2C128 0.5 144 2 158 3C172 2 186 4 200 7C186 9 170 8.5 154 9C136 10 118 9 100 9.5C82 10 64 9 46 9.5C28 10 12 9.5 0 7z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+}
 .s-red { fill: var(--season-red); }
 .s-red-shade { fill: var(--season-red-shade); }
 .s-pine { fill: var(--season-pine); }

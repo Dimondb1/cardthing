@@ -103,13 +103,51 @@ class PageTests(TestCase):
         head = html[:html.index("</head>")]
         self.assertIn('<meta name="color-scheme" content="light dark">', head)
         self.assertIn('<meta name="theme-color" content="#14161c" media="(prefers-color-scheme: dark)">', head)
-        script = re.search(r'<script nonce="([^"]+)">\(function \(\) \{ try \{ var t = localStorage\.getItem\("ripraptor\.theme"\)', head)
+        script = re.search(r'<script nonce="([^"]+)">\(function \(\) \{ if \(window\.CSS && CSS\.supports && '
+                           r'CSS\.supports\("color", "light-dark\(#000, #fff\)"\)\) document\.documentElement\.classList'
+                           r'\.add\("can-theme"\); try \{ var t = localStorage\.getItem\("ripraptor\.theme"\)', head)
         self.assertIsNotNone(script)
         self.assertLess(head.index("ripraptor.theme"), head.index("css/tokens.css"))   # before the colours are read
         # Hidden until site.js shows it: without script the page follows the device and there is nothing to press.
         self.assertIn('<div class="theme-choice" role="group" aria-label="Appearance" data-theme-choice hidden>', html)
         for value, words in (("", "Match my device"), ("light", "Light"), ("dark", "Dark")):
             self.assertRegex(html, rf'data-theme-set="{value}" aria-pressed="(true|false)">{words}</button>')
+
+    def test_a_phone_header_has_light_or_dark_where_swipe_was(self):
+        """The owner, 1 Dec 2026: "can we remove the swipe icon from mobile and use the space for a light/dark mode
+        toggle please"."""
+        html = self.client.get(reverse("web:about")).content.decode()
+        nav = html[html.index('<nav class="masthead__nav"'):html.index("</nav>", html.index('<nav class="masthead__nav"'))]
+        # One button for each look, each with its icon, its word and what it does said in full.
+        self.assertRegex(nav, r'<button class="masthead__theme masthead__theme--dark" type="button" data-theme-flip="dark" '
+                              r'aria-label="Switch to dark mode"><svg class="masthead__theme-icon"[^>]*>.*?</svg>'
+                              r'<span>Dark</span></button>')
+        self.assertRegex(nav, r'<button class="masthead__theme masthead__theme--light" type="button" data-theme-flip="light" '
+                              r'aria-label="Switch to light mode"><svg class="masthead__theme-icon"[^>]*>.*?</svg>'
+                              r'<span>Light</span></button>')
+        # Swipe is a word in the menu from a tablet up, with no icon, and a link in the footer for a phone.
+        self.assertNotIn("masthead__swipe", html)
+        self.assertRegex(nav, r'<a class="masthead__moves" href="/swipe/">Swipe</a>')
+        footer = html[html.index('<nav class="site-footer__nav"'):]
+        self.assertIn('<a href="/swipe/">Swipe</a>', footer)
+        css = (CSS / "site.css").read_text()
+        phone = css[css.index("@media (max-width: 47.99rem) {"):]
+        phone = phone[:phone.index("\n}\n")]
+        self.assertIn(".masthead__nav a:not(.masthead__watch):not(.masthead__list):not(.masthead__find) { display: none; }", phone)
+        # The one for the look the page is not in, from the choice or the device, before the first paint; none where
+        # the browser cannot switch (can-theme) and none from a tablet up.
+        self.assertIn(':root:not(.can-theme) .masthead__theme, :root[data-theme="dark"] .masthead__theme--dark,\n'
+                      '  :root:not([data-theme="dark"]) .masthead__theme--light { display: none; }', phone)
+        dark = css[css.index("@media (max-width: 47.99rem) and (prefers-color-scheme: dark) {"):]
+        self.assertIn(':root:not([data-theme="light"]) .masthead__theme--dark { display: none; }', dark)
+        self.assertIn(':root.can-theme:not([data-theme="light"]) .masthead__theme--light { display: inline-flex; }', dark)
+        self.assertIn(".masthead__theme { display: none;", css[:css.index("@media (max-width: 47.99rem) {")])
+        # site.js keeps the header's choice as it keeps the footer's.
+        script = (Path(__file__).resolve().parent / "static" / "js" / "site.js").read_text()
+        block = script[script.index("// Light or dark (tokens.css, Dark mode)."):script.index("// The app's opening")]
+        self.assertIn('event.target.closest("[data-theme-flip]")', block)
+        self.assertIn("choose(choice);", block)
+        self.assertIn('localStorage.setItem(KEY, choice)', block)
 
     def test_the_terms_say_the_choice_is_kept_in_the_browser(self):
         self.assertIn("Your choice of a light or dark look is kept there too.",

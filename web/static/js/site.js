@@ -491,25 +491,22 @@ document.addEventListener("ripraptor:content", (event) => {
 
 // Light or dark (tokens.css, Dark mode). The page follows the device by itself; this shows the choice in the footer
 // and keeps it in this browser (ripraptor.theme), where the small script in the head reads it before the first
-// paint. A browser too old for the dark colours never sees the choice.
+// paint. A phone's header has one button that turns the page to the other look (header.html): site.css shows the
+// right one, so it only has to choose. A browser too old for the dark colours never sees either.
 {
-  const box = document.querySelector("[data-theme-choice]");
-  if (box && window.CSS && CSS.supports && CSS.supports("color", "light-dark(#000, #fff)")) {
+  if (window.CSS && CSS.supports && CSS.supports("color", "light-dark(#000, #fff)")) {
     const KEY = "ripraptor.theme";
     const root = document.documentElement;
     const bars = { light: "#ffffff", dark: "#14161c" };
+    const box = document.querySelector("[data-theme-choice]");
     const show = () => {
+      if (!box) return;
       const chosen = root.dataset.theme || "";
       box.querySelectorAll("[data-theme-set]").forEach((button) => {
         button.setAttribute("aria-pressed", String(button.dataset.themeSet === chosen));
       });
     };
-    box.hidden = false;
-    show();
-    box.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-theme-set]");
-      if (!button) return;
-      const choice = button.dataset.themeSet;
+    const choose = (choice) => {
       if (choice) root.dataset.theme = choice; else delete root.dataset.theme;
       try { if (choice) localStorage.setItem(KEY, choice); else localStorage.removeItem(KEY); } catch (e) { /* private mode */ }
       // The browser's own bars and form controls follow the choice too.
@@ -521,6 +518,24 @@ document.addEventListener("ripraptor:content", (event) => {
         meta.setAttribute("content", bars[choice || system]);
       });
       show();
+    };
+    if (box) {
+      box.hidden = false;
+      show();
+      box.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-theme-set]");
+        if (button) choose(button.dataset.themeSet);
+      });
+    }
+    // The header's button: the look it names, kept like a choice in the footer. The button tapped is then hidden and
+    // the other shown in its place, so a keyboard keeps its place on that one.
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-theme-flip]");
+      if (!button) return;
+      const choice = button.dataset.themeFlip;
+      choose(choice);
+      const other = document.querySelector(`[data-theme-flip="${choice === "dark" ? "light" : "dark"}"]`);
+      if (other && document.activeElement === button) other.focus({ preventScroll: true });
     });
   }
 }

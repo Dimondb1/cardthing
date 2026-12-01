@@ -2892,6 +2892,18 @@ before the first paint, so no page flashes the other look. A browser too old
 for `light-dark()` skips the block and stays light, and is never shown the
 choice.
 
+On a phone the header has a **Light or Dark button** where Swipe used to be
+(the owner, 1 Dec 2026: "remove the swipe icon from mobile and use the space
+for a light/dark mode toggle"). It shows the moon and Dark on a light page and
+the sun and Light on a dark one; a tap switches and keeps the choice exactly
+as the footer's Light or Dark does. `site.css` picks which of the two buttons
+shows, from the choice or the device, so the right one is there before the
+first paint. It only shows where the head script finds the browser can switch
+(`can-theme` on `<html>`), so without script there is nothing to tap. Swipe
+is in the footer for phones, and stays in the menu from a tablet up. Wording:
+`site.theme.dark`, `site.theme.light`, and what a screen reader hears,
+`site.theme.to_dark` and `site.theme.to_light`.
+
 - To change a dark colour, change the second value of its token. The first
   value is the light look and must match the token's value further up
   (`web/tests_dark_mode.py` fails when they differ, and when a dark word
@@ -5046,14 +5058,21 @@ site is wrapped as a foil booster pack:
   header with the hat.
 
 While it is on, every home page layout also shows **Gifts by budget**
-(`includes/season/christmas_gifts.html`):
+(`includes/season/christmas_gifts.html`), and so does each game's own page,
+in every look, before its deals (the owner, 1 Dec 2026: "a Christmas gift
+search on each game page. Best value stocking fillers, gifts by budget"):
 
 - Four tiles, Under £10, £10 to £25, £25 to £50 and £50 to £100, each
   opening the price list the site already has for that band with only what is
-  in stock (`/search/?price=10-25&in_stock=on`). No new page or address. A
-  budget with nothing in stock has no tile: the budgets are counted with the
+  in stock, best value first: the Price check's fairest prices, then the
+  rest, the cheaper first within each (`/search/?price=10-25&in_stock=on&sort=fair`).
+  On a game's page the heading names the game ("Pokémon gifts by budget",
+  `home.gifts.game_title`) and each tile opens that game's list
+  (`?game=pokemon&...`). No new page or address. A budget with nothing in
+  stock has no tile, and a game with nothing in stock in any budget shows no
+  section: the budgets, over every game and for each, are counted with the
   switch every five minutes (`seasons.stocked_bands`, one query, only at
-  Christmas) and read from the cache, so the home page gains no query.
+  Christmas) and read from the cache, so no page gains a query.
 - One line under them with Royal Mail's next last posting day, for example
   "Royal Mail's last posting day for 2nd Class is Fri 18 Dec. Shops need time
   to pack, so order sooner." The days are in `LAST_POST` in `web/seasons.py`,
@@ -6065,7 +6084,7 @@ counted, and the speculation rules never render it ahead of a tap.
 often") before its sources, and its price cards and the checker offer Watch
 the price on every result.
 
-**Doors in.** On phones the header has room only for Swipe and Watchlist, so
+**Doors in.** On phones the header has room only for its icons, so
 the home page carries "New to trading cards? Read our guides." under the
 search box there. llms.txt, the page AI assistants read, lists each published
 guide with its one-line answer, and the checker. Under the price on every
@@ -8767,11 +8786,20 @@ Rip's side of a voice search:
   - The prompt, set list included, is marked for the API's prompt cache,
     so a request pays in full only for the few words asked. The list
     builder and Search by photo get the same set list.
-- The **camera** is a plain link to **Search by photo** (`/find/photo/`,
-  `web.views.search_photo`). It is a link rather than a file button
-  because search boxes sit on cached pages that cannot carry a form token,
-  and because the page tells people a photo search uses one of their Ask
-  Rip questions before they spend it.
+- The **camera** opens the phone's own choice of camera or photos at once
+  (the owner, 1 Dec 2026: "make it open camera or photo gallery not take to
+  another page"; `ask-input.js`, `data-photo-search`). Search boxes sit on
+  cached pages that cannot carry a form token, so while the picker is open
+  the script asks Search by photo for one (a GET with `X-Photo: 1`, which
+  answers `{"token": ...}`, empty when Ask Rip is off or the visitor has no
+  questions left). The chosen photo is shrunk and posted there with the
+  token and the same header, which answers `{"go": address}` in place of a
+  redirect; the box says Rip is looking, as a voice search does, and the
+  page then goes to that address. No token, or any failure, opens Search by
+  photo, which says why. Without script the camera is still a plain link to
+  **Search by photo** (`/find/photo/`, `web.views.search_photo`), whose page
+  says a photo search uses one of the visitor's Ask Rip questions. With the
+  script the visitor no longer sees that line before the photo is sent.
 - **Search by photo** is the list builder's photo path
   (`rip_list.make`), whose prompt now also reads photos of the products
   themselves. One product read opens the search for it, as if typed, with

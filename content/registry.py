@@ -231,8 +231,16 @@ ENTRIES = [
           "In the footer, before the choice of a light or dark look."),
     Entry("site.theme.auto", B, "Light or dark: follow the device", "Match my device",
           "Footer button: the site is light or dark as the phone or computer is."),
-    Entry("site.theme.light", B, "Light or dark: light", "Light", "Footer button: the site stays light."),
-    Entry("site.theme.dark", B, "Light or dark: dark", "Dark", "Footer button: the site stays dark."),
+    Entry("site.theme.light", B, "Light or dark: light", "Light",
+          "Footer button: the site stays light. Also the word under the sun in a phone's header."),
+    Entry("site.theme.dark", B, "Light or dark: dark", "Dark",
+          "Footer button: the site stays dark. Also the word under the moon in a phone's header."),
+    Entry("site.theme.to_dark", B, "Light or dark: phone header, to dark", "Switch to dark mode",
+          "What a screen reader hears for the moon in a phone's header, shown while the site is light. Keep the "
+          "word Dark in it, as that is the word on screen."),
+    Entry("site.theme.to_light", B, "Light or dark: phone header, to light", "Switch to light mode",
+          "What a screen reader hears for the sun in a phone's header, shown while the site is dark. Keep the "
+          "word Light in it, as that is the word on screen."),
     Entry(
         "site.nav.consent", B, "Analytics choice link",
         "Analytics cookies",
@@ -370,7 +378,11 @@ ENTRIES = [
     ),
     Entry("home.gifts.title", H, "Christmas: gifts heading", "Gifts by budget",
           "Heading above the budget tiles on the home page while the Christmas theme is on. Each tile opens a "
-          "price list of what is in stock."),
+          "price list of what is in stock, best value first."),
+    Entry("home.gifts.game_title", H, "Christmas: a game's gifts heading", "{game} gifts by budget",
+          "Heading above the budget tiles on a game's own page while the Christmas theme is on. Each tile opens "
+          "that game's price list of what is in stock, best value first. {game} is the game's short name.",
+          placeholders=("game",)),
     Entry("home.gifts.fillers", T, "Christmas: under £10", "Stocking fillers",
           "Under the Under £10 tile: what that budget suits."),
     Entry("home.gifts.small", T, "Christmas: £10 to £25", "Small gifts",
@@ -740,7 +752,8 @@ ENTRIES = [
     # Build a shopping list with Rip (web/rip_list.py, find_list.html).
     Entry("find.photo.title", H, "Search by photo: page title", "Search by photo",
           "The Search by photo page's title, for the browser tab and screen readers. The camera in every search box "
-          "opens it."),
+          "opens the phone's camera or photos and sends the photo from where it is; this page opens without "
+          "script, or to say why a photo could not be read."),
     Entry("find.photo.question", H, "Search by photo: Rip's question", "What are you after?",
           "Rip's question at the top of Search by photo."),
     Entry("find.photo.sub", T, "Search by photo: under the question",
@@ -751,7 +764,8 @@ ENTRIES = [
     Entry("find.photo.button", B, "Search by photo: send button", "Find it",
           "Sends the photo to Rip. With script on it is pressed for the visitor once a photo is chosen."),
     Entry("find.photo.working", B, "Search by photo: button while Rip looks", "Rip is looking",
-          "The button's words while Rip looks at the photo. Only with script on."),
+          "The button's words while Rip looks at the photo, and what a search box says while it sends one from "
+          "its camera. Only with script on."),
     Entry("find.photo.cost", T, "Search by photo: what it costs", "A photo search uses one of your Ask Rip questions.",
           "Before how many questions the visitor has left today."),
     Entry("find.photo.list", B, "Search by photo: to the list builder", "Build a shopping list instead",

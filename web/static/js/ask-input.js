@@ -627,13 +627,21 @@
   // photo shows with Remove photo, and the photo is made smaller here (its longest side 1568 pixels, as the server
   // would) so it uploads in a moment on a phone's data. If the browser cannot shrink it, the photo goes as it is. On
   // Search by photo (data-photo-send) the photo is the whole question, so it is sent as soon as it is ready.
+  var EDGE = 1568;
+  var drawn = function (bitmap, edge) {
+    var scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+    var canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  };
   var picker = document.querySelector("[data-photo]");
   if (picker) {
     var input = picker.querySelector("input[type=file]");
     var pick = picker.querySelector("label");
     var chosen = picker.querySelector("[data-photo-chosen]");
     var thumb = chosen.querySelector("[data-photo-thumb]");
-    var EDGE = 1568;
     var THUMB = 160;
     pick.classList.add("button", "button--quiet");
     input.classList.add("visually-hidden");
@@ -652,14 +660,6 @@
       thumb.hidden = true;
       thumb.removeAttribute("src");
       pick.hidden = false;
-    };
-    var drawn = function (bitmap, edge) {
-      var scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
-      var canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return canvas;
     };
     input.addEventListener("change", function () {
       var file = input.files && input.files[0];
@@ -682,6 +682,109 @@
     chosen.querySelector("[data-photo-remove]").addEventListener("click", function () {
       clear();
       input.focus();   // the file field, hidden from sight but still where the keyboard goes
+    });
+  }
+
+  // The camera in a search box (the owner, 1 Dec 2026: "When you press the photo button make it open camera or photo
+  // gallery not take to another page yet once you have selected the photo then it can redirect to the page if it has
+  // too"). A tap opens the phone's own choice of camera or photos at once, and while it is open the page asks Search
+  // by photo for the form's token (web.views.search_photo). The chosen photo is made smaller, as above, and sent from
+  // here while the box says Rip is looking, as a voice search does; then the page goes where Rip's answer is. When
+  // Rip takes no photo now (switched off, or no questions left) or anything fails, Search by photo opens and says
+  // why. Without script, or a browser without what this needs, the camera is the plain link to that page.
+  var cameras = document.querySelectorAll("[data-photo-search]");
+  if (cameras.length && window.fetch && window.FormData && window.Promise) {
+    var photo = document.createElement("input");
+    photo.type = "file";
+    photo.accept = "image/*";
+    photo.className = "visually-hidden";
+    photo.tabIndex = -1;
+    photo.setAttribute("aria-hidden", "true");
+    document.body.appendChild(photo);
+    var tapped = null;
+    var pass = null;
+    var asking = function (url, options) {
+      options = options || {};
+      options.credentials = "same-origin";
+      options.headers = Object.assign({ "X-Photo": "1" }, options.headers || {});
+      return fetch(url, options).then(function (response) {
+        if (!response.ok) throw new Error(String(response.status));
+        return response.json();
+      });
+    };
+    var smaller = function (file) {
+      if (!window.createImageBitmap) return Promise.resolve(file);
+      return createImageBitmap(file).then(function (bitmap) {
+        var full = drawn(bitmap, EDGE);
+        if (bitmap.close) bitmap.close();
+        return new Promise(function (resolve) {
+          full.toBlob(function (blob) { resolve(blob || file); }, "image/jpeg", 0.85);
+        });
+      }).catch(function () { return file; });
+    };
+    var parts = function (camera) {
+      var form = camera.closest("form");
+      return {
+        form: form,
+        field: form && form.querySelector("[name=q]"),
+        status: form && form.querySelector("[data-voice-status]"),
+      };
+    };
+    var looking = function (camera) {
+      var got = parts(camera);
+      var line = camera.getAttribute("data-photo-working") || "";
+      camera.setAttribute("aria-busy", "true");
+      if (got.form) got.form.classList.add("is-searching");
+      if (got.field) {
+        if (!got.field.hasAttribute("data-photo-hint")) got.field.setAttribute("data-photo-hint", got.field.getAttribute("placeholder") || "");
+        got.field.value = "";
+        got.field.setAttribute("placeholder", line);
+        got.field.readOnly = true;
+        shown(got.field, line, true);
+      }
+      if (got.status) { got.status.textContent = line; got.status.hidden = false; }
+      // The Ask popup shows its own searching view, as for a voice search.
+      camera.dispatchEvent(new CustomEvent("ripvoice", { bubbles: true, detail: { state: "searching", line: line } }));
+    };
+    // Coming back to the page (the back button keeps it as it was): ready again.
+    window.addEventListener("pageshow", function () {
+      Array.prototype.forEach.call(cameras, function (camera) {
+        if (camera.getAttribute("aria-busy") !== "true") return;
+        var got = parts(camera);
+        camera.removeAttribute("aria-busy");
+        if (got.form) got.form.classList.remove("is-searching");
+        if (got.field) {
+          got.field.setAttribute("placeholder", got.field.getAttribute("data-photo-hint") || "");
+          got.field.readOnly = false;
+          shown(got.field, "");
+        }
+        if (got.status) { got.status.textContent = ""; got.status.hidden = true; }
+      });
+    });
+    Array.prototype.forEach.call(cameras, function (camera) {
+      camera.addEventListener("click", function (event) {
+        event.preventDefault();
+        if (camera.getAttribute("aria-busy") === "true") return;   // one photo at a time
+        tapped = camera;
+        pass = asking(camera.href).catch(function () { return { token: "" }; });
+        photo.value = "";
+        photo.click();
+      });
+    });
+    photo.addEventListener("change", function () {
+      var file = photo.files && photo.files[0];
+      var camera = tapped;
+      if (!file || !camera) return;
+      var page = camera.href;
+      looking(camera);
+      Promise.all([pass, smaller(file)]).then(function (got) {
+        if (!got[0].token) { window.location.href = page; return null; }
+        var body = new FormData();
+        body.append("photo", got[1], "photo.jpg");
+        return asking(page, { method: "POST", body: body, headers: { "X-CSRFToken": got[0].token } }).then(function (reply) {
+          window.location.href = reply.go || page;
+        });
+      }).catch(function () { window.location.href = page; });
     });
   }
 

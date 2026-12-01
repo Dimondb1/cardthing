@@ -7,6 +7,7 @@ import base64
 from urllib.parse import parse_qs, urlsplit
 import io
 import json
+import re
 from unittest import mock
 
 from django.contrib.staticfiles import finders
@@ -184,8 +185,17 @@ class FormTests(ListCase):
         check = script.index("window.SpeechRecognition || window.webkitSpeechRecognition")
         self.assertLess(check, script.index("button.hidden = false"))
         self.assertIn(f"var EDGE = {rip_list.PHOTO_EDGE};", script)
+        # Nothing is sent but a photo chosen from a search box's camera, and that only to Search by photo (the camera's
+        # own address, CameraTests): never the microphone's sound or anything else.
+        start = script.index("  // The camera in a search box")
+        end = script.index("  // Feedback: reading a photo takes a few seconds")
+        camera, rest = script[start:end], script[:start] + script[end:]
         for sends in ("fetch(", "XMLHttpRequest", "sendBeacon"):
-            self.assertNotIn(sends, script)
+            self.assertNotIn(sends, rest)
+        self.assertEqual(camera.count("fetch("), 1)
+        self.assertIn("pass = asking(camera.href)", camera)
+        self.assertIn("var page = camera.href;", camera)
+        self.assertEqual(len(re.findall(r"asking\(", camera)), 2)   # asking first, then sending, both to page
         # A fresh Ask Rip box after an answer gets its microphone too.
         self.assertIn("window.ripVoice = wire;", script)
         with open(finders.find("js/ask.js"), encoding="utf-8") as handle:
@@ -207,7 +217,8 @@ class SearchBoxTests(ListCase):
         self.assertIn('data-voice-listening="Listening. Say a product or set."', html)
         self.assertIn('data-voice-searching="Searching for ‘{words}’"', html)
         self.assertIn('<span class="visually-hidden" role="status" data-voice-status hidden></span>', html)
-        self.assertIn(f'<a class="search__tool" href="{PHOTO_URL}" rel="nofollow" aria-label="Search by photo">', html)
+        self.assertIn(f'<a class="search__tool" href="{PHOTO_URL}" rel="nofollow" aria-label="Search by photo" '
+                      'data-photo-search data-photo-working="Rip is looking">', html)
         # The large search on the page for a missing address, the same parts.
         missing = self.client.get("/no-such-page/").content.decode()
         self.assertIn('data-voice="notfound-q" data-voice-submit', missing)
@@ -279,6 +290,89 @@ class PhotoSearchTests(ListCase):
         self.assertContains(page, "I can&#x27;t look at photos right now.")
         self.assertEqual(self.search()["Location"], PHOTO_URL + "?state=closed")
         self.assertContains(self.client.get(PHOTO_URL, {"state": "closed"}), "I can&#x27;t look at photos right now.")
+
+
+class CameraTests(ListCase):
+    """The owner, 1 Dec 2026: "When you press the photo button make it open camera or photo gallery not take to
+    another page yet once you have selected the photo then it can redirect to the page if it has too". With script the
+    camera opens the phone's own picker and the photo is sent from the page it is on (ask-input.js); the page is only
+    opened to say why a photo could not be read, or without script."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = self.client_class(enforce_csrf_checks=True)
+
+    def ask_first(self):
+        response = self.client.get(PHOTO_URL, HTTP_X_PHOTO="1", REMOTE_ADDR="203.0.113.7")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertIn("noindex", response["X-Robots-Tag"])
+        return response.json()["token"]
+
+    def test_every_camera_is_a_link_the_script_takes_over(self):
+        pages = {
+            "header": self.client.get(reverse("web:search"), {"q": "box"}).content.decode(),
+            "dock": self.client.get(reverse("web:home"), {"look": "compact"}).content.decode(),
+        }
+        for name, html in pages.items():
+            with self.subTest(box=name):
+                self.assertRegex(html, rf'<a class="[^"]+" href="{PHOTO_URL}" rel="nofollow" aria-label="Search by photo" '
+                                       r'data-photo-search data-photo-working="Rip is looking">')
+        sheet = open("web/templates/web/includes/ask_sheet.html", encoding="utf-8").read()
+        self.assertIn("ask-sheet__camera\" href=\"{% url 'web:search_photo' %}\" rel=\"nofollow\" aria-label=\"{% copy "
+                      "'site.search.photo' %}\" data-photo-search data-photo-working=", sheet)
+        script = open(finders.find("js/ask-input.js"), encoding="utf-8").read()
+        block = script[script.index('var cameras = document.querySelectorAll("[data-photo-search]");'):]
+        # The phone's own choice of camera or photos: a file field for pictures, no capture, so the gallery is offered.
+        self.assertIn('photo.accept = "image/*";', block)
+        self.assertNotIn("capture", block)
+        self.assertIn("event.preventDefault();", block)
+        self.assertIn("photo.click();", block)
+        # Sent with the token and the header that asks for an answer in place of a new page.
+        self.assertIn('"X-Photo": "1"', block)
+        self.assertIn('"X-CSRFToken": got[0].token', block)
+        self.assertIn("window.location.href = reply.go || page;", block)
+        # The box says Rip is looking, as for a voice search, and is ready again on coming back.
+        self.assertIn("shown(got.field, line, true);", block)
+        self.assertIn('window.addEventListener("pageshow"', block)
+
+    def test_the_script_is_given_a_token_and_its_photo_answered_with_where_to_go(self):
+        token = self.ask_first()
+        self.assertTrue(token)
+        response = self.client.post(PHOTO_URL, {"photo": photo()}, HTTP_X_PHOTO="1", HTTP_X_CSRFTOKEN=token,
+                                    REMOTE_ADDR="203.0.113.7")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"go": reverse("web:search") + "?q=Surging+Sparks+Booster+Box&game=pokemon"})
+        self.assertEqual(response["Cache-Control"], "no-store")
+        # One question used, as from the page's own form.
+        self.assertContains(self.client.get(PHOTO_URL, REMOTE_ADDR="203.0.113.7"), "You can ask 4 more questions today.")
+
+    def test_without_the_token_nothing_is_sent(self):
+        self.ask_first()
+        response = self.client.post(PHOTO_URL, {"photo": photo()}, HTTP_X_PHOTO="1", REMOTE_ADDR="203.0.113.7")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.fake.sent, [])
+
+    def test_nothing_found_goes_to_the_page_that_says_so(self):
+        self.fake.answer = items()
+        token = self.ask_first()
+        response = self.client.post(PHOTO_URL, {"photo": photo()}, HTTP_X_PHOTO="1", HTTP_X_CSRFTOKEN=token,
+                                    REMOTE_ADDR="203.0.113.7")
+        self.assertEqual(response.json(), {"go": PHOTO_URL + "?state=nothing"})
+
+    def test_when_rip_takes_no_photo_there_is_no_token_and_the_page_says_why(self):
+        ClaudeJob.objects.create(name="ask", on=False)
+        askrip.reopen()
+        self.assertEqual(self.ask_first(), "")
+        self.assertContains(self.client.get(PHOTO_URL), "I can&#x27;t look at photos right now.")
+
+    def test_with_no_questions_left_there_is_no_token(self):
+        with mock.patch.object(askrip, "left_for", return_value=0):
+            self.assertEqual(self.ask_first(), "")
+
+    def test_without_script_the_page_and_its_form_are_as_they_were(self):
+        html = self.client.get(PHOTO_URL, REMOTE_ADDR="203.0.113.7").content.decode()
+        self.assertIn('name="csrfmiddlewaretoken"', html)
+        self.assertIn("A photo search uses one of your Ask Rip questions.", html)
 
 
 class OneScreenTests(ListCase):

@@ -254,12 +254,13 @@ class HomeFeedTests(FeedCase):
         self.assertIn('getComputedStyle(dock).position !== "fixed") return;', script)   # a phone's dock only
         self.assertIn('document.querySelectorAll("main h1, main h2")', script)
         self.assertIn('window.addEventListener("scroll", showCues, { passive: true });', script)
-        # Voice search by the one script every box uses (ask-input.js); photo search a link (the owner, 14 Nov 2026).
+        # Voice search by the one script every box uses (ask-input.js); photo search a link the script takes over
+        # to open the phone's camera or photos (the owner, 14 Nov and 1 Dec 2026).
         self.assertIn('<button class="feed-search__mic" type="button" hidden data-voice="feed-q" data-voice-submit '
                       f'data-voice-ai="{reverse("web:voice_search")}" data-voice-stop="Stop listening" ', dock)
         self.assertIn('data-voice-listening="Listening. Say a product or set."', dock)
         self.assertIn(f'<a class="feed-search__mic" href="{reverse("web:search_photo")}" rel="nofollow" '
-                      'aria-label="Search by photo">', dock)
+                      'aria-label="Search by photo" data-photo-search data-photo-working="Rip is looking">', dock)
         # Results as you type: the same script and wording as the header's search, the panel above the box.
         self.assertIn(f'data-live-search="{reverse("web:search_api")}" data-checking="', dock)
         self.assertIn('data-recent="', dock)

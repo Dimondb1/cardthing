@@ -17,6 +17,7 @@ from django.core.paginator import Paginator
 from django.db.models import Case, Count, Exists, F, IntegerField, Max, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect, HttpResponseRedirect, JsonResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
@@ -3447,22 +3448,41 @@ def gbp_text(value):
 PHOTO_STATES = ("nothing", "empty", "closed")
 
 
+# The camera in a search box (ask-input.js) opens the phone's own camera or photos at once and sends what is chosen
+# from the page it is on, marked with this header: the owner, 1 Dec 2026: "When you press the photo button make it
+# open camera or photo gallery not take to another page yet once you have selected the photo then it can redirect to
+# the page if it has too".
+PHOTO_SCRIPT = "X-Photo"
+
+
 @require_http_methods(["GET", "POST"])
 def search_photo(request):
     """Search by photo (web/rip_list.py photo_search_target), from the camera in every search box: a photo of a
-    product or a list goes to Rip, as one of the visitor's Ask Rip questions. The camera is a plain link here, so the
-    page says what a photo costs before one is sent, and the form needs no token on the cached pages around it. It
-    works without script; nothing here is cached or indexed."""
+    product or a list goes to Rip, as one of the visitor's Ask Rip questions. Without script the camera is a plain
+    link here, so the form needs no token on the cached pages around it, and the page says what a photo costs. With
+    script (PHOTO_SCRIPT) the camera asks here first for the form's token, or none when Rip takes no photo now (the
+    script then opens this page, which says why), and sends the photo itself, told where to go next. Nothing here is
+    cached or indexed."""
+    by_script = request.headers.get(PHOTO_SCRIPT) == "1"
     if request.method == "POST":
         if request.POST.get("website"):
             return HttpResponseRedirect(reverse("web:search_photo"))   # the hidden field is only ever filled by robots
         made = rip_list.make(request, "", photo=request.FILES.get("photo"))
         if made.state in RIP_HELPED:
             askrip.mark_helped(request)
-        response = HttpResponseRedirect(rip_list.photo_search_target(made))
-        response.status_code = 303
+        if by_script:
+            response = JsonResponse({"go": rip_list.photo_search_target(made)})
+        else:
+            response = HttpResponseRedirect(rip_list.photo_search_target(made))
+            response.status_code = 303
         askrip.keep_count(request, response)
         response["Cache-Control"] = "no-store"
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+    if by_script:
+        box = rip_list.box(request)
+        response = JsonResponse({"token": get_token(request) if box["open"] and box["left"] else ""})
+        response["Cache-Control"] = "private, no-store"
         response["X-Robots-Tag"] = "noindex, nofollow"
         return response
     state = request.GET.get("state", "")

@@ -13,7 +13,10 @@ home page's headline) and the footer turn midnight blue with a faint gold sparkl
 edge, all drawn in site.css (the Christmas wrap). Orange stays the brand's colour and no red or green is added, as
 those mean dearer and cheapest here. The raptor keeps its hat; the lights and the pictures are gone. Two things then
 help a present buyer on the home page (includes/season/christmas_gifts.html): Gifts by budget, tiles that open the
-price lists the site already has, and Royal Mail's next last posting day.
+price lists the site already has, and Royal Mail's next last posting day. Each game's own page has the same, its
+tiles opening that game's lists (the owner, 1 Dec 2026: "could it add a Christmas gift search on each game page.
+Best value stocking fillers, gifts by budget"). A tile's list puts the best value first: the Price check's fairest
+prices, then the rest, the cheaper first within each (catalogue/ordering.py, "fair").
 
 Whether the owner's switch (catalogue.SeasonalThemes, in Admin) is on is kept in the shared cache, so no page gains
 a query: remember() reads it after the switch is saved and from warm_pages every five minutes, so an emptied cache
@@ -24,12 +27,13 @@ Staff can see any theme on any day by adding ?theme=christmas (or halloween, eas
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 
 from django.core.cache import cache
 from django.utils import timezone
 
 KEY = "seasonal-themes-on"
-GIFTS_KEY = "seasonal-gift-bands"
+GIFTS_KEY = "seasonal-gift-bands-by-game"
 PREVIEW = "theme"   # the query parameter staff preview a theme with
 ART = ("hat", "garland", "scene")
 
@@ -104,6 +108,8 @@ BY_KEY = {theme.key: theme for theme in THEMES}
 # Gifts by budget (Christmas, the home page): the price lists a present buyer is sent to, each the list page's own
 # price band (web.views.PRICE_BANDS) with what it suits, the wording's key under home.gifts in content/registry.py.
 GIFT_BANDS = (("0-10", "fillers"), ("10-25", "small"), ("25-50", "main"), ("50-100", "big"))
+ALL_GAMES = "all"   # stocked_bands' key for the budgets over every game, the home page's
+GIFT_SORT = "fair"  # a tile's list, best value first
 
 # Royal Mail's last recommended posting days for UK delivery by Christmas, soonest first, from the Post Office's
 # published list (postoffice.co.uk/last-posting-dates, read 23 Nov 2026). They are days for posting, not any shop's
@@ -126,8 +132,8 @@ def theme_for(day):
 
 def remember():
     """Read the owner's switch (one query) and keep it in the shared cache. A site that has never opened the
-    switch in Admin has it on, as the owner asked. At Christmas the budgets with something in stock are kept too
-    (one more query), so the home page's tiles need none."""
+    switch in Admin has it on, as the owner asked. At Christmas the budgets with something in stock are kept too,
+    over every game and for each (one more query), so the tiles on the home page and a game's page need none."""
     from catalogue.models import SeasonalThemes
 
     found = SeasonalThemes.objects.filter(pk=1).values_list("on", flat=True).first()
@@ -140,26 +146,41 @@ def remember():
 
 
 def stocked_bands():
-    """The GIFT_BANDS with at least one product in stock at a price inside them, as the list page counts a band
-    (web.views.browse): one query."""
-    from django.db.models import Count, Q
-
+    """{game's pk: [the GIFT_BANDS with at least one of its products in stock at a price inside them]}, and under
+    ALL_GAMES the same for every game, as the list page counts a band (web.views.browse): one query, a game and a
+    price for each product in stock."""
     from catalogue.models import Product
 
-    wanted = {}
+    found = {ALL_GAMES: set()}
+    for game_id, price in Product.objects.for_lists().in_stock().values_list("game_id", "lowest_price"):
+        band = band_of(price)
+        if band:
+            found.setdefault(game_id, set()).add(band)
+            found[ALL_GAMES].add(band)
+    return {key: [band for band, _ in GIFT_BANDS if band in bands] for key, bands in found.items()}
+
+
+def band_of(price):
+    """The GIFT_BANDS band ``price`` sits in (its low end in, its high end out), or None."""
+    if price is None:
+        return None
+    price = Decimal(str(price))
     for band, _ in GIFT_BANDS:
         low, _, high = band.partition("-")
-        wanted[f"band_{low}"] = Count("pk", filter=Q(lowest_price__gte=low, lowest_price__lt=high))
-    found = Product.objects.for_lists().in_stock().aggregate(**wanted)
-    return [band for band, _ in GIFT_BANDS if found[f"band_{band.partition('-')[0]}"]]
+        if Decimal(low) <= price < Decimal(high):
+            return band
+    return None
 
 
-def gift_bands():
-    """[(band, wording key)] for the Gifts by budget tiles, from the cache alone: the budgets with something in
-    stock, or every one when none has been kept yet (a staff preview out of season), so a tile is never missing
-    for want of a count."""
+def gift_bands(game=None):
+    """[(band, wording key)] for the Gifts by budget tiles, every game's or ``game``'s, from the cache alone: the
+    budgets with something in stock, or every one when none has been kept yet (a staff preview out of season), so a
+    tile is never missing for want of a count."""
     stocked = cache.get(GIFTS_KEY)
-    return [row for row in GIFT_BANDS if stocked is None or row[0] in stocked]
+    if stocked is None:
+        return list(GIFT_BANDS)
+    have = stocked.get(game.pk if game is not None else ALL_GAMES, ())
+    return [row for row in GIFT_BANDS if row[0] in have]
 
 
 def last_post(day=None):

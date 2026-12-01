@@ -162,9 +162,13 @@ def reddit_text(context, cheapest):
 
 @register.simple_tag(takes_context=True)
 def season_gifts(context):
-    """Christmas on a home page (web/seasons.py): {"tiles": [{band, label, key}], "post": {service, day} or None}
-    for Gifts by budget and Royal Mail's next last posting day, from the cache and the clock alone. None at any
-    other time."""
+    """Christmas on a home page or a game's page (web/seasons.py): {"tiles": [{band, label, key, url}], "post":
+    {service, day} or None, "game"} for Gifts by budget and Royal Mail's next last posting day, from the cache and the
+    clock alone. A game's page (``gift_game`` in the context) has its own budgets, each opening that game's list.
+    None at any other time."""
+    from urllib.parse import urlencode
+
+    from django.urls import reverse
     from django.utils.formats import date_format
 
     from web import seasons
@@ -173,13 +177,22 @@ def season_gifts(context):
     season = context.get("season")
     if season is None or season.key != "christmas":
         return None
+    game = context.get("gift_game")
     labels = dict(PRICE_BANDS)
     post = seasons.last_post()
+    search = reverse("web:search")
+
+    def url(band):
+        query = ({"game": game.slug} if game is not None else {}) | {"price": band, "in_stock": "on",
+                                                                     "sort": seasons.GIFT_SORT}
+        return f"{search}?{urlencode(query)}"
+
     return {
-        "tiles": [{"band": band, "label": labels[band], "key": f"home.gifts.{suits}"}
-                  for band, suits in seasons.gift_bands()],
+        "tiles": [{"band": band, "label": labels[band], "key": f"home.gifts.{suits}", "url": url(band)}
+                  for band, suits in seasons.gift_bands(game)],
         # The day is written here, its words held together so "Fri 18 Dec" is never broken over two lines.
         "post": {"service": post[0], "day": date_format(post[1], "D j M").replace(" ", "\u00a0")} if post else None,
+        "game": game,
     }
 
 

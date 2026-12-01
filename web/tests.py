@@ -3307,7 +3307,7 @@ class GoldenLayoutTests(PageTestCase):
         # At very large text the menu keeps its icons, the words go to screen readers, and the empty column goes.
         narrow = css[css.index("@media (max-width: 14.99rem) {"):]
         self.assertIn('grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand nav" "search search";', narrow)
-        self.assertIn(".masthead__swipe > span, .masthead__watch > span, .masthead__list > span { position: absolute; "
+        self.assertIn(".masthead__theme > span, .masthead__watch > span, .masthead__list > span { position: absolute; "
                       "width: 1px;", narrow)
         self.assertIn('.body--deck .masthead__inner { grid-template-areas: "brand nav"; }', css)
         # Cards, the price box and the product head are one column no wider than themselves.

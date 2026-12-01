@@ -297,7 +297,10 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .masthead__nav a:hover, .masthead__nav a[aria-current="page"] { color: var(--color-brand-text); text-decoration: underline; }
 .wordmark__img { transition: transform var(--motion-normal) var(--ease-out); }
 @media (hover: hover) { .wordmark:hover .wordmark__img { transform: scale(1.03) rotate(-1deg); } }
-.masthead__swipe-icon, .masthead__watch-icon, .masthead__list-icon { display: none; width: var(--icon-nav); height: var(--icon-nav); }
+.masthead__theme-icon, .masthead__watch-icon, .masthead__list-icon { display: none; width: var(--icon-nav); height: var(--icon-nav); }
+/* Light or dark in a phone's header (header.html), where Swipe was: a plain button dressed as the icons beside it, the
+   one for the look the page is not in. Hidden from a tablet up, and wherever the browser cannot switch. */
+.masthead__theme { display: none; border: 0; background: none; font-family: inherit; cursor: pointer; }
 /* Find with Rip (web/find.py) while the new home page is on: Rip's head on the brand's soft pill, so it reads as the
    one button in the menu. A tablet up says Find with Rip beside the head; a phone puts Find under it, with the icons. */
 .masthead__find { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--color-brand-soft); color: var(--color-brand-text); }
@@ -306,28 +309,35 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .masthead__nav .masthead__find:hover, .masthead__nav .masthead__find[aria-current="page"] { background: var(--color-brand-pill); text-decoration: none; }
 @media (max-width: 47.99rem) {
   .masthead__nav { gap: var(--space-1); }
-  .masthead__nav a:not(.masthead__swipe):not(.masthead__watch):not(.masthead__list):not(.masthead__find) { display: none; }
+  .masthead__nav a:not(.masthead__watch):not(.masthead__list):not(.masthead__find) { display: none; }
   .masthead__find { flex-direction: column; gap: 1px; min-width: var(--tap); padding: var(--space-1); border-radius: var(--radius-sm); font-size: var(--text-2xs); font-weight: var(--weight-medium); letter-spacing: 0.01em; }
   .masthead__find-full { display: none; }
   .masthead__find-brief { display: inline; line-height: 1; }
   .masthead__find:active { transform: scale(0.94); }
-  .masthead__swipe, .masthead__watch, .masthead__list { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: var(--tap); padding: var(--space-1); color: var(--color-brand-text); border-radius: var(--radius-sm); font-size: var(--text-2xs); font-weight: var(--weight-medium); letter-spacing: 0.01em; }
+  .masthead__theme, .masthead__watch, .masthead__list { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: var(--tap); padding: var(--space-1); color: var(--color-brand-text); border-radius: var(--radius-sm); font-size: var(--text-2xs); font-weight: var(--weight-medium); letter-spacing: 0.01em; }
   .masthead__list { margin-right: calc(-1 * var(--space-1)); }
-  .masthead__swipe span, .masthead__watch span, .masthead__list span { line-height: 1; }
+  .masthead__theme span, .masthead__watch span, .masthead__list span { line-height: 1; }
   .masthead__watch [data-watch-count], .masthead__list [data-list-count] { display: none; }
-  .masthead__swipe-icon, .masthead__watch-icon, .masthead__list-icon { display: block; }
-  .masthead__swipe:active, .masthead__watch:active, .masthead__list:active { transform: scale(0.94); }
-  .masthead__swipe[aria-current="page"], .masthead__watch[aria-current="page"], .masthead__list[aria-current="page"] { background: var(--color-brand-soft); text-decoration: none; }
+  .masthead__theme-icon, .masthead__watch-icon, .masthead__list-icon { display: block; }
+  .masthead__theme:active, .masthead__watch:active, .masthead__list:active { transform: scale(0.94); }
+  .masthead__watch[aria-current="page"], .masthead__list[aria-current="page"] { background: var(--color-brand-soft); text-decoration: none; }
+  :root:not(.can-theme) .masthead__theme, :root[data-theme="dark"] .masthead__theme--dark,
+  :root:not([data-theme="dark"]) .masthead__theme--light { display: none; }
   /* Compact on phones: the page under it, not the header, should fill the first screen. */
   .wordmark__img { height: var(--masthead-logo); }
   .masthead .search--header input { height: var(--masthead-search); }
+}
+/* The device's own dark look, unless light was chosen: the sun in place of the moon. */
+@media (max-width: 47.99rem) and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .masthead__theme--dark { display: none; }
+  :root.can-theme:not([data-theme="light"]) .masthead__theme--light { display: inline-flex; }
 }
 /* Very large text on a phone: the two icons without their words, so the logo keeps a readable size beside them.
    Screen readers still hear the words. */
 @media (max-width: 14.99rem) {
   .masthead__inner { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand nav" "search search"; column-gap: var(--space-2); }
   .masthead--home .masthead__inner { grid-template-areas: "brand nav"; }
-  .masthead__swipe > span, .masthead__watch > span, .masthead__list > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .masthead__theme > span, .masthead__watch > span, .masthead__list > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .masthead__find-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (min-width: 48rem) {

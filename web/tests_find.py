@@ -192,7 +192,7 @@ class LinkTests(FindCase):
             html = self.client.get(url).content.decode()
             with self.subTest(url=url):
                 self.assertIn(link + (hint if url == reverse("web:home") else "</a>"), html)
-                self.assertLess(html.index("masthead__find"), html.index("masthead__swipe"))
+                self.assertLess(html.index("masthead__find"), html.index("masthead__theme"))
         # It shows last, after the games and types, and stays up longer than they do: it is a sentence, not a label.
         script = open("web/static/js/feed.js", encoding="utf-8").read()
         self.assertIn('rip: ".masthead__find"', script)

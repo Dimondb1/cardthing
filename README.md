@@ -5309,7 +5309,9 @@ plainly: a number before a pack word in the same clause ("Contains 36
 booster packs", "9 Pokémon TCG: Scarlet & Violet, 151 booster packs" is 9),
 and "10 cards per pack" or "Each pack contains 10 cards". A count of cards,
 a share ("1 of 36 packs"), a description giving two different counts, or one
-describing several boxes (a case) gives nothing. The product's figure is the
+describing several boxes (a case), several blisters or tins multiplied out
+("12 x 2 Pack Blisters", "display of 10 tins") or a carton ("QTY: 12 per
+Carton") gives nothing. The product's figure is the
 one most of the shops that give one agree on, more than all the others
 together. eBay and Amazon descriptions are sellers' words and are never
 read. `tidy_all` keeps the figures each hour (`refresh_contents`, also run

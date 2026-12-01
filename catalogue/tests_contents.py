@@ -69,6 +69,17 @@ DESCRIPTIONS = [
  ("Oshi no Ko Vol 3 Japanese Booster Box. 10 packs per box.", 10, None),
  ("Gem Pack Vol 5 Booster Pack Bundle: 10 booster packs", 10, None),
  ("Ascended Heroes Collection 2 Pack Blister", 2, None),
+ # A carton, or several blisters or tins multiplied out, is not counted: "12 x 2 Pack Blisters" is not 12 packs. The
+ # owner's screenshot of 28 Nov 2026 pictured a set by a carton labelled "2-PACK BLISTER ... QTY: 12 per Carton".
+ ("Pokemon TCG 30th Celebration 2-Pack Blister. QTY: 12 per Carton", None, None),
+ ("Carton of 12 x 2-Pack Blisters", None, None),
+ ("12 x 2 Pack Blisters", None, None),
+ ("24 Booster Packs (12 x 2 Pack Blisters)", None, None),
+ ("Counter display of 12 two-pack blisters: 24 booster packs", None, None),
+ ("Mini tin display of 10 tins, each with 2 booster packs", None, None),
+ ("10 x Mini Tins, 2 booster packs each", None, None),
+ # A single tin naming the others to collect keeps its own count.
+ ("Each mini tin contains 2 booster packs. Collect all 5 mini tins.", 2, None),
  ("", None, None),
 ]
 

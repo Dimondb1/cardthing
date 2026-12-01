@@ -72,6 +72,17 @@ RATE = re.compile(r"\b(?:per|each|every)\s+$", re.I)
 # Several boxes in one product (a case, a display of displays): the pack count given is a box's, not the product's.
 BOXES = re.compile(NUMBER + r"\s*(?:x|×)?\s*(?:sealed\s+)?(?:booster\s+)?(?:boxes|box|displays?)\b", re.I)
 CASE = re.compile(r"\bcase\s+of\b|\bsealed\s+case\b|\bbooster\s+box\s+case\b", re.I)
+# Several blisters, tins or bundles in one product, each with packs of its own: "12 x 2 Pack Blisters" is 24 packs, not
+# 12, and "a display of 10 tins, each with 2 booster packs" is 20, not 2. Read as a case is: no count. Only when the
+# description multiplies them plainly: a single tin's "collect all 5 mini tins" is not a product of five.
+MULTIPLES = re.compile(NUMBER + r"\s*(?:x|×)\s*\d{1,2}\s*-?\s*(?:booster\s+)?packs?\b", re.I)
+UNITS = re.compile(NUMBER + r"\s*(?:x|×)\s*" + WORDS + r"{0,2}?(?:blisters?|tins?|bundles?)\b"
+                   r"|\b(?:display|case|carton)\s+of\s+" + NUMBER + r"\s*" + WORDS + r"{0,2}?(?:blisters|tins|bundles)\b",
+                   re.I)
+# What a carton holds ("QTY: 12 per Carton", "Carton of 12 blisters"): the description is of the carton the product
+# ships in, or of a carton, so its counts are not the product's. The owner's screenshot of 28 Nov 2026 pictured 30th
+# Celebration by a carton labelled "2-PACK BLISTER ... QTY: 12 per Carton", beside "From £0.60 a pack".
+CARTON = re.compile(r"\bper\s+cartons?\b|\bcartons?\s+(?:of|contains?|holds?)\b", re.I)
 
 
 def one(found):
@@ -81,7 +92,12 @@ def one(found):
 
 
 def several_boxes(text):
-    return bool(CASE.search(text)) or any(int(match.group(1)) >= 2 for match in BOXES.finditer(text))
+    """Whether ``text`` describes several boxes, blisters, tins or bundles, a case or a carton, whose own counts are
+    not the product's."""
+    if CASE.search(text) or CARTON.search(text):
+        return True
+    return any(int(next(found for found in match.groups() if found)) >= 2
+               for pattern in (BOXES, MULTIPLES, UNITS) for match in pattern.finditer(text))
 
 
 def count_before(clause):

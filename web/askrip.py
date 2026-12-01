@@ -44,6 +44,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from catalogue import insights, judge, pricing
+from catalogue.contents import product_price_a_pack
 from catalogue.models import (
     AMAZON, AskRipSettings, CardmarketMatch, ClaudeAsk, ClaudeJudge, DailyLowestPrice, Listing, Product, Retailer,
 )
@@ -572,10 +573,10 @@ def quick_value(product, cheapest, current, rrp, market, money):
         shops = "UK shop" if len(others) == 1 else f"{len(others)} UK shops"
         found["against_other_uk_shops"] = (f"{who} is {gap_words(price, average)} the average of the {other}{shops} "
                                            f"with it in stock, {money(average)}")
-    packs = product.packs_inside
-    typical = typical_price_a_pack(product) if packs and packs > 1 else None
+    # Only a price a pack the single packs' band believes (catalogue/contents.py believable) is weighed.
+    a_pack = product_price_a_pack(price, product)
+    typical = typical_price_a_pack(product) if a_pack is not None else None
     if typical is not None:
-        a_pack = (price / packs).quantize(Decimal("0.01"))
         found["against_the_same_kind_a_pack"] = (
             f"{money(a_pack)} a pack at {cheapest.retailer.name}, {gap_words(a_pack, typical[0])} the typical "
             f"{money(typical[0])} a pack across {typical[1]} other {product.language_name or 'English'} "
@@ -670,9 +671,9 @@ def facts(product, now=None):
             offer["seller"] = standing
         if listing.has_deal:
             offer["multi_buy"] = f"{listing.deal_quantity} for {money(listing.deal_price)}"
-        packs = product.packs_inside
-        if listing.delivery_known and packs and packs > 1:
-            offer["per_pack"] = money((listing.delivered_price / packs).quantize(Decimal("0.01")))
+        each = product_price_a_pack(listing.delivered_price, product) if listing.delivery_known else None
+        if each is not None:
+            offer["per_pack"] = money(each)
         if retailer.discount:
             code, terms = retailer.discount
             offer["discount_code"] = f"{code}, {terms}, the shop's own offer; not taken off the price" if terms \
@@ -748,8 +749,9 @@ def facts(product, now=None):
     if left_out:
         found["left_out_of_the_comparison"] = [{"shop": shop, "why": why}
                                                for shop, why in sorted(left_out.items())[:OTHERS_SENT]]
-    if current and product.packs_inside and product.packs_inside > 1 and current[0].delivery_known:
-        found["cheapest_per_pack"] = money((current[0].delivered_price / product.packs_inside).quantize(Decimal("0.01")))
+    each = product_price_a_pack(current[0].delivered_price, product) if current and current[0].delivery_known else None
+    if each is not None:
+        found["cheapest_per_pack"] = money(each)
     days = settings.RIPRAPTOR_HISTORY_DAYS
     record = DailyLowestPrice.objects.filter(product=product, date__gte=today - timedelta(days=days), date__lt=today
                                              ).aggregate(days=Count("pk"), low=Min("price"), average=Avg("price"))
@@ -831,9 +833,10 @@ def facts(product, now=None):
         for other in (Product.objects.for_lists().filter(product_set_id=product.product_set_id, lowest_known__isnull=False)
                       .exclude(pk=product.pk).order_by("lowest_known")[:SET_SENT]):
             row = {"product": other.name, "type": other.type_name, "cheapest_delivered": money(other.lowest_known)}
-            if other.packs_inside and other.packs_inside > 1:
+            each = product_price_a_pack(other.lowest_known, other)
+            if each is not None:
                 row["packs_inside"] = other.packs_inside
-                row["per_pack"] = money((other.lowest_known / other.packs_inside).quantize(Decimal("0.01")))
+                row["per_pack"] = money(each)
             others_in_set.append(row)
         if others_in_set:
             found["same_set_for_sale"] = others_in_set

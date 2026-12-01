@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.urls import reverse
 
 from catalogue import fair_price, offers, pictures, pricing, popularity
-from catalogue.contents import cards_total, price_a_card, price_a_pack
+from catalogue.contents import cards_total, pack_price, price_a_card, product_pack_price
 from catalogue.models import Listing, Product, ProductSet
 from catalogue.types import type_choices
 from content import service as copy
@@ -87,26 +87,20 @@ def numbers(fresh=False):
     return kept("numbers", build, fresh)
 
 
-def pack_price(price, product_type, packs):
-    """What one pack costs at ``price``: a booster pack's own price, else the price shared over the packs it holds."""
-    if price is None:
-        return None
-    if product_type == Product.Type.BOOSTER_PACK and (packs or 1) <= 1:
-        return price
-    return price_a_pack(price, packs)
-
-
 def set_rows(game=None):
     """[dict] for every set with products in ``game`` (or every game): the set, its cover product's pk, how many
     products, in stock and on pre-order, the cheapest confirmed delivered price (in stock first, else a pre-order's)
-    and the cheapest a pack. Two queries, however many sets: the products with their prices, then the sets."""
+    and the cheapest a pack the single packs' band believes (catalogue/contents.py believable): one it does not is
+    passed over for the next product's, or the row says From its cheapest price. Two queries, however many sets: the
+    products with their prices and band, then the sets."""
     products = Product.objects.active().exclude(product_set=None)
     products = products.filter(game=game) if game is not None else products.filter(game__is_active=True)
-    rows = (products.with_prices().order_by()
+    rows = (products.with_prices().with_pack_band().order_by()
             .values_list("pk", "product_set_id", "product_type", "lowest_known", "in_stock_count", "preorder_count",
-                         "listing_count", "packs", "packs_found", "image", "image_url", "name"))
+                         "listing_count", "packs", "packs_found", "image", "image_url", "name", "pack_band_low"))
     found = {}
-    for pk, set_id, kind, price, stocked, preordered, listed, owner_packs, shop_packs, image, image_url, name in rows:
+    for (pk, set_id, kind, price, stocked, preordered, listed, owner_packs, shop_packs, image, image_url, name,
+         low) in rows:
         packs = owner_packs or shop_packs   # Product.packs_inside
         row = found.setdefault(set_id, {"products": 0, "in_stock": 0, "preorder": 0, "from": None, "from_preorder": None,
                                         "pack": None, "cover": None, "cover_rank": None})
@@ -119,7 +113,7 @@ def set_rows(game=None):
             row["preorder"] += 1
             if price is not None and (row["from_preorder"] is None or price < row["from_preorder"]):
                 row["from_preorder"] = price
-        each = pack_price(price, kind, packs) if stocked else None
+        each = pack_price(price, kind, packs, low) if stocked else None
         if each is not None and (row["pack"] is None or each < row["pack"]):
             row["pack"] = each
         rank = cover_rank(pk, name, kind, listed, image, image_url)
@@ -371,7 +365,7 @@ def product_rows(products):
         best = summary.best
         state = 2 if best is None else (1 if best.availability == Listing.Availability.PREORDER else 0)
         price = best.shown_price if best is not None else None
-        each = pack_price(price, product.product_type, product.packs_inside) if price is not None else None
+        each = product_pack_price(price, product)
         return (state, each is None, each or 0, price is None, price or 0, product.name)
 
     return sorted(rows, key=order)
@@ -466,7 +460,7 @@ def set_page(request, product_set, extra, answer):
         best = row_summary.best
         if best is not None and best.availability == Listing.Availability.IN_STOCK:
             totals["in_stock"] += 1
-            each = pack_price(best.shown_price, product.product_type, product.packs_inside)
+            each = product_pack_price(best.shown_price, product)
             if each is not None and (totals["pack"] is None or each < totals["pack"]):
                 totals["pack"] = each
     only_in_stock = in_stock_asked(request)

@@ -170,8 +170,9 @@ def pack_example(boxes, packs):
     """A booster box's price a pack beside a single pack of the same set: {"box": the box's cheapest offer, "packs",
     "each", "pack": the pack's cheapest offer, "single"}, or None. The box is the one most shops have in stock that
     says how many packs it holds and has a single pack of its set in stock too, so the two are the same cards."""
+    from catalogue.contents import band_low, pack_price
+
     from web import answers
-    from web.compact import pack_price
 
     for row in most_stocked(boxes, BOXES_TRIED):
         count = row["product__packs"] or row["product__packs_found"]
@@ -181,7 +182,7 @@ def pack_example(boxes, packs):
         if pack is None or (pack.product.packs_inside or 1) > 1:
             continue
         box = answers.cheapest(boxes.filter(product=row["product"]))
-        each = pack_price(box.delivered_price, Product.Type.BOOSTER_BOX, count)
+        each = pack_price(box.delivered_price, Product.Type.BOOSTER_BOX, count, band_low(box.product))
         if each is not None:
             return {"box": box, "packs": count, "each": each, "pack": pack, "single": pack.delivered_price}
     return None

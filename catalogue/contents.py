@@ -14,10 +14,14 @@ shops that give one agree on, more than all the others together. Marketplaces' d
 and are never read. A booster pack is one pack unless its own name counts several ("3 Booster Packs"): a single pack's
 description often says what the box it comes from holds ("each display contains 30 packs"). The owner's own figures (Product.packs, cards_per_pack) always win; refresh_contents keeps the
 shops' (packs_found, cards_found) each hour from tidy_all.
+
+A price a pack is shown only where the catalogue's own evidence allows it (believable): never under half of what the
+cheapest single booster packs of the same set, else game, cost.
 """
 
 import re
 from collections import Counter
+from decimal import ROUND_HALF_UP, Decimal
 
 # Pack counts a sealed product can hold: a single pack up to the largest boxes. A number outside is something else
 # (a set's number, "151", or a count of cards). No pack holds fewer than FEWEST_CARDS cards: "1 code card per pack" is
@@ -83,6 +87,12 @@ UNITS = re.compile(NUMBER + r"\s*(?:x|×)\s*" + WORDS + r"{0,2}?(?:blisters?|tin
 # ships in, or of a carton, so its counts are not the product's. The owner's screenshot of 28 Nov 2026 pictured 30th
 # Celebration by a carton labelled "2-PACK BLISTER ... QTY: 12 per Carton", beside "From £0.60 a pack".
 CARTON = re.compile(r"\bper\s+cartons?\b|\bcartons?\s+(?:of|contains?|holds?)\b", re.I)
+# A price a pack under this share of the cheapest tenth of single booster packs (TypeBand p10, the set's else the
+# game's) is not believed: the band would call a single pack that cheap doubtful (catalogue/sanity.py BAND_DOUBT_LOW).
+# The owner, 28 Nov 2026: 30th Celebration under Sets people want now read "From £0.60 a pack", when its packs sell for
+# about £4. A count and a price can each be another unit's: a description counting the carton a blister ships in, a
+# case one shop prices at a single blister's price, a pre-order's deposit. With no band nothing contradicts it.
+PACK_FLOOR = Decimal("0.5")
 
 
 def one(found):
@@ -173,29 +183,83 @@ def found_for(descriptions):
 
 def price_a_pack(price, packs):
     """``price`` shared over ``packs``, to the penny, or None for fewer than two packs or an unknown count."""
-    from decimal import ROUND_HALF_UP, Decimal
-
     if price is None or not packs or packs < 2:
         return None
     return (Decimal(price) / packs).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+def believable(each, low):
+    """``each``, a price a pack, unless it is under PACK_FLOOR of ``low``, the cheapest tenth of single booster packs'
+    prices (band_low): None then, and when ``each`` is None. Without a band it stands."""
+    if each is None or (low and Decimal(each) < low * PACK_FLOOR):
+        return None
+    return each
+
+
+def band_low(product):
+    """The cheapest tenth of single booster packs' prices in ``product``'s set, else its game, or None: the
+    pack_band_low that for_lists (ProductQuerySet.with_pack_band) carries, else read with one query and kept on it."""
+    if not hasattr(product, "pack_band_low"):
+        from .models import Product
+
+        pk = getattr(product, "pk", None)
+        product.pack_band_low = None if pk is None else (
+            Product.objects.filter(pk=pk).with_pack_band().order_by().values_list("pack_band_low", flat=True).first())
+    return product.pack_band_low
+
+
+def each_pack(price, product_type, packs):
+    """What one pack costs at ``price``: a booster pack's own price, else the price shared over the ``packs`` it holds,
+    or None. Not yet weighed against the band: pack_price and product_pack_price do that."""
+    if price is None:
+        return None
+    if product_type == "booster_pack" and (packs or 1) <= 1:
+        return price
+    return price_a_pack(price, packs)
+
+
+def pack_price(price, product_type, packs, low):
+    """each_pack, or None when it is not believable against ``low`` (band_low): for rows read as values."""
+    return believable(each_pack(price, product_type, packs), low)
+
+
+def product_pack_price(price, product):
+    """each_pack for ``product`` at ``price``, or None when not believable. The band is looked for only when there is a
+    figure to weigh, so a product without a count costs no query."""
+    each = each_pack(price, product.product_type, product.packs_inside)
+    return believable(each, band_low(product)) if each is not None else None
+
+
+def product_price_a_pack(price, product):
+    """``price`` shared over ``product``'s packs (price_a_pack), as its page, rows and cards show it, or None when the
+    single packs' band contradicts it (believable). The band is looked for only when there is a figure to weigh."""
+    each = price_a_pack(price, product.packs_inside)
+    return believable(each, band_low(product)) if each is not None else None
+
+
+def packs_counted(product):
+    """The packs a product holds for counting its cards: its count, else one for a booster pack no shop gives a count
+    for, else None."""
+    from .ordering import PACK_TYPES
+
+    return product.packs_inside or (1 if product.product_type in PACK_TYPES else None)
+
+
 def cards_total(product):
     """How many cards a product holds: its packs (one for a booster pack no shop gives a count for) times the cards in
     each, or None when either is not known. The same rule as ordering.with_card_price."""
-    from .ordering import PACK_TYPES
-
-    packs = product.packs_inside or (1 if product.product_type in PACK_TYPES else None)
+    packs = packs_counted(product)
     cards = product.cards_inside
     return packs * cards if packs and cards else None
 
 
 def price_a_card(price, product):
-    """``price`` shared over the product's cards, to a tenth of a penny, or None when they cannot be counted."""
-    from decimal import ROUND_HALF_UP, Decimal
-
+    """``price`` shared over the product's cards, to a tenth of a penny, or None when they cannot be counted or the
+    price a pack it rests on is not believable: a card is never cheap because a pack is wrongly so."""
     total = cards_total(product)
     if price is None or not total:
+        return None
+    if believable(Decimal(price) / packs_counted(product), band_low(product)) is None:
         return None
     return (Decimal(price) / total).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
 

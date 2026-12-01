@@ -5320,6 +5320,21 @@ once by each update); you can set your own under the product in admin
 too: "Booster box · 36 packs" under the name and "£2.42 a pack" after the
 shop under the price (`per_pack` filter, `contents.price_a_pack`).
 
+A price a pack is shown only where the catalogue's own evidence allows it
+(`contents.believable`). A count and a price can each belong to another unit:
+a description counting the carton a blister ships in, a case one shop prices
+at a single blister's price, a pre-order's deposit. On 28 Nov 2026 a set
+under Sets people want now read "From £0.60 a pack" when its packs sell for
+about £4. So a price a pack under half the cheapest tenth of single booster
+packs' prices (the booster pack price range of the same set, else of the game,
+under Real prices from UK shops above) is left out: a set's row takes the next product's, or
+says "From" its cheapest price; a product's row, card, page, the deals' Quick
+insights, the game page's box-or-packs question, the guides and Ask Rip give
+none, and its price a card goes with it (Cheapest per card leaves it out).
+With no range for the game there is nothing to weigh it against, and it shows
+as before. Lists read the range in their one query (`for_lists`,
+`with_pack_band`), so no page gains a query.
+
 ### Price check
 
 Beside "delivered" on a product page, a small chip says whether

@@ -52,6 +52,7 @@ TIMEOUTS = {
     "check_set_retail": 1200,
     "tidy_referrals": 600,
     "warm_pages": 240,
+    "read_card_prices": 2700,
     "match_cardmarket": 840,
     "check_new_pages": 540,
     "find_rrps": 1800,
@@ -255,7 +256,7 @@ class UploadLimitTests(TestCase):
 class CronTests(TestCase):
     def test_install_sh_and_crontab_carry_identical_cron_lines(self):
         installed = install_cron()
-        self.assertEqual(len(installed), 22)
+        self.assertEqual(len(installed), 23)
         self.assertEqual(installed, file_cron())
 
     def test_delivery_is_read_weekly_for_every_shop_and_daily_where_still_unknown(self):
@@ -268,7 +269,7 @@ class CronTests(TestCase):
     def test_both_files_load_the_settings_before_every_command(self):
         for name, block in (("install.sh", install_block()), ("crontab", (DEPLOY / "crontab").read_text())):
             commands = [SCHEDULE.match(raw.strip()).group(2) for raw in block.splitlines() if "manage.py" in raw]
-            self.assertEqual(len(commands), 22, name)
+            self.assertEqual(len(commands), 23, name)
             for command in commands:
                 self.assertRegex(command, PREFIX, name)
 

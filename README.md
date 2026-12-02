@@ -796,7 +796,7 @@ over background scraping activity".
 | --- | --- | --- |
 | Most jobs at once | 1 | Shop reads, stock checks, pre-order looks, the stockist finder and release scans running together. Never more than the reader's threads (`RIPRAPTOR_WORKER_THREADS`, 4). |
 | Wait between jobs | 5 s | After a job starts or ends, the next waits this long. |
-| Read card prices every morning | on | Cardmarket's prices and the chase cards with their pictures, from 6:44. Read card prices now and Stop are beside it (see Card prices: Crawler settings). |
+| Read card prices every morning | on | Cardmarket's prices and the chase cards with their pictures, from 6:44, and missing pictures each hour. Read card prices now and Stop are beside it. Read by cron, not the reader (see Card prices: Crawler settings). |
 | Hold new jobs at | 75% | At this average or over, no new job starts and nothing is planned. Jobs already running finish as usual. |
 | Start again under | 55% | Held jobs start again below this. Must be lower than the hold figure. |
 | Measured over | 60 s | The window the processors are averaged over. They are looked at every 5 seconds (`server_health.CpuMeter`, one small read of `/proc/stat`). |
@@ -6015,8 +6015,8 @@ come from the page's Open Graph tags (name, price and picture).
 ## Cardmarket market prices
 
 Cardmarket publishes its whole catalogue and a daily price guide as free
-downloads (https://www.cardmarket.com/Data/Download). `import_cardmarket`,
-run by the background reader each morning (see Card prices below), reads the sealed products ("non-singles": boxes,
+downloads (https://www.cardmarket.com/Data/Download). The card prices read
+(each morning; see Card prices below), reads the sealed products ("non-singles": boxes,
 packs, elite trainer boxes, tins, decks) and today's prices for every game
 Cardmarket covers that we do (`cardmarket.GAMES`: Pokémon, Magic, Yu-Gi-Oh,
 One Piece, Lorcana, Flesh and Blood, Digimon, Dragon Ball Super, Star Wars
@@ -6086,7 +6086,7 @@ the most tapped question but one). He chose the top cards by real market
 price, with no odds: Pokémon, One Piece and most makers publish no pull
 rates, and a guess is not shown as fact.
 
-`import_cardmarket` (each morning) also reads Cardmarket's public
+The same read also takes Cardmarket's public
 catalogue of single cards (`products_singles_<game>.json`, the same kind of
 file as the sealed one), for each card's name and set, and takes their trend
 prices from the price guide it reads already (`cardmarket.top_cards`). For
@@ -6163,31 +6163,63 @@ they expand and tap gain it makes them small".
   Each picture is saved once, 500 wide and a 160 wide one for the deck
   (`media/cards/`, about 130 KB a card), served by the site, so visitors
   never load anything from the API. The front three small ones load with
-  the page and the rest as they come to the front. The API often answers
-  500 or 502, so each request is tried five times. A set's cards are read
-  once, and weekly while the set is under 60 days old; a day's run is
-  about one request a set, inside the 1,000 a day it allows without a key.
+  the page and the rest as they come to the front.
+- **The newest sets first**, since they are the ones people look at, at
+  most 500 new pictures a run.
+- **The API fails often** (two requests in three came back 500 or 502
+  when measured), so each request is tried eight times, waiting longer
+  each time, and the sets still unread at the end of a run are gone
+  through once more. A card whose picture may yet be found is "waiting",
+  never written off, and the read below tries again each hour, up to
+  eight times after each read of the prices. A card keeps the picture it
+  has while its set cannot be read, and from one day's Cardmarket read to
+  the next. A set's cards are read once, and weekly while the set is
+  under 60 days old; requests are 2.1 seconds apart, inside the 1,000 a
+  day and 30 a minute the API allows without a key.
+- Where the API has no price for any printing of a card (its newest
+  sets), the rarest printing is taken (`card_pictures.RARITY`: a Special
+  Illustration Rare before a gold Hyper Rare, a Mega Hyper Rare before
+  both), then the highest number.
 
 ### Card prices: Crawler settings
 
 The owner, 2 Dec 2026: "Add to the crawler setting to be able to start or
-stop". `import_cardmarket` (Cardmarket's prices, the chase cards and their
-pictures) is no longer in cron. The background reader starts it as a
-process of its own (`worker.keep_cards`, `spawn_cards`), so its downloads
-take none of the reader's memory and Stop can end it:
+stop". Cron runs `read_card_prices` every five minutes (3 past, on its own
+lock, `catalogue/card_prices.py`), which reads what is due and says nothing
+otherwise:
 
-- each morning from 6:44 while **Read card prices every morning** is on
-  (Crawler settings, Card prices), once a day;
-- at once from **Read card prices now**, whether the morning read is on or
-  not;
-- **Stop** ends a read that is running; prices already saved are kept.
+- **the prices, then the pictures**: each morning from 6:44 while **Read
+  card prices every morning** is on (Crawler settings, Card prices), and
+  within five minutes of **Read card prices now**, whether the morning
+  read is on or not;
+- **the pictures alone**: each hour while some are still waiting, and at
+  once where they were never looked for (so the update that brought this
+  fills them without waiting for the morning);
+- a read of the prices that died part way (the server restarted) is begun
+  again an hour on, never every five minutes.
 
-It waits while new jobs are held for a busy server, is ended after 40
-minutes, and a read cut short by the reader restarting (an update) reads
-again. Crawler settings shows whether it is reading and what the last read
-did ("Done: 4 games read, 9,120 sealed prices, chase cards for 214 sets").
-After an update the first read starts as soon as the reader is back, if it
-is after 6:44, so chase cards show without waiting for the next morning.
+**Stop** ends a run between games, sets and pictures, within a minute, and
+nothing more is read on its own until the next morning or Read card prices
+now. What was saved is kept. Pause all is for shops and does not stop it.
+
+Crawler settings shows whether it is reading, what the last read of the
+prices did ("10 games read, 9,120 sealed prices, chase cards for 214
+sets."), and how the pictures stand ("412 of 472 Pokémon chase cards have
+one. 37 are still to fetch, tried again each hour. 23 have none at the
+source.", with what the API last said).
+
+`python manage.py read_card_prices --now` reads everything at once.
+`import_cardmarket` is still there for a run by hand without the schedule.
+
+**Not in the background reader, on purpose.** For one evening (2 Dec 2026)
+the reader ran this read as a job of its own. The reader's service is held
+to half a processor, which reading shops already fills, so a read that
+takes under a minute took so long that ten minutes after the update not
+one picture had been saved, the oldest sets were first in line, and the
+time came out of reading shops' prices. The owner, of a deck of blank
+cards: "Is this expected no image". Measured outside the reader on the
+real files: four games and 40 pictures in 49 seconds, 136 MB at most, and
+1 second when nothing is due. The reader's code is as it was before.
 
 ## Guides and the Fair Price Checker
 

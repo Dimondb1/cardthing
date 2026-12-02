@@ -13,11 +13,6 @@ at a time. There is no job table. Every minute plan() works out
 what is due from the shops and listings themselves, so a crash or a deploy loses only the jobs that
 were running.
 
-Card prices (keep_cards): Cardmarket's sealed prices and each set's chase cards with their pictures, read once a
-morning from CARDS_AT while "Read card prices every morning" is on, or at once from Crawler settings' Read card prices
-now, as a process of its own (import_cardmarket), which Stop ends. The owner, 2 Dec 2026: "Add to the crawler setting
-to be able to start or stop". Until then cron read Cardmarket at 06:44.
-
 The crawler controls (CrawlerSettings, edited in Admin and read again every SETTINGS_EVERY, so a change needs no
 restart). The owner, 26 Nov 2026: the server ran at about 90% while the shops were read, 38% with reading paused, and
 "website responsiveness must take priority over background scraping activity":
@@ -80,7 +75,6 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from datetime import time as day_time
 
 from django.conf import settings
 from django.core.cache import cache
@@ -168,10 +162,6 @@ WARM_CHECK = timedelta(seconds=30)
 # The lists are built in a thread of their own (Worker.keep_pages_warm). A build takes minutes when the processors are
 # busy; one still going after this long is stuck, and the reader restarts, as it does for a job past its deadline.
 LIST_BUILD_LIMIT = timedelta(minutes=30)
-# The card prices read (keep_cards): the morning read starts from this time, local, and a read running longer than
-# CARDS_LIMIT is ended.
-CARDS_AT = day_time(6, 44)
-CARDS_LIMIT = timedelta(minutes=40)
 # Every this often the reader marks today's automated visitors and clicks (catalogue/automated.py), and forgets the
 # addresses of those who have gone (catalogue/online.py); who is online is counted once every five minutes of it.
 VISITS_EVERY = timedelta(minutes=1)
@@ -603,73 +593,10 @@ def megabytes(size):
     return round(size / 1048576) if size else None
 
 
-def cards_due(controls, last, now):
-    """Whether the card prices read should start: Read card prices now was tapped since the last start, or the
-    morning read is on, it is CARDS_AT or later, and none started today."""
-    asked = controls.cards_asked_at
-    if asked is not None and (last is None or asked > last):
-        return True
-    if not controls.cards_daily:
-        return False
-    local = timezone.localtime(now)
-    return local.time() >= CARDS_AT and (last is None or timezone.localtime(last).date() < local.date())
-
-
-class CardsRun:
-    """The card prices read running as a process of its own (spawn_cards), its output kept in a temporary file."""
-
-    def __init__(self, process, output):
-        self.process, self.output_file = process, output
-
-    def poll(self):
-        return self.process.poll()
-
-    def stop(self):
-        """End it: asked to stop, then made to after ten seconds."""
-        import subprocess
-
-        self.process.terminate()
-        try:
-            self.process.wait(10)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait(10)
-
-    def output(self):
-        self.output_file.seek(0)
-        text = self.output_file.read().decode("utf-8", "replace")
-        self.output_file.close()
-        return text
-
-
-def spawn_cards():
-    """Start the card prices read (manage.py import_cardmarket) as a process of its own, so its downloads take none of
-    this process's memory and a Stop can end it. It runs in the reader's service, under its processor and memory
-    limits, and at its low priority."""
-    import subprocess
-    import sys
-    import tempfile
-    from pathlib import Path
-
-    output = tempfile.TemporaryFile()
-    process = subprocess.Popen([sys.executable, str(Path(settings.BASE_DIR) / "manage.py"), "import_cardmarket"],
-                               stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=settings.BASE_DIR)
-    return CardsRun(process, output)
-
-
-def cards_note(output, code):
-    """What a finished card prices read says on Crawler settings: its lines that matter, from its output."""
-    lines = [line.strip() for line in (output or "").splitlines() if line.strip()]
-    kept = [line for line in lines if line.startswith(("Not read", "Chase card pictures", "Done:"))]
-    if code != 0 and not any(line.startswith("Done:") for line in kept):
-        kept.append(f"It ended with an error ({lines[-1][:200] if lines else f'exit code {code}'}).")
-    return " ".join(kept) or "Finished, saying nothing."
-
-
 class Worker:
     def __init__(self, clock=None, fetch=None, sleep=None, threads=THREADS, executor=None, import_lock=None,
                  page_pause=None, release_fetch=None, warm=False, memory=None, limit=None,
-                 free=None, exit=None, sampler=None, meter=None, cards=None):
+                 free=None, exit=None, sampler=None, meter=None):
         self.clock = clock or timezone.now
         self.sleep = sleep or time.sleep
         self.fetch = fetch
@@ -741,11 +668,6 @@ class Worker:
         self.last_kind = ""
         # Seconds of this process's own processor time by kind of work (WORK) since the last sample took them.
         self.work = dict.fromkeys(WORK, 0.0)
-        # The card prices read (keep_cards): what starts it (run_worker passes spawn_cards; without it there is no
-        # read), the one running now (a CardsRun) and since when.
-        self.cards = cards
-        self.cards_run = None
-        self.cards_since = None
 
     # What the processor time went on ----------------------------------------------------------
 
@@ -1430,10 +1352,6 @@ class Worker:
             closed += cut
         closed += importers.close_abandoned_runs(now=now)
         fields = {"in_flight": [], "started_at": now, "heartbeat_at": now, "jobs_done": 0}
-        if state.cards_since is not None:
-            # A card prices read was running when the last process stopped, and stopped with it: read again.
-            fields.update(cards_since=None, cards_started_at=None,
-                          cards_note="The last read was cut short when the reader restarted, so it reads again.")
         last = state.heartbeat_at
         if last is not None and now - last >= DOWN_NOTE:
             # Stopped and left stopped (an update cut short), or the server was off: say for how long, on Crawl health
@@ -1479,7 +1397,6 @@ class Worker:
             self.keep_dashboard_warm(now)
             self.keep_visits_tidy(now)
             self.keep_shops_checked(now)
-            self.keep_cards(now)
 
     def watch_processors(self, now):
         """Every turn: how busy the processors are over the settings' window (the meter), whether new jobs are held
@@ -1605,48 +1522,6 @@ class Worker:
             online.sample()
         except Exception:  # noqa: BLE001
             logger.exception("Could not tidy the visit counts")
-
-    def keep_cards(self, now):
-        """Start the card prices read when it is due (cards_due) and nothing holds new jobs; end it on Stop or past
-        CARDS_LIMIT; note how it went on WorkerState for Crawler settings. Never stops the reader."""
-        if self.cards is None:
-            return
-        try:
-            controls = self.settings_now(now)
-            if self.cards_run is not None:
-                code = self.cards_run.poll()
-                stop = controls.cards_stop_at is not None and controls.cards_stop_at >= self.cards_since
-                if code is None and not stop and now - self.cards_since < CARDS_LIMIT:
-                    return
-                if code is None:
-                    self.cards_run.stop()
-                    self.cards_run.output()
-                    note = (f"Stopped at {crawl.clock(now, now)}, as asked." if stop else
-                            f"Stopped after {int(minutes(CARDS_LIMIT))} minutes, past its limit.")
-                else:
-                    note = cards_note(self.cards_run.output(), code)
-                self.cards_run = self.cards_since = None
-                WorkerState.objects.update_or_create(pk=1, defaults={"cards_since": None, "cards_finished_at": now,
-                                                                     "cards_note": note[:500]})
-                logger.info("Card prices: %s", note)
-                return
-            if self.held_since is not None:
-                return   # the website first: the read waits until new jobs start again
-            state = WorkerState.current()
-            if not cards_due(controls, state.cards_started_at if state is not None else None, now):
-                return
-            WorkerState.objects.update_or_create(pk=1, defaults={"cards_since": now, "cards_started_at": now})
-            try:
-                self.cards_run = self.cards()
-            except OSError as exc:
-                WorkerState.objects.filter(pk=1).update(cards_since=None, cards_finished_at=now,
-                                                         cards_note=f"Could not start: {exc}"[:500])
-                logger.exception("Could not start the card prices read")
-                return
-            self.cards_since = now
-            logger.info("Card prices read started")
-        except Exception:  # noqa: BLE001 - looked at again on the next turn
-            logger.exception("Could not look after the card prices read")
 
     def keep_shops_checked(self, now):
         """Every SHOPS_EVERY: shops pasted on the Add shops page are checked and the good ones added
@@ -1786,11 +1661,6 @@ class Worker:
         """Stopped on purpose (a deploy, systemctl stop): close the runs in flight and read those shops again soon."""
         sd_notify("STOPPING=1")
         now = self.clock()
-        if self.cards_run is not None:
-            try:
-                self.cards_run.stop()   # read again when the reader is back (begin)
-            except Exception:  # noqa: BLE001
-                logger.exception("Could not stop the card prices read")
         with self.lock:
             reads = [job for job in self.running.values() if job.task.kind == SHOP_READ]
         try:

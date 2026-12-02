@@ -2465,12 +2465,19 @@ class WorkerState(models.Model):
     cpu_now = models.FloatField("processors busy over the window (%)", null=True, blank=True)
     slowed = models.BooleanField("running jobs slowed", default=False)
     running = models.JSONField(default=list, blank=True)
-    # The card prices read (CrawlerSettings.cards_daily; worker.keep_cards): running since, the last start and end,
-    # and what it said.
+    # The card prices read (CrawlerSettings.cards_daily; catalogue/card_prices.py, kept here with the reader's own
+    # state though cron runs it): a run going since, when the prices were last begun and last read to the end, when
+    # the last run of any kind ended, what the last read of the prices said, and how the chase cards' pictures stand.
     cards_since = models.DateTimeField("card prices reading since", null=True, blank=True)
     cards_started_at = models.DateTimeField("card prices last started", null=True, blank=True)
+    cards_prices_done_at = models.DateTimeField("card prices last read to the end", null=True, blank=True)
     cards_finished_at = models.DateTimeField("card prices last finished", null=True, blank=True)
     cards_note = models.CharField("card prices last read", max_length=500, blank=True)
+    cards_pictures = models.JSONField(
+        default=dict, blank=True,
+        help_text='{"at": when pictures were last looked for, "have", "none", "waiting": chase cards with a picture, '
+                  'with none at the source, and still to fetch, "saved": new that run, "tries": runs since the prices '
+                  'were last read, "error": the first thing that went wrong}')
 
     class Meta:
         verbose_name = "background reader"
@@ -2556,14 +2563,15 @@ class CrawlerSettings(models.Model):
         help_text="After one job starts or ends, the next waits at least this long. 0 starts the next at the "
                   "reader's next look, within 5 seconds.",
     )
-    # Card prices (catalogue/cardmarket.py, catalogue/card_pictures.py): Cardmarket's sealed prices and each set's
-    # chase cards with their pictures, read by the reader once a morning when switched on, or at once when Read now is
-    # tapped; Stop ends a read that is running (the owner, 2 Dec 2026: "Add to the crawler setting to be able to
-    # start or stop"). Until then cron read Cardmarket at 06:44.
+    # Card prices (catalogue/card_prices.py): Cardmarket's sealed prices and each set's chase cards with their
+    # pictures, read once a morning when switched on, or when Read card prices now is tapped; Stop ends a read that is
+    # running (the owner, 2 Dec 2026: "Add to the crawler setting to be able to start or stop"). Cron looks every
+    # five minutes for what is due (read_card_prices) and runs it outside the background reader.
     cards_daily = models.BooleanField(
         "Read card prices every morning", default=True,
         help_text="Cardmarket's sealed prices and each set's chase cards with their pictures, read once a morning "
-                  "from 06:44. Off: no morning read; Read card prices now still works.",
+                  "from 06:44, with missing pictures tried again each hour. Off: nothing is read on its own; Read "
+                  "card prices now still works.",
     )
     cards_asked_at = models.DateTimeField(null=True, blank=True, editable=False)   # Read card prices now
     cards_stop_at = models.DateTimeField(null=True, blank=True, editable=False)    # Stop

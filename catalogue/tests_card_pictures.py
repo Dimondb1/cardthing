@@ -14,7 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from . import card_pictures, cardmarket, worker
+from . import card_pictures, card_prices, cardmarket
 from .models import CardmarketTopCards, CrawlerSettings, ExchangeRate, PokemonCardSet, WorkerState
 from .testing import make_game, make_set
 from .tests_worker import FakeClock
@@ -49,8 +49,9 @@ def png(width=734, height=1024):
 class Api:
     """Stands in for the API: what each address answers, failing ``failures`` times first."""
 
-    def __init__(self, failures=0):
+    def __init__(self, failures=0, down=()):
         self.failures = failures
+        self.down = down    # words of the addresses that never answer
         self.asked = []
 
     def __call__(self, url):
@@ -58,6 +59,8 @@ class Api:
         if self.failures:
             self.failures -= 1
             raise cardmarket.CardmarketError("HTTP Error 502")
+        if any(word in url for word in self.down):
+            raise cardmarket.CardmarketError("HTTP Error 500")
         if url.startswith(card_pictures.SETS_URL):
             return json.dumps(SETS).encode()
         if "set.id:sv8pt5" in url:
@@ -84,14 +87,14 @@ class PictureCase(TestCase):
             {"name": "Eevee", "trend": "40.00"}])
         self.waits = []
 
-    def run_pictures(self, api=None):
-        return card_pictures.run(read=api or Api(), sleep=self.waits.append)
+    def run_pictures(self, api=None, **kwargs):
+        return card_pictures.run(read=api or Api(), sleep=self.waits.append, **kwargs)
 
 
 class PictureTests(PictureCase):
     def test_each_chase_card_gets_its_dearest_printings_picture_saved_here(self):
         done = self.run_pictures()
-        self.assertEqual((done.sets, done.matched, done.missing, done.saved), (1, 2, 1, 2))
+        self.assertEqual((done.sets, done.matched, done.missing, done.waiting, done.saved), (1, 2, 1, 0, 2))
         self.assertEqual(done.line(), "Chase card pictures: 2 of 3 cards in 1 sets, 2 new.")
         cards = CardmarketTopCards.objects.get(pk=5000).cards
         # The Special Illustration Rare, not the Double Rare of the same name.
@@ -131,17 +134,98 @@ class PictureTests(PictureCase):
         newest.release_date = now.date() - timedelta(days=200)
         self.assertFalse(card_pictures.due(newest, now + timedelta(days=30)))
 
-    def test_the_api_is_tried_again_when_it_fails(self):
+    def test_the_api_is_tried_again_when_it_fails_waiting_longer_each_time(self):
+        # Two requests in three came back 500 or 502 when measured (2 Dec 2026).
         done = self.run_pictures(Api(failures=3))
-        self.assertEqual(done.matched, 2)
-        self.assertEqual(self.waits, [card_pictures.WAIT_SECONDS] * 3)
+        self.assertEqual((done.matched, done.waiting), (2, 0))
+        self.assertEqual(self.waits[:4], [2, 4, 6, card_pictures.PAUSE_SECONDS])
+        self.assertEqual(card_pictures.TRIES, 8)
+
+    def test_a_set_that_cannot_be_read_waits_and_is_tried_once_more_at_the_end(self):
+        api = Api(failures=1 + card_pictures.TRIES)   # the set list at the second try, then the set's cards never
+        api.failures = 0
+        api.down = ("set.id:sv8pt5",)
+        done = self.run_pictures(api)
+        # Nothing to match against, and it may yet come: every card waits, none is written off.
+        self.assertEqual((done.matched, done.missing, done.waiting), (0, 0, 3))
+        self.assertEqual(done.line(), "Chase card pictures: 0 of 3 cards in 1 sets; 3 still to fetch.")
+        # Tried TRIES times, then TRIES more at the end of the run.
+        self.assertEqual(sum("set.id:sv8pt5" in url for url in api.asked), 2 * card_pictures.TRIES)
+        # The next run finds them.
+        done = self.run_pictures()
+        self.assertEqual((done.matched, done.missing, done.waiting), (2, 1, 0))
+
+    def test_the_set_list_down_at_the_first_run_leaves_every_card_waiting(self):
+        done = self.run_pictures(Api(down=("/sets?",)))
+        self.assertEqual((done.matched, done.missing, done.waiting), (0, 0, 3))
 
     def test_the_api_down_keeps_the_pictures_found_before(self):
         self.run_pictures()
-        api = Api(failures=100)
-        done = self.run_pictures(api)
+        done = self.run_pictures(Api(failures=1000))
         self.assertTrue(done.errors)
         self.assertEqual(CardmarketTopCards.objects.get(pk=5000).cards[0]["picture"], "cards/sv8pt5-161.webp")
+        self.assertEqual((done.matched, done.missing), (2, 1))   # the cards kept from the last read still serve
+
+    def test_a_picture_that_cannot_be_downloaded_waits(self):
+        done = self.run_pictures(Api(down=("_hires.png",)))
+        self.assertEqual((done.matched, done.missing, done.waiting), (0, 1, 2))
+        self.assertNotIn("picture", CardmarketTopCards.objects.get(pk=5000).cards[0])
+
+    def test_the_newest_sets_first_and_what_is_not_reached_waits(self):
+        # The owner looked at Ascended Heroes, a new set, minutes after the first read: the oldest sets had been first.
+        make_set(self.game, name="Base Set", slug="base-set", code="BS", release_date=date(1999, 1, 9),
+                 cardmarket_expansion=1000)
+        CardmarketTopCards.objects.create(expansion_id=1000, game=self.game, day=date(2026, 12, 2),
+                                          cards=[{"name": "Charizard", "trend": "300.00"}])
+        self.set.release_date = date(2025, 1, 17)
+        self.set.save()
+        api = Api()
+        seen = []
+
+        def stop():
+            seen.append(len(api.asked))
+            return len(seen) > 2   # after the first set and its first picture
+
+        done = self.run_pictures(api, stop=stop)
+        self.assertIn("set.id:sv8pt5", api.asked[1])   # the set list, then the newest set
+        self.assertFalse(any("set.id:base" in url for url in api.asked))
+        self.assertEqual(done.sets, 2)
+        self.assertGreaterEqual(done.waiting, 1)   # Base Set's card, and what the stop cut off
+
+    def test_a_run_stops_itself_at_its_time_limit(self):
+        now = timezone.now()
+        done = self.run_pictures(now=now, until=now, clock=lambda: now)
+        self.assertEqual((done.matched, done.saved, done.waiting), (0, 0, 3))
+
+    def test_the_daily_cardmarket_read_keeps_a_cards_picture(self):
+        from .tests_top_cards import BLACK_BOLT, files
+
+        game = self.game
+        make_set(game, name="Scarlet & Violet—Black Bolt", slug="black-bolt", code="BLK")
+        cardmarket.import_game(game, files())
+        row = CardmarketTopCards.objects.get(pk=BLACK_BOLT)
+        self.assertEqual(row.cards[0]["name"], "Zekrom ex")
+        row.cards[0].update(picture="cards/zsv10pt5-172.webp", number="172", rarity="Black White Rare")
+        row.save()
+        cardmarket.import_game(game, files())   # the next morning's read
+        again = CardmarketTopCards.objects.get(pk=BLACK_BOLT).cards
+        self.assertEqual((again[0]["picture"], again[0]["number"]), ("cards/zsv10pt5-172.webp", "172"))
+        self.assertNotIn("picture", again[1])
+
+    def test_printings_with_no_price_fall_back_on_rarity_then_number(self):
+        cards = [{"id": "a-10", "name": "Mega Dragonite ex", "number": "152", "rarity": "Double Rare", "trend": None},
+                 {"id": "a-11", "name": "Mega Dragonite ex", "number": "271", "rarity": "MEGA_ATTACK_RARE", "trend": None},
+                 {"id": "a-12", "name": "Mega Dragonite ex", "number": "295", "rarity": "Mega Hyper Rare", "trend": None}]
+        self.assertEqual(card_pictures.picture_for("Mega Dragonite ex", cards)["id"], "a-12")
+        self.assertEqual(card_pictures.picture_for("Mega Dragonite ex", cards[:2])["id"], "a-11")
+        # A gold Hyper Rare sells for less than the Special Illustration Rare, whatever their numbers.
+        pikachu = [{"id": "b-238", "name": "Pikachu ex", "number": "238", "rarity": "Special Illustration Rare"},
+                   {"id": "b-247", "name": "Pikachu ex", "number": "247", "rarity": "Hyper Rare"}]
+        self.assertEqual(card_pictures.picture_for("Pikachu ex", pikachu)["id"], "b-238")
+        # Rarities it does not know: the later number, as a set's special printings are numbered last.
+        odd = [{"id": "c-1", "name": "Mew", "number": "12", "rarity": "Something New"},
+               {"id": "c-2", "name": "Mew", "number": "210", "rarity": "Something Newer"}]
+        self.assertEqual(card_pictures.picture_for("Mew", odd)["id"], "c-2")
 
     def test_only_the_apis_own_picture_host_and_safe_ids(self):
         self.run_pictures()
@@ -168,108 +252,161 @@ class PictureTests(PictureCase):
         self.assertNotIn("picture", CardmarketTopCards.objects.get(pk=6000).cards[0])
 
 
-class FakeRun:
-    """Stands in for the card prices read's process (worker.CardsRun)."""
+class Pictures:
+    """Stands in for card_pictures.run: what it found, and what it was asked."""
 
-    def __init__(self, code=None, output=""):
-        self.code, self.text, self.stopped = code, output, False
+    def __init__(self, matched=0, missing=0, waiting=0, saved=0, errors=()):
+        self.found = card_pictures.Fetched()
+        self.found.sets, self.found.matched, self.found.missing = 1, matched, missing
+        self.found.waiting, self.found.saved, self.found.errors = waiting, saved, list(errors)
+        self.calls = []
 
-    def poll(self):
-        return self.code
-
-    def stop(self):
-        self.stopped = True
-
-    def output(self):
-        return self.text
+    def __call__(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.found
 
 
-class ReaderTests(TestCase):
+class CardPricesTests(TestCase):
+    """What cron's five-minute look reads (card_prices.run), outside the background reader."""
+
     MORNING = timezone.make_aware(datetime(2026, 12, 3, 7, 0))
 
     def setUp(self):
         self.clock = FakeClock(self.MORNING)
-        self.runs = []
+        self.price_runs = []
+        self.pictures = Pictures(matched=9, missing=1)
 
-    def spawn(self):
-        run = FakeRun()
-        self.runs.append(run)
-        return run
+    def prices(self, stop=None):
+        self.price_runs.append(stop)
+        row = cardmarket.Imported("pokemon")
+        row.prices, row.top_sets = 4514, 214
+        return object(), [row], []
 
-    def reader(self):
-        return worker.Worker(clock=self.clock, sleep=self.clock.sleep, cards=self.spawn)
+    def look(self, **kwargs):
+        return card_prices.run(clock=self.clock, prices=self.prices, pictures=self.pictures, **kwargs)
 
-    def test_the_morning_read_starts_once_a_day_from_6_44(self):
+    def state(self):
+        return WorkerState.objects.get(pk=1)
+
+    def test_the_morning_read_runs_once_a_day_from_6_44_then_the_pictures(self):
         early = FakeClock(timezone.make_aware(datetime(2026, 12, 3, 6, 30)))
-        reader = worker.Worker(clock=early, cards=self.spawn)
-        reader.keep_cards(early())
-        self.assertEqual(self.runs, [])
-        reader = self.reader()
-        reader.keep_cards(self.clock())
-        self.assertEqual(len(self.runs), 1)
-        self.assertEqual(WorkerState.objects.get(pk=1).cards_since, self.clock())
-        self.runs[0].code, self.runs[0].text = 0, "Rate...\nChase card pictures: 9 of 10 cards in 1 sets.\nDone: 1 games."
-        self.clock.advance(minutes=4)
-        reader.keep_cards(self.clock())
-        state = WorkerState.objects.get(pk=1)
-        self.assertIsNone(state.cards_since)
-        self.assertEqual(state.cards_note, "Chase card pictures: 9 of 10 cards in 1 sets. Done: 1 games.")
+        WorkerState.objects.create(pk=1, cards_pictures={"at": (early() - timedelta(days=1)).isoformat(), "waiting": 0})
+        self.assertEqual(card_prices.run(clock=early, prices=self.prices, pictures=self.pictures), [])
+        self.assertEqual(self.price_runs, [])
+        lines = self.look()
+        self.assertEqual(lines, ["Card prices: 1 games read, 4,514 sealed prices, chase cards for 214 sets.",
+                                 "Chase card pictures: 9 of 10 cards in 1 sets."])
+        state = self.state()
+        self.assertEqual((state.cards_since, state.cards_started_at, state.cards_prices_done_at),
+                         (None, self.MORNING, self.MORNING))
+        self.assertEqual(state.cards_pictures["have"], 9)
         self.clock.advance(hours=3)
-        reader.keep_cards(self.clock())
-        self.assertEqual(len(self.runs), 1)   # once a day
+        self.assertEqual(self.look(), [])   # once a day, and it says nothing when nothing is due
+        self.assertEqual(len(self.price_runs), 1)
 
-    def test_off_no_morning_read_but_read_now_still_works(self):
+    def test_pictures_still_waiting_are_tried_again_each_hour_a_few_times(self):
+        self.pictures = Pictures(matched=4, waiting=6, errors=["The Pokémon card list could not be read: 502"])
+        self.look()
+        self.assertEqual(self.state().cards_pictures["tries"], 1)
+        self.clock.advance(minutes=30)
+        self.assertEqual(self.look(), [])
+        for tries in range(2, card_prices.PICTURE_TRIES + 1):
+            self.clock.advance(hours=1)
+            self.assertEqual(self.look(), ["Chase card pictures: 4 of 10 cards in 1 sets; 6 still to fetch."])
+            self.assertEqual(self.state().cards_pictures["tries"], tries)
+        self.clock.advance(hours=1)
+        self.assertEqual(self.look(), [])   # then left for the next read of the prices
+        self.assertEqual(len(self.price_runs), 1)   # the prices themselves were read once
+
+    def test_pictures_never_looked_for_are_looked_for_at_once(self):
+        # The server the evening this was written: prices read that day, no picture yet.
+        WorkerState.objects.create(pk=1, cards_started_at=self.MORNING, cards_prices_done_at=self.MORNING)
+        self.clock.advance(minutes=5)
+        self.assertEqual(self.look(), ["Chase card pictures: 9 of 10 cards in 1 sets."])
+        self.assertEqual(self.price_runs, [])
+
+    def test_off_nothing_on_its_own_but_read_now_still_works(self):
         CrawlerSettings.objects.create(pk=1, cards_daily=False)
-        reader = self.reader()
-        reader.keep_cards(self.clock())
-        self.assertEqual(self.runs, [])
+        self.assertEqual(self.look(), [])
         CrawlerSettings.objects.filter(pk=1).update(cards_asked_at=self.clock())
-        self.clock.advance(seconds=20)   # the settings are read again every 15 seconds
-        reader.keep_cards(self.clock())
-        self.assertEqual(len(self.runs), 1)
+        self.clock.advance(minutes=3)
+        self.assertEqual(len(self.look()), 2)
+        self.clock.advance(minutes=5)
+        self.assertEqual(self.look(), [])   # one tap, one read
 
-    def test_stop_ends_a_read_that_is_running(self):
-        reader = self.reader()
-        reader.keep_cards(self.clock())
-        self.clock.advance(minutes=1)
-        CrawlerSettings.objects.update_or_create(pk=1, defaults={"cards_stop_at": self.clock()})
-        self.clock.advance(seconds=20)
-        reader.keep_cards(self.clock())
-        self.assertTrue(self.runs[0].stopped)
-        self.assertIn("as asked", WorkerState.objects.get(pk=1).cards_note)
+    def test_stop_ends_a_read_and_nothing_more_is_read_on_its_own_that_day(self):
+        self.pictures = Pictures(matched=1, waiting=9)
 
-    def test_a_read_past_its_limit_is_ended(self):
-        reader = self.reader()
-        reader.keep_cards(self.clock())
-        self.clock.advance(minutes=41)
-        reader.keep_cards(self.clock())
-        self.assertTrue(self.runs[0].stopped)
-        self.assertIn("past its limit", WorkerState.objects.get(pk=1).cards_note)
+        def prices(stop=None):
+            CrawlerSettings.objects.update_or_create(pk=1, defaults={"cards_stop_at": self.clock()})   # tapped mid-read
+            self.price_runs.append(stop())
+            return None, [], []
 
-    def test_it_waits_while_new_jobs_are_held(self):
-        reader = self.reader()
-        reader.held_since = self.clock()
-        reader.keep_cards(self.clock())
-        self.assertEqual(self.runs, [])
+        lines = card_prices.run(clock=self.clock, prices=prices, pictures=self.pictures)
+        self.assertEqual(self.price_runs, [True])   # the read is told to stop between games
+        self.assertEqual(lines, ["Card prices: Stopped at 07:00, as asked."])
+        self.assertEqual(self.pictures.calls, [])
+        self.clock.advance(hours=2)
+        self.assertEqual(self.look(), [])
+        # Read card prices now starts it again; so does the next morning.
+        CrawlerSettings.objects.filter(pk=1).update(cards_asked_at=self.clock())
+        self.assertEqual(len(self.look()), 2)
 
-    def test_a_read_cut_short_by_a_restart_reads_again(self):
-        WorkerState.objects.create(pk=1, cards_since=self.clock(), cards_started_at=self.clock())
-        self.reader().begin()
-        state = WorkerState.objects.get(pk=1)
-        self.assertEqual((state.cards_since, state.cards_started_at), (None, None))
-        self.assertIn("cut short", state.cards_note)
+    def test_the_pictures_are_given_the_stop_and_a_time_limit(self):
+        self.look()
+        asked = self.pictures.calls[0]
+        self.assertEqual(asked["until"], self.MORNING + card_prices.RUN_LIMIT)
+        self.assertFalse(asked["stop"]())
 
-    def test_an_error_says_so(self):
-        self.assertEqual(worker.cards_note("Traceback...\nOSError: disk full", 1),
-                         "It ended with an error (OSError: disk full).")
+    def test_a_read_that_died_is_begun_again_an_hour_on_not_every_five_minutes(self):
+        WorkerState.objects.create(pk=1, cards_since=self.MORNING, cards_started_at=self.MORNING,
+                                   cards_pictures={"at": self.MORNING.isoformat(), "waiting": 0})
+        self.clock.advance(minutes=20)
+        self.assertEqual(self.look(), [])
+        self.assertIsNone(self.state().cards_since)   # its mark is cleared: we hold the lock, so none is going
+        self.assertEqual(self.price_runs, [])
+        self.clock.advance(minutes=45)
+        self.assertEqual(len(self.look()), 2)
+        self.assertEqual(len(self.price_runs), 1)
 
-    def test_cron_no_longer_reads_cardmarket(self):
+    def test_an_error_is_said_and_never_leaves_it_reading(self):
+        def broken(stop=None):
+            raise OSError("disk full")
+
+        lines = card_prices.run(clock=self.clock, prices=broken, pictures=self.pictures)
+        self.assertEqual(lines, ["Card prices: It ended with an error (OSError: disk full)."])
+        self.assertIsNone(self.state().cards_since)
+
+    def test_whether_one_is_going_now(self):
+        now = self.clock()
+        self.assertFalse(card_prices.running(None, now))
+        self.assertTrue(card_prices.running(WorkerState(cards_since=now - timedelta(minutes=10)), now))
+        self.assertFalse(card_prices.running(WorkerState(cards_since=now - timedelta(hours=2)), now))   # it died
+
+    def test_cron_reads_them_outside_the_reader(self):
         from django.conf import settings
 
-        crontab = (Path(settings.BASE_DIR) / "deploy" / "crontab").read_text()
+        base = Path(settings.BASE_DIR)
+        crontab = (base / "deploy" / "crontab").read_text()
+        self.assertIn("3-59/5 * * * * cd /srv/ripraptor && set -a && . ./.env && set +a && flock -n "
+                      "/tmp/ripraptor-cards.lock timeout -k 60 2700 .venv/bin/python manage.py read_card_prices", crontab)
         self.assertNotIn("import_cardmarket", crontab)
-        self.assertIn("cards=worker.spawn_cards", (Path(settings.BASE_DIR) / "catalogue" / "management" / "commands"
-                                                   / "run_worker.py").read_text())
+        # The reader is held to half a processor, which reading shops fills: it never runs the card prices.
+        reader = (base / "catalogue" / "worker.py").read_text()
+        self.assertNotIn("cardmarket", reader)
+        self.assertNotIn("card_prices", reader)
+
+    def test_the_command_says_nothing_when_nothing_is_due(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        now = timezone.now()
+        WorkerState.objects.create(pk=1, cards_started_at=now, cards_prices_done_at=now,
+                                   cards_pictures={"at": now.isoformat(), "waiting": 0})
+        out = StringIO()
+        call_command("read_card_prices", stdout=out)
+        self.assertEqual(out.getvalue(), "")
 
 
 class AdminTests(TestCase):
@@ -282,26 +419,43 @@ class AdminTests(TestCase):
     def test_read_now_and_stop(self):
         page = self.client.get(self.change)
         self.assertContains(page, "Read card prices every morning")
+        self.assertContains(page, "Not read yet.")
         self.assertContains(page, 'form="cards-form" name="action" value="read"')
         self.assertContains(page, f'<form id="cards-form" method="post" action="{self.cards}">')
         self.assertEqual(self.client.get(self.cards).status_code, 405)
         response = self.client.post(self.cards, {"action": "read"}, follow=True)
-        self.assertContains(response, "starts reading card prices within 15 seconds")
+        self.assertContains(response, "Card prices start reading within 5 minutes")
         self.assertIsNotNone(CrawlerSettings.objects.get(pk=1).cards_asked_at)
-        self.assertContains(response, "Read card prices now was tapped")
+        self.assertContains(response, "Read card prices now was tapped: it starts within 5 minutes.")
         now = timezone.now()
-        WorkerState.objects.create(pk=1, heartbeat_at=now, cards_since=now, cards_started_at=now)
+        WorkerState.objects.create(pk=1, cards_since=now, cards_started_at=now)
         page = self.client.get(self.change)
         self.assertContains(page, "Reading now, since")
         self.assertContains(page, 'form="cards-form" name="action" value="stop"')
-        self.client.post(self.cards, {"action": "stop"})
+        response = self.client.post(self.cards, {"action": "stop"}, follow=True)
+        self.assertContains(response, "stops within a minute")
         self.assertIsNotNone(CrawlerSettings.objects.get(pk=1).cards_stop_at)
 
-    def test_the_last_read_is_shown(self):
+    def test_the_last_read_and_how_the_pictures_stand(self):
         now = timezone.now()
-        WorkerState.objects.create(pk=1, heartbeat_at=now, cards_finished_at=now,
-                                   cards_note="Done: 4 games read, 9,120 sealed prices, chase cards for 214 sets.")
-        self.assertContains(self.client.get(self.change), "chase cards for 214 sets")
+        WorkerState.objects.create(
+            pk=1, cards_started_at=now, cards_prices_done_at=now, cards_finished_at=now,
+            cards_note="10 games read, 9,120 sealed prices, chase cards for 214 sets.",
+            cards_pictures={"at": now.isoformat(), "have": 412, "none": 23, "waiting": 37, "tries": 2,
+                            "error": "The Pokémon card list could not be read: HTTP Error 502"})
+        page = self.client.get(self.change)
+        self.assertContains(page, "chase cards for 214 sets")
+        self.assertContains(page, "412 of 472 Pokémon chase cards have one.")
+        self.assertContains(page, "37 are still to fetch, tried again each hour.")
+        self.assertContains(page, "23 have none at the source.")
+        self.assertContains(page, "It last said: The Pokémon card list could not be read")
+
+    def test_a_read_that_died_is_not_shown_as_reading(self):
+        long_ago = timezone.now() - timedelta(hours=3)
+        WorkerState.objects.create(pk=1, cards_since=long_ago, cards_started_at=long_ago)
+        page = self.client.get(self.change)
+        self.assertNotContains(page, "Reading now")
+        self.assertContains(page, 'name="action" value="read"')
 
 
 class DeckTests(PictureCase):

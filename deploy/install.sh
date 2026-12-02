@@ -337,8 +337,10 @@ systemctl reload caddy
 # for a long import does not use up their limit.
 # The delivery check reads every shop's charges on Sundays at 3:30, and at 4:30 every day the shops whose
 # standard charge is still unknown, waiting up to 30 minutes for the import lock and otherwise trying the next day.
-# Cardmarket's sealed catalogue, price guide and chase cards are read by the background reader each morning from 6:44
-# (after Cardmarket's own early update), or from Crawler settings (worker.keep_cards), no longer by cron. Claude
+# Card prices (catalogue/card_prices.py): every 5 minutes from 3 past, on its own lock, read_card_prices reads what is
+# due and says nothing otherwise: Cardmarket's sealed catalogue, price guide and chase cards each morning from 6:44
+# (after Cardmarket's own early update) or when Crawler settings' Read card prices now was tapped, and the chase cards'
+# pictures still waiting, each hour. Outside the background reader, whose processor share reading shops fills. Claude
 # matches them to our products every 15 minutes from 7 past, on its own lock so it never waits behind the judge.
 # Claude looks for the RRPs of products without one daily at 7:15, on its own lock (find_rrps).
 # The weekly price wrap (web/weekly.py) is published every Monday at 7:14, a minute no other job starts in.
@@ -357,6 +359,7 @@ RIPRAPTOR_NICE=10
 8-58/10 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 300 flock -n /tmp/ripraptor-discord.lock .venv/bin/python manage.py post_discord >> /var/log/ripraptor-import.log 2>&1
 2-59/5 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 900 flock -n /tmp/ripraptor-judge.lock .venv/bin/python manage.py judge_checks >> /var/log/ripraptor-import.log 2>&1
 51 6 * * * cd $DIR && set -a && . ./.env && set +a && flock -w 1200 /tmp/ripraptor-judge.lock timeout -k 30 1200 .venv/bin/python manage.py check_set_retail >> /var/log/ripraptor-import.log 2>&1
+3-59/5 * * * * cd $DIR && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-cards.lock timeout -k 60 2700 .venv/bin/python manage.py read_card_prices >> /var/log/ripraptor-import.log 2>&1
 7-59/15 * * * * cd $DIR && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-cardmarket.lock timeout -k 30 840 .venv/bin/python manage.py match_cardmarket >> /var/log/ripraptor-import.log 2>&1
 6-59/10 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 540 flock -n /tmp/ripraptor-pages.lock .venv/bin/python manage.py check_new_pages >> /var/log/ripraptor-import.log 2>&1
 15 7 * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 1800 flock -n /tmp/ripraptor-rrp.lock .venv/bin/python manage.py find_rrps >> /var/log/ripraptor-import.log 2>&1

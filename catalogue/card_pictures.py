@@ -11,11 +11,15 @@ printings apart, never set a price. A card with no match shows without a picture
 * Pictures are saved here once (MEDIA_ROOT/cards/<card id>.webp, PICTURE_WIDTH wide, for a card tapped open, and
   <card id>-s.webp, THUMB_WIDTH wide, for the small deck) and served by the site, so a visitor never loads anything
   from the API, and the pictures saved keep working after it closes on 1 March 2027.
-* The API often answers 500 or 502: each request is tried TRIES times.
+* The newest sets first: they are the ones people look at.
+* The API often answers 500 or 502 (two requests in three, when measured): each request is tried TRIES times, waiting
+  longer each time, and the sets still unread at the end are gone through once more. What is left is "waiting": the
+  card prices read (catalogue/card_prices.py) runs this again each hour until nothing waits.
 * A set's cards are read once, and again each week while the set is new (NEW_FOR), when cards are still being added.
-  A day's run is about one request a set with chase cards, well inside the 1,000 a day the API allows without a key.
-
-Run with the Cardmarket read (import_cardmarket), which the reader starts each morning or from Crawler settings.
+  A run is about one request a set with chase cards, PAUSE_SECONDS apart, inside the 1,000 a day and 30 a minute the
+  API allows without a key. At most MOST_PICTURES new pictures a run, so its picture host is not leant on.
+* The Cardmarket read keeps a card's picture from one day to the next (cardmarket.top_cards), and a card keeps the
+  picture it has while its set's cards cannot be read.
 """
 
 import io
@@ -40,34 +44,39 @@ API = "https://api.pokemontcg.io/v2"
 SETS_URL = f"{API}/sets?pageSize=250&select=id,name,ptcgoCode,releaseDate"
 CARDS_URL = API + "/cards?q=set.id:{set_id}&pageSize=250&page={page}&select=id,name,number,rarity,images,cardmarket"
 PICTURE_HOST = "images.pokemontcg.io"
-TRIES = 5
-WAIT_SECONDS = 3
+TRIES = 8
+WAIT_SECONDS = 2                    # after a failed try, and this much longer after each one more
+PAUSE_SECONDS = 2.1                 # between requests that worked: under 30 a minute
 NEW_FOR = timedelta(days=60)        # a set this new is read again each week (READ_AGAIN): cards are still added
 READ_AGAIN = timedelta(days=7)
 PICTURE_WIDTH = 500                 # sharp at a phone's width when tapped open, small to keep
 THUMB_WIDTH = 160                   # the small cards in the deck, sharp on a phone's screen
-MOST_PICTURES = 400                 # new pictures saved in one run at most; the rest the next morning
+MOST_PICTURES = 500                 # new pictures saved in one run at most; the rest the next hour
 MAX_PIXELS = 4_000_000              # a card picture is about 750 by 1,050
 FOLDER = "cards"
 SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")
-# The printings of one card, rarest last, for the dearest when the API's prices do not tell them apart.
-RARITY = ("common", "uncommon", "rare", "rare holo", "double rare", "ultra rare", "illustration rare",
-          "special illustration rare", "hyper rare", "mega hyper rare")
+# The printings of one card, dearest last as a rule, for when the API's prices do not tell them apart (the newest sets
+# have none): a gold Hyper Rare sells for less than the Special Illustration Rare, a Mega Hyper Rare for more.
+RARITY = ("common", "uncommon", "rare", "rare holo", "double rare", "ultra rare", "mega attack rare",
+          "illustration rare", "hyper rare", "special illustration rare", "black white rare", "mega hyper rare")
 
 
 class Fetched:
     """What one run did, for its line in the log and on Crawler settings."""
 
     def __init__(self):
-        self.sets = 0        # our chase card lists looked at
-        self.matched = 0     # cards given a picture
-        self.missing = 0     # cards with no picture found
+        self.sets = 0        # our chase card lists
+        self.matched = 0     # cards with a picture
+        self.missing = 0     # cards the API has no picture for: its set or the card is not in it
+        self.waiting = 0     # cards whose picture may yet be found: the API failed, or the run's limit was reached
         self.saved = 0       # new pictures saved
         self.errors = []
 
     def line(self):
-        found = f"Chase card pictures: {self.matched} of {self.matched + self.missing} cards in {self.sets} sets"
-        return found + (f", {self.saved} new." if self.saved else ".")
+        total = self.matched + self.missing + self.waiting
+        found = f"Chase card pictures: {self.matched} of {total} cards in {self.sets} sets"
+        found += f", {self.saved} new" if self.saved else ""
+        return found + (f"; {self.waiting} still to fetch." if self.waiting else ".")
 
 
 def plain(text):
@@ -78,18 +87,23 @@ def plain(text):
 
 
 def read_json(url, read=fetch, sleep=time.sleep):
-    """The API's answer at ``url``, tried TRIES times. Raises CardmarketError."""
+    """The API's answer at ``url``, tried TRIES times, waiting longer after each failure, then a pause so requests
+    stay under the API's rate. Raises CardmarketError."""
     import json
 
     last = None
     for attempt in range(TRIES):
         try:
-            return json.loads(read(url))
+            answer = json.loads(read(url))
         except (CardmarketError, ValueError) as exc:
             last = exc
             if attempt < TRIES - 1:
-                sleep(WAIT_SECONDS)
-    raise CardmarketError(f"The Pokémon card list could not be read: {last}")
+                sleep(WAIT_SECONDS * (attempt + 1))
+            continue
+        sleep(PAUSE_SECONDS)
+        return answer
+    raise CardmarketError(f"The Pokémon card list could not be read after {TRIES} tries "
+                          f"({getattr(last, 'why', None) or last}).")
 
 
 def refresh_sets(read=fetch, now=None, sleep=time.sleep):
@@ -159,8 +173,11 @@ def sets_for(product_sets, card_sets):
 
 
 def rank(card):
-    rarity = (card.get("rarity") or "").lower()
-    return (card.get("trend") or 0, RARITY.index(rarity) if rarity in RARITY else 0)
+    """How dear a printing is likely to be: the API's last price, then its rarity, then its number (a set's secret
+    rares are numbered last)."""
+    rarity = (card.get("rarity") or "").lower().replace("_", " ")
+    number = re.sub(r"\D", "", card.get("number") or "")
+    return (card.get("trend") or 0, RARITY.index(rarity) if rarity in RARITY else -1, int(number or 0))
 
 
 def picture_for(name, cards):
@@ -203,57 +220,114 @@ def save_picture(card, read=fetch):
         partial.replace(path)
 
 
-def run(read=fetch, now=None, sleep=time.sleep, save=None):
+PICTURE_KEYS = ("picture", "number", "rarity")
+
+
+def has_picture(chase, folder):
+    return bool(chase.get("picture")) and (folder / chase["picture"]).exists()
+
+
+def give_pictures(row, product_sets, card_sets, sets_known, done, now, read, sleep, save, halted):
+    """Give one chase card list (a CardmarketTopCards row) its pictures and keep it. Returns (matched, missing,
+    waiting, whether a set's cards could not be read)."""
+    folder = Path(settings.MEDIA_ROOT)
+    matched_sets = sets_for(product_sets, card_sets)
+    cards, failed = [], False
+    for card_set in matched_sets:
+        if due(card_set, now):
+            try:
+                read_cards(card_set, read, now, sleep)
+            except CardmarketError as exc:
+                done.errors.append(str(exc))
+                failed = failed or not card_set.cards   # an older list still serves
+        cards += card_set.cards or []
+    # Nothing to match against, and it may yet come: the set list or this set's cards could not be read.
+    unknown = not cards and (failed or not sets_known)
+    matched = missing = waiting = 0
+    for chase in row.cards or []:
+        if unknown:
+            # Keep the picture it has; without one it waits.
+            if has_picture(chase, folder):
+                matched += 1
+            else:
+                waiting += 1
+            continue
+        card = picture_for(chase.get("name"), cards)
+        if card is None:
+            for key in PICTURE_KEYS:
+                chase.pop(key, None)
+            missing += 1
+            continue
+        if not (folder / picture_path(card["id"])).exists():
+            if done.saved >= MOST_PICTURES or halted():
+                waiting += 1
+                continue
+            try:
+                save(card)
+                done.saved += 1
+            except CardmarketError as exc:
+                done.errors.append(str(exc))
+                waiting += 1
+                continue
+        chase.update({"picture": picture_path(card["id"]), "number": card["number"], "rarity": card["rarity"]})
+        matched += 1
+    CardmarketTopCards.objects.filter(pk=row.pk).update(cards=row.cards)
+    return matched, missing, waiting, failed
+
+
+def run(read=fetch, now=None, sleep=time.sleep, save=None, stop=None, until=None, clock=None):
     """Give each Pokémon set's chase cards their pictures (cards on CardmarketTopCards: "picture", "number",
-    "rarity"). Returns Fetched. The API failing leaves the pictures found before."""
+    "rarity"), the newest sets first. Returns Fetched. ``stop`` (asked between sets and pictures) and ``until`` (a time
+    by ``clock``) end it early; what is not reached waits for the next run. The API failing leaves the pictures found
+    before."""
     now = now or timezone.now()
+    clock = clock or timezone.now
     save = save or (lambda card: save_picture(card, read))
     done = Fetched()
-    rows = list(CardmarketTopCards.objects.filter(game__slug="pokemon"))
-    if not rows:
-        return done
+    rows = {row.pk: row for row in CardmarketTopCards.objects.filter(game__slug="pokemon")}
     ours = {}
-    for product_set in ProductSet.objects.filter(game__slug="pokemon", cardmarket_expansion__in=[r.pk for r in rows]):
+    for product_set in ProductSet.objects.filter(game__slug="pokemon", cardmarket_expansion__in=list(rows)):
         ours.setdefault(product_set.cardmarket_expansion, []).append(product_set)
+    if not ours:
+        return done
+
+    def halted():
+        return bool(stop and stop()) or (until is not None and clock() >= until)
+
+    def newest(expansion):
+        released = [product_set.release_date for product_set in ours[expansion] if product_set.release_date]
+        return (max(released) if released else date.min, expansion)
+
+    order = sorted(ours, key=newest, reverse=True)
+    sets_known = True
     try:
         refresh_sets(read, now, sleep)
     except CardmarketError as exc:   # the sets kept before still serve
         done.errors.append(str(exc))
+        sets_known = PokemonCardSet.objects.exists()
     card_sets = list(PokemonCardSet.objects.all())
     folder = Path(settings.MEDIA_ROOT)
-    for row in rows:
-        if row.pk not in ours:
+    counts, again = {}, []
+    for expansion in order:
+        row = rows[expansion]
+        if halted():
+            have = sum(1 for chase in row.cards or [] if has_picture(chase, folder))
+            counts[expansion] = (have, 0, len(row.cards or []) - have)
             continue
-        done.sets += 1
-        cards = []
-        for card_set in sets_for(ours[row.pk], card_sets):
-            if due(card_set, now):
-                try:
-                    read_cards(card_set, read, now, sleep)
-                except CardmarketError as exc:
-                    done.errors.append(str(exc))
-            cards += card_set.cards or []
-        for chase in row.cards or []:
-            for key in ("picture", "number", "rarity"):
-                chase.pop(key, None)
-            card = picture_for(chase.get("name"), cards)
-            if card is None:
-                done.missing += 1
-                continue
-            if not (folder / picture_path(card["id"])).exists():
-                if done.saved >= MOST_PICTURES:
-                    done.missing += 1
-                    continue
-                try:
-                    save(card)
-                    done.saved += 1
-                except CardmarketError as exc:
-                    done.errors.append(str(exc))
-                    done.missing += 1
-                    continue
-            chase.update({"picture": picture_path(card["id"]), "number": card["number"], "rarity": card["rarity"]})
-            done.matched += 1
-        CardmarketTopCards.objects.filter(pk=row.pk).update(cards=row.cards)
+        *counts[expansion], failed = give_pictures(row, ours[expansion], card_sets, sets_known, done, now, read, sleep,
+                                                   save, halted)
+        if failed:
+            again.append(expansion)
+    # Once more through the sets whose cards could not be read: the API's bad spells pass.
+    for expansion in again:
+        if halted():
+            break
+        *counts[expansion], _failed = give_pictures(rows[expansion], ours[expansion], card_sets, sets_known, done, now,
+                                                    read, sleep, save, halted)
+    done.sets = len(order)
+    done.matched = sum(count[0] for count in counts.values())
+    done.missing = sum(count[1] for count in counts.values())
+    done.waiting = sum(count[2] for count in counts.values())
     for error in done.errors[:3]:
         logger.warning("Chase card pictures: %s", error)
     return done

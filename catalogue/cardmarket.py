@@ -85,7 +85,11 @@ def fetch(url):
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
             data = response.read(MAX_BYTES + 1)
     except (OSError, ValueError) as exc:
-        raise CardmarketError(f"{url} could not be read: {exc.__class__.__name__}") from exc
+        # The answer's status where there was one ("HTTP 502", "HTTP 403"), for the page that says what went wrong.
+        why = f"HTTP {exc.code}" if getattr(exc, "code", None) else exc.__class__.__name__
+        error = CardmarketError(f"{url} could not be read: {why}")
+        error.why = why
+        raise error from exc
     if len(data) > MAX_BYTES:
         raise CardmarketError(f"{url} is larger than expected")
     return data
@@ -274,13 +278,19 @@ def top_cards(game, guide, day, read=fetch):
         found = best.setdefault(expansion, {})
         if name and price > found.get(name, Decimal(0)):
             found[name] = price
+    # A card keeps the picture found for it (catalogue/card_pictures.py) from one day's read to the next.
+    pictured = {row.pk: {card.get("name"): {key: card[key] for key in ("picture", "number", "rarity") if card.get(key)}
+                         for card in row.cards or []}
+                for row in CardmarketTopCards.objects.filter(game=game, pk__in=list(best))}
     rows = []
     for expansion, prices in best.items():
         if sizes.get(expansion, 0) < MIN_SINGLES:
             continue
         top = sorted(prices.items(), key=lambda item: (-item[1], item[0]))[:TOP_CARDS]
+        pictures = pictured.get(expansion, {})
         rows.append(CardmarketTopCards(expansion_id=expansion, game=game, day=day, singles=sizes[expansion],
-                                       cards=[{"name": name[:120], "trend": str(price)} for name, price in top]))
+                                       cards=[{"name": name[:120], "trend": str(price), **pictures.get(name[:120], {})}
+                                              for name, price in top]))
     CardmarketTopCards.objects.bulk_create(rows, batch_size=200, update_conflicts=True, unique_fields=["expansion_id"],
                                            update_fields=["game", "cards", "singles", "day"])
     kept = {row.expansion_id for row in rows}
@@ -358,9 +368,9 @@ def import_rate(read=fetch):
     return None
 
 
-def run(slugs=None, read=fetch, now=None):
+def run(slugs=None, read=fetch, now=None, stop=None):
     """Import the rate and each game's files. Returns (rate, [Imported], [errors]). One game failing never
-    stops the others."""
+    stops the others. ``stop``, asked before each game, ends it early (Crawler settings' Stop)."""
     errors, done = [], []
     rate = None
     try:
@@ -370,6 +380,8 @@ def run(slugs=None, read=fetch, now=None):
     for game in Game.objects.filter(slug__in=list(slugs or GAMES), is_active=True).order_by("pk"):
         if game.slug not in GAMES:
             continue
+        if stop is not None and stop():
+            break
         try:
             done.append(import_game(game, read, now))
         except CardmarketError as exc:

@@ -897,7 +897,8 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         ("Card prices", {
             "fields": ("cards_daily", "cards_now"),
             "description": "Cardmarket's sealed prices and each set's chase cards, with pictures for Pokémon sets. "
-                           "The reader reads them as a job of its own, held like the others while the server is busy.",
+                           "Read on their own schedule, apart from the shops, so they never slow the reading of "
+                           "prices. Pause all does not stop them: Stop does.",
         }),
         ("How much runs at once", {"fields": ("max_jobs", "job_gap_seconds")}),
         ("When the server is busy", {
@@ -932,7 +933,7 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
                 *super().get_urls()]
 
     def cards_view(self, request):
-        """Read card prices now, or Stop, from the buttons in Card prices (worker.keep_cards). Posted only."""
+        """Read card prices now, or Stop, from the buttons in Card prices (catalogue/card_prices.py). Posted only."""
         from django.core.exceptions import PermissionDenied
         from django.db import DatabaseError
         from django.http import HttpResponseNotAllowed, HttpResponseRedirect
@@ -945,12 +946,13 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         try:
             if request.POST.get("action") == "stop":
                 CrawlerSettings.objects.filter(pk=1).update(cards_stop_at=timezone.now())
-                self.message_user(request, "The card prices read stops within 15 seconds. Prices already saved are "
+                self.message_user(request, "The card prices read stops within a minute, and nothing more is read on "
+                                           "its own until tomorrow morning. Prices and pictures already saved are "
                                            "kept.", messages.SUCCESS)
             else:
                 CrawlerSettings.objects.filter(pk=1).update(cards_asked_at=timezone.now())
-                self.message_user(request, "The reader starts reading card prices within 15 seconds, or as soon as the "
-                                           "server is less busy. It takes a few minutes.", messages.SUCCESS)
+                self.message_user(request, "Card prices start reading within 5 minutes. The prices take a minute or "
+                                           "two; the pictures follow, the newest sets first.", messages.SUCCESS)
         except (DatabaseError, OSError):
             self.message_user(request, "The database was busy, so nothing changed. Tap the button again.", messages.ERROR)
         return HttpResponseRedirect(reverse("admin:catalogue_crawlersettings_change", args=[CrawlerSettings.load().pk]))
@@ -1032,31 +1034,49 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
 
     @admin.display(description="Now")
     def cards_now(self, obj):
-        """The card prices read: running or not, the last one and what it did, and Read card prices now or Stop. The
-        buttons belong to the form beside the title (change_form.html), as a form cannot sit inside this one."""
+        """The card prices read (catalogue/card_prices.py): going or not, the last one and what it did, how the
+        chase cards' pictures stand, and Read card prices now or Stop. The buttons belong to the form beside the title
+        (change_form.html), as a form cannot sit inside this one."""
         from django.utils.html import format_html_join
 
+        from . import card_prices
         from .insights import clock
         from .models import WorkerState
 
         now = timezone.now()
         state = WorkerState.current()
         lines = []
-        running = state is not None and state.cards_since is not None
-        if running:
+        going = card_prices.running(state, now)
+        started = state.cards_started_at if state is not None else None
+        if going:
             lines.append(f"Reading now, since {clock(state.cards_since, now)}.")
-        elif state is not None and state.cards_finished_at is not None:
-            lines.append(f"Last read {clock(state.cards_finished_at, now)}: {state.cards_note or 'no word on it.'}")
-        else:
-            lines.append("Not read by the reader yet.")
-        if obj.cards_asked_at and (state is None or state.cards_started_at is None
-                                   or obj.cards_asked_at > state.cards_started_at):
-            lines.append("Read card prices now was tapped: it starts within 15 seconds, or once the server is less "
-                         "busy.")
-        if state is None or not state.alive(now):
-            lines.append("The reader is not running, so nothing is read until it is.")
+        if state is not None and state.cards_prices_done_at is not None:
+            lines.append(f"Prices last read {clock(state.cards_prices_done_at, now)}: "
+                         f"{state.cards_note or 'no word on it.'}")
+        elif state is not None and state.cards_note:
+            lines.append(f"Last read: {state.cards_note}")
+        elif not going:
+            lines.append("Not read yet.")
+        pictures = (state.cards_pictures if state is not None else None) or {}
+        looked = card_prices.moment(pictures.get("at"))
+        if looked is not None:
+            have, none, waiting = (pictures.get(key) or 0 for key in ("have", "none", "waiting"))
+            line = f"Pictures, looked for {clock(looked, now)}: {have} of {have + none + waiting} Pokémon chase cards have one."
+            if waiting:
+                again = (pictures.get("tries") or 0) < card_prices.PICTURE_TRIES and obj.cards_daily
+                line += (f" {waiting} are still to fetch" + (", tried again each hour." if again else
+                                                             ", tried again with the next read."))
+            if none:
+                line += f" {none} have none at the source."
+            if pictures.get("error") and waiting:
+                line += f" It last said: {pictures['error']}"
+            lines.append(line)
+        if obj.cards_asked_at and (started is None or obj.cards_asked_at > started) and not going:
+            lines.append("Read card prices now was tapped: it starts within 5 minutes.")
+        if obj.cards_stop_at and started is not None and obj.cards_stop_at >= started and not going:
+            lines.append("Stopped: nothing more is read on its own until tomorrow morning, or Read card prices now.")
         button = (format_html('<button type="submit" form="cards-form" name="action" value="stop" class="button">'
-                              "Stop</button>") if running else
+                              "Stop</button>") if going else
                   format_html('<button type="submit" form="cards-form" name="action" value="read" class="button">'
                               "Read card prices now</button>"))
         return format_html("{}<p>{}</p>", format_html_join("", "<p>{}</p>", ((line,) for line in lines)), button)

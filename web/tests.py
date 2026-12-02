@@ -264,6 +264,55 @@ class PageTests(PageTestCase):
         response = self.client.get("/robots.txt")
         self.assertContains(response, "Disallow: /go/")
 
+    def test_robots_txt_keeps_every_crawler_out_of_filter_mixes(self):
+        """Filters on game and set pages combine without end, so a crawler that follows them never finishes: from
+        30 Nov 2026 about two requests a second all day with three people on at most."""
+        import urllib.robotparser
+
+        body = self.client.get("/robots.txt").content.decode()
+        sections = [section for section in body.split("\n\n") if section.startswith("User-agent:")]
+        self.assertGreater(len(sections), 5)
+        for section in sections:
+            with self.subTest(section=section.splitlines()[0]):
+                self.assertIn("Disallow: /games/*?\n", section + "\n")
+                self.assertIn("Disallow: /products/*?", section)
+        # As Google and Bing read the rules (RFC 9309: "*" is any characters): the filtered addresses are out, the
+        # pages themselves, every tab, the price lists and Out now are in.
+        rules = [line.split(": ", 1)[1] for line in sections[0].splitlines() if line.startswith("Disallow: ")]
+
+        def blocked(path):
+            return any(re.match(re.escape(rule).replace(r"\*", ".*"), path) for rule in rules)
+
+        game, kind = self.game.get_absolute_url(), self.game.get_absolute_url() + "elite-trainer-boxes/"
+        for path in (game + "?sport=football&maker=Topps", game + "?sort=price&page=3", kind + "?price=10-25",
+                     self.pre.get_absolute_url() + "?in_stock=on", self.etb.get_absolute_url() + "?report=12",
+                     self.etb.get_absolute_url() + "?track=1"):
+            with self.subTest(blocked=path):
+                self.assertTrue(blocked(path))
+        for path in ("/", game, kind, self.pre.get_absolute_url(), self.etb.get_absolute_url(), "/games/",
+                     "/drops/?show=out", reverse("web:prices_game", args=[self.game.slug]) + "?type=tin",
+                     "/deals/", "/weekly/", "/sitemap.xml", self.etb.get_absolute_url() + "post.png"):
+            with self.subTest(allowed=path):
+                self.assertFalse(blocked(path))
+        # Python's own reader has no wildcards, so it reads these rules as never matching: no plain page blocked.
+        reader = urllib.robotparser.RobotFileParser()
+        reader.parse(body.splitlines())
+        self.assertTrue(reader.can_fetch("Googlebot", "http://testserver" + game))
+        # And no page in the sitemap is caught.
+        sitemap = self.client.get("/sitemap.xml").content.decode()
+        for address in re.findall(r"<loc>http://testserver([^<]+)</loc>", sitemap):
+            with self.subTest(sitemap=address):
+                self.assertFalse(blocked(address))
+
+    def test_game_set_and_product_pages_name_their_plain_address_as_canonical(self):
+        # Why blocking the addresses with a "?" loses nothing in search: each points search engines at the page
+        # without it.
+        for path in (self.game.get_absolute_url() + "?sport=football&sort=price&page=2",
+                     self.pre.get_absolute_url() + "?in_stock=on", self.etb.get_absolute_url() + "?report=1"):
+            with self.subTest(path=path):
+                plain = path.split("?", 1)[0]
+                self.assertContains(self.client.get(path), f'<link rel="canonical" href="http://testserver{plain}">')
+
 
 class OutboundTests(PageTestCase):
     def test_redirects_and_counts_the_click(self):

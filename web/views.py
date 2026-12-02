@@ -4422,11 +4422,21 @@ def admin_manifest(request):
     return response
 
 
+# Game, set and product pages with anything after a "?": a game or set page's filters, sort and later pages, and a
+# product page's report and alert links. Each names the same page without it as its canonical address, so none is
+# meant for a search engine. Combined, the filters are without end (sport, maker, box type, price, language, sort,
+# stock, the badges...): from 22:31 on 30 Nov 2026, minutes after the sports filters went live, the website answered
+# about two requests a second all day and night with three people on at most, a third of the server's processors.
+# The owner, 2 Dec 2026: "There's never that many people including bots I don't think". The plain addresses, the
+# sitemap and the price lists (/prices/<game>/?type=, each its own canonical page) are untouched.
+CRAWL_TRAPS = ["Disallow: /games/*?", "Disallow: /products/*?"]
+
+
 @require_GET
 def robots_txt(request):
     private = ["Disallow: /admin/", "Disallow: /go/", "Disallow: /search/", "Disallow: /api/", "Disallow: /swipe/", "Disallow: /watchlist/",
                "Disallow: /shopping-list/", "Disallow: /alerts/", "Disallow: /contact/c/", "Disallow: /refer/", "Disallow: /r/",
-               "Disallow: /dashboard/"]
+               "Disallow: /dashboard/", *CRAWL_TRAPS]
     lines = ["User-agent: *", *private, ""]
     # Named so a crawler that only honours its own section still gets the same answer.
     for agent in AI_CRAWLERS:

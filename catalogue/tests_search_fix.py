@@ -165,3 +165,71 @@ class SpokenTests(TestCase):
         self.assertIn("Mega Evolution Delta Reign Booster Pack", html)   # £5.50
         self.assertIn("Nothing under £5 right now, so these are the cheapest.", html)
         self.assertIn('<option value="price" selected>', html)
+
+
+class LanguageWordTests(TestCase):
+    """A language a search names is the language filter (catalogue.search.read_language). The owner's What people ask
+    page, 2 Dec 2026: a quarter of the questions people put were about Japanese, Korean, Chinese and Thai products,
+    such as "Korean black bolt" and "Chinese 151"."""
+
+    @classmethod
+    def setUpTestData(cls):
+        game = make_game()
+        bolt = make_set(game, name="Scarlet & Violet—Black Bolt", slug="black-bolt", code="BLK")
+        shop = make_retailer("Harbour Games")
+        # Korean by its language alone, as one read from its set or its script is: the name does not say so.
+        cls.korean = make_product(bolt, name="Black Bolt Booster Box (BLK)", slug="bb-box-ko",
+                                  product_type="booster_box")
+        Product.objects.filter(pk=cls.korean.pk).update(language="ko")
+        cls.english = make_product(bolt, name="Black Bolt Booster Box", slug="bb-box", product_type="booster_box")
+        cls.japanese = make_product(bolt, name="Black Bolt Japanese Booster Box", slug="bb-box-ja",
+                                    product_type="booster_box")
+        for product, price in ((cls.korean, "60.00"), (cls.english, "150.00"), (cls.japanese, "55.00")):
+            make_listing(product, shop, price=price)
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def page(self, words, **extra):
+        return self.client.get(SEARCH, {"q": words, **extra}).content.decode()
+
+    def test_the_language_words(self):
+        from catalogue.search import read_language, read_query
+
+        for words, code, rest in (("korean black bolt", "ko", "black bolt"), ("kr black bolt", "ko", "black bolt"),
+                                  ("japanese one piece booster box", "ja", "one piece booster box"),
+                                  ("jp booster box", "ja", "booster box"), ("chinese 151", "zh", "151"),
+                                  ("simplified chinese 151", "zh", "151"), ("thai pokemon", "other", "pokemon"),
+                                  ("english pokemon etb", "en", "pokemon etb"), ("black bolt", "", "black bolt"),
+                                  ("english or japanese etb", "", "english or japanese etb"),
+                                  ("japan booster box", "", "japan booster box")):
+            with self.subTest(words=words):
+                self.assertEqual(read_language(words), (code, rest))
+        asked = read_query("cheap Korean Black Bolt booster box under £70")
+        self.assertEqual((asked.language, asked.words, asked.sort, str(asked.max_price)),
+                         ("ko", "black bolt booster box", "price", "70"))
+
+    def test_korean_black_bolt_lists_the_korean_box_and_says_so(self):
+        html = self.page("korean black bolt")
+        self.assertIn("Black Bolt Booster Box (BLK)", html)        # found by its language, not its name
+        self.assertNotIn(">Black Bolt Booster Box<", html)
+        self.assertNotIn("Black Bolt Japanese Booster Box", html)
+        self.assertIn('<p class="browse-head__fix">Korean only.</p>', html)
+        self.assertIn('<option value="ko" selected>', html)
+
+    def test_a_language_chosen_on_the_page_wins(self):
+        html = self.page("korean black bolt", lang="ja")
+        self.assertIn("Black Bolt Japanese Booster Box", html)
+        self.assertNotIn("Black Bolt Booster Box (BLK)", html)
+
+    def test_no_language_word_lists_every_language(self):
+        html = self.page("black bolt booster box")
+        for name in ("Black Bolt Booster Box (BLK)", "Black Bolt Japanese Booster Box"):
+            self.assertIn(name, html)
+        self.assertNotIn("only.</p>", html)
+
+    def test_as_you_type_too(self):
+        found = self.client.get(reverse("web:search_api"), {"q": "korean black bolt"}).json()
+        names = [row["name"] for row in found["results"] if row.get("state") != "set"]
+        self.assertEqual(names, ["Black Bolt Booster Box (BLK)"])

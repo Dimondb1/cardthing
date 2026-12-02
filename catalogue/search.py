@@ -426,12 +426,42 @@ RELAX_TRIES = 8
 EDITION_WORDS = {"center", "centre"}
 
 
-class Asked:
-    """A search as said: ``words`` to match, ``sort`` ("price", "fair" or ""), ``max_price`` (a Decimal or None) and
-    ``in_stock``, and whether anything was taken out (``changed``)."""
+# Words for a language in a search, and the language filter's choice they mean (catalogue.languages.FILTER), matched
+# on the normalised words. The owner's What people ask page, 2 Dec 2026: a quarter of the questions people put were
+# about Japanese, Korean, Chinese and Thai products ("Korean black bolt", "Chinese 151", "Japanese One Piece booster
+# box"). The search matched "korean" in product names, so a product whose language came from its set or its script,
+# not its name, was missed, and a search that found nothing dropped the word and showed the English ones. Now the
+# word picks the language and is left out of the words matched. Thai and the European languages share the filter's
+# Other languages. "Japan" alone is not here: shops write it in names that are not about the language.
+QUERY_LANGUAGES = [(re.compile(rf"(?<!\S)(?:{words})(?!\S)"), code) for words, code in (
+    (r"(?:simplified|traditional|s|t) chinese|chinese|cn|chn", "zh"),
+    (r"japanese|jp|jpn|japenese|japanes", "ja"),
+    (r"korean|kr|kor|korea", "ko"),
+    (r"english|eng", "en"),
+    (r"thai|indonesian|german|french|italian|spanish|portuguese|russian", "other"),
+)]
 
-    def __init__(self, words, sort="", max_price=None, in_stock=False, changed=False):
+
+def read_language(text):
+    """(the language filter's code a search names, the text without its words). No code when it names none or more
+    than one: "english or japanese" is not a filter."""
+    found, kept = set(), text
+    for pattern, code in QUERY_LANGUAGES:
+        if pattern.search(kept):
+            found.add(code)
+            kept = pattern.sub(" ", kept)
+    if len(found) != 1:
+        return "", text
+    return found.pop(), " ".join(kept.split())
+
+
+class Asked:
+    """A search as said: ``words`` to match, ``sort`` ("price", "fair" or ""), ``max_price`` (a Decimal or None),
+    ``in_stock``, the ``language`` filter it names ("" for none) and whether anything was taken out (``changed``)."""
+
+    def __init__(self, words, sort="", max_price=None, in_stock=False, changed=False, language=""):
         self.words, self.sort, self.max_price, self.in_stock, self.changed = words, sort, max_price, in_stock, changed
+        self.language = language
 
 
 def read_query(query):
@@ -463,12 +493,13 @@ def read_query(query):
             text = text.replace(f" {phrase} ", " ")
     for phrase in FILLER_PHRASES:
         text = text.replace(f" {phrase} ", " ")
+    language, text = read_language(" ".join(text.split()))
     words = [word for word in text.split() if word not in FILLER_WORDS]
     kept = " ".join(words)
     # Taking out only a joining word ("reign of jafar") is no change worth a new heading.
     plain = " ".join(word for word in normalise(query).split() if word not in GLUE_WORDS)
     return Asked(kept, sort, max_price if max_price and max_price > 0 else None, in_stock,
-                 changed=kept != plain)
+                 changed=kept != plain, language=language)
 
 
 def relaxed(query, queryset):

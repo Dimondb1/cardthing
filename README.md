@@ -8430,6 +8430,19 @@ has a `browse` part as well as the named products (`rip_list.BROWSE`):
   says "Korean only." under the heading (`browse.understood.lang`) when Rip
   opened it. A language with nothing in it says "Nothing matches these
   filters", never the whole list.
+- The search box reads a language the same way (`search.read_language`;
+  the owner's What people ask page, 2 Dec 2026: a quarter of the questions
+  were about Japanese, Korean, Chinese and Thai products, "Korean black
+  bolt", "Chinese 151"). Korean or KR, Japanese, JP or JPN, Chinese, CN or
+  simplified or traditional Chinese, English or ENG pick that language, and
+  Thai, Indonesian and the European languages pick Other languages. The
+  word is left out of the words matched, so a product whose language came
+  from its set or its script, not its name, is found; before, a search
+  that found nothing dropped the word and listed the English ones. The
+  results say "Korean only.", a language chosen on the page wins, two
+  languages named pick none, and "Japan" alone is not read (shops write it
+  in names that are not about the language). Search as you type keeps to
+  the language too.
 - Opening or ripping ("packs to rip", "best for opening") turns Best for
   ripping on (`rip=on`; the owner, 15 Nov 2026): only products to open,
   the cheapest a card first unless another order was asked for ("cheapest

@@ -332,8 +332,14 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     spoken = read_query(request.GET.get("q", "")) if is_search and has_query and not request.GET.get("exact") else None
     # Best for ripping orders the list cheapest a card first, and the sort menu says so; a sort chosen after the
     # switch is on is used instead. The owner, 12 Nov 2026: the menu said Lowest price over a list in card order.
+    # A language the words name ("korean black bolt") is the language filter, unless one is chosen already
+    # (catalogue.search.read_language): the owner's What people ask page, 2 Dec 2026, a quarter of the questions.
+    data = request.GET
+    if spoken is not None and spoken.language and not request.GET.get("lang"):
+        data = request.GET.copy()
+        data["lang"] = spoken.language
     form = FilterForm(
-        request.GET or None, fixed_game=fixed_game, has_query=has_query, type_options=types_for(chosen_game, scope),
+        data or None, fixed_game=fixed_game, has_query=has_query, type_options=types_for(chosen_game, scope),
         default_sort=default_sort or ("card" if request.GET.get("rip") else None) or (spoken.sort if spoken else None)
         or ("price" if (spoken is not None and spoken.max_price) or request.GET.get("max") else None),
     )
@@ -526,7 +532,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # boxes" says "Korean only." (the owner, 15 Nov 2026: Korean was dropped and every booster box shown).
         "understood": [line for line in (
             text(request, "browse.understood.lang", language=dict(form.fields["lang"].choices)[form.value("lang")])
-            if from_rip and form.value("lang") else "",
+            if (from_rip or (spoken is not None and spoken.language)) and form.value("lang") else "",
             text(request, f"browse.understood.{spoken.sort}") if spoken is not None and spoken.sort
             and form.value("sort") == spoken.sort and not request.GET.get("sort") else "",
             text(request, "browse.understood.over", price=gbp_text(max_price)) if over_limit else
@@ -2694,11 +2700,13 @@ def search_api(request):
     if query:
         asked = read_query(query)   # "cheap delta booster packs": the words, cheapest first
         words = asked.words or query
-        products, terms = apply_search(Product.objects.for_lists(), words)
+        # "korean black bolt": Korean products only, as the results page lists them (read_language).
+        pool = apply_languages(Product.objects.for_lists(), [asked.language])
+        products, terms = apply_search(pool, words)
         if terms and not products.exists():
-            fixed = nearest(words, Product.objects.for_lists())
+            fixed = nearest(words, pool)
             if fixed:
-                products, terms = apply_search(Product.objects.for_lists(), fixed)
+                products, terms = apply_search(pool, fixed)
         if asked.max_price is not None:
             products = products.filter(lowest_price__lte=asked.max_price)
         if terms and asked.sort == "price":

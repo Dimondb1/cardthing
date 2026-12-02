@@ -13,7 +13,8 @@ document.addEventListener("click", (event) => {
   try { fetch(`${note}?${query}`, { keepalive: true }).catch(() => {}); } catch (e) { /* nothing to do */ }
 });
 
-// Each page view reports in once, when it is shown, with only the page's address: the visitor's browser runs
+// Each page view reports in once, when it is shown, with only the page's address (and a search page's token for
+// its search): the visitor's browser runs
 // pages, so the dashboard counts them as a person (scanners and scripts that only fetch pages never report in),
 // and can show which page people are on now. A page the browser fetched or rendered ahead of a tap (the speculation
 // rules in base.html) was not counted when fetched, so its report counts the view too: the dashboard counts visits,
@@ -21,10 +22,12 @@ document.addEventListener("click", (event) => {
 {
   const entry = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
   const ahead = document.prerendering || (entry && entry.deliveryType === "navigational-prefetch");
-  const { note } = document.body.dataset;
+  const { note, noteSearch } = document.body.dataset;
   if (note) {
     const what = ahead ? "view" : "here";
-    const report = () => { try { fetch(`${note}?what=${what}&path=${encodeURIComponent(location.pathname)}`, { keepalive: true }).catch(() => {}); } catch (e) { /* nothing to do */ } };
+    // A search page sends back the token for its search, which is counted then: a script that only fetches it is not.
+    const search = noteSearch ? `&search=${encodeURIComponent(noteSearch)}` : "";
+    const report = () => { try { fetch(`${note}?what=${what}&path=${encodeURIComponent(location.pathname)}${search}`, { keepalive: true }).catch(() => {}); } catch (e) { /* nothing to do */ } };
     if (document.prerendering) document.addEventListener("prerenderingchange", report, { once: true });
     else report();
   }

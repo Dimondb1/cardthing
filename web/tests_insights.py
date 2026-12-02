@@ -10,6 +10,17 @@ from catalogue.models import DailyPageView, DailySearch, OutboundClick, Product,
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 
 HUMAN = {"HTTP_USER_AGENT": "Mozilla/5.0 (iPhone) Safari/605.1"}
+
+
+def searched(client, params, report=True, **headers):
+    """Open the search page as a browser does: fetch it, then, as its script does once it is shown, report in with the
+    token it was handed for its search (site.js). Returns the page's response."""
+    response = client.get(reverse("web:search"), params, **headers)
+    token = response.context["search_note"] if response.context else ""
+    if report:
+        client.get(reverse("web:note_api"), {"what": "here", "path": reverse("web:search"), "search": token},
+                   **headers)
+    return response
 BOT = {"HTTP_USER_AGENT": "Mozilla/5.0 (compatible; Googlebot/2.1)"}
 
 
@@ -41,15 +52,55 @@ class CountingTests(TestCase):
         self.assertEqual(DailyPageView.objects.count(), 0)
 
     def test_searches_are_recorded_with_their_result_count(self):
-        self.client.get(reverse("web:search"), {"q": "  Prismatic   ETB "}, **HUMAN)
-        self.client.get(reverse("web:search"), {"q": "prismatic etb"}, **HUMAN)
-        self.client.get(reverse("web:search"), {"q": "nothing here at all"}, **HUMAN)
+        searched(self.client, {"q": "  Prismatic   ETB "}, **HUMAN)
+        searched(self.client, {"q": "prismatic etb"}, **HUMAN)
+        searched(self.client, {"q": "nothing here at all"}, **HUMAN)
         self.assertEqual(DailySearch.objects.get(query="prismatic etb").hits, 2)
         self.assertEqual(DailySearch.objects.get(query="prismatic etb").results, 1)
         self.assertEqual(DailySearch.objects.get(query="nothing here at all").results, 0)
         # Paging through results is not a new search.
-        self.client.get(reverse("web:search"), {"q": "prismatic etb", "page": 2}, **HUMAN)
+        searched(self.client, {"q": "prismatic etb", "page": 2}, **HUMAN)
         self.assertEqual(DailySearch.objects.get(query="prismatic etb").hits, 2)
+
+    def test_a_search_counts_only_once_its_page_is_shown(self):
+        """The owner's What people ask page, 2 Dec 2026: 50,492 searches in 90 days, only 780 different, with a few
+        people on the site at a time. A script passing as a browser fetched the search page and each fetch counted."""
+        page = searched(self.client, {"q": "prismatic etb"}, report=False, **HUMAN)
+        self.assertFalse(DailySearch.objects.exists())     # fetched, never shown: a script, or a list changed in place
+        token = page.context["search_note"]
+        self.assertContains(page, f'data-note-search="{token}"')
+        note = reverse("web:note_api")
+        self.client.get(note, {"what": "here", "path": "/search/", "search": token}, **HUMAN)
+        self.assertEqual(DailySearch.objects.get().hits, 1)
+        # Its token counts once, however often it is sent.
+        self.client.get(note, {"what": "here", "path": "/search/", "search": token}, **HUMAN)
+        self.assertEqual(DailySearch.objects.get().hits, 1)
+        # A report names no words of its own: a token never handed out, or not a token, counts nothing.
+        for made_up in ("AAAAAAAAAAAAAAAA", "<script>", "x" * 80, ""):
+            self.client.get(note, {"what": "here", "path": "/search/", "search": made_up}, **HUMAN)
+        self.assertEqual(DailySearch.objects.count(), 1)
+        # A bot that runs the page is still a bot.
+        searched(self.client, {"q": "pikachu tin"}, HTTP_USER_AGENT="Googlebot/2.1")
+        self.assertFalse(DailySearch.objects.filter(query="pikachu tin").exists())
+        # A page rendered ahead of a tap counts when it is shown, as its view does.
+        ahead = searched(self.client, {"q": "booster bundle"}, report=False, **HUMAN)
+        self.client.get(note, {"what": "view", "path": "/search/", "search": ahead.context["search_note"]}, **HUMAN)
+        self.assertEqual(DailySearch.objects.get(query="booster bundle").hits, 1)
+
+    def test_only_a_search_page_is_handed_a_token(self):
+        self.assertNotContains(self.client.get(reverse("web:home"), **HUMAN), "data-note-search")
+        self.assertNotContains(self.client.get(reverse("web:search"), **HUMAN), "data-note-search")   # no words
+        self.assertEqual(insights.hold_search("   ", 3), "")
+
+    def test_the_pages_script_sends_its_token_back(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        script = (Path(settings.BASE_DIR) / "web/static/js/site.js").read_text()
+        self.assertIn("const { note, noteSearch } = document.body.dataset;", script)
+        self.assertIn("const search = noteSearch ? `&search=${encodeURIComponent(noteSearch)}` : \"\";", script)
+        self.assertIn("encodeURIComponent(location.pathname)}${search}`", script)
 
     def test_report_totals_and_tables(self):
         self.client.get(self.etb.get_absolute_url(), **HUMAN)

@@ -446,9 +446,12 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         paginator.count = tab_counts[tab]   # counted with the tabs already
     page = paginator.get_page(request.GET.get("page"))
     # Not a page of more results, one the browser fetched ahead, or the Ask Rip popup's own suggestions (from=ask,
-    # ask_sheet.html), which are our words and are rendered ahead as it opens: only what people searched for.
+    # ask_sheet.html), which are our words and are rendered ahead as it opens: only what people searched for. Counted
+    # once the page reports it was shown (insights.hold_search, note_search), so a script that only fetches the page
+    # is not, nor a list changed in place on it (browse.js fetches the page and sends no report).
+    search_note = ""
     if query and not request.GET.get("page") and not clicks.prefetching(request) and request.GET.get("from") != "ask":
-        insights.record_search(request, query, paginator.count)
+        search_note = insights.hold_search(query, paginator.count)
     # A list about stock now (Out now, the In stock tab or filter) leads each card with an in-stock shop.
     if stock_now or tab == "in-stock" or (form.value("in_stock") and not tabs):
         in_stock_offers(page.object_list)
@@ -501,6 +504,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     shown_tabs = [item for item in stock_tabs if item["count"] or item["key"] == tab]
     context = {
         "alert_url": alert_url,
+        "search_note": search_note,
         "form": form,
         "query": query,
         "page": page,
@@ -3343,6 +3347,7 @@ def note_api(request):
         # fetched (web.middleware): the page's script counts it here once it is shown, as the view it is.
         from .middleware import KINDS, view_key
 
+        insights.note_search(request, request.GET.get("search", ""))
         match = page_match(request.GET.get("path", ""))
         if match is not None and match.namespace == "web" and match.url_name in KINDS:
             key = view_key(match)
@@ -3351,7 +3356,9 @@ def note_api(request):
             insights.mark_browser(request, KINDS[match.url_name], view_key(match), path=request.GET.get("path", ""))
             ran = True
     elif event == "here" and not clicks.prefetching(request):
-        # The page's script reporting in once a page view (site.js): a browser, so a person, on this page now.
+        # The page's script reporting in once a page view (site.js): a browser, so a person, on this page now. A
+        # search page's report carries its search, counted now (insights.note_search).
+        insights.note_search(request, request.GET.get("search", ""))
         from .middleware import KINDS, view_key
 
         found = page_match(request.GET.get("path", ""))

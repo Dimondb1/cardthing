@@ -6,10 +6,12 @@ reads them back.
 
 import hashlib
 import re
+import secrets
 from datetime import timedelta
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q, Sum
 from django.utils import timezone
@@ -255,6 +257,43 @@ PROBE_SEARCH = r"[<>{}\\`=;|]|\$\{|%[0-9a-f]{2}|&#|&[a-z]+;|javascript:|\.\./|/e
 def people_searches(rows):
     """The DailySearch rows ``rows`` without the scanners' probes."""
     return rows.exclude(query__iregex=PROBE_SEARCH)
+
+
+# A search is counted when its page reports it was shown (note_search), not when it is asked for. The owner's What
+# people ask page, 2 Dec 2026: 50,492 searches in 90 days, only 780 different, with a few people on the site at a
+# time. Scripts passing as browsers fetched the search page over and over, and each counted; a filter changed in
+# place on the results counted again. A browser that runs the page is a person (the visitors are told apart the same
+# way, mark_browser). The page is handed a one-use token for its search (hold_search), which its report sends back:
+# the words counted are the ones the site searched for, never words a report names. A visitor with scripts off is
+# not counted.
+SEARCH_NOTE = "search-note"
+SEARCH_NOTE_SECONDS = 3600
+SEARCH_TOKEN = re.compile(r"^[A-Za-z0-9_-]{8,40}$")
+
+
+def hold_search(query, results):
+    """Keep a search's words and its result count for its page's report, and return the token the page sends back
+    (note_search). "" for no words."""
+    query = " ".join(query.lower().split())[:100]
+    if not query:
+        return ""
+    token = secrets.token_urlsafe(12)
+    cache.set(f"{SEARCH_NOTE}:{token}", {"query": query, "results": results}, SEARCH_NOTE_SECONDS)
+    return token
+
+
+def note_search(request, token):
+    """The search page's own report that it was shown: count its search once (record_search). Returns whether it
+    counted. A token used already, expired or never handed out counts nothing."""
+    if not token or not SEARCH_TOKEN.match(token):
+        return False
+    key = f"{SEARCH_NOTE}:{token}"
+    held = cache.get(key)
+    if not isinstance(held, dict) or not held.get("query"):
+        return False
+    cache.delete(key)
+    record_search(request, held["query"], int(held.get("results") or 0))
+    return True
 
 
 def record_search(request, query, results):

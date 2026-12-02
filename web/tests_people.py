@@ -64,7 +64,9 @@ class ReportTests(TestCase):
 
         script = open(finders.find("js/site.js"), encoding="utf-8").read()
         self.assertIn('const what = ahead ? "view" : "here";', script)
-        self.assertIn("fetch(`${note}?what=${what}&path=${encodeURIComponent(location.pathname)}`, { keepalive: true })", script)
+        # Only the page's address, and a search page's token for its search (insights.note_search).
+        self.assertIn("fetch(`${note}?what=${what}&path=${encodeURIComponent(location.pathname)}${search}`, "
+                      "{ keepalive: true })", script)
         self.assertIn('document.addEventListener("prerenderingchange", report, { once: true });', script)
 
 

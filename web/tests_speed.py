@@ -152,9 +152,13 @@ class AheadOfATapTests(TestCase):
         self.assertLessEqual(DailyPageView.objects.filter(kind="lead").count(), 1)
 
     def test_a_search_fetched_ahead_is_not_recorded(self):
-        self.client.get(reverse("web:search") + "?q=box", HTTP_USER_AGENT=BROWSER, HTTP_SEC_PURPOSE="prefetch")
+        ahead = self.client.get(reverse("web:search") + "?q=box", HTTP_USER_AGENT=BROWSER, HTTP_SEC_PURPOSE="prefetch")
+        self.assertEqual(ahead.context["search_note"], "")   # no token to send back
         self.assertFalse(DailySearch.objects.exists())
-        self.client.get(reverse("web:search") + "?q=box", HTTP_USER_AGENT=BROWSER)
+        shown = self.client.get(reverse("web:search") + "?q=box", HTTP_USER_AGENT=BROWSER)
+        self.assertFalse(DailySearch.objects.exists())      # counted once its page reports it was shown
+        self.client.get(reverse("web:note_api"), {"what": "here", "path": "/search/",
+                                                  "search": shown.context["search_note"]}, HTTP_USER_AGENT=BROWSER)
         self.assertTrue(DailySearch.objects.exists())
 
     def test_the_scripts_wait_until_the_page_is_shown(self):

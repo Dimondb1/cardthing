@@ -9323,7 +9323,15 @@ Admin, Insights (`/admin/insights/`) shows what visitors do: page views
 and clicks to shops by day, the most viewed products with their clicks,
 clicks by shop, game, product type and hour, top searches, and searches
 that found nothing. Views and searches are counted by day with no record
-of who made them; clicks were already counted the same way. Visitors are
+of who made them; clicks were already counted the same way. A search is
+counted once its page reports that it was shown, as a visitor's browser
+does (`insights.hold_search` and `note_search`): the page is handed a
+one-use token for its search, kept on the server with its words and
+result count, and its script sends the token back. A script that only
+fetches the page, a list changed in place and a page fetched ahead are not
+searches. The owner's What people ask page, 2 Dec 2026, showed 50,492
+searches in 90 days with only 780 different and a few people on the site
+at a time. A visitor with scripts off is not counted. Visitors are
 counted once a day each through a one-way token made from their address
 and browser with a secret that changes daily, so nobody can be traced
 and yesterday's visitor is a stranger today. Only the visitor's country

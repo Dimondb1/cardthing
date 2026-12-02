@@ -1252,9 +1252,12 @@ class AskSheetTests(ListCase):
         from catalogue.models import DailySearch
 
         browser = {"HTTP_USER_AGENT": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"}
-        self.client.get(reverse("web:search"), {"q": "etbs under £50", "from": "ask"}, **browser)
+        suggested = self.client.get(reverse("web:search"), {"q": "etbs under £50", "from": "ask"}, **browser)
+        self.assertEqual(suggested.context["search_note"], "")   # nothing to count when it is shown
         self.assertFalse(DailySearch.objects.exists())
-        self.client.get(reverse("web:search"), {"q": "etbs under £50"}, **browser)
+        typed = self.client.get(reverse("web:search"), {"q": "etbs under £50"}, **browser)
+        self.client.get(reverse("web:note_api"), {"what": "here", "path": "/search/",
+                                                  "search": typed.context["search_note"]}, **browser)
         self.assertEqual(DailySearch.objects.get().query, "etbs under £50")
 
     def test_rip_moves_with_the_popup_and_examples_take_turns(self):

@@ -2363,6 +2363,10 @@ class ServerSample(models.Model):
     page_ms = models.PositiveIntegerField("average time to serve a page (ms)", null=True, blank=True)
     page_ms_slowest = models.PositiveIntegerField("slowest page (ms)", null=True, blank=True)
     pages_slow = models.PositiveIntegerField("pages over a second", default=0)
+    requests = models.JSONField(
+        "who the pages went to", default=dict, blank=True,
+        help_text='{"who": {caller: [pages, ms]}, "what": {kind of page: [pages, ms]}} in the minute before '
+                  "(catalogue/response_times.py).")
 
     class Meta:
         ordering = ["-at"]

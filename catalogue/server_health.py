@@ -248,6 +248,7 @@ def save(reading, now, held=False, jobs=0, shop_requests=0, pages=None, reader_w
         programs=reading.programs, held=held, jobs=jobs, shop_requests=shop_requests, reader_work=reader_work or {},
         pages=pages.get("pages", 0), page_ms=pages.get("average"), page_ms_slowest=pages.get("slowest"),
         pages_slow=pages.get("slow", 0),
+        requests={"who": pages.get("who") or {}, "what": pages.get("what") or {}} if pages.get("who") else {},
     )
 
 

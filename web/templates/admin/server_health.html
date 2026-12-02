@@ -86,6 +86,24 @@
     {% else %}<p class="note">Nothing in the last 15 minutes.</p>{% endif %}
   </section>
 
+  <section aria-labelledby="asked-title">
+    <h2 id="asked-title">Who asked the website</h2>
+    <p class="note">Every page, picture and data call the website answered, by the name the request gave, the last 15 minutes and the last 24 hours, with each one's share of the website's time. People's browsers and scripts that pretend to be browsers give the same name.</p>
+    {% for title, rows in asked_sections %}
+    <h3>{{ title }}</h3>
+    {% if rows.who %}
+    <p class="note">By who asked</p>
+    <ul class="using">
+      {% for name, per_minute, share, ms in rows.who %}<li><span>{{ name }}: {{ per_minute|floatformat:1 }} a minute, {{ ms }} ms each</span><span class="share">{{ share|floatformat:0 }}%</span><meter min="0" max="100" value="{{ share|floatformat:0 }}" aria-label="{{ name }}">{{ share|floatformat:0 }}%</meter></li>{% endfor %}
+    </ul>
+    <p class="note">By kind of page</p>
+    <ul class="using">
+      {% for name, per_minute, share, ms in rows.what %}<li><span>{{ name }}: {{ per_minute|floatformat:1 }} a minute, {{ ms }} ms each</span><span class="share">{{ share|floatformat:0 }}%</span><meter min="0" max="100" value="{{ share|floatformat:0 }}" aria-label="{{ name }}">{{ share|floatformat:0 }}%</meter></li>{% endfor %}
+    </ul>
+    {% else %}<p class="note">Nothing counted yet: it starts with the reader's next sample after the update.</p>{% endif %}
+    {% endfor %}
+  </section>
+
   <section aria-labelledby="work-title">
     <h2 id="work-title">What the background reader's share went on</h2>
     <p class="note">The last 15 minutes: its own processor time by kind of work, in seconds a minute. A minute of one processor is 60.</p>

@@ -733,6 +733,20 @@ the reader is not running.
   `catalogue/worker.py`) and each sample keeps the minute's figures
   (`ServerSample.reader_work`). The page shows the last 15 minutes in
   seconds a minute; a minute of one processor is 60.
+- **Who asked the website**: every page, picture and data call the website
+  answers is counted by who asked for it, by the name the request gives
+  (Google, Bing, OpenAI, Anthropic, Meta, Amazon, ByteDance and other named
+  crawlers, other bots and scripts, or a browser), and by what kind of page
+  it was (product pages, game and set pages, the same with filters, the
+  pages' own data calls, shop links, share pictures, the rest), with the
+  time each took (`catalogue/response_times.py`, kept in
+  `ServerSample.requests`). The page shows the last 15 minutes and the
+  last 24 hours, each with requests a minute and its share of the
+  website's time, and so does the log to copy. The owner, 2 Dec 2026, of
+  two requests a second all day while Who is online showed three people at
+  most: "There's never that many people including bots I don't think".
+  Who is online leaves out anything calling itself a bot, so it could not
+  say. A person's browser and a script passing as one give the same name.
 - **The hourly tidy**: `tidy_all` counts the processor time of each of its
   steps and keeps the last run's figures in the cache; the page lists them,
   heaviest first, with how long the run took. No shop is read while it runs.
@@ -7801,7 +7815,17 @@ it" line (`hubs.name_with_code`, `hubs.product_title`).
 rendered pages with their own addresses, titles and descriptions, and all
 three are in the sitemap. `/robots.txt`
 names the AI crawlers and allows them the same pages as everyone else,
-and `/llms.txt` describes the site in plain Markdown with links to the
+and keeps every crawler out of game, set and product addresses with a "?"
+(`Disallow: /games/*?` and `/products/*?`, `views.CRAWL_TRAPS`): the
+filters, sorts and page numbers, which combine without end, and a product
+page's report and alert links. Each names the address without the "?" as
+its canonical, so nothing meant for search is lost; the plain pages, every
+tab, the price lists (`/prices/<game>/?type=`, each its own canonical page)
+and Out now stay open. From 22:31 on 30 Nov 2026, minutes after the sports
+filters went live, the website answered about two requests a second all
+day with three people on at most, a third of the server: most likely a
+crawler walking the filters (Server health's Who asked the website says
+which). `/llms.txt` describes the site in plain Markdown with links to the
 games, the how it works page and the sitemap. Its shop count is the home
 page's (`pricing.shops_compared`: UK shops with a current price, never eBay
 or Amazon), since AI answers repeat it. Search, swipe and the

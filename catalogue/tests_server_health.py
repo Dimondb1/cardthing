@@ -312,6 +312,45 @@ class PageTests(TestCase):
         self.assertIn("the reader's own processor time by kind of work, seconds a minute: "
                       "Building the page lists 9.0 (75%); Reading shops 3.0 (25%)", log)
 
+    def test_who_asked_the_website_and_for_what(self):
+        """The owner, 2 Dec 2026: "There's never that many people including bots I don't think". Who is online
+        leaves bots out, so this says who the website's pages went to."""
+        from catalogue import response_times
+
+        for i in range(30):
+            row = sample(self.now - timedelta(minutes=i), 60)
+            row.requests = {"who": {"OpenAI": [90, 45000], response_times.BROWSER: [6, 1800], "Google": [4, 1200]},
+                            "what": {"game_query": [80, 40000], "product": [20, 8000]}}
+            row.save()
+        sample(self.now - timedelta(minutes=40), 60)    # one from before the update: left out
+        response = self.client.get(self.url)
+        self.assertContains(response, "Who asked the website")
+        page = response.content.decode()
+        self.assertLess(page.index("OpenAI: 90.0 a minute, 500 ms each"), page.index(response_times.BROWSER))
+        self.assertContains(response, "Game, set and type pages with filters, sorts or page numbers: 80.0 a minute")
+        log = response.context["log"]
+        self.assertIn("Last 15 minutes, who asked the website: OpenAI 90.0 a minute (94% of its time, 500 ms each); "
+                      f"{response_times.BROWSER} 6.0 a minute (4% of its time, 300 ms each); Google 4.0 a minute "
+                      "(2% of its time, 300 ms each)", log)
+        self.assertIn("Last 24 hours, what the website served: Game, set and type pages with filters, sorts or page "
+                      "numbers 80.0 a minute (83% of its time, 500 ms each); Product pages 20.0 a minute", log)
+
+    def test_who_asked_waits_for_the_first_sample_that_counts_it(self):
+        sample(self.now - timedelta(minutes=1), 40)
+        response = self.client.get(self.url)
+        self.assertContains(response, "Nothing counted yet: it starts with the reader's next sample after the update.")
+        self.assertNotIn("who asked the website", response.context["log"])
+
+    def test_a_sample_keeps_who_asked(self):
+        from catalogue import server_health as health
+
+        reading = health.Reading(cpu=50, cpus=2, load=1.0, memory_used_mb=900, memory_total_mb=1953,
+                                 disk_used_percent=40, programs={})
+        saved = health.save(reading, self.now, pages={"pages": 3, "average": 100, "slowest": 200, "slow": 0,
+                                                      "who": {"Google": [3, 300]}, "what": {"product": [3, 300]}})
+        self.assertEqual(saved.requests, {"who": {"Google": [3, 300]}, "what": {"product": [3, 300]}})
+        self.assertEqual(health.save(reading, self.now, pages={"pages": 0}).requests, {})
+
     def test_the_hourly_tidys_last_run_step_by_step(self):
         from django.core.cache import cache
         from django.core.management import call_command

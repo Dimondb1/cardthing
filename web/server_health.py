@@ -6,6 +6,10 @@ minute (catalogue/server_health.py, catalogue/response_times.py) and its last he
 editors. The owner, 25 Nov 2026: "the server is running at 99% cpu how do we ensure that we monitor this from the
 ripraptor admin"; 26 Nov 2026: "historical CPU usage, scraping activity and website response times".
 
+It says who asked the website for its pages and what kind of pages they were, with what each cost it (the owner, 2 Dec
+2026, of two requests a second all day with three people on: "There's never that many people including bots I don't
+think"; catalogue/response_times.py).
+
 It also says what the reader's own processor time went on, by kind of work (reading shops, stock checks, building the
 page lists, planning, upkeep: Worker.spent), what the hourly tidy's last run cost step by step (tidy_all keeps its
 figures in the cache), and the log gives each ten minutes' share by program, so a busy spell can be put down to the
@@ -94,7 +98,7 @@ def slots(rows, now):
     """The last 24 hours in SLOT steps, oldest first. ``rows`` as server_page reads them."""
     start = now - DAY
     found = [Slot(start + SLOT * i) for i in range(int(DAY / SLOT))]
-    for at, cpu, programs, held, jobs, shop_requests, pages, page_ms, slowest, slow, _work in rows:
+    for at, cpu, programs, held, jobs, shop_requests, pages, page_ms, slowest, slow, *_rest in rows:
         index = int((at - start) / SLOT)
         if 0 <= index < len(found):
             found[index].add(cpu, held, jobs, shop_requests, pages, page_ms, slowest, slow, programs)
@@ -116,6 +120,33 @@ def reader_work(samples):
         return []
     return [(WORK.get(kind, kind), seconds / len(counted), seconds * 100 / whole)
             for kind, seconds in sorted(totals.items(), key=lambda item: -item[1])]
+
+
+def requests_by(samples, part):
+    """[(name, requests a minute, percent of the website's time, average ms)] over ``samples`` (each a sample's
+    ``requests``), for ``part``: "who" asked or "what" kind of page (named by response_times.KINDS), the most time
+    first; [] when none of them carries any. The share of the time is what each cost the website: the processors
+    went on it."""
+    from catalogue.response_times import KINDS
+
+    counted = [found.get(part) for found in samples if found and found.get(part)]
+    totals = {}
+    for counts in counted:
+        for name, (requests, ms) in counts.items():
+            total = totals.setdefault(name, [0, 0])
+            total[0] += requests
+            total[1] += ms
+    time_spent = sum(ms for _requests, ms in totals.values())
+    if not counted or not time_spent:
+        return []
+    names = KINDS if part == "what" else {}
+    return [(names.get(name, name), requests / len(counted), ms * 100 / time_spent, round(ms / requests))
+            for name, (requests, ms) in sorted(totals.items(), key=lambda item: -item[1][1]) if requests]
+
+
+def requests_words(rows):
+    return "; ".join(f"{name} {per_minute:.1f} a minute ({share:.0f}% of its time, {ms} ms each)"
+                     for name, per_minute, share, ms in rows)
 
 
 def rounded_up(value, step):
@@ -233,7 +264,7 @@ def state_for(latest, busy, now, controls):
     return "ok"
 
 
-def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=(), tidy=None):
+def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=(), tidy=None, asked=None):
     """Everything on the page as plain text, to paste into a message."""
     lines = [f"Server health at {timezone.localtime(now):%d %b %Y %H:%M} (UK time)", f"State: {state}",
              f"Crawler settings: {controls.summary()}"]
@@ -253,6 +284,13 @@ def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=
     if work:
         lines.append("Last 15 minutes, the reader's own processor time by kind of work, seconds a minute: "
                      + "; ".join(f"{words} {seconds:.1f} ({share:.0f}%)" for words, seconds, share in work))
+    for when, part, words in (("recent", "who", "Last 15 minutes, who asked the website"),
+                              ("recent", "what", "Last 15 minutes, what the website served"),
+                              ("day", "who", "Last 24 hours, who asked the website"),
+                              ("day", "what", "Last 24 hours, what the website served")):
+        found = (asked or {}).get(when, {}).get(part)
+        if found:
+            lines.append(f"{words}: {requests_words(found)}")
     if tidy:
         lines.append(f"Hourly tidy, last run ended {tidy['at']}: took {tidy['took']}, {tidy['cpu_seconds']:.0f} "
                      "seconds of processor time; by step, seconds: "
@@ -299,7 +337,7 @@ def server_page(request):
     latest = ServerSample.objects.order_by("-at").first()
     rows = list(ServerSample.objects.filter(at__gte=now - DAY, at__lte=now).order_by("at")
                 .values_list("at", "cpu", "programs", "held", "jobs", "shop_requests", "pages", "page_ms",
-                             "page_ms_slowest", "pages_slow", "reader_work"))
+                             "page_ms_slowest", "pages_slow", "reader_work", "requests"))
     controls = CrawlerSettings.current()
     reader = reader_now(WorkerState.current(), controls, now)
     busy = server_health.busy_now(now) if latest is not None and now - latest.at <= STALE else None
@@ -307,6 +345,10 @@ def server_page(request):
     recent = [row[2] for row in rows if row[0] >= now - RECENT]
     using = server_health.top_programs(averaged(recent), least=0.1)
     work = reader_work([row[10] for row in rows if row[0] >= now - RECENT])
+    recent_asked = [row[11] for row in rows if row[0] >= now - RECENT]
+    asked = {"recent": {"who": requests_by(recent_asked, "who"), "what": requests_by(recent_asked, "what")},
+             "day": {"who": requests_by([row[11] for row in rows], "who"),
+                     "what": requests_by([row[11] for row in rows], "what")}}
     tidy = tidy_run(now)
     day_slots = slots(rows, now)
     peak = max((row[1] for row in rows), default=None)
@@ -321,6 +363,7 @@ def server_page(request):
         "busy_since": clock(busy.since, now) if busy else "",
         "using": using,
         "work": work,
+        "asked_sections": [("Last 15 minutes", asked["recent"]), ("Last 24 hours", asked["day"])],
         "tidy": tidy,
         "charts": charts(day_slots, controls),
         "hours": hourly(day_slots),
@@ -331,7 +374,7 @@ def server_page(request):
         "busy_percent": server_health.BUSY_PERCENT,
         "busy_minutes": int(server_health.BUSY_FOR.total_seconds() // 60),
         "keep_days": server_health.KEEP_DAYS,
-        "log": log_text(now, state, latest, busy, using, day_slots, controls, reader, work, tidy),
+        "log": log_text(now, state, latest, busy, using, day_slots, controls, reader, work, tidy, asked),
     })
     response["Cache-Control"] = "private, no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"

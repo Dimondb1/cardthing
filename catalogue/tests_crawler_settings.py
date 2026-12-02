@@ -399,16 +399,77 @@ class ResponseTimeTests(TestCase):
         line = json.loads(response_times.path().read_text())
         self.assertEqual(line, {"minute": 100, "pages": 3, "ms": 1600, "slowest": 1200, "slow": 1})
         self.assertEqual(response_times.collect()["pages"], 0)          # set aside now, read at the next
-        self.assertEqual(response_times.collect(), {"pages": 3, "average": 533, "slowest": 1200, "slow": 1})
+        self.assertEqual(response_times.collect(), {"pages": 3, "average": 533, "slowest": 1200, "slow": 1,
+                                                    "who": {}, "what": {}})
         self.assertEqual(response_times.collect()["pages"], 0)
+
+    def test_each_page_is_counted_by_who_asked_and_what_it_was(self):
+        """The owner, 2 Dec 2026, of two requests a second all day with three people on: "There's never that many
+        people including bots I don't think"."""
+        chrome = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"
+        gpt = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot"
+        google = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+        minute = 60 * 200
+        response_times.record("/games/pokemon/", 300, now=minute + 1, agent=gpt, query="sport=football&page=4")
+        response_times.record("/games/pokemon/", 500, now=minute + 2, agent=gpt, query="sort=price")
+        response_times.record("/products/box/", 100, now=minute + 3, agent=chrome)
+        response_times.record("/api/note/", 10, now=minute + 4, agent=chrome, query="what=here")
+        response_times.record("/products/box/", 200, now=minute + 61, agent=google)
+        response_times.record("/", 5, now=minute + 125, agent="")     # writes the minute before
+        response_times.collect()
+        found = response_times.collect()
+        self.assertEqual(found["pages"], 5)
+        self.assertEqual(found["who"], {"OpenAI": [2, 800], response_times.BROWSER: [2, 110], "Google": [1, 200]})
+        self.assertEqual(found["what"], {"game_query": [2, 800], "product": [2, 300], "api": [1, 10]})
+
+    def test_who_asked_by_the_name_the_request_gives(self):
+        caller = response_times.caller_of
+        self.assertEqual(caller("Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)"), "Bing")
+        self.assertEqual(caller("Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)"), "Anthropic")
+        self.assertEqual(caller("meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters)"),
+                         "Meta")
+        self.assertEqual(caller("Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (compatible; Bytespider)"),
+                         "ByteDance")
+        self.assertEqual(caller("Mozilla/5.0 (compatible; AhrefsBot/7.0; +http://ahrefs.com/robot/)"), "Ahrefs")
+        self.assertEqual(caller("curl/8.5.0"), response_times.OTHER_BOTS)
+        self.assertEqual(caller("python-requests/2.32"), response_times.OTHER_BOTS)
+        self.assertEqual(caller("SomethingBot/1.0"), response_times.OTHER_BOTS)
+        self.assertEqual(caller(""), response_times.NO_NAME)
+        self.assertEqual(caller("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 "
+                                "Version/18.1 Mobile/15E148 Safari/604.1"), response_times.BROWSER)
+
+    def test_what_kind_of_page_by_its_address(self):
+        kind = response_times.kind_of
+        self.assertEqual(kind("/products/box/"), "product")
+        self.assertEqual(kind("/products/box/", "report=12"), "product_query")
+        self.assertEqual(kind("/products/box/post.png"), "picture")
+        self.assertEqual(kind("/products/box/ask/"), "other")
+        self.assertEqual(kind("/games/pokemon/"), "game")
+        self.assertEqual(kind("/games/pokemon/surging-sparks/", "in_stock=on"), "game_query")
+        self.assertEqual(kind("/games/"), "other")
+        self.assertEqual(kind("/api/search/", "q=etb"), "api")
+        self.assertEqual(kind("/go/12/", "b=buy_now"), "go")
+        self.assertEqual(kind("/deals/"), "other")
+        self.assertEqual(set(response_times.KINDS), {"product", "product_query", "game", "game_query", "api", "go",
+                                                     "picture", "other"})
+
+    def test_a_line_from_before_the_update_still_counts(self):
+        response_times.write({"minute": 1, "pages": 2, "ms": 40, "slowest": 30, "slow": 0})
+        response_times.write({"minute": 2, "pages": 1, "ms": 5, "slowest": 5, "slow": 0, "who": "garbled"})
+        response_times.collect()
+        found = response_times.collect()
+        self.assertEqual(found["pages"], 3)    # a garbled count loses itself, never the line's pages
+        self.assertEqual(found["who"], {})
 
     def test_the_middleware_times_a_page_and_never_admin(self):
         from web.middleware import ResponseTimeMiddleware
 
         timed = ResponseTimeMiddleware(lambda request: "page")
         with mock.patch.object(response_times, "record") as record:
-            self.assertEqual(timed(RequestFactory().get("/products/box/")), "page")
+            self.assertEqual(timed(RequestFactory().get("/products/box/?report=3", HTTP_USER_AGENT="GPTBot/1.2")),
+                             "page")
         self.assertEqual(record.call_args.args[0], "/products/box/")
+        self.assertEqual(record.call_args.kwargs, {"agent": "GPTBot/1.2", "query": "report=3"})
         self.assertFalse(response_times.counted("/admin/crawl/"))
         self.assertFalse(response_times.counted("/static/css/site.css"))
         self.assertTrue(response_times.counted("/black-friday/"))

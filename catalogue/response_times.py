@@ -8,6 +8,12 @@ it appends one line to a small file in the cache folder: the number of pages, th
 many took over a second. Appending one short line is a single write that no other process can split, and nothing waits
 on the database while a visitor waits for a page.
 
+Each page is also counted by who asked for it and what kind of page it was (caller_of, kind_of), with its time, so
+the Server health page can say who the website's work went to. The owner, 2 Dec 2026, of a website answering two
+requests a second all day while Who is online showed three people at most: "There's never that many people including
+bots I don't think". Who is online leaves out anything calling itself a bot, so it could not say. The caller is the
+name the request gives (its User-Agent): a browser's name is all a person sends, and a script can send it too.
+
 Once a minute the background reader collects the lines (collect) for its server sample. It reads the file it set aside
 a minute before and sets the current one aside, so a line written as the file was set aside is still read, a minute
 late. The time measured is the website's own work on a page, from the first of its steps to the last: the time a page
@@ -26,6 +32,68 @@ FILE = "response-times.log"
 SLOW_MS = 1000
 SKIPPED = ("/admin/", "/static/", "/media/")
 
+# Who asked, by the name their request gives: the crawlers that name themselves, by name (the first that matches),
+# then any other bot or script (catalogue.insights.BOT_MARKERS), then a browser. Names in the order checked.
+CRAWLERS = [
+    ("googlebot", "Google"), ("google-inspectiontool", "Google"), ("googleother", "Google"),
+    ("storebot-google", "Google"), ("adsbot-google", "Google"), ("mediapartners-google", "Google"),
+    ("bingbot", "Bing"), ("bingpreview", "Bing"), ("msnbot", "Bing"),
+    ("gptbot", "OpenAI"), ("oai-searchbot", "OpenAI"), ("chatgpt-user", "OpenAI"),
+    ("claudebot", "Anthropic"), ("claude-user", "Anthropic"), ("claude-searchbot", "Anthropic"),
+    ("anthropic-ai", "Anthropic"), ("perplexity", "Perplexity"), ("amazonbot", "Amazon"),
+    ("meta-externalagent", "Meta"), ("facebookexternalhit", "Meta"), ("facebot", "Meta"),
+    ("bytespider", "ByteDance"), ("applebot", "Apple"), ("ccbot", "Common Crawl"), ("yandex", "Yandex"),
+    ("petalbot", "Petal"), ("duckduckbot", "DuckDuckGo"), ("ahrefs", "Ahrefs"), ("semrush", "Semrush"),
+    ("mj12bot", "Majestic"), ("dotbot", "Moz"), ("dataforseo", "DataForSEO"), ("barkrowler", "Babbar"),
+    ("seznambot", "Seznam"), ("timpibot", "Timpi"), ("imagesift", "ImageSift"),
+]
+BROWSER = "Browsers (people, or scripts passing as them)"
+OTHER_BOTS = "Other bots and scripts"
+NO_NAME = "No name given"
+
+# What kind of page, by its address.
+KINDS = {
+    "product": "Product pages",
+    "product_query": "Product pages with a ?: report and alert links",
+    "game": "Game, set and type pages",
+    "game_query": "Game, set and type pages with filters, sorts or page numbers",
+    "api": "Data for the pages' own scripts (/api/)",
+    "go": "Shop links (/go/)",
+    "picture": "Share pictures",
+    "other": "Everything else",
+}
+PICTURES = (".png", ".jpg", ".svg")
+
+
+def caller_of(agent):
+    """Who a request says it is, from its User-Agent: a crawler's name, OTHER_BOTS, NO_NAME or BROWSER."""
+    from .insights import BOT_MARKERS
+
+    agent = (agent or "").lower()
+    if not agent:
+        return NO_NAME
+    for marker, name in CRAWLERS:
+        if marker in agent:
+            return name
+    if any(marker in agent for marker in BOT_MARKERS):
+        return OTHER_BOTS
+    return BROWSER
+
+
+def kind_of(request_path, query=""):
+    """What kind of page an address is (a KINDS key)."""
+    if request_path.startswith("/api/"):
+        return "api"
+    if request_path.startswith("/go/"):
+        return "go"
+    if request_path.endswith(PICTURES):
+        return "picture"
+    if request_path.startswith("/products/") and request_path.count("/") == 3:
+        return "product_query" if query else "product"
+    if request_path.startswith("/games/") and request_path != "/games/":
+        return "game_query" if query else "game"
+    return "other"
+
 
 def path():
     return Path(settings.RIPRAPTOR_CACHE_DIR) / FILE
@@ -38,9 +106,11 @@ class Minute:
         self.lock = threading.Lock()
         self.minute = None
         self.pages = self.total = self.slowest = self.slow = 0
+        self.who, self.what = {}, {}
 
-    def add(self, ms, now=None):
-        """Count a page that took ``ms``; when a new minute has begun, write the last one's line first."""
+    def add(self, ms, now=None, caller="", kind=""):
+        """Count a page that took ``ms``, asked for by ``caller`` (caller_of) and of ``kind`` (kind_of); when a new
+        minute has begun, write the last one's line first."""
         minute = int((now if now is not None else time.time()) // 60)
         line = None
         with self.lock:
@@ -48,11 +118,19 @@ class Minute:
                 if self.pages:
                     line = {"minute": self.minute, "pages": self.pages, "ms": self.total, "slowest": self.slowest,
                             "slow": self.slow}
+                    if self.who:
+                        line.update(who=self.who, what=self.what)
                 self.minute, self.pages, self.total, self.slowest, self.slow = minute, 0, 0, 0, 0
+                self.who, self.what = {}, {}
             self.pages += 1
             self.total += ms
             self.slowest = max(self.slowest, ms)
             self.slow += ms >= SLOW_MS
+            for counts, key in ((self.who, caller), (self.what, kind)):
+                if key:
+                    found = counts.setdefault(key, [0, 0])
+                    found[0] += 1
+                    found[1] += ms
         if line is not None:
             write(line)
 
@@ -74,16 +152,37 @@ def counted(request_path):
     return not request_path.startswith(SKIPPED)
 
 
-def record(request_path, ms, now=None):
+def record(request_path, ms, now=None, agent=None, query=""):
+    """Count a page. ``agent``, the request's User-Agent, says who asked (caller_of); None counts no caller or kind,
+    as for a call that has no request."""
     if counted(request_path):
-        CURRENT.add(int(ms), now)
+        if agent is None:
+            CURRENT.add(int(ms), now)
+        else:
+            CURRENT.add(int(ms), now, caller=caller_of(agent), kind=kind_of(request_path, query))
+
+
+def add_counts(into, counts):
+    """Add one line's {name: [requests, ms]} into ``into``. Anything else is left out, never the line's pages."""
+    if not isinstance(counts, dict):
+        return
+    for name, value in counts.items():
+        try:
+            requests, ms = int(value[0]), int(value[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            continue
+        found = into.setdefault(str(name)[:80], [0, 0])
+        found[0] += requests
+        found[1] += ms
 
 
 def collect():
-    """{"pages", "average", "slowest", "slow"} from the lines set aside a minute ago, then sets the current file aside
-    for the next collection. Pages 0 and the times None when there were none."""
+    """{"pages", "average", "slowest", "slow", "who", "what"} from the lines set aside a minute ago, then sets the
+    current file aside for the next collection. Pages 0 and the times None when there were none. "who" and "what" are
+    {name: [requests, ms]}: who asked (caller_of) and what kind of page (a KINDS key)."""
     current, aside = path(), path().with_suffix(".collecting")
     pages = total = slowest = slow = 0
+    who, what = {}, {}
     try:
         with open(aside, encoding="utf-8") as handle:
             for raw in handle:
@@ -93,7 +192,9 @@ def collect():
                     total += int(line["ms"])
                     slowest = max(slowest, int(line["slowest"]))
                     slow += int(line["slow"])
-                except (ValueError, KeyError, TypeError):
+                    add_counts(who, line.get("who"))
+                    add_counts(what, line.get("what"))
+                except (ValueError, KeyError, TypeError, AttributeError):
                     continue
         os.unlink(aside)
     except OSError:
@@ -103,5 +204,6 @@ def collect():
     except OSError:
         pass
     if not pages:
-        return {"pages": 0, "average": None, "slowest": None, "slow": 0}
-    return {"pages": pages, "average": round(total / pages), "slowest": slowest, "slow": slow}
+        return {"pages": 0, "average": None, "slowest": None, "slow": 0, "who": {}, "what": {}}
+    return {"pages": pages, "average": round(total / pages), "slowest": slowest, "slow": slow, "who": who,
+            "what": what}

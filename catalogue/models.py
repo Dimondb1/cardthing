@@ -1600,8 +1600,9 @@ class CardmarketTopCards(models.Model):
     expansion_id = models.PositiveIntegerField(primary_key=True)
     game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="cardmarket_top_cards")
     cards = models.JSONField(default=list, blank=True,
-                             help_text='[{"name": the card, "trend": its trend price in euros}], the most valuable '
-                                       "first.")
+                             help_text='[{"name": the card, "trend": its trend price in euros, "nth" of "of": which '
+                                       'printing of that name in the set it is, "picture", "number", "rarity": its '
+                                       'picture where one was found}], the most valuable first.')
     singles = models.PositiveIntegerField(default=0, help_text="Single cards Cardmarket lists in it, code cards left out.")
     day = models.DateField(help_text="The price guide's day.")
 
@@ -1614,18 +1615,17 @@ class CardmarketTopCards(models.Model):
 
 
 class PokemonCardSet(models.Model):
-    """One English Pokémon set as the Pokémon TCG API lists it, with its cards, for the chase cards' pictures
-    (catalogue/card_pictures.py). The owner, 2 Dec 2026, wanted the chase cards as pictures to swipe through, and chose
-    this free source; it closes on 1 March 2027, and pictures already saved keep working. Its own prices are not used:
-    they stopped being kept up to date, so the chase cards and their prices stay Cardmarket's (CardmarketTopCards)."""
+    """One English Pokémon set with its cards, for the chase cards' pictures (catalogue/card_pictures.py), from the
+    Pokémon TCG API's open data files. The owner, 2 Dec 2026, wanted the chase cards as pictures to swipe through, and
+    chose this free source. Only names, numbers, rarities and picture addresses are kept: the chase cards and their
+    prices are Cardmarket's (CardmarketTopCards)."""
 
-    id = models.CharField(primary_key=True, max_length=40, help_text="The API's set id, as sv8pt5.")
+    id = models.CharField(primary_key=True, max_length=40, help_text="The set's id in the data, as sv8pt5.")
     name = models.CharField(max_length=120)
     code = models.CharField(max_length=20, blank=True, help_text="Its short code, as PRE: matched to our sets' codes.")
     release_date = models.DateField(null=True, blank=True)
     cards = models.JSONField(default=list, blank=True,
-                             help_text='[{"id", "name", "number", "rarity", "trend": the API\'s last Cardmarket price, '
-                                       'only to tell printings of one card apart, "image": the API\'s large picture}]')
+                             help_text='[{"id", "name", "number", "rarity", "image": its large picture\'s address}]')
     cards_read_at = models.DateTimeField(null=True, blank=True)
     seen_at = models.DateTimeField()
 

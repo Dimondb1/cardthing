@@ -240,7 +240,9 @@ def top_cards(game, guide, day, read=fetch):
     """Keep the TOP_CARDS most valuable single cards of every Cardmarket set one of our sets or matched products
     belongs to (CardmarketTopCards), by trend price in ``guide`` (today's price guide, as read), and note each of our
     sets' English Cardmarket set (ProductSet.cardmarket_expansion). A card is named once, at its most valuable
-    printing. Returns how many Cardmarket sets have top cards. Raises CardmarketError when the singles cannot be read."""
+    printing, with which printing of that name it is in the set ("nth" of "of", in Cardmarket's own order, which
+    follows the cards' numbers): what tells its picture from the other printings' (catalogue/card_pictures.py).
+    Returns how many Cardmarket sets have top cards. Raises CardmarketError when the singles cannot be read."""
     votes, by_match, any_language = set_votes(game)
     wanted = set(any_language)
     for counter in votes.values():
@@ -262,6 +264,12 @@ def top_cards(game, guide, day, read=fetch):
             cards[pk] = (expansion, card_name(name))
     if not sizes:
         raise CardmarketError(f"The {game.name} single cards could not be read")
+    # A set's printings of each name, in Cardmarket's order. It adds a set's cards in the order of their numbers
+    # (checked on three sets, 2 Dec 2026: Surging Sparks' four Pikachu ex are its numbers 57, 219, 238 and 247), and
+    # versions added later (a stamped promo) come after them.
+    printings = {}
+    for pk in sorted(cards):
+        printings.setdefault(cards[pk], []).append(pk)
     best = {}
     for match in ENTRY.finditer(guide):
         pk = int(match.group(1))
@@ -276,8 +284,8 @@ def top_cards(game, guide, day, read=fetch):
             continue
         expansion, name = cards[pk]
         found = best.setdefault(expansion, {})
-        if name and price > found.get(name, Decimal(0)):
-            found[name] = price
+        if name and price > found.get(name, (Decimal(0), 0))[0]:
+            found[name] = (price, pk)
     # A card keeps the picture found for it (catalogue/card_pictures.py) from one day's read to the next.
     pictured = {row.pk: {card.get("name"): {key: card[key] for key in ("picture", "number", "rarity") if card.get(key)}
                          for card in row.cards or []}
@@ -286,11 +294,15 @@ def top_cards(game, guide, day, read=fetch):
     for expansion, prices in best.items():
         if sizes.get(expansion, 0) < MIN_SINGLES:
             continue
-        top = sorted(prices.items(), key=lambda item: (-item[1], item[0]))[:TOP_CARDS]
+        top = sorted(prices.items(), key=lambda item: (-item[1][0], item[0]))[:TOP_CARDS]
         pictures = pictured.get(expansion, {})
+        kept_cards = []
+        for name, (price, pk) in top:
+            same = printings[(expansion, name)]
+            kept_cards.append({"name": name[:120], "trend": str(price), "nth": same.index(pk) + 1, "of": len(same),
+                               **pictures.get(name[:120], {})})
         rows.append(CardmarketTopCards(expansion_id=expansion, game=game, day=day, singles=sizes[expansion],
-                                       cards=[{"name": name[:120], "trend": str(price), **pictures.get(name[:120], {})}
-                                              for name, price in top]))
+                                       cards=kept_cards))
     CardmarketTopCards.objects.bulk_create(rows, batch_size=200, update_conflicts=True, unique_fields=["expansion_id"],
                                            update_fields=["game", "cards", "singles", "day"])
     kept = {row.expansion_id for row in rows}

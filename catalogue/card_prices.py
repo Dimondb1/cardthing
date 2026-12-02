@@ -7,8 +7,9 @@ Cron runs `manage.py read_card_prices` every five minutes, on its own lock, and 
 
 * the prices, then the pictures: once a morning from PRICES_AT while "Read card prices every morning" is on, and
   whenever Read card prices now was tapped since the last read began;
-* the pictures alone: each hour while some still wait to be fetched (the API they come from fails two requests in
-  three), PICTURE_TRIES times after each read of the prices at most, and at once where they were never looked for;
+* the pictures alone: each hour while some still wait to be fetched, PICTURE_TRIES times after each read of the
+  prices at most, and at once where they were never looked for, or last looked for in an older way
+  (card_pictures.VERSION). Chase cards kept before each said which printing it is have the prices read first;
 * a read of the prices that began and never ended (the server restarted, cron's timeout) is begun again an hour on.
 
 Stop (CrawlerSettings.cards_stop_at) ends a run between games, sets and pictures, and nothing more is read on its own
@@ -67,8 +68,8 @@ def due(controls, state, now):
         return True, True   # the last read of the prices never ended
     pictures = (state.cards_pictures if state is not None else None) or {}
     last = moment(pictures.get("at"))
-    if last is None:
-        return False, True   # never looked for
+    if last is None or pictures.get("v") != card_pictures.VERSION:
+        return False, True   # never looked for, or not in the way they are found now
     more = (pictures.get("waiting") or 0) > 0 and (pictures.get("tries") or 0) < PICTURE_TRIES
     return False, more and now - last >= PICTURES_EVERY
 
@@ -96,6 +97,8 @@ def run(now=None, clock=None, force=False, prices=None, pictures=None):
     controls = CrawlerSettings.current()
     state = WorkerState.load()
     want_prices, want_pictures = (True, True) if force else due(controls, state, now)
+    if want_pictures and not want_prices and card_pictures.unplaced():
+        want_prices = True   # the chase cards do not say which printing each is yet: the prices first, which do
     if state.cards_since is not None and not (want_prices or want_pictures):
         # A run that died left its mark (we hold the lock, so none is going): cleared, and due() reads the prices
         # again an hour after they began.
@@ -121,9 +124,9 @@ def run(now=None, clock=None, force=False, prices=None, pictures=None):
             found = pictures(now=now, stop=stop, until=now + RUN_LIMIT, clock=clock)
             before = state.cards_pictures or {}
             fields["cards_pictures"] = {
-                "at": clock().isoformat(), "have": found.matched, "none": found.missing, "waiting": found.waiting,
-                "saved": found.saved, "tries": 1 if want_prices else (before.get("tries") or 0) + 1,
-                "error": (found.errors[0][:200] if found.errors else ""),
+                "at": clock().isoformat(), "v": card_pictures.VERSION, "have": found.matched, "none": found.missing,
+                "waiting": found.waiting, "saved": found.saved,
+                "tries": 1 if want_prices else (before.get("tries") or 0) + 1, "error": found.said[:300],
             }
             lines.append(found.line())
     except Exception as exc:  # noqa: BLE001 - said on Crawler settings; the next run goes on from what was saved

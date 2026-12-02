@@ -19,25 +19,27 @@ from .models import CardmarketTopCards, CrawlerSettings, ExchangeRate, PokemonCa
 from .testing import make_game, make_set
 from .tests_worker import FakeClock
 
-SETS = {"data": [
+# The data files (github.com/PokemonTCG/pokemon-tcg-data): a list of sets, and a list of cards a set.
+SETS = [
     {"id": "sv8pt5", "name": "Prismatic Evolutions", "ptcgoCode": "PRE", "releaseDate": "2025/01/17"},
     {"id": "me6", "name": "Delta Reign", "ptcgoCode": "DLR", "releaseDate": "2026/11/06"},
     {"id": "../evil", "name": "Bad", "ptcgoCode": "BAD", "releaseDate": "2026/01/01"},
-]}
+]
 
 
-def card(card_id, name, number, rarity, trend, host="images.pokemontcg.io"):
+def card(card_id, name, number, rarity, host="images.pokemontcg.io"):
     return {"id": card_id, "name": name, "number": number, "rarity": rarity,
-            "images": {"small": f"https://{host}/{card_id}.png", "large": f"https://{host}/{card_id}_hires.png"},
-            "cardmarket": {"prices": {"trendPrice": trend}}}
+            "images": {"small": f"https://{host}/{card_id}.png", "large": f"https://{host}/{card_id}_hires.png"}}
 
 
-PRISMATIC = {"totalCount": 4, "data": [
-    card("sv8pt5-60", "Umbreon ex", "60", "Double Rare", 12.0),
-    card("sv8pt5-161", "Umbreon ex", "161", "Special Illustration Rare", 1100.0),
-    card("sv8pt5-55", "Sylveon ex", "55", "Double Rare", 9.0),
-    card("sv8pt5-99", "Elsewhere", "99", "Rare", 1.0, host="example.com"),
-]}
+PRISMATIC = [
+    card("sv8pt5-60", "Umbreon ex", "60", "Double Rare"),
+    card("sv8pt5-161", "Umbreon ex", "161", "Special Illustration Rare"),
+    card("sv8pt5-55", "Sylveon ex", "55", "Double Rare"),
+    card("sv8pt5-99", "Elsewhere", "99", "Rare", host="example.com"),
+]
+# The newest sets' pictures are on the API's successor's host.
+DELTA = [card("me6-138", "Mega Rayquaza ex", "138", "Special Illustration Rare", host="images.scrydex.com")]
 
 
 def png(width=734, height=1024):
@@ -46,30 +48,40 @@ def png(width=734, height=1024):
     return out.getvalue()
 
 
+def refused(why):
+    error = cardmarket.CardmarketError(f"could not be read: {why}")
+    error.why = why
+    return error
+
+
 class Api:
-    """Stands in for the API: what each address answers, failing ``failures`` times first."""
+    """Stands in for the data files and the picture hosts: what each address answers, failing ``failures`` times
+    first, and never answering those in ``down`` ({a word of the address: the status it gives})."""
 
     def __init__(self, failures=0, down=()):
         self.failures = failures
-        self.down = down    # words of the addresses that never answer
+        self.down = dict.fromkeys(down, "HTTP 500") if not isinstance(down, dict) else down
         self.asked = []
 
     def __call__(self, url):
         self.asked.append(url)
         if self.failures:
             self.failures -= 1
-            raise cardmarket.CardmarketError("HTTP Error 502")
-        if any(word in url for word in self.down):
-            raise cardmarket.CardmarketError("HTTP Error 500")
-        if url.startswith(card_pictures.SETS_URL):
+            raise refused("HTTP 502")
+        for word, why in self.down.items():
+            if word in url:
+                raise refused(why)
+        if url == card_pictures.SETS_URL:
             return json.dumps(SETS).encode()
-        if "set.id:sv8pt5" in url:
+        if url.endswith("/cards/en/sv8pt5.json"):
             return json.dumps(PRISMATIC).encode()
-        if "set.id:" in url:
-            return json.dumps({"totalCount": 0, "data": []}).encode()
+        if url.endswith("/cards/en/me6.json"):
+            return json.dumps(DELTA).encode()
+        if "/cards/en/" in url:
+            raise refused("HTTP 404")
         if url.endswith("_hires.png"):
             return png()
-        raise cardmarket.CardmarketError(f"not here: {url}")
+        raise refused("HTTP 404")
 
 
 class PictureCase(TestCase):
@@ -123,40 +135,111 @@ class PictureTests(PictureCase):
         api = Api()
         done = self.run_pictures(api)
         self.assertEqual((done.matched, done.saved), (2, 0))
-        self.assertEqual(api.asked, [card_pictures.SETS_URL])   # the set list only: the cards are kept
+        self.assertEqual(api.asked, [card_pictures.SETS_URL])   # the list of sets only: the cards are kept
 
     def test_a_new_set_is_read_again_each_week(self):
         now = timezone.now()
         newest = PokemonCardSet.objects.create(pk="me6", name="Delta Reign", code="DLR", seen_at=now,
-                                               release_date=now.date() - timedelta(days=20), cards_read_at=now)
+                                               release_date=now.date() - timedelta(days=20), cards_read_at=now,
+                                               cards=[{"id": "me6-1", "name": "Bulbasaur", "number": "1",
+                                                       "rarity": "Common", "image": "https://images.scrydex.com/x"}])
         self.assertFalse(card_pictures.due(newest, now + timedelta(days=6)))
         self.assertTrue(card_pictures.due(newest, now + timedelta(days=7)))
         newest.release_date = now.date() - timedelta(days=200)
         self.assertFalse(card_pictures.due(newest, now + timedelta(days=30)))
+        # Cards kept from the API itself (they carried its last price, and none of the newest sets' pictures), or
+        # none at all, are read afresh from the data files.
+        newest.cards[0]["trend"] = 1.5
+        self.assertTrue(card_pictures.due(newest, now))
+        newest.cards = []
+        self.assertTrue(card_pictures.due(newest, now))
 
-    def test_the_api_is_tried_again_when_it_fails_waiting_longer_each_time(self):
-        # Two requests in three came back 500 or 502 when measured (2 Dec 2026).
+    def test_a_file_is_tried_again_when_it_fails_waiting_longer_each_time(self):
         done = self.run_pictures(Api(failures=3))
         self.assertEqual((done.matched, done.waiting), (2, 0))
         self.assertEqual(self.waits[:4], [2, 4, 6, card_pictures.PAUSE_SECONDS])
-        self.assertEqual(card_pictures.TRIES, 8)
+        self.assertEqual(card_pictures.TRIES, 4)
+
+    def test_the_card_lists_are_the_open_data_files_not_the_api(self):
+        # The owner's server, 2 Dec 2026: the API's card lists failed for the first three sets asked, five tries
+        # each, and it failed two requests in three from anywhere. Its data files answer at once.
+        api = Api()
+        self.run_pictures(api)
+        self.assertEqual(api.asked[:2], [
+            "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master/sets/en.json",
+            "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master/cards/en/sv8pt5.json"])
+        self.assertFalse(any("api.pokemontcg.io" in url for url in api.asked))
+
+    def test_a_source_that_refuses_us_is_left_alone_for_the_run(self):
+        make_set(self.game, name="Mega Evolution—Delta Reign", slug="delta-reign", code="ME03",
+                 release_date=date(2026, 11, 6), cardmarket_expansion=6704)
+        CardmarketTopCards.objects.create(expansion_id=6704, game=self.game, day=date(2026, 12, 2),
+                                          cards=[{"name": "Mega Rayquaza ex", "trend": "227.35"}])
+        self.run_pictures()   # the sets are known
+        PokemonCardSet.objects.update(cards=[], cards_read_at=None)
+        api = Api(down={"/cards/en/": "HTTP 429"})
+        done = self.run_pictures(api)
+        self.assertEqual(sum("/cards/en/" in url for url in api.asked), 1)   # asked once, told to stop, not again
+        self.assertEqual(done.said, "The card lists refused us (HTTP 429), so no more was asked this run.")
+        self.assertEqual(done.missing, 0)   # nothing is written off: they wait, with the pictures they have
+        self.assertEqual(CardmarketTopCards.objects.get(pk=5000).cards[0]["picture"], "cards/sv8pt5-161.webp")
+
+    def test_a_source_that_is_down_is_left_alone_after_three_files(self):
+        for n in range(5):
+            make_set(self.game, name=f"Set {n}", slug=f"set-{n}", code=f"S{n}", cardmarket_expansion=7000 + n)
+            CardmarketTopCards.objects.create(expansion_id=7000 + n, game=self.game, day=date(2026, 12, 2),
+                                              cards=[{"name": "Mew", "trend": "5.00"}])
+            PokemonCardSet.objects.create(pk=f"s{n}", name=f"Set {n}", code=f"S{n}", seen_at=timezone.now())
+        api = Api(down=("/cards/en/",))
+        done = self.run_pictures(api)
+        self.assertEqual(sum("/cards/en/" in url for url in api.asked), 3 * card_pictures.TRIES)
+        self.assertIn("failed 3 files running (HTTP 500)", done.said)
+        self.assertEqual(done.missing, 0)
+
+    def test_a_set_with_no_file_is_not_asked_for_again_and_again(self):
+        make_set(self.game, name="Brand New", slug="brand-new", code="NEW", cardmarket_expansion=7100)
+        CardmarketTopCards.objects.create(expansion_id=7100, game=self.game, day=date(2026, 12, 2),
+                                          cards=[{"name": "Mew", "trend": "5.00"}])
+        PokemonCardSet.objects.create(pk="new1", name="Brand New", code="NEW", seen_at=timezone.now())
+        api = Api()
+        done = self.run_pictures(api)
+        self.assertEqual(sum("/cards/en/new1" in url for url in api.asked), 2)   # once, and once more at the end
+        self.assertEqual((done.matched, done.waiting), (2, 1))   # Mew waits for its set's file
+
+    def test_pictures_that_will_not_download_stop_the_downloads_for_the_run(self):
+        CardmarketTopCards.objects.filter(pk=5000).update(cards=[{"name": "Umbreon ex", "trend": "9.00"}] * 8)
+        api = Api(down=("_hires.png",))
+        done = self.run_pictures(api)
+        self.assertEqual(sum(url.endswith("_hires.png") for url in api.asked), card_pictures.PICTURES_DOWN_AFTER)
+        self.assertEqual(done.waiting, 8)
+        self.assertIn("5 pictures running could not be downloaded", done.said)
+
+    def test_the_newest_sets_pictures_are_on_the_successors_host(self):
+        # Ascended Heroes, the set the owner looked at, has every picture there: the first version took only the
+        # API's own host, so its cards would never have had one.
+        make_set(self.game, name="Mega Evolution—Delta Reign", slug="delta-reign", code="ME03",
+                 release_date=date(2026, 11, 6), cardmarket_expansion=6704)
+        CardmarketTopCards.objects.create(expansion_id=6704, game=self.game, day=date(2026, 12, 2),
+                                          cards=[{"name": "Mega Rayquaza ex", "trend": "227.35", "nth": 1, "of": 1}])
+        done = self.run_pictures()
+        self.assertEqual(done.missing, 1)   # Eevee, of Prismatic Evolutions, as before
+        self.assertEqual(CardmarketTopCards.objects.get(pk=6704).cards[0]["picture"], "cards/me6-138.webp")
+        self.assertEqual(card_pictures.PICTURE_HOSTS, ("images.pokemontcg.io", "images.scrydex.com"))
 
     def test_a_set_that_cannot_be_read_waits_and_is_tried_once_more_at_the_end(self):
-        api = Api(failures=1 + card_pictures.TRIES)   # the set list at the second try, then the set's cards never
-        api.failures = 0
-        api.down = ("set.id:sv8pt5",)
+        api = Api(down=("/cards/en/sv8pt5",))
         done = self.run_pictures(api)
         # Nothing to match against, and it may yet come: every card waits, none is written off.
         self.assertEqual((done.matched, done.missing, done.waiting), (0, 0, 3))
         self.assertEqual(done.line(), "Chase card pictures: 0 of 3 cards in 1 sets; 3 still to fetch.")
         # Tried TRIES times, then TRIES more at the end of the run.
-        self.assertEqual(sum("set.id:sv8pt5" in url for url in api.asked), 2 * card_pictures.TRIES)
+        self.assertEqual(sum("/cards/en/sv8pt5" in url for url in api.asked), 2 * card_pictures.TRIES)
         # The next run finds them.
         done = self.run_pictures()
         self.assertEqual((done.matched, done.missing, done.waiting), (2, 1, 0))
 
     def test_the_set_list_down_at_the_first_run_leaves_every_card_waiting(self):
-        done = self.run_pictures(Api(down=("/sets?",)))
+        done = self.run_pictures(Api(down=("/sets/en.json",)))
         self.assertEqual((done.matched, done.missing, done.waiting), (0, 0, 3))
 
     def test_the_api_down_keeps_the_pictures_found_before(self):
@@ -187,8 +270,8 @@ class PictureTests(PictureCase):
             return len(seen) > 2   # after the first set and its first picture
 
         done = self.run_pictures(api, stop=stop)
-        self.assertIn("set.id:sv8pt5", api.asked[1])   # the set list, then the newest set
-        self.assertFalse(any("set.id:base" in url for url in api.asked))
+        self.assertIn("/cards/en/sv8pt5.json", api.asked[1])   # the list of sets, then the newest set
+        self.assertFalse(any("/cards/en/base" in url for url in api.asked))
         self.assertEqual(done.sets, 2)
         self.assertGreaterEqual(done.waiting, 1)   # Base Set's card, and what the stop cut off
 
@@ -212,44 +295,51 @@ class PictureTests(PictureCase):
         self.assertEqual((again[0]["picture"], again[0]["number"]), ("cards/zsv10pt5-172.webp", "172"))
         self.assertNotIn("picture", again[1])
 
-    def test_printings_with_no_price_fall_back_on_rarity_then_number(self):
-        cards = [{"id": "a-10", "name": "Mega Dragonite ex", "number": "152", "rarity": "Double Rare", "trend": None},
-                 {"id": "a-11", "name": "Mega Dragonite ex", "number": "271", "rarity": "MEGA_ATTACK_RARE", "trend": None},
-                 {"id": "a-12", "name": "Mega Dragonite ex", "number": "295", "rarity": "Mega Hyper Rare", "trend": None}]
-        self.assertEqual(card_pictures.picture_for("Mega Dragonite ex", cards)["id"], "a-12")
-        self.assertEqual(card_pictures.picture_for("Mega Dragonite ex", cards[:2])["id"], "a-11")
-        # A gold Hyper Rare sells for less than the Special Illustration Rare, whatever their numbers.
-        pikachu = [{"id": "b-238", "name": "Pikachu ex", "number": "238", "rarity": "Special Illustration Rare"},
-                   {"id": "b-247", "name": "Pikachu ex", "number": "247", "rarity": "Hyper Rare"}]
-        self.assertEqual(card_pictures.picture_for("Pikachu ex", pikachu)["id"], "b-238")
-        # Rarities it does not know: the later number, as a set's special printings are numbered last.
-        odd = [{"id": "c-1", "name": "Mew", "number": "12", "rarity": "Something New"},
-               {"id": "c-2", "name": "Mew", "number": "210", "rarity": "Something Newer"}]
-        self.assertEqual(card_pictures.picture_for("Mew", odd)["id"], "c-2")
+    def test_the_printing_cardmarket_prices_is_the_one_pictured(self):
+        # Surging Sparks' four Pikachu ex, as the data has them. On Cardmarket, 2 Dec 2026, they sold for 3.81, 21.10,
+        # 221.81 and 62.08 euros in its own order, which follows the cards' numbers: the dearest is the third.
+        pikachu = [{"id": "sv8-247", "name": "Pikachu ex", "number": "247", "rarity": "Hyper Rare"},
+                   {"id": "sv8-57", "name": "Pikachu ex", "number": "57", "rarity": "Double Rare"},
+                   {"id": "sv8-238", "name": "Pikachu ex", "number": "238", "rarity": "Special Illustration Rare"},
+                   {"id": "sv8-219", "name": "Pikachu ex", "number": "219", "rarity": "Ultra Rare"}]
+        pick = card_pictures.picture_for
+        self.assertEqual(pick({"name": "Pikachu ex", "nth": 3, "of": 4}, pikachu)["id"], "sv8-238")
+        self.assertEqual(pick({"name": "Pikachu ex", "nth": 1, "of": 4}, pikachu)["id"], "sv8-57")
+        # Cardmarket lists more printings than the data (a stamped promo, added later): the place still holds.
+        self.assertEqual(pick({"name": "Pikachu ex", "nth": 3, "of": 6}, pikachu)["id"], "sv8-238")
+        # It lists fewer, or the place is past the data's: the rarest, where a Special Illustration Rare comes before
+        # the gold Hyper Rare whatever their numbers.
+        self.assertEqual(pick({"name": "Pikachu ex", "nth": 2, "of": 2}, pikachu)["id"], "sv8-238")
+        self.assertEqual(pick({"name": "Pikachu ex", "nth": 5, "of": 6}, pikachu)["id"], "sv8-238")
+        self.assertEqual(pick({"name": "Pikachu ex"}, pikachu)["id"], "sv8-238")   # kept before places were
+        self.assertIsNone(pick({"name": "Raichu ex", "nth": 1, "of": 1}, pikachu))
+        # Rarities it does not know: the later number, as a set's special printings are numbered last, and those
+        # with letters (a gallery's TG12) after the plain ones.
+        odd = [{"id": "c-2", "name": "Mew", "number": "210", "rarity": "Something Newer"},
+               {"id": "c-3", "name": "Mew", "number": "TG12", "rarity": "Something Else"},
+               {"id": "c-1", "name": "Mew", "number": "12", "rarity": "Something New"}]
+        self.assertEqual(pick({"name": "Mew"}, odd)["id"], "c-3")
+        self.assertEqual(pick({"name": "Mew", "nth": 2, "of": 3}, odd)["id"], "c-2")
 
-    def test_only_the_apis_own_picture_host_and_safe_ids(self):
-        self.run_pictures()
-        kept = PokemonCardSet.objects.get(pk="sv8pt5").cards
-        self.assertEqual([card["id"] for card in kept], ["sv8pt5-60", "sv8pt5-161", "sv8pt5-55"])
-        self.assertFalse(PokemonCardSet.objects.filter(pk="../evil").exists())
+    def test_cardmarket_says_which_printing_each_chase_card_is(self):
+        from .tests_top_cards import BLACK_BOLT, files
 
-    def test_matched_by_name_where_the_codes_differ(self):
-        delta = make_set(self.game, name="Mega Evolution—Delta Reign", slug="delta-reign", code="ME03")
-        found = card_pictures.sets_for([delta], [PokemonCardSet(pk="me6", name="Delta Reign", code="DLR",
-                                                                seen_at=timezone.now())])
-        self.assertEqual([card_set.pk for card_set in found], ["me6"])
+        make_set(self.game, name="Scarlet & Violet—Black Bolt", slug="black-bolt", code="BLK")
+        cardmarket.import_game(self.game, files())
+        cards = {chase["name"]: chase for chase in CardmarketTopCards.objects.get(pk=BLACK_BOLT).cards}
+        # Zekrom ex is two of the set's singles, the first the dearer (428.20 against 30.00).
+        self.assertEqual((cards["Zekrom ex"]["nth"], cards["Zekrom ex"]["of"]), (1, 2))
+        self.assertEqual((cards["Victini"]["nth"], cards["Victini"]["of"]), (1, 1))
+        # The set kept in setUp is from before places were kept: while it is there, the prices are read afresh first.
+        self.assertTrue(card_pictures.unplaced())
+        CardmarketTopCards.objects.filter(pk=5000).delete()
+        self.assertFalse(card_pictures.unplaced())
 
-    def test_names_match_whatever_their_apostrophes_and_accents(self):
-        self.assertEqual(card_pictures.plain("Lillie\u2019s Clefairy ex"), card_pictures.plain("Lillie's Clefairy ex"))
-        self.assertEqual(card_pictures.plain("Flabébé"), "flabebe")
-        self.assertEqual(card_pictures.plain("Mega Evolution—Delta Reign"), "mega evolution delta reign")
-
-    def test_other_games_are_left_alone(self):
-        magic = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
-        CardmarketTopCards.objects.create(expansion_id=6000, game=magic, day=date(2026, 12, 2),
-                                          cards=[{"name": "Black Lotus", "trend": "9.00"}])
-        self.run_pictures()
-        self.assertNotIn("picture", CardmarketTopCards.objects.get(pk=6000).cards[0])
+    def test_a_cards_id_is_made_safe_for_a_files_name(self):
+        self.assertEqual(card_pictures.picture_path("sv8pt5-161"), "cards/sv8pt5-161.webp")
+        self.assertEqual(card_pictures.picture_path("swsh12pt5gg-GG35"), "cards/swsh12pt5gg-gg35.webp")
+        self.assertEqual(card_pictures.picture_path("ex10-?"), "cards/ex10-_3f.webp")
+        self.assertEqual(card_pictures.picture_path("../../etc/passwd"), "cards/_2e_2e_2f_2e_2e_2fetc_2fpasswd.webp")
 
 
 class Pictures:
@@ -290,7 +380,8 @@ class CardPricesTests(TestCase):
 
     def test_the_morning_read_runs_once_a_day_from_6_44_then_the_pictures(self):
         early = FakeClock(timezone.make_aware(datetime(2026, 12, 3, 6, 30)))
-        WorkerState.objects.create(pk=1, cards_pictures={"at": (early() - timedelta(days=1)).isoformat(), "waiting": 0})
+        WorkerState.objects.create(pk=1, cards_pictures={"at": (early() - timedelta(days=1)).isoformat(), "waiting": 0,
+                                                         "v": card_pictures.VERSION})
         self.assertEqual(card_prices.run(clock=early, prices=self.prices, pictures=self.pictures), [])
         self.assertEqual(self.price_runs, [])
         lines = self.look()
@@ -324,6 +415,25 @@ class CardPricesTests(TestCase):
         self.clock.advance(minutes=5)
         self.assertEqual(self.look(), ["Chase card pictures: 9 of 10 cards in 1 sets."])
         self.assertEqual(self.price_runs, [])
+
+    def test_pictures_last_looked_for_in_an_older_way_are_looked_for_again_at_once(self):
+        # The update that changed where the card lists come from: no waiting an hour for the next try.
+        WorkerState.objects.create(pk=1, cards_started_at=self.MORNING, cards_prices_done_at=self.MORNING,
+                                   cards_pictures={"at": self.MORNING.isoformat(), "waiting": 0, "v": 1})
+        self.clock.advance(minutes=5)
+        self.assertEqual(self.look(), ["Chase card pictures: 9 of 10 cards in 1 sets."])
+        self.assertEqual(self.state().cards_pictures["v"], card_pictures.VERSION)
+        self.clock.advance(minutes=5)
+        self.assertEqual(self.look(), [])
+
+    def test_chase_cards_kept_before_they_said_which_printing_have_the_prices_read_first(self):
+        game = make_game()
+        CardmarketTopCards.objects.create(expansion_id=1, game=game, day=date(2026, 12, 2),
+                                          cards=[{"name": "Kept before", "trend": "1.00"}])
+        WorkerState.objects.create(pk=1, cards_started_at=self.MORNING, cards_prices_done_at=self.MORNING)
+        self.clock.advance(minutes=5)
+        self.assertEqual(len(self.look()), 2)   # the prices, then the pictures
+        self.assertEqual(len(self.price_runs), 1)
 
     def test_off_nothing_on_its_own_but_read_now_still_works(self):
         CrawlerSettings.objects.create(pk=1, cards_daily=False)
@@ -360,7 +470,8 @@ class CardPricesTests(TestCase):
 
     def test_a_read_that_died_is_begun_again_an_hour_on_not_every_five_minutes(self):
         WorkerState.objects.create(pk=1, cards_since=self.MORNING, cards_started_at=self.MORNING,
-                                   cards_pictures={"at": self.MORNING.isoformat(), "waiting": 0})
+                                   cards_pictures={"at": self.MORNING.isoformat(), "waiting": 0,
+                                                   "v": card_pictures.VERSION})
         self.clock.advance(minutes=20)
         self.assertEqual(self.look(), [])
         self.assertIsNone(self.state().cards_since)   # its mark is cleared: we hold the lock, so none is going
@@ -403,7 +514,7 @@ class CardPricesTests(TestCase):
 
         now = timezone.now()
         WorkerState.objects.create(pk=1, cards_started_at=now, cards_prices_done_at=now,
-                                   cards_pictures={"at": now.isoformat(), "waiting": 0})
+                                   cards_pictures={"at": now.isoformat(), "waiting": 0, "v": card_pictures.VERSION})
         out = StringIO()
         call_command("read_card_prices", stdout=out)
         self.assertEqual(out.getvalue(), "")

@@ -6151,35 +6151,50 @@ they expand and tap gain it makes them small".
   Product details. On a desktop screen (from 60rem), where the name sits
   in a narrow rail, the deck takes the picture well's top right corner.
 - **Pictures** (`catalogue/card_pictures.py`), for Pokémon sets, from the
-  free Pokémon TCG API, which the owner chose from three sources. It closes
-  on 1 March 2027 (it points to Scrydex, paid, from $29 a month), so a
-  paid source is to be decided before then; pictures already saved keep
-  working. Our set is matched to the API's by its code ("PRE"), else its
-  name; each chase card by its name among the set's cards, taking the
-  dearest printing by the API's last Cardmarket price, then the rarest. The
-  API's own prices stopped being updated (most last moved in November
-  2025), so they only tell printings apart: prices stay Cardmarket's. A
-  card with no match, and every other game, shows its name on a plain card.
-  Each picture is saved once, 500 wide and a 160 wide one for the deck
+  free Pokémon TCG API project, which the owner chose from three sources.
+  The API closes on 1 March 2027 (it points to Scrydex, paid, from $29 a
+  month), so a paid source is to be decided before then; pictures already
+  saved keep working. Every other game shows the card's name on a plain
+  card.
+- **The card lists come from the project's open data files**
+  (github.com/PokemonTCG/pokemon-tcg-data: `sets/en.json` and a file of
+  cards a set), not from the API. The API answered two requests in three
+  with a 500 or 502 when measured, and on the live server its card lists
+  failed for the first three sets asked, five tries each; the files answer
+  at once and were still kept up (Delta Reign, 8 Nov 2026). Only names,
+  numbers, rarities and picture addresses are taken: no prices.
+- **Two picture hosts** (`PICTURE_HOSTS`): the API's own
+  (`images.pokemontcg.io`), and for the seven newest sets (Ascended Heroes
+  on) its successor's (`images.scrydex.com`), whose own guidance is to
+  download card images and host them yourself. The first version took only
+  the first host, so the newest sets, the ones people look at, would never
+  have had a picture. If Scrydex objects or the links stop, those sets go
+  back to plain cards until a paid plan.
+- **Which set**: ours is matched to the data's by its code ("PRE"), else
+  its name. **Which printing**: a name can be on four cards of a set
+  (Surging Sparks' Pikachu ex: a Double Rare at £3, an Ultra Rare, a
+  Special Illustration Rare at £185, a gold Hyper Rare at £50). Cardmarket
+  lists a set's cards in the order of their numbers, so the Cardmarket
+  read keeps, with each chase card, which of the set's printings of that
+  name was the dearest (`"nth"` of `"of"`), and the picture is that place
+  among the data's cards of the name, by number. Where the two do not line
+  up, the rarest printing is taken (`card_pictures.RARITY`), then the
+  highest number.
+- Each picture is saved once, 500 wide and a 160 wide one for the deck
   (`media/cards/`, about 130 KB a card), served by the site, so visitors
-  never load anything from the API. The front three small ones load with
+  never load anything from elsewhere. The front three small ones load with
   the page and the rest as they come to the front.
-- **The newest sets first**, since they are the ones people look at, at
-  most 500 new pictures a run.
-- **The API fails often** (two requests in three came back 500 or 502
-  when measured), so each request is tried eight times, waiting longer
-  each time, and the sets still unread at the end of a run are gone
-  through once more. A card whose picture may yet be found is "waiting",
-  never written off, and the read below tries again each hour, up to
-  eight times after each read of the prices. A card keeps the picture it
-  has while its set cannot be read, and from one day's Cardmarket read to
-  the next. A set's cards are read once, and weekly while the set is
-  under 60 days old; requests are 2.1 seconds apart, inside the 1,000 a
-  day and 30 a minute the API allows without a key.
-- Where the API has no price for any printing of a card (its newest
-  sets), the rarest printing is taken (`card_pictures.RARITY`: a Special
-  Illustration Rare before a gold Hyper Rare, a Mega Hyper Rare before
-  both), then the highest number.
+- **The newest sets first**, at most 500 new pictures a run.
+- **When the source fails**: a file is tried four times, waiting longer
+  each time, and the sets still unread at the end are gone through once
+  more. A source that refuses us (429, 403) or fails three files running
+  is left alone for the rest of the run, and so are the picture hosts
+  after five failed downloads running. A card whose picture may yet be
+  found is "waiting", never written off, and the read below tries again
+  each hour, up to eight times after each read of the prices. A card keeps
+  the picture it has while its set cannot be read, and from one day's
+  Cardmarket read to the next. A set's cards are read once, and weekly
+  while the set is under 60 days old.
 
 ### Card prices: Crawler settings
 
@@ -6193,8 +6208,10 @@ otherwise:
   within five minutes of **Read card prices now**, whether the morning
   read is on or not;
 - **the pictures alone**: each hour while some are still waiting, and at
-  once where they were never looked for (so the update that brought this
-  fills them without waiting for the morning);
+  once where they were never looked for or last looked for in an older way
+  (`card_pictures.VERSION`), so an update that changes how they are found
+  fills them within five minutes. Chase cards kept before each said which
+  printing it is have the prices read first;
 - a read of the prices that died part way (the server restarted) is begun
   again an hour on, never every five minutes.
 
@@ -6219,7 +6236,8 @@ one picture had been saved, the oldest sets were first in line, and the
 time came out of reading shops' prices. The owner, of a deck of blank
 cards: "Is this expected no image". Measured outside the reader on the
 real files: four games and 40 pictures in 49 seconds, 136 MB at most, and
-1 second when nothing is due. The reader's code is as it was before.
+1 second when nothing is due (22 seconds with the card lists from the data
+files). The reader's code is as it was before.
 
 ## Guides and the Fair Price Checker
 

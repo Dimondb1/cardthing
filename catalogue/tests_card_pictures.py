@@ -6,6 +6,7 @@ import io
 import json
 import tempfile
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
@@ -634,3 +635,151 @@ class DeckTests(PictureCase):
             css = handle.read()
         self.assertIn(".chase-card.is-dragging { transition: none; }", css)
         self.assertIn("@media (prefers-reduced-motion: reduce) {\n  .chase-card, .chase-view__frame { transition: none; }", css)
+
+
+class OtherLanguageTests(PictureCase):
+    """Japanese, Chinese and Korean products. The owner, 2 Dec 2026, of a Korean 151 pack with no chase cards: "Does
+    it not do it for Korean cards then?" Cardmarket lists no Korean cards at all; he chose the Japanese set's cards
+    with their pictures and no prices for Korean products, and the English printing's picture for the others."""
+
+    JAPANESE = 5328   # Cardmarket's set for the Japanese version, reached through a matched product
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import cache
+
+        from .models import CardmarketMatch, CardmarketProduct
+        from .testing import make_listing, make_product, make_retailer
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        ExchangeRate.objects.create(date=date(2026, 12, 2), gbp_per_eur="0.85")
+        CardmarketTopCards.objects.create(expansion_id=self.JAPANESE, game=self.game, day=date(2026, 12, 2), cards=[
+            {"name": "Umbreon ex", "trend": "200.00", "nth": 2, "of": 2},
+            {"name": "Sylveon ex", "trend": "100.00", "nth": 1, "of": 1}])
+        shop = make_retailer("Harbour Games")
+        self.japanese = make_product(self.set, name="Terastal Festival ex Japanese Booster Box", slug="tf-ja",
+                                     product_type="booster_box")
+        self.korean = make_product(self.set, name="Terastal Festival ex Korean Booster Box", slug="tf-ko",
+                                   product_type="booster_box")
+        for product in (self.japanese, self.korean):
+            make_listing(product, shop, price="60.00")
+        theirs = CardmarketProduct.objects.create(pk=900, game=self.game, name="Terastal Festival ex Booster Box",
+                                                  category_id=53, category="Pokémon Display",
+                                                  expansion_id=self.JAPANESE, seen_at=timezone.now())
+        CardmarketMatch.objects.create(product=self.japanese, cardmarket=theirs, status=CardmarketMatch.Status.MATCHED)
+        self.assertEqual((self.japanese.language, self.korean.language), ("ja", "ko"))
+
+    def page(self, product):
+        return self.client.get(product.get_absolute_url()).content.decode()
+
+    def test_another_languages_cards_get_the_english_printings_picture(self):
+        done = self.run_pictures()
+        self.assertEqual(done.sets, 2)
+        cards = CardmarketTopCards.objects.get(pk=self.JAPANESE).cards
+        # The English set holding its names (Prismatic Evolutions), and of its two Umbreon ex the second, as
+        # Cardmarket's order places it. No number or rarity is kept: they would be the English card's.
+        self.assertEqual(cards[0], {"name": "Umbreon ex", "trend": "200.00", "nth": 2, "of": 2,
+                                    "picture": "cards/sv8pt5-161.webp", "english": True})
+        self.assertEqual(cards[1]["picture"], "cards/sv8pt5-55.webp")
+        # Our own English set's cards are not marked so, and keep their number.
+        ours = CardmarketTopCards.objects.get(pk=5000).cards[0]
+        self.assertEqual((ours.get("english"), ours["number"]), (None, "161"))
+
+    def test_every_sets_cards_are_read_to_find_the_twin(self):
+        api = Api()
+        self.run_pictures(api)
+        self.assertTrue(any(url.endswith("/cards/en/me6.json") for url in api.asked))   # no set of ours
+
+    def test_no_english_set_stands_out_no_picture(self):
+        twin = card_pictures.english_twin
+        sets = [PokemonCardSet(pk="a", cards=[{"name": "Pikachu"}, {"name": "Mew"}]),
+                PokemonCardSet(pk="b", cards=[{"name": "Pikachu"}, {"name": "Mew"}, {"name": "Eevee"}]),
+                PokemonCardSet(pk="c", cards=[{"name": "Pikachu"}])]
+        names = card_pictures.card_names(sets)
+        row = CardmarketTopCards(cards=[{"name": "Pikachu"}, {"name": "Mew"}, {"name": "Eevee"}])
+        self.assertEqual(twin(row, sets, names).pk, "b")
+        # Two sets hold as many of its names: a guess could show another card of the same name.
+        row.cards = [{"name": "Pikachu"}, {"name": "Mew"}]
+        self.assertIsNone(twin(row, sets, names))
+        # Fewer than seven in ten of its names in any one set.
+        row.cards = [{"name": "Pikachu"}, {"name": "Snorlax"}, {"name": "Ditto"}]
+        self.assertIsNone(twin(row, sets, names))
+
+    def test_a_japanese_product_shows_its_own_prices_and_says_the_pictures_are_english(self):
+        self.run_pictures()
+        html = self.page(self.japanese)
+        self.assertIn('data-chase-deck', html)
+        self.assertIn('<span class="chase-card__price num">£170.00</span>', html)   # €200 at 0.85: the Japanese card's
+        self.assertIn('src="/media/cards/sv8pt5-161-s.webp"', html)
+        self.assertIn("Pictures show each card&#x27;s English printing.", html)
+        self.assertIn("What each card sells for on its own on Cardmarket", html)
+        self.assertNotIn('data-detail="No.', html)   # the English card's number is not a Japanese card's
+
+    def test_a_korean_product_shows_the_japanese_sets_cards_with_no_prices(self):
+        self.run_pictures()
+        cards, row, priced = cardmarket.chase_cards_for(self.korean)
+        self.assertEqual((row.pk, priced), (self.JAPANESE, False))   # by the words that name the set, in both names
+        self.assertEqual([(card["name"], card["price"]) for card in cards], [("Umbreon ex", None), ("Sylveon ex", None)])
+        html = self.page(self.korean)
+        deck = html[html.index("data-chase-deck"):html.index("</dialog>")]
+        self.assertIn('src="/media/cards/sv8pt5-161-s.webp"', deck)
+        self.assertNotIn("£", deck)                      # no price on a card, a pill or the open card
+        self.assertNotIn("chase-card__price", deck)
+        self.assertIn('data-price=""', deck)
+        self.assertIn("We have no prices for Korean cards.", deck)
+        details = html[html.index('<div id="chase-cards">'):]
+        details = details[:details.index("</div>")]
+        self.assertIn("Umbreon ex<span aria-hidden", details)
+        self.assertNotIn("£", details)
+        # Rip is given none of it: the Japanese card's price is not a Korean card's.
+        self.assertEqual(cardmarket.top_cards_for(self.korean), ([], None))
+
+    def test_a_korean_product_with_no_japanese_twin_shows_nothing(self):
+        from .testing import make_listing, make_product, make_retailer
+
+        other = make_product(self.set, name="Mask of Change Korean Booster Box", slug="moc-ko", product_type="booster_box")
+        make_listing(other, make_retailer("Kestrel Cards"), price="40.00")
+        self.assertEqual(cardmarket.chase_cards_for(other), ([], None, False))
+        self.assertNotIn("data-chase-deck", self.page(other))
+
+    def test_the_words_that_name_a_set(self):
+        named = cardmarket.set_words
+        self.assertEqual(named("151 Korean Booster Pack", "pokemon"), (frozenset({"151"}), frozenset()))
+        self.assertEqual(named("Pokémon Card 151 sv2a Japanese Booster Box", "pokemon"),
+                         (frozenset({"151"}), frozenset({"sv2a"})))
+        self.assertEqual(named("Scarlet & Violet Black Bolt Japanese Booster Pack", "pokemon")[0],
+                         named("Black Bolt Korean Booster Box", "pokemon")[0])
+
+    def test_the_script_hides_an_empty_price(self):
+        from django.contrib.staticfiles import finders
+
+        with open(finders.find("js/product.js"), encoding="utf-8") as handle:
+            self.assertIn('words("price").hidden = card.dataset.price === "";', handle.read())
+
+    def test_an_unmatched_japanese_product_has_its_matched_siblings_cards_with_prices(self):
+        # The live site, 2 Dec 2026: of three Japanese 151 products only the booster box was matched to Cardmarket's,
+        # so the pack and the unwrapped box of the same set showed no chase cards.
+        from .testing import make_listing, make_product, make_retailer
+
+        pack = make_product(self.set, name="Terastal Festival ex sv8a No Shrink Japanese Booster Pack", slug="tf-ja-pack",
+                            product_type="booster_pack")
+        make_listing(pack, make_retailer("Kestrel Cards"), price="6.00")
+        cards, row = cardmarket.top_cards_for(pack)
+        self.assertEqual(row.pk, self.JAPANESE)
+        self.assertEqual(cards[0]["price"], Decimal("170.00"))   # the Japanese card's own price
+        self.assertEqual(cardmarket.chase_cards_for(pack)[2], True)
+
+    def test_which_names_are_one_set(self):
+        def same(mine, theirs):
+            return cardmarket.same_set(cardmarket.set_words(mine, "pokemon"), cardmarket.set_words(theirs, "pokemon"))
+
+        box = "Scarlet & Violet 151 (sv2a) Japanese Booster Box"
+        self.assertTrue(same("151 Korean Booster Pack", box))
+        self.assertTrue(same("151 sv2a No Shrink Japanese Booster Box", box))
+        self.assertTrue(same("Abyss Eye (Pitch Black) Booster Box Korean", "Abyss Eye M5 Japanese Booster Box"))
+        self.assertTrue(same("Abyss Eye M5 Korean Booster Box (30 Booster Packs)", "Abyss Eye M5 Japanese Booster Box"))
+        self.assertTrue(same("30th Celebration Booster Pack (Korean)", "30th Celebration m6a Japanese Booster Box"))
+        self.assertFalse(same("Black Bolt Korean Booster Box", "White Flare Japanese Booster Box"))
+        self.assertFalse(same("151 Korean Booster Pack", "Terastal Festival ex sv8a Japanese Booster Box"))
+        self.assertFalse(same("Korean Booster Box", "Japanese Booster Box"))   # no word names a set: never the same

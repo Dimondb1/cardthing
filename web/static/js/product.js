@@ -199,6 +199,8 @@
     words("name").textContent = card.dataset.name;
     words("detail").textContent = card.dataset.detail || "";
     words("price").textContent = card.dataset.price;
+    words("price").hidden = card.dataset.price === "";   // a Korean product's cards carry no price
+    words("detail").hidden = (card.dataset.detail || "") === "";
     const count = words("count");
     count.textContent = (count.dataset.of || "").replace("{n}", cards.indexOf(card) + 1).replace("{total}", cards.length);
     [order[1], order[order.length - 1]].forEach((next) => {

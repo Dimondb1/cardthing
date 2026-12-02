@@ -287,7 +287,8 @@ def top_cards(game, guide, day, read=fetch):
         if name and price > found.get(name, (Decimal(0), 0))[0]:
             found[name] = (price, pk)
     # A card keeps the picture found for it (catalogue/card_pictures.py) from one day's read to the next.
-    pictured = {row.pk: {card.get("name"): {key: card[key] for key in ("picture", "number", "rarity") if card.get(key)}
+    pictured = {row.pk: {card.get("name"): {key: card[key] for key in ("picture", "number", "rarity", "english")
+                                             if card.get(key)}
                          for card in row.cards or []}
                 for row in CardmarketTopCards.objects.filter(game=game, pk__in=list(best))}
     rows = []
@@ -314,23 +315,25 @@ def top_cards(game, guide, day, read=fetch):
     return len(rows)
 
 
-def shown_cards(row, rate):
+def shown_cards(row, rate, priced=True):
     """A CardmarketTopCards row's cards in pounds at ``rate`` (ExchangeRate): [{"name", "price", "picture": its
-    address or "", "thumb": its small one's, "number", "rarity"}], or [] without a rate. Pictures come from
-    catalogue/card_pictures.py."""
+    address or "", "thumb": its small one's, "number", "rarity", "english": whether the picture is the English
+    printing of a card in another language}], or [] without a rate. Not ``priced``: every card, its price None, and no
+    rate needed. Pictures come from catalogue/card_pictures.py."""
     from django.conf import settings
 
-    if row is None or rate is None:
+    if row is None or (priced and rate is None):
         return []
     media = "/" + settings.MEDIA_URL.lstrip("/")
     found = []
     for card in row.cards or []:
-        price = in_pounds(euros(card.get("trend")), rate)
-        if card.get("name") and price is not None:
+        price = in_pounds(euros(card.get("trend")), rate) if priced else None
+        if card.get("name") and (price is not None or not priced):
             picture = card.get("picture") or ""
             found.append({"name": card["name"], "price": price, "picture": media + picture if picture else "",
                           "thumb": media + picture[:-len(".webp")] + "-s.webp" if picture else "",
-                          "number": card.get("number") or "", "rarity": card.get("rarity") or ""})
+                          "number": card.get("number") or "", "rarity": card.get("rarity") or "",
+                          "english": bool(card.get("english"))})
     return found
 
 
@@ -347,19 +350,116 @@ def top_cards_for_set(product_set, rate=None):
     return shown_cards(row, rate or latest_rate()), row
 
 
-def top_cards_for(product, rate=None):
-    """(the top cards of ``product``'s Cardmarket set in pounds, its CardmarketTopCards row), or ([], None): the set of
-    the Cardmarket product it was matched to, in its own language, else, for an English product, its set's English
-    one. A product in another language with no match has none: another language's set holds other cards."""
+def matched_row(product):
+    """The top cards of the Cardmarket set ``product`` was matched to (CardmarketMatch), or None."""
     from .models import CardmarketMatch
 
     matched_ok = (CardmarketMatch.Status.MATCHED, CardmarketMatch.Status.CONFIRMED)
     expansion = (CardmarketMatch.objects.filter(product=product, status__in=matched_ok)
                  .values_list("cardmarket__expansion_id", flat=True).first())
-    row = CardmarketTopCards.objects.filter(pk=expansion).first() if expansion else None
-    if row is None and not product.language and product.product_set_id:
+    return CardmarketTopCards.objects.filter(pk=expansion).first() if expansion else None
+
+
+def top_cards_for(product, rate=None):
+    """(the top cards of ``product``'s Cardmarket set in pounds, its CardmarketTopCards row), or ([], None). An
+    English product: the set of the Cardmarket product it was matched to, else its set's English one. A product in
+    another language: its own language's set (sibling_row), since another language's set holds other cards at other
+    prices; none where that is not known. A Korean product has none ever: Cardmarket lists no Korean cards, and the
+    set its sealed product is filed under there is the Japanese one, whose prices are not a Korean card's
+    (chase_cards_for shows that set's cards unpriced)."""
+    from .languages import KOREAN
+
+    if product.language == KOREAN:
+        return [], None
+    if product.language:
+        row = sibling_row(product, product.language)
+        return shown_cards(row, rate or latest_rate()), row
+    row = matched_row(product)
+    if row is None and product.product_set_id:
         return top_cards_for_set(product.product_set, rate)
     return shown_cards(row, rate or latest_rate()), row
+
+
+# What a product's name says besides its set, for finding the products of the same set in a language by their names.
+NOT_THE_SET = frozenset((
+    "pokemon", "pocket", "monsters", "tcg", "ccg", "card", "cards", "game", "trading", "the", "of", "and", "a", "an",
+    "booster", "box", "boxes", "pack", "packs", "display", "case", "bundle", "elite", "trainer", "tin", "tins",
+    "collection", "deck", "sealed", "new", "official", "edition", "version", "set", "expansion", "enhanced", "high",
+    "class", "special", "premium", "no", "shrink", "noshrink", "wrap", "japanese", "japan", "jp", "jpn", "korean",
+    "korea", "kr", "kor", "chinese", "china", "simplified", "traditional", "scarlet", "violet", "sword", "shield",
+    "sv", "swsh", "ex",
+))
+PACK_COUNT = re.compile(r"\b\d+\s+(?:booster\s+)?(?:packs?|boosters?)\b")   # "(30 Booster Packs)": a size, not a set
+SIBLING_SECONDS = 3600
+
+
+def set_words(name, game=""):
+    """The words of a product's name that name its set ("151 Korean Booster Pack" and "Pokémon Card 151 sv2a
+    Japanese Booster Box" are both {"151"}), and the set codes it carries ({"sv2a"})."""
+    from .matching import set_codes
+
+    codes = set_codes(name, game)
+    tokens = set(PACK_COUNT.sub(" ", words(name)).split())
+    return frozenset(token for token in tokens if token not in NOT_THE_SET and token not in codes), codes
+
+
+def same_set(mine, theirs):
+    """Whether two products' set_words name one set: the same words, a set code both carry, or one's words within the
+    other's where the fewer are two at least ("Abyss Eye" and "Abyss Eye (Pitch Black)"; never "Black" alone)."""
+    (named, codes), (their_named, their_codes) = mine, theirs
+    if codes and codes & their_codes:
+        return True
+    if not named or not their_named:
+        return False
+    fewer, more = sorted((named, their_named), key=len)
+    return named == their_named or (len(fewer) >= 2 and fewer <= more)
+
+
+def sibling_row(product, language):
+    """The top cards of the Cardmarket set ``product`` belongs to in ``language``: the set its own sealed product is
+    filed under there (its match), else the one most of the site's products of that language and the same set
+    (same_set, by their names) were matched to. None where neither is known. So an unmatched Japanese pack has its
+    matched box's cards, and a Korean product the Japanese set's, which Korean sets share. Kept SIBLING_SECONDS for
+    each product."""
+    from collections import Counter
+
+    from django.core.cache import cache
+
+    from .models import CardmarketMatch
+
+    key = f"chase-sibling:{product.pk}:{language}"
+    expansion = cache.get(key)
+    if expansion is None:
+        own = matched_row(product)
+        expansion = own.pk if own is not None else 0
+        if not expansion:
+            mine = set_words(product.name, product.game.slug)
+            matched_ok = (CardmarketMatch.Status.MATCHED, CardmarketMatch.Status.CONFIRMED)
+            siblings = Counter()
+            for name, theirs in (CardmarketMatch.objects
+                                 .filter(status__in=matched_ok, product__game_id=product.game_id,
+                                         product__language=language, cardmarket__expansion_id__gt=0)
+                                 .exclude(product=product).values_list("product__name", "cardmarket__expansion_id")):
+                if same_set(mine, set_words(name, product.game.slug)):
+                    siblings[theirs] += 1
+            kept = set(CardmarketTopCards.objects.filter(pk__in=list(siblings)).values_list("pk", flat=True))
+            expansion = next((theirs for theirs, _count in siblings.most_common() if theirs in kept), 0)
+        cache.set(key, expansion, SIBLING_SECONDS)
+    return CardmarketTopCards.objects.filter(pk=expansion).first() if expansion else None
+
+
+def chase_cards_for(product, rate=None):
+    """What a product's page shows of its set's chase cards: (the cards, their CardmarketTopCards row, whether they
+    carry prices). A Korean product has the cards of the Japanese set it shares them with, without prices: Cardmarket
+    lists no Korean cards at all. The owner, 2 Dec 2026, of a Korean pack with no chase cards ("Does it not do it for
+    Korean cards then?"), chose the cards and their pictures with no prices over the Japanese version's prices."""
+    from .languages import JAPANESE, KOREAN
+
+    if product.language == KOREAN:
+        row = sibling_row(product, JAPANESE)
+        return shown_cards(row, None, priced=False), row, False
+    cards, row = top_cards_for(product, rate)
+    return cards, row, True
 
 
 def import_rate(read=fetch):

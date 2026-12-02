@@ -114,7 +114,7 @@ class ImportTests(TopCase):
         self.assertEqual(cards[0]["name"], "Pikachu JP")
         cards, _row = cardmarket.top_cards_for(Product.objects.select_related("product_set").get(pk=self.box.pk))
         self.assertEqual(cards[0], {"name": "Zekrom ex", "price": Decimal("363.97"),   # €428.20 at 0.85
-                                    "picture": "", "thumb": "", "number": "", "rarity": ""})
+                                    "picture": "", "thumb": "", "number": "", "rarity": "", "english": False})
 
     def test_a_product_in_another_language_with_no_match_shows_none(self):
         self.run_import()

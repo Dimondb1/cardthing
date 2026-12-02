@@ -6196,6 +6196,50 @@ they expand and tap gain it makes them small".
   Cardmarket read to the next. A set's cards are read once, and weekly
   while the set is under 60 days old.
 
+### Chase cards in other languages
+
+The owner, 2 Dec 2026, of a Korean 151 pack with no chase cards: "Does it
+not do it for Korean cards then?"
+
+- **Japanese and Chinese products** show their own language's set's chase
+  cards with its own real prices: Cardmarket keeps each language's set
+  apart. The set is the one the product was matched to (Cardmarket
+  matches), else the one most of the site's products of that language and
+  the same set were matched to (`cardmarket.sibling_row`). On the live
+  site that day one of three Japanese 151 products was matched, so the
+  other two showed nothing.
+- **The same set by name** (`cardmarket.set_words`, `same_set`): the words
+  of a product's name once the game, the kind of product, the language and
+  pack counts are taken out ("151 Korean Booster Pack" and "Scarlet &
+  Violet 151 (sv2a) Japanese Booster Box" are both "151"). Two products
+  are of one set when those words are the same, when both names carry one
+  set code, or when one's words are within the other's and are two at
+  least ("Abyss Eye" and "Abyss Eye (Pitch Black)").
+- **Korean products**: Cardmarket lists no Korean cards at all, so there
+  are no Korean prices, and none are shown or given to Rip. Korean sets
+  are the Japanese sets' cards in Korean, so a Korean product shows the
+  Japanese set's chase cards with their pictures and **no prices**
+  (`cardmarket.chase_cards_for`), with "We have no prices for Korean
+  cards." under them. He chose that over showing the Japanese version's
+  prices, which beside an £11 Korean pack would read as what the Korean
+  card is worth. The Japanese set is found as above, among the site's
+  Japanese products. With no matched Japanese product of that set on the
+  site, a Korean product shows no chase cards. Kept an hour a product.
+- **Pictures**: the data has English cards only, so a card in another
+  language has the picture of the English printing of the same card (his
+  choice over plain cards), and the line under the cards says so
+  ("Pictures show each card's English printing."). The English set is the
+  one holding the most of the list's ten names, seven at least and more
+  than any other set (`card_pictures.english_twin`: Japanese 151 is 151,
+  Terastal Festival ex is Prismatic Evolutions); where none stands out the
+  cards stay plain, since a guess could show another card of the same
+  name. To find it every English set's cards are read once (177 files,
+  a few seconds), then only new sets weekly. Such a card keeps no number
+  or rarity, which would be the English card's.
+
+The wording is `product.top_cards.note_english` and
+`product.top_cards.note_unpriced`.
+
 ### Card prices: Crawler settings
 
 The owner, 2 Dec 2026: "Add to the crawler setting to be able to start or

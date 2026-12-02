@@ -18,6 +18,11 @@ dearest printing, with which printing of that name it is). This only finds each 
   <card>-s.webp, THUMB_WIDTH wide, for the small deck) and served by the site, so a visitor never loads anything from
   elsewhere. They come from the two hosts the data names (PICTURE_HOSTS): the API's own, and for the newest sets its
   successor's, Scrydex, whose guidance is to download card images and host them yourself.
+* **Sets in another language** (Cardmarket lists Japanese and some Chinese sets; a Korean product shows the Japanese
+  set's cards, cardmarket.chase_cards_for): the data has English cards only, so each chase card has the picture of
+  the English printing of the same card (the owner, 2 Dec 2026, chose that over plain cards). The English set is the
+  one holding the most of the list's names, SAME_SET of them at least and more than any other; with none, the cards
+  stay plain. Such a card is marked "english" and keeps no number or rarity, which are the English card's.
 * The newest sets first: they are the ones people look at. At most MOST_PICTURES new pictures a run.
 * A file that cannot be read is tried TRIES times, and the sets still unread at the end are gone through once more.
   A source that refuses us (429, 403) or fails DOWN_AFTER files running is left alone for the rest of the run. What is
@@ -45,7 +50,7 @@ from .models import CardmarketTopCards, PokemonCardSet, ProductSet
 
 logger = logging.getLogger(__name__)
 
-VERSION = 2                         # of how pictures are found: a change looks for them all again (card_prices.due)
+VERSION = 3                         # of how pictures are found: a change looks for them all again (card_prices.due)
 DATA = "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master"
 SETS_URL = f"{DATA}/sets/en.json"
 CARDS_URL = DATA + "/cards/en/{set_id}.json"
@@ -62,6 +67,7 @@ PICTURE_WIDTH = 500                 # sharp at a phone's width when tapped open,
 THUMB_WIDTH = 160                   # the small cards in the deck, sharp on a phone's screen
 MOST_PICTURES = 500                 # new pictures saved in one run at most; the rest the next hour
 MAX_PIXELS = 4_000_000              # a card picture is about 750 by 1,050
+SAME_SET = 0.7                      # the share of another language's chase cards an English set must hold to be its twin
 FOLDER = "cards"
 SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")   # a set's id, which goes into an address
 # The printings of one card, dearest last as a rule, for when Cardmarket's order does not place it. On Cardmarket,
@@ -71,7 +77,7 @@ RARITY = ("common", "uncommon", "rare", "promo", "rare holo", "double rare", "ra
           "rare holo v", "rare holo vmax", "rare holo vstar", "ultra rare", "rare ultra", "mega attack rare",
           "illustration rare", "trainer gallery rare holo", "rare rainbow", "hyper rare", "rare secret",
           "mega hyper rare", "special illustration rare")
-PICTURE_KEYS = ("picture", "number", "rarity")
+PICTURE_KEYS = ("picture", "number", "rarity", "english")
 
 
 class Fetched:
@@ -281,12 +287,31 @@ def unplaced():
     return False
 
 
-def give_pictures(row, product_sets, card_sets, sets_known, done, now, source, save, halted):
-    """Give one chase card list (a CardmarketTopCards row) its pictures and keep it. Returns (matched, missing,
-    waiting, whether a set's cards could not be read)."""
+def card_names(card_sets):
+    """{a set's id: its cards' names, as plain() writes them}, worked out once for english_twin."""
+    return {card_set.pk: {plain(card["name"]) for card in card_set.cards or []} for card_set in card_sets}
+
+
+def english_twin(row, card_sets, names_of):
+    """The data's set a chase card list in another language shares its cards with: the one holding the most of its
+    names (``names_of``, card_names), SAME_SET of them at least and more than any other set. None where no set stands
+    out: a wrong one would show another card of the same name."""
+    names = {plain(chase.get("name")) for chase in row.cards or []} - {""}
+    if not names:
+        return None
+    held = sorted(((len(names & names_of[card_set.pk]), card_set.pk) for card_set in card_sets), reverse=True)
+    if not held or held[0][0] < SAME_SET * len(names) or (len(held) > 1 and held[1][0] == held[0][0]):
+        return None
+    return next(card_set for card_set in card_sets if card_set.pk == held[0][1])
+
+
+def give_pictures(row, product_sets, card_sets, sets_known, done, now, source, save, halted, twin=None):
+    """Give one chase card list (a CardmarketTopCards row) its pictures and keep it: from our sets' own sets in the
+    data (``product_sets``), or, for a list in another language, from ``twin``, the English set with the same cards.
+    Returns (matched, missing, waiting, whether a set's cards could not be read)."""
     folder = Path(settings.MEDIA_ROOT)
     cards, failed = [], False
-    for card_set in sets_for(product_sets, card_sets):
+    for card_set in ([twin] if twin is not None else sets_for(product_sets, card_sets)):
         if due(card_set, now):
             try:
                 read_cards(card_set, source, now)
@@ -325,7 +350,12 @@ def give_pictures(row, product_sets, card_sets, sets_known, done, now, source, s
                 done.pictures_failed += 1
                 waiting += 1
                 continue
-        chase.update({"picture": picture_path(card["id"]), "number": card["number"], "rarity": card["rarity"]})
+        for key in PICTURE_KEYS:
+            chase.pop(key, None)
+        if twin is not None:
+            chase.update({"picture": picture_path(card["id"]), "english": True})
+        else:
+            chase.update({"picture": picture_path(card["id"]), "number": card["number"], "rarity": card["rarity"]})
         matched += 1
     CardmarketTopCards.objects.filter(pk=row.pk).update(cards=row.cards)
     return matched, missing, waiting, failed
@@ -344,7 +374,9 @@ def run(read=fetch, now=None, sleep=time.sleep, save=None, stop=None, until=None
     ours = {}
     for product_set in ProductSet.objects.filter(game__slug="pokemon", cardmarket_expansion__in=list(rows)):
         ours.setdefault(product_set.cardmarket_expansion, []).append(product_set)
-    if not ours:
+    # The lists that are no set of ours: another language's (Japanese, Chinese), reached through matched products.
+    others = sorted((expansion for expansion in rows if expansion not in ours), reverse=True)
+    if not rows:
         return done
 
     def halted():
@@ -381,7 +413,33 @@ def run(read=fetch, now=None, sleep=time.sleep, save=None, stop=None, until=None
             break
         *counts[expansion], _failed = give_pictures(rows[expansion], ours[expansion], card_sets, sets_known, done, now,
                                                     source, save, halted)
-    done.sets = len(order)
+    if others:
+        # Another language's lists are matched against every English set, so each set's cards are read first, the
+        # newest sets first: all of them the first time (about a minute), then only the new.
+        for card_set in sorted(card_sets, key=lambda card_set: card_set.release_date or date.min, reverse=True):
+            if halted() or source.left:
+                break
+            if due(card_set, now):
+                try:
+                    read_cards(card_set, source, now)
+                except CardmarketError as exc:
+                    if str(exc) not in done.errors:
+                        done.errors.append(str(exc))
+        known = [card_set for card_set in card_sets if card_set.cards]
+        whole = sets_known and not source.left and len(known) == len(card_sets)
+        names_of = card_names(known)
+        for expansion in others:
+            row = rows[expansion]
+            twin = english_twin(row, known, names_of) if not halted() else None
+            if twin is None:
+                # No twin among the sets read: final once every set was, else it may yet be found.
+                have = sum(1 for chase in row.cards or [] if has_picture(chase, folder))
+                rest = len(row.cards or []) - have
+                counts[expansion] = (have, rest, 0) if whole and not halted() else (have, 0, rest)
+                continue
+            *counts[expansion], _failed = give_pictures(row, [], card_sets, sets_known, done, now, source, save, halted,
+                                                        twin=twin)
+    done.sets = len(order) + len(others)
     done.matched = sum(count[0] for count in counts.values())
     done.missing = sum(count[1] for count in counts.values())
     done.waiting = sum(count[2] for count in counts.values())

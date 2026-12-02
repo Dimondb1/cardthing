@@ -3397,13 +3397,22 @@ def note_api(request):
 
 
 def top_cards_context(product=None, product_set=None):
-    """A set's top cards for a page (top_cards.html): {"top_cards": [{"name", "price"}], "top_cards_day"}, from
-    ``product`` (its own Cardmarket set, else its set's English one) or ``product_set``. Two or three queries."""
+    """A set's chase cards for a page (top_cards.html, chase_deck.html): {"top_cards": [{"name", "price", "picture"}],
+    "top_cards_day", "top_cards_note": which line goes under them}, from ``product`` (its own Cardmarket set, else its
+    set's English one; a Korean product the Japanese set's cards with no prices, cardmarket.chase_cards_for) or
+    ``product_set``. Two or three queries."""
     from catalogue import cardmarket
 
-    cards, row = (cardmarket.top_cards_for(product) if product is not None
-                  else cardmarket.top_cards_for_set(product_set))
-    return {"top_cards": cards, "top_cards_day": row.day if row is not None and cards else None}
+    priced = True
+    if product is not None:
+        cards, row, priced = cardmarket.chase_cards_for(product)
+    else:
+        cards, row = cardmarket.top_cards_for_set(product_set)
+    # The line under them: no prices for a Korean product's; where a card's picture is its English printing, said so.
+    note = ("product.top_cards.note_unpriced" if not priced else
+            "product.top_cards.note_english" if any(card["english"] for card in cards) else "product.top_cards.note")
+    return {"top_cards": cards, "top_cards_day": row.day if row is not None and cards else None,
+            "top_cards_priced": priced, "top_cards_note": note}
 
 
 def page_match(path):

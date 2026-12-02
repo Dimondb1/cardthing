@@ -3035,6 +3035,18 @@ ENTRIES = [
           "any of them.",
           "Under a set's chase cards, on its product pages and its page: the prices are Cardmarket's trend prices for "
           "single cards, never a price we compare, and a pack may hold none of the cards.", placeholders=("date",)),
+    Entry("product.top_cards.note_english", T, "Chase cards: prices, with English pictures",
+          "What each card sells for on its own on Cardmarket in Europe, in pounds, {date}. No pack is sure to hold "
+          "any of them. Pictures show each card's English printing.",
+          "Under the chase cards of a product in another language (Japanese, Chinese): the prices are that "
+          "language's, and the pictures are the English printing of the same card, the only pictures we have.",
+          placeholders=("date",)),
+    Entry("product.top_cards.note_unpriced", T, "Chase cards: Korean, no prices",
+          "The cards to look for, the same as the Japanese set's. We have no prices for Korean cards. No pack is "
+          "sure to hold any of them. Pictures show each card's English printing.",
+          "Under the chase cards of a Korean product, which show no prices: Cardmarket lists no Korean cards, so "
+          "the cards are the Japanese set's, which Korean sets share, with the English printing's picture.",
+          placeholders=("date",)),
     Entry("product.details.language", T, "Detail: language", "Language",
           "Label in product details. The language is worked out from the product's name and set."),
     Entry("product.details.release_date", T, "Detail: release date", "Release date",

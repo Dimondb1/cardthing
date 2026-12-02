@@ -1360,7 +1360,9 @@ class NoDeadEndTests(ListCase):
         OutboundClick.objects.create(product=self.box, retailer=self.box.listings.first().retailer)
         cache.clear()
         html = self.client.get(reverse("web:search"), {"q": "papa chicken"}).content.decode()
-        popular = html[html.index('<section class="no-luck__popular"'):html.index("</section>", html.index("no-luck__popular"))]
+        # Popular right now, after Rip's own section (web/rip_help.py), which wears the same look.
+        start = html.index('<section class="no-luck__popular" aria-labelledby="no-luck-popular"')
+        popular = html[start:html.index("</section>", start)]
         self.assertIn('<h2 class="no-luck__popular-title" id="no-luck-popular">Popular right now</h2>', popular)
         self.assertIn(f'<a class="ask-pick__link" href="{self.box.get_absolute_url()}">', popular)
         self.assertIn('<span class="ask-pick__name">Surging Sparks Booster Box</span>', popular)

@@ -9042,6 +9042,27 @@ Rip's side of a voice search:
   - The prompt, set list included, is marked for the API's prompt cache,
     so a request pays in full only for the few words asked. The list
     builder and Search by photo get the same set list.
+- **Rip on a search that found nothing** (`web/rip_help.py`; the owner,
+  2 Dec 2026: "rip should kick into any search that ends with no matches and
+  try and help. Make that search good for the user"). The no results card
+  shows its usual help at once. In a browser its script then asks Rip
+  (`/search/help/`, `views.search_help`, with the header `X-Rip-Help: 1`):
+  the raptor's line says "Let me have a look for you.", then what he thinks
+  the words meant (a single card and its set, a set the site has no
+  products for, something it does not compare), and up to four of the
+  closest products someone sells now go under "The closest we have", in
+  place of Popular right now. Rip only names searches; the site's own search
+  finds the products (`rip_list.matches`), with its own prices. His line
+  never carries a price, a link or an address (`rip_list.read_chat`).
+  - Never for robots: only the script asks, a named crawler or anything not
+    passing as a browser gets nothing (`response_times.caller_of`), and
+    `/search/` is out of robots.txt.
+  - It shares the voice searches' allowance (30 a person a day), never the
+    visitor's Ask Rip questions, under Ask Rip's switch and monthly limit
+    (row key `no_match` on the Claude page). The same words are answered
+    from the cache for a day, for everyone, free.
+  - Off, at a limit, busy or failed, the card simply stays as it was.
+    Wording is `browse.rip_help.*`.
 - The **camera** opens the phone's own choice of camera or photos at once
   (the owner, 1 Dec 2026: "make it open camera or photo gallery not take to
   another page"; `ask-input.js`, `data-photo-search`). Search boxes sit on

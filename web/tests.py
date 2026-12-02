@@ -2979,7 +2979,10 @@ class RaptorMarkTests(PageTestCase):
                 start = html.index('<div class="raptor-says">')
                 block = html[start:html.index("</p></div>", start)]
                 self.assertIn('<div class="empty-mark" aria-hidden="true">', block)
-                self.assertIn(f'<p class="raptor-says__line">{words}', block)
+                # On a search that found nothing it is Rip's own line too, read out when he answers (web/rip_help.py).
+                line = ('<p class="raptor-says__line" aria-live="polite" data-rip-line>' if "search" in url
+                        else '<p class="raptor-says__line">')
+                self.assertIn(f'{line}{words}', block)
         deck = self.client.get(reverse("web:deck")).content.decode()
         self.assertIn('data-raptor="Back tomorrow with fresh prices."', deck)
 

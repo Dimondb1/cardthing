@@ -84,6 +84,37 @@ document.addEventListener("click", (event) => {
   document.querySelectorAll(".hint-glide").forEach(wire);
 }
 
+// Rip on a search that found nothing (web/rip_help.py; the owner, 2 Dec 2026: "rip should kick into any search that
+// ends with no matches and try and help"). Once the page is shown he reads the words: the raptor's line says he is
+// looking, then what he thinks they meant, and the closest products the site has go under the heading, in place of
+// Popular right now. Without an answer the card is as it was. Run again on a list swapped in (ripraptor:content).
+function ripHelp(root) {
+  const help = root.querySelector && root.querySelector("[data-rip-help]:not([data-rip-asked])");
+  const line = document.querySelector("[data-rip-line]");
+  if (!help || !line || !window.fetch) return;
+  help.dataset.ripAsked = "";
+  const was = { text: line.textContent, hidden: line.hidden };
+  const back = () => { line.textContent = was.text; line.hidden = was.hidden; };
+  line.textContent = help.dataset.ripLooking || "";
+  line.hidden = false;
+  fetch(help.dataset.ripHelp, { headers: { "X-Rip-Help": "1" }, credentials: "same-origin" })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((found) => {
+      if (found && found.say) line.textContent = found.say;
+      else back();
+      if (found && found.html) {
+        help.querySelector("[data-rip-help-picks]").innerHTML = found.html;   // the site's own rendered rows
+        settleImages(help);   // a picture that will not load gives way to its outline, as in the rest of the page
+        help.hidden = false;
+        const popular = document.getElementById("no-luck-popular");
+        if (popular) popular.closest("section").hidden = true;
+      }
+    })
+    .catch(back);
+}
+ripHelp(document);
+document.addEventListener("ripraptor:content", (event) => ripHelp(event.detail || document));
+
 // Apply filters as soon as one changes; the "Show results" button is kept for visitors without JavaScript. On
 // game, set and search pages browse.js answers the submit by changing the list in place. Run again for a form
 // those pages swap in later (ripraptor:content), once per form.

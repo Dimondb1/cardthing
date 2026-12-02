@@ -46,7 +46,7 @@ from guides import state as guide_doors
 from guides.access import not_for_editors
 from ripraptor import csp
 
-from . import answers, askrip, compact, feed, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_list, share, shopping
+from . import answers, askrip, compact, feed, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_help, rip_list, share, shopping
 from . import versions
 from . import find as find_steps
 from .pagecache import cached_page
@@ -568,6 +568,12 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # A search that found nothing still leads somewhere: the products people are opening this week, with their
         # delivered prices (the Deals page's Trending, from the cache the home page's lists share).
         context["popular"] = [product for product in home_lists()[1] if product.best_offer][:NO_LUCK_POPULAR]
+        # And Rip, once the page is shown in a browser (site.js): what he thinks the words meant, with the closest
+        # products the site has (web/rip_help.py). The owner, 2 Dec 2026: "rip should kick into any search that ends
+        # with no matches and try and help".
+        help_game = fixed_game or game
+        context["rip_help_url"] = f"{reverse('web:search_help')}?" + urlencode(
+            {"q": query, **({"game": help_game.slug} if help_game is not None else {})})
     # The compact layout (web/compact.py): the products as rows, with the search box and the games at the foot.
     context["compact"] = look.compact_for_request(request)
     if context["compact"]:
@@ -3485,6 +3491,33 @@ def voice_search(request):
 # What Rip did for a visitor that counts as helping them, for the clicks after it (askrip.mark_helped): products or a
 # list found, or a reply to small talk.
 RIP_HELPED = ("made", "chat")
+
+
+@require_GET
+def search_help(request):
+    """Rip on a search that found nothing (web/rip_help.py), asked by the search page's script once the page is shown
+    (site.js, rip_help.HEADER): his line and the closest products the site has, as JSON for the page to put in, or
+    only why not. Never for robots, nor cached or indexed."""
+    from django.template.loader import render_to_string
+
+    from catalogue.response_times import BROWSER, caller_of
+
+    if request.headers.get(rip_help.HEADER) != "1":
+        raise Http404
+    words = " ".join(request.GET.get("q", "").split())[:300]
+    game = request.GET.get("game", "")[:60]
+    if caller_of(request.headers.get("User-Agent", "")) != BROWSER:
+        helped = rip_help.Helped("closed")
+    else:
+        helped = rip_help.help_for(request, words, game if game in rip_list.games() else "")
+    if helped.products:
+        askrip.mark_helped(request)
+    html = render_to_string("web/includes/rip_help.html", {"products": helped.products},
+                            request=request) if helped.products else ""
+    response = JsonResponse({"state": helped.state, "say": helped.say, "html": html})
+    response["Cache-Control"] = "no-store"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 def plain_finds(words, game=""):

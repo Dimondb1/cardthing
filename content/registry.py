@@ -1222,6 +1222,13 @@ ENTRIES = [
           "Puts the cursor in the box above, to change the words and search again."),
     Entry("browse.no_results.search", B, "No results: search again", "Search again",
           "Sends the changed words."),
+    # Rip on a search that found nothing (web/rip_help.py): his own line is his, read from the words, never wording here.
+    Entry("browse.rip_help.looking", T, "No results: Rip reading the words", "Let me have a look for you.",
+          "In the raptor's line on the no results card while Rip reads what was searched for, in a browser. His own "
+          "line about the words takes its place."),
+    Entry("browse.rip_help.title", H, "No results: Rip's products", "The closest we have",
+          "Over the products Rip points to when a search finds nothing: the nearest the site has to what he thinks "
+          "the words meant."),
     Entry("browse.no_results.popular", H, "No results: popular products", "Popular right now",
           "Over three products people are opening this week, with their delivered prices, so a search that finds "
           "nothing still leads somewhere."),

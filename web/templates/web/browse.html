@@ -13,11 +13,17 @@
 {% if query %}<span data-search-query="{{ query }}" hidden></span>{% endif %}
 {% if game %}<span data-visited-game="{{ game.slug }}" hidden></span>{% endif %}
 {% if no_matches %}
-{# A search found nothing: never a dead end (the owner, 14 Nov 2026: "people will give up after that"). What the phone heard, or what was searched for, in a box to change it, with Say it again where the browser can listen and Type it; then three products people are opening this week, with their delivered prices. #}
+{# A search found nothing: never a dead end (the owner, 14 Nov 2026: "people will give up after that"). Rip's help, in a browser; what the phone heard, or what was searched for, in a box to change it, with Say it again where the browser can listen and Type it; then three products people are opening this week, with their delivered prices. #}
 <div class="browse-head browse-head--empty">
   <div class="no-luck">
-    <div class="raptor-says"><div class="empty-mark" aria-hidden="true"><span class="mark mark--md"></span><span class="empty-mark__ask">?</span></div>{% copy "browse.no_results.raptor" as says %}{% if says %}<p class="raptor-says__line">{{ says }}</p>{% endif %}</div>
+    <div class="raptor-says"><div class="empty-mark" aria-hidden="true"><span class="mark mark--md"></span><span class="empty-mark__ask">?</span></div>{% copy "browse.no_results.raptor" as says %}{% if rip_help_url %}<p class="raptor-says__line" aria-live="polite" data-rip-line{% if not says %} hidden{% endif %}>{{ says }}</p>{% elif says %}<p class="raptor-says__line">{{ says }}</p>{% endif %}</div>
     <h1 class="no-luck__title">{% if said %}{% copy "browse.no_results.heard_title" %}{% else %}{% copy "browse.no_results.headline" %}{% endif %}</h1>
+    {% if rip_help_url %}{# Rip, once the page is shown in a browser (site.js, web/rip_help.py): he says in the raptor's line above what he thinks the words meant, and the closest products the site has go here. Hidden without script, and while he has none to show. #}
+    <section class="no-luck__popular" aria-labelledby="no-luck-rip" data-rip-help="{{ rip_help_url }}" data-rip-looking="{% copy 'browse.rip_help.looking' %}" hidden>
+      <h2 class="no-luck__popular-title" id="no-luck-rip">{% copy "browse.rip_help.title" %}</h2>
+      <ul class="no-luck__picks" data-rip-help-picks></ul>
+    </section>
+    {% endif %}
     <form class="no-luck__fix" method="get" action="{% url 'web:search' %}" role="search">
       <label class="no-luck__label" for="no-luck-q">{% if said %}{% copy "browse.no_results.heard" %}{% else %}{% copy "browse.no_results.searched" %}{% endif %}</label>
       <div class="no-luck__box">

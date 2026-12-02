@@ -1613,6 +1613,29 @@ class CardmarketTopCards(models.Model):
         return f"Cardmarket set {self.expansion_id}: {len(self.cards)} cards"
 
 
+class PokemonCardSet(models.Model):
+    """One English Pokémon set as the Pokémon TCG API lists it, with its cards, for the chase cards' pictures
+    (catalogue/card_pictures.py). The owner, 2 Dec 2026, wanted the chase cards as pictures to swipe through, and chose
+    this free source; it closes on 1 March 2027, and pictures already saved keep working. Its own prices are not used:
+    they stopped being kept up to date, so the chase cards and their prices stay Cardmarket's (CardmarketTopCards)."""
+
+    id = models.CharField(primary_key=True, max_length=40, help_text="The API's set id, as sv8pt5.")
+    name = models.CharField(max_length=120)
+    code = models.CharField(max_length=20, blank=True, help_text="Its short code, as PRE: matched to our sets' codes.")
+    release_date = models.DateField(null=True, blank=True)
+    cards = models.JSONField(default=list, blank=True,
+                             help_text='[{"id", "name", "number", "rarity", "trend": the API\'s last Cardmarket price, '
+                                       'only to tell printings of one card apart, "image": the API\'s large picture}]')
+    cards_read_at = models.DateTimeField(null=True, blank=True)
+    seen_at = models.DateTimeField()
+
+    class Meta:
+        verbose_name = "Pokémon card set"
+
+    def __str__(self):
+        return f"{self.name} ({self.id})"
+
+
 class CardmarketPrice(models.Model):
     """Cardmarket's price guide for one sealed product on one day, in euros, kept as our own copy so the
     history stays whatever happens to the download. trend is Cardmarket's trend price, avg the average sale
@@ -2442,6 +2465,12 @@ class WorkerState(models.Model):
     cpu_now = models.FloatField("processors busy over the window (%)", null=True, blank=True)
     slowed = models.BooleanField("running jobs slowed", default=False)
     running = models.JSONField(default=list, blank=True)
+    # The card prices read (CrawlerSettings.cards_daily; worker.keep_cards): running since, the last start and end,
+    # and what it said.
+    cards_since = models.DateTimeField("card prices reading since", null=True, blank=True)
+    cards_started_at = models.DateTimeField("card prices last started", null=True, blank=True)
+    cards_finished_at = models.DateTimeField("card prices last finished", null=True, blank=True)
+    cards_note = models.CharField("card prices last read", max_length=500, blank=True)
 
     class Meta:
         verbose_name = "background reader"
@@ -2527,6 +2556,17 @@ class CrawlerSettings(models.Model):
         help_text="After one job starts or ends, the next waits at least this long. 0 starts the next at the "
                   "reader's next look, within 5 seconds.",
     )
+    # Card prices (catalogue/cardmarket.py, catalogue/card_pictures.py): Cardmarket's sealed prices and each set's
+    # chase cards with their pictures, read by the reader once a morning when switched on, or at once when Read now is
+    # tapped; Stop ends a read that is running (the owner, 2 Dec 2026: "Add to the crawler setting to be able to
+    # start or stop"). Until then cron read Cardmarket at 06:44.
+    cards_daily = models.BooleanField(
+        "Read card prices every morning", default=True,
+        help_text="Cardmarket's sealed prices and each set's chase cards with their pictures, read once a morning "
+                  "from 06:44. Off: no morning read; Read card prices now still works.",
+    )
+    cards_asked_at = models.DateTimeField(null=True, blank=True, editable=False)   # Read card prices now
+    cards_stop_at = models.DateTimeField(null=True, blank=True, editable=False)    # Stop
     read_at_least_every_minutes = models.PositiveIntegerField(
         "Read every shop at least every (minutes)", default=60, validators=[MaxValueValidator(7 * 24 * 60)],
         help_text="A shop set to be read less often than this is read this often anyway. 0 lets each shop's own "

@@ -891,9 +891,14 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
     what the reader is doing now is at the top, with Pause all or Resume all beside the title (crawl.pause_all, the same
     switch as on Crawl health)."""
 
-    readonly_fields = ("now",)
+    readonly_fields = ("now", "cards_now")
     fieldsets = (
         ("Now", {"fields": ("now",)}),
+        ("Card prices", {
+            "fields": ("cards_daily", "cards_now"),
+            "description": "Cardmarket's sealed prices and each set's chase cards, with pictures for Pokémon sets. "
+                           "The reader reads them as a job of its own, held like the others while the server is busy.",
+        }),
         ("How much runs at once", {"fields": ("max_jobs", "job_gap_seconds")}),
         ("When the server is busy", {
             "fields": ("cpu_pause_percent", "cpu_resume_percent", "cpu_window_seconds", "cpu_max_percent", "slow_seconds"),
@@ -923,7 +928,32 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         from django.urls import path
 
         return [path("pause/", self.admin_site.admin_view(self.pause_view), name="catalogue_crawlersettings_pause"),
+                path("cards/", self.admin_site.admin_view(self.cards_view), name="catalogue_crawlersettings_cards"),
                 *super().get_urls()]
+
+    def cards_view(self, request):
+        """Read card prices now, or Stop, from the buttons in Card prices (worker.keep_cards). Posted only."""
+        from django.core.exceptions import PermissionDenied
+        from django.db import DatabaseError
+        from django.http import HttpResponseNotAllowed, HttpResponseRedirect
+
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        CrawlerSettings.load()
+        try:
+            if request.POST.get("action") == "stop":
+                CrawlerSettings.objects.filter(pk=1).update(cards_stop_at=timezone.now())
+                self.message_user(request, "The card prices read stops within 15 seconds. Prices already saved are "
+                                           "kept.", messages.SUCCESS)
+            else:
+                CrawlerSettings.objects.filter(pk=1).update(cards_asked_at=timezone.now())
+                self.message_user(request, "The reader starts reading card prices within 15 seconds, or as soon as the "
+                                           "server is less busy. It takes a few minutes.", messages.SUCCESS)
+        except (DatabaseError, OSError):
+            self.message_user(request, "The database was busy, so nothing changed. Tap the button again.", messages.ERROR)
+        return HttpResponseRedirect(reverse("admin:catalogue_crawlersettings_change", args=[CrawlerSettings.load().pk]))
 
     def pause_view(self, request):
         """Pause all or Resume all (crawl.pause_all), from the button beside the title. Posted only."""
@@ -999,6 +1029,37 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
             'speed and the reading; <a href="{}">Crawl health</a> shows each shop.</p>',
             format_html_join("", "<p>{}</p>", ((line,) for line in lines)),
             clock(state.heartbeat_at, now), reverse("server_health"), reverse("crawl"))
+
+    @admin.display(description="Now")
+    def cards_now(self, obj):
+        """The card prices read: running or not, the last one and what it did, and Read card prices now or Stop. The
+        buttons belong to the form beside the title (change_form.html), as a form cannot sit inside this one."""
+        from django.utils.html import format_html_join
+
+        from .insights import clock
+        from .models import WorkerState
+
+        now = timezone.now()
+        state = WorkerState.current()
+        lines = []
+        running = state is not None and state.cards_since is not None
+        if running:
+            lines.append(f"Reading now, since {clock(state.cards_since, now)}.")
+        elif state is not None and state.cards_finished_at is not None:
+            lines.append(f"Last read {clock(state.cards_finished_at, now)}: {state.cards_note or 'no word on it.'}")
+        else:
+            lines.append("Not read by the reader yet.")
+        if obj.cards_asked_at and (state is None or state.cards_started_at is None
+                                   or obj.cards_asked_at > state.cards_started_at):
+            lines.append("Read card prices now was tapped: it starts within 15 seconds, or once the server is less "
+                         "busy.")
+        if state is None or not state.alive(now):
+            lines.append("The reader is not running, so nothing is read until it is.")
+        button = (format_html('<button type="submit" form="cards-form" name="action" value="stop" class="button">'
+                              "Stop</button>") if running else
+                  format_html('<button type="submit" form="cards-form" name="action" value="read" class="button">'
+                              "Read card prices now</button>"))
+        return format_html("{}<p>{}</p>", format_html_join("", "<p>{}</p>", ((line,) for line in lines)), button)
 
 
 @admin.register(SiteLook)

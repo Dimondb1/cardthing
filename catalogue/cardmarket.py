@@ -293,15 +293,22 @@ def top_cards(game, guide, day, read=fetch):
 
 
 def shown_cards(row, rate):
-    """A CardmarketTopCards row's cards in pounds at ``rate`` (ExchangeRate): [{"name", "price"}], or [] without a
-    rate."""
+    """A CardmarketTopCards row's cards in pounds at ``rate`` (ExchangeRate): [{"name", "price", "picture": its
+    address or "", "thumb": its small one's, "number", "rarity"}], or [] without a rate. Pictures come from
+    catalogue/card_pictures.py."""
+    from django.conf import settings
+
     if row is None or rate is None:
         return []
+    media = "/" + settings.MEDIA_URL.lstrip("/")
     found = []
     for card in row.cards or []:
         price = in_pounds(euros(card.get("trend")), rate)
         if card.get("name") and price is not None:
-            found.append({"name": card["name"], "price": price})
+            picture = card.get("picture") or ""
+            found.append({"name": card["name"], "price": price, "picture": media + picture if picture else "",
+                          "thumb": media + picture[:-len(".webp")] + "-s.webp" if picture else "",
+                          "number": card.get("number") or "", "rarity": card.get("rarity") or ""})
     return found
 
 

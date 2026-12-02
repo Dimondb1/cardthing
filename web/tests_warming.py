@@ -520,7 +520,9 @@ class ListTimingTests(SimpleTestCase):
         source = (Path(settings.BASE_DIR) / "catalogue/management/commands/run_worker.py").read_text()
         self.assertIn("worker.Worker(threads=max_threads, warm=True, limit=worker.memory_limit(),", source)
         # And it samples the server each minute and measures the processors every turn (catalogue/server_health.py).
-        self.assertIn("sampler=server_health.Sampler(), meter=server_health.CpuMeter())", source)
+        self.assertIn("sampler=server_health.Sampler(), meter=server_health.CpuMeter(),", source)
+        # And the card prices read each morning or from Crawler settings (worker.keep_cards).
+        self.assertIn("cards=worker.spawn_cards)", source)
 
 
 @override_settings(RIPRAPTOR_SERVE_STALE=True)

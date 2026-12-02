@@ -91,8 +91,11 @@ PRODUCT_PARTS = {
     "drop-card",        # a drop's card on the Drops page, with its shops' offers
 }
 # Shared parts that show something other than our products (the owner agreed each first): a set's most valuable
-# single cards by Cardmarket's price, on its product pages and its page (top_cards.html; 2 Dec 2026).
-CARD_PARTS = {"top-cards"}
+# single cards by Cardmarket's price, on its product pages and its page (top_cards.html; 2 Dec 2026), and the same
+# cards as a small deck of pictures beside a product's name, swiped through and tapped open (chase_deck.html; the
+# owner, 2 Dec 2026, with a screenshot: "card images that can swiped through like a deck keep them small tap they
+# expand and tap gain it makes them small").
+CARD_PARTS = {"top-cards", "chase-deck"}
 # A product named in a sentence: a plain link in running text.
 PROSE = {"hub-about__text", "browse-head__intro", "cx-setintro", "hub-faq__a", "prose", "guide"}
 

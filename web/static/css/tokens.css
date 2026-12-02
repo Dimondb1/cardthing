@@ -311,6 +311,15 @@
   --cheapest-thumb: 3.5rem;         /* the picture on a set page's Cheapest in stock card */
   --info-icon: 1.05em;              /* the ⓘ after a label, the size of the label's own letters */
   --stock-dot: 0.55em;              /* the in-stock dot beside a count, the size of the stock lines' dot */
+  /* A product's chase cards as a small deck beside its name (chase_deck.html): a card's width and shape, how far and how
+     much each card behind the front one sits out, and a card tapped open, as wide as fits the screen with its words. */
+  --chase-card: 3.75rem;
+  --chase-card-wide: 4.5rem;          /* from a desktop screen, where the name's rail is wider */
+  --card-ratio: 63 / 88;              /* a trading card's own shape */
+  --chase-radius: 0.25rem;
+  --chase-shift: 0.375rem;
+  --chase-fan: 5deg;
+  --chase-view: min(72vw, 20rem, calc((100dvh - 17rem) * 0.716));
   --cap-middle: 0.35em;             /* half a capital's height above the line: where a small mark beside words sits to read as centred on them */
   --filter-cell: 10rem;             /* the narrowest a filter gets on a tablet or wider; phones have them in one sideways row */
   --filter-pill-max: 11rem;         /* the widest a choice in that row gets */

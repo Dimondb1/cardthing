@@ -112,7 +112,8 @@ class ImportTests(TopCase):
         cards, _row = cardmarket.top_cards_for(Product.objects.get(pk=japanese.pk))
         self.assertEqual(cards[0]["name"], "Pikachu JP")
         cards, _row = cardmarket.top_cards_for(Product.objects.select_related("product_set").get(pk=self.box.pk))
-        self.assertEqual(cards[0], {"name": "Zekrom ex", "price": Decimal("363.97")})   # €428.20 at 0.85
+        self.assertEqual(cards[0], {"name": "Zekrom ex", "price": Decimal("363.97"),   # €428.20 at 0.85
+                                    "picture": "", "thumb": "", "number": "", "rarity": ""})
 
     def test_a_product_in_another_language_with_no_match_shows_none(self):
         self.run_import()
@@ -148,20 +149,20 @@ class PageTests(TopCase):
     def test_the_product_page_names_three_in_its_details_and_the_rest_behind_see_all(self):
         html = self.client.get(self.box.get_absolute_url()).content.decode()
         details = html[html.index('class="details"'):]
-        self.assertIn("<dt>Top cards</dt>", details)
+        self.assertIn("<dt>Chase cards</dt>", details)
         self.assertIn('<span class="top-cards__line">Zekrom ex £363.97<span aria-hidden="true"> · </span><span '
                       'class="visually-hidden">, </span>Victini £332.69', details)
         self.assertIn('<summary class="top-cards__more">See all 10</summary>', details)
         self.assertIn("What each card sells for on its own on Cardmarket in Europe, in pounds, 2 Dec 2026. No pack is "
                       "sure to hold any of them.", details)
         # Never coloured as a price we compare.
-        part = details[details.index("<dt>Top cards</dt>"):details.index("</dd>", details.index("<dt>Top cards</dt>"))]
+        part = details[details.index("<dt>Chase cards</dt>"):details.index("</dd>", details.index("<dt>Chase cards</dt>"))]
         self.assertNotIn("price--", part)
         self.assertNotIn("green", part)
 
     def test_no_top_cards_no_row(self):
         CardmarketTopCards.objects.all().delete()
-        self.assertNotIn("Top cards", self.client.get(self.box.get_absolute_url()).content.decode())
+        self.assertNotIn("Chase cards", self.client.get(self.box.get_absolute_url()).content.decode())
 
     @override_settings(RIPRAPTOR_PAGE_CACHE_SECONDS=0)
     def test_the_set_page_lists_all_ten_after_its_products(self):
@@ -174,7 +175,7 @@ class PageTests(TopCase):
         look.remember()
         html = self.client.get(self.bolt.get_absolute_url()).content.decode()
         self.assertIn('class="crows"', html)
-        self.assertIn('<h2 id="top-cards-title" class="cx-section__title">Top cards in this set</h2>', html)
+        self.assertIn('<h2 id="top-cards-title" class="cx-section__title">Chase cards in this set</h2>', html)
         self.assertLess(html.index('class="crows"'), html.index("top-cards-title"))
         self.assertEqual(html.count('class="top-cards__card"'), 10)
 

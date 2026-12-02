@@ -930,8 +930,9 @@ ENTRIES = [
           "The same under the All products link beside a game's sets, after the sets' hint. A few words."),
     Entry("compact.set.back", B, "Compact layout: back to a game's sets", "All {game} sets",
           "Above a set's name on its compact page: back to the game's list of sets.", placeholders=("game",)),
-    Entry("compact.set.top_cards", H, "Compact layout: a set's top cards", "Top cards in this set",
-          "Heading at the foot of a set's page over its most valuable single cards, by Cardmarket's price."),
+    Entry("compact.set.top_cards", H, "Compact layout: a set's chase cards", "Chase cards in this set",
+          "Heading at the foot of a set's page over its most valuable single cards, by Cardmarket's price: the cards "
+          "collectors chase (the owner, 2 Dec 2026, named them so)."),
     Entry("compact.set.from_pack", T, "Compact layout: cheapest a pack", "From {each} a pack",
           "Under a set's name: the cheapest price a pack among its products in stock, delivered.", placeholders=("each",)),
     Entry("compact.set.from", T, "Compact layout: cheapest product of a set", "From {price}",
@@ -3010,14 +3011,29 @@ ENTRIES = [
           placeholders=("cards",)),
     Entry("product.details.inside_source", T, "Inside: where it comes from", "(from the shops' descriptions)",
           "After what is inside, when it rests on the shops' descriptions rather than figures set in admin."),
-    Entry("product.details.top_cards", T, "Detail: the set's top cards", "Top cards",
-          "Label in product details for the set's most valuable single cards, by Cardmarket's price."),
-    Entry("product.top_cards.all", B, "Top cards: see the rest", "See all {count}",
-          "Opens the whole list of the set's top cards under the first three.", placeholders=("count",)),
-    Entry("product.top_cards.note", T, "Top cards: where the prices come from",
+    Entry("product.details.top_cards", T, "Detail: the set's chase cards", "Chase cards",
+          "Label in product details for the set's most valuable single cards, by Cardmarket's price: the cards "
+          "collectors chase (the owner, 2 Dec 2026, named them so)."),
+    Entry("product.top_cards.all", B, "Chase cards: see the rest", "See all {count}",
+          "Opens the whole list of the set's chase cards under the first three.", placeholders=("count",)),
+    # The chase cards as a small deck beside a product's name (chase_deck.html).
+    Entry("product.chase.open", B, "Chase cards: the deck", "See the {count} chase cards",
+          "Read out by screen readers for the small deck of cards beside a product's name: it opens the front card "
+          "large. Without script it goes to the list in Product details.", placeholders=("count",)),
+    Entry("product.chase.number", T, "Chase cards: a card's number", "No. {number}",
+          "Under a chase card's name when it is open large, before its rarity.", placeholders=("number",)),
+    Entry("product.chase.position", T, "Chase cards: which card", "{n} of {total}",
+          "Under a chase card open large: which of the set's chase cards it is.", placeholders=("n", "total")),
+    Entry("product.chase.previous", B, "Chase cards: previous", "Previous card",
+          "Read out for the arrow that shows the card before, under a chase card open large."),
+    Entry("product.chase.next", B, "Chase cards: next", "Next card",
+          "Read out for the arrow that shows the next card, under a chase card open large."),
+    Entry("product.chase.close", B, "Chase cards: close", "Close",
+          "Under a chase card open large: makes it small again, as a tap on the card does."),
+    Entry("product.top_cards.note", T, "Chase cards: where the prices come from",
           "What each card sells for on its own on Cardmarket in Europe, in pounds, {date}. No pack is sure to hold "
           "any of them.",
-          "Under a set's top cards, on its product pages and its page: the prices are Cardmarket's trend prices for "
+          "Under a set's chase cards, on its product pages and its page: the prices are Cardmarket's trend prices for "
           "single cards, never a price we compare, and a pack may hold none of the cards.", placeholders=("date",)),
     Entry("product.details.language", T, "Detail: language", "Language",
           "Label in product details. The language is worked out from the product's name and set."),

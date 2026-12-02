@@ -38,8 +38,10 @@ class Command(BaseCommand):
         try:
             # Held to the service's MemoryMax: past three quarters of it the reader restarts itself between reads.
             # The processors measured every turn, for Crawler settings' hold (CrawlerSettings).
+            # And the card prices read each morning or from Crawler settings, as a process of its own.
             reader = worker.Worker(threads=max_threads, warm=True, limit=worker.memory_limit(),
-                                   sampler=server_health.Sampler(), meter=server_health.CpuMeter())
+                                   sampler=server_health.Sampler(), meter=server_health.CpuMeter(),
+                                   cards=worker.spawn_cards)
             closed = reader.begin()
             if closed:
                 self.stdout.write(f"Closed {closed} earlier runs that stopped before they finished.")

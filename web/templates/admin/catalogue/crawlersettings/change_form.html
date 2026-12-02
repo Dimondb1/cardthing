@@ -3,4 +3,6 @@
 {% block object-tools-items %}
 <li><form method="post" action="{% url 'admin:catalogue_crawlersettings_pause' %}" class="crawler-pause">{% csrf_token %}{% if paused %}<button type="submit" name="action" value="resume_all" class="button default">Resume all</button>{% else %}<button type="submit" name="action" value="pause_all" class="button">Pause all</button>{% endif %}</form></li>
 <li><a href="{% url 'server_health' %}">Server health</a></li>
+{# Card prices' Read card prices now and Stop (CrawlerSettingsAdmin.cards_now) belong to this form, by its id, since a form cannot sit inside the settings' form. #}
+<li hidden><form id="cards-form" method="post" action="{% url 'admin:catalogue_crawlersettings_cards' %}">{% csrf_token %}</form></li>
 {% endblock %}

@@ -3452,6 +3452,63 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .cx-hero__title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-section); line-height: var(--leading-tight); letter-spacing: -0.01em; text-wrap: balance; }
 .cx-hero--game .cx-hero__title { font-size: var(--text-xl); }
 .cx-hero__lead { margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
+/* A product's chase cards as a small deck beside its name (chase_deck.html, product.js; the owner, 2 Dec 2026: "card
+   images that can swiped through like a deck keep them small tap they expand and tap gain it makes them small"). The
+   name and its facts take the first column and the deck the second; the rest of the intro runs under both. The cards
+   lie on each other, the two behind fanned out; a swipe moves only the front card's transform, and a card's place in
+   the deck (data-pos) moves it by transform alone. The price is Cardmarket's for a single card: never green. */
+/* The deck is taller than the name: the room it leaves goes under the facts, which stay just under the name. */
+.product-intro--deck { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr; column-gap: var(--space-3); }
+.product-intro--deck > .product-facts { align-self: start; }
+.product-intro--deck > * { grid-column: 1 / -1; }
+.product-intro--deck > .product-title, .product-intro--deck > .product-facts { grid-column: 1; }
+.chase-deck { grid-column: 2; grid-row: 1 / span 2; align-self: start; display: grid; justify-items: center; gap: var(--space-3); padding: var(--space-1) calc(2 * var(--chase-shift)) 0 0; }
+.chase-deck__stack { position: relative; display: block; width: var(--chase-card); aspect-ratio: var(--card-ratio); border-radius: var(--chase-radius); touch-action: pan-y; -webkit-tap-highlight-color: transparent; user-select: none; }
+.chase-card { position: absolute; inset: 0; display: block; border-radius: var(--chase-radius); box-shadow: var(--shadow-card); transition: transform var(--motion-normal) var(--ease-out), opacity var(--motion-normal) var(--ease-out); }
+.chase-card[data-pos="0"] { z-index: 3; }
+.chase-card[data-pos="1"] { z-index: 2; transform: translate(var(--chase-shift), calc(var(--chase-shift) / -2)) rotate(var(--chase-fan)); }
+.chase-card[data-pos="2"] { z-index: 1; transform: translate(calc(2 * var(--chase-shift)), calc(-1 * var(--chase-shift))) rotate(calc(2 * var(--chase-fan))); }
+.chase-card[data-pos="rest"] { z-index: 0; opacity: 0; transform: translate(calc(2 * var(--chase-shift)), calc(-1 * var(--chase-shift))) rotate(calc(2 * var(--chase-fan))); }
+.chase-card.is-dragging { transition: none; }
+.chase-card__img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.chase-card--plain { display: grid; place-items: center; padding: var(--space-1); border: var(--border-width) solid var(--color-line); background: var(--color-shelf); }
+.chase-card__name { font-size: var(--text-2xs); font-weight: var(--weight-strong); line-height: var(--leading-tight); text-align: center; overflow-wrap: anywhere; color: var(--color-ink); }
+.chase-card__price { position: absolute; left: 50%; bottom: calc(-1 * var(--space-2)); transform: translateX(-50%); padding: 0 var(--space-1); border: var(--border-width) solid var(--color-line); border-radius: var(--radius-pill); background: var(--color-paper); color: var(--color-ink); font-size: var(--text-2xs); font-weight: var(--weight-strong); line-height: var(--leading-snug); white-space: nowrap; }
+.chase-card:not([data-pos="0"]) .chase-card__price { opacity: 0; }
+.chase-deck__label { margin: 0; font-size: var(--text-2xs); font-weight: var(--weight-strong); color: var(--color-ink-subtle); white-space: nowrap; }
+/* Where the picture and the name's narrow rail sit side by side: the deck would squeeze the name onto four
+   lines there, so it takes the top right corner of the picture's well, which has the room, and the name its rail. */
+@media (min-width: 60rem) {
+  .product-head:has(.chase-deck) { position: relative; }
+  .product-intro--deck { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .chase-deck { position: absolute; z-index: 1; top: var(--space-4); left: calc(var(--split-major-share) - var(--split-gap) / 2 - var(--space-4)); padding: 0; transform: translateX(-100%); }
+  .chase-deck__stack { width: var(--chase-card-wide); }
+}
+/* A card tapped open: as large as the screen allows, its name, number, rarity and price under it on the page's paper,
+   the arrows and Close, then where the price comes from. It grows from the deck (product.js) and shrinks back. */
+.chase-view { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: var(--space-4); border: 0; background: transparent; color: var(--color-ink); }
+.chase-view[open] { display: grid; place-content: center; justify-items: center; gap: var(--space-2); }
+.chase-view::backdrop { background: var(--color-backdrop); }
+.chase-view__card { display: grid; justify-items: center; gap: var(--space-2); margin: 0; touch-action: pan-y; cursor: pointer; user-select: none; }
+.chase-view__frame { display: block; width: var(--chase-view); aspect-ratio: var(--card-ratio); transform-origin: top left; transition: transform var(--motion-slow) var(--ease-out); }
+.chase-view__img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: var(--radius-sm); }
+.chase-view__plain { display: grid; place-items: center; width: 100%; height: 100%; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--color-paper); font-size: var(--text-lg); font-weight: var(--weight-heading); text-align: center; }
+.chase-view__caption, .chase-view__note { width: var(--chase-view); padding: var(--space-2) var(--space-3); border-radius: var(--radius-card); background: var(--color-paper); text-align: center; }
+.chase-view__caption { display: grid; justify-items: center; gap: var(--space-1); }
+.chase-view__caption > * { text-align: center; }   /* the price's figures too, which the site sets to the right elsewhere */
+.chase-view__name { font-weight: var(--weight-heading); }
+.chase-view__detail, .chase-view__count { font-size: var(--text-xs); color: var(--color-ink-muted); }
+.chase-view__price { font-size: var(--text-lg); font-weight: var(--weight-price); }
+.chase-view__note { margin: 0; font-size: var(--text-xs); color: var(--color-ink-muted); }
+.chase-view__tools { display: flex; align-items: center; gap: var(--space-2); }
+.chase-view__step, .chase-view__shut { display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: var(--color-paper); color: var(--color-ink); font: inherit; font-weight: var(--weight-strong); cursor: pointer; }
+.chase-view__step svg { width: var(--icon-button); height: var(--icon-button); }
+.chase-view[open]::backdrop { animation: fade-in var(--motion-normal) var(--ease-out) both; }
+.chase-view.is-closing::backdrop { opacity: 0; transition: opacity var(--motion-slow) var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .chase-card, .chase-view__frame { transition: none; }
+  .chase-view[open]::backdrop { animation: none; }
+}
 /* A set's top cards (top_cards.html): plain rows of a card and what it sells for on its own, never coloured as a
    price we compare; on a product page the first three in a line, the rest behind See all. */
 .top-cards__line { display: block; }

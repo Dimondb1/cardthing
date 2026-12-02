@@ -796,6 +796,7 @@ over background scraping activity".
 | --- | --- | --- |
 | Most jobs at once | 1 | Shop reads, stock checks, pre-order looks, the stockist finder and release scans running together. Never more than the reader's threads (`RIPRAPTOR_WORKER_THREADS`, 4). |
 | Wait between jobs | 5 s | After a job starts or ends, the next waits this long. |
+| Read card prices every morning | on | Cardmarket's prices and the chase cards with their pictures, from 6:44. Read card prices now and Stop are beside it (see Card prices: Crawler settings). |
 | Hold new jobs at | 75% | At this average or over, no new job starts and nothing is planned. Jobs already running finish as usual. |
 | Start again under | 55% | Held jobs start again below this. Must be lower than the hold figure. |
 | Measured over | 60 s | The window the processors are averaged over. They are looked at every 5 seconds (`server_health.CpuMeter`, one small read of `/proc/stat`). |
@@ -6015,7 +6016,7 @@ come from the page's Open Graph tags (name, price and picture).
 
 Cardmarket publishes its whole catalogue and a daily price guide as free
 downloads (https://www.cardmarket.com/Data/Download). `import_cardmarket`,
-daily at 6:44 from cron, reads the sealed products ("non-singles": boxes,
+run by the background reader each morning (see Card prices below), reads the sealed products ("non-singles": boxes,
 packs, elite trainer boxes, tins, decks) and today's prices for every game
 Cardmarket covers that we do (`cardmarket.GAMES`: Pokémon, Magic, Yu-Gi-Oh,
 One Piece, Lorcana, Flesh and Blood, Digimon, Dragon Ball Super, Star Wars
@@ -6085,7 +6086,7 @@ the most tapped question but one). He chose the top cards by real market
 price, with no odds: Pokémon, One Piece and most makers publish no pull
 rates, and a guess is not shown as fact.
 
-`import_cardmarket` (daily at 6:44) also reads Cardmarket's public
+`import_cardmarket` (each morning) also reads Cardmarket's public
 catalogue of single cards (`products_singles_<game>.json`, the same kind of
 file as the sealed one), for each card's name and set, and takes their trend
 prices from the price guide it reads already (`cardmarket.top_cards`). For
@@ -6114,19 +6115,79 @@ not a price we compare), each with "What each card sells for on its own on
 Cardmarket in Europe, in pounds, {date}. No pack is sure to hold any of
 them.":
 
-- a product page's Details: a Top cards row with the first three in a
+- beside a product's name: the chase card deck (below);
+- a product page's Details: a Chase cards row with the first three in a
   line, the rest behind See all (a details element, so it works without
   script);
-- a set's page in the compact look: Top cards in this set, all ten, after
-  its products;
+- a set's page in the compact look: Chase cards in this set, all ten,
+  after its products;
 - Rip's facts (`top_cards_in_this_set`, the first five): asked about chase
   cards or what is worth pulling, he names up to three with their prices,
   says what they are, and that no pack is sure to hold any. He still never
   gives odds.
 
-`top_cards.html` is the one shared part (`web/design.py` CARD_PARTS). The
-wording is in Site wording (`product.details.top_cards`,
-`product.top_cards.*`, `compact.set.top_cards`).
+`top_cards.html` and `chase_deck.html` are the shared parts
+(`web/design.py` CARD_PARTS). The wording is in Site wording
+(`product.details.top_cards`, `product.top_cards.*`, `product.chase.*`,
+`compact.set.top_cards`). They were called Top cards until the owner, 2 Dec
+2026, called them chase cards.
+
+### The chase card deck
+
+The owner, 2 Dec 2026, with a screenshot of the room beside a product's
+name: "card images that can swiped through like a deck keep them small tap
+they expand and tap gain it makes them small".
+
+- **On the page** (`chase_deck.html`, `product.js`): the set's chase cards
+  lie on each other beside the name, the two behind fanned out, the front
+  one's Cardmarket price under it (never green). A swipe left sends the
+  front card to the back, right brings the last to the front; only the
+  front card's transform moves with the finger. A tap opens the front card
+  large, grown from where it lies, with its name, number, rarity, price,
+  "2 of 9" and where the price comes from; a tap on it, Close, Escape or a
+  tap on the dimmed page shrinks it back, and a swipe or the arrows go
+  through the cards while it is open. Less motion asked for: nothing grows
+  or flies. Without script the deck is a link to the Chase cards row in
+  Product details. On a desktop screen (from 60rem), where the name sits
+  in a narrow rail, the deck takes the picture well's top right corner.
+- **Pictures** (`catalogue/card_pictures.py`), for Pokémon sets, from the
+  free Pokémon TCG API, which the owner chose from three sources. It closes
+  on 1 March 2027 (it points to Scrydex, paid, from $29 a month), so a
+  paid source is to be decided before then; pictures already saved keep
+  working. Our set is matched to the API's by its code ("PRE"), else its
+  name; each chase card by its name among the set's cards, taking the
+  dearest printing by the API's last Cardmarket price, then the rarest. The
+  API's own prices stopped being updated (most last moved in November
+  2025), so they only tell printings apart: prices stay Cardmarket's. A
+  card with no match, and every other game, shows its name on a plain card.
+  Each picture is saved once, 500 wide and a 160 wide one for the deck
+  (`media/cards/`, about 130 KB a card), served by the site, so visitors
+  never load anything from the API. The front three small ones load with
+  the page and the rest as they come to the front. The API often answers
+  500 or 502, so each request is tried five times. A set's cards are read
+  once, and weekly while the set is under 60 days old; a day's run is
+  about one request a set, inside the 1,000 a day it allows without a key.
+
+### Card prices: Crawler settings
+
+The owner, 2 Dec 2026: "Add to the crawler setting to be able to start or
+stop". `import_cardmarket` (Cardmarket's prices, the chase cards and their
+pictures) is no longer in cron. The background reader starts it as a
+process of its own (`worker.keep_cards`, `spawn_cards`), so its downloads
+take none of the reader's memory and Stop can end it:
+
+- each morning from 6:44 while **Read card prices every morning** is on
+  (Crawler settings, Card prices), once a day;
+- at once from **Read card prices now**, whether the morning read is on or
+  not;
+- **Stop** ends a read that is running; prices already saved are kept.
+
+It waits while new jobs are held for a busy server, is ended after 40
+minutes, and a read cut short by the reader restarting (an update) reads
+again. Crawler settings shows whether it is reading and what the last read
+did ("Done: 4 games read, 9,120 sealed prices, chase cards for 214 sets").
+After an update the first read starts as soon as the reader is back, if it
+is after 6:44, so chase cards show without waiting for the next morning.
 
 ## Guides and the Fair Price Checker
 

@@ -1,0 +1,24 @@
+{% load sitecopy ripraptor %}{# The set's chase cards as a small deck beside a product's name (design.py CARD_PARTS; the owner, 2 Dec 2026, with a screenshot of the room beside the name: "card images that can swiped through like a deck keep them small tap they expand and tap gain it makes them small"). Each card its picture where one was found (catalogue/card_pictures.py, Pokémon), else its name on a plain card, with its Cardmarket price, never green: it is not a price we compare. product.js lets the deck be swiped, a card dragged off goes to the back, and a tap opens the front card large (the dialog), a tap on it closes it. Without script the deck is a link to the list in Details. The small pictures load for the first three; product.js loads the rest as they come to the front. Takes top_cards and top_cards_day. #}
+<div class="chase-deck" data-chase-deck>
+  <a class="chase-deck__stack" href="#chase-cards" aria-label="{% copy 'product.chase.open' count=top_cards|length %}" data-chase-stack>
+    {% for card in top_cards %}<span class="chase-card{% if not card.thumb %} chase-card--plain{% endif %}" data-chase-card data-pos="{% if forloop.counter0 < 3 %}{{ forloop.counter0 }}{% else %}rest{% endif %}" data-name="{{ card.name }}" data-price="{{ card.price|gbp }}" data-detail="{% if card.number %}{% copy 'product.chase.number' number=card.number %}{% if card.rarity %} · {{ card.rarity }}{% endif %}{% endif %}"{% if card.picture %} data-picture="{{ card.picture }}"{% endif %}>{% if card.thumb %}<img class="chase-card__img" {% if forloop.counter0 < 3 %}src{% else %}data-src{% endif %}="{{ card.thumb }}" alt="" width="160" height="223" decoding="async" draggable="false">{% else %}<span class="chase-card__name">{{ card.name }}</span>{% endif %}<span class="chase-card__price num">{{ card.price|gbp }}</span></span>{% endfor %}
+  </a>
+  <p class="chase-deck__label" aria-hidden="true">{% copy "product.details.top_cards" %}</p>
+  <dialog class="chase-view" aria-label="{% copy 'product.details.top_cards' %}" data-chase-view>
+    <figure class="chase-view__card" data-chase-close>
+      <span class="chase-view__frame"><img class="chase-view__img" alt="" data-chase-img draggable="false" hidden><span class="chase-view__plain" data-chase-plain hidden></span></span>
+      <figcaption class="chase-view__caption">
+        <span class="chase-view__name" data-chase-name></span>
+        <span class="chase-view__detail" data-chase-detail></span>
+        <span class="chase-view__price num" data-chase-price></span>
+        <span class="chase-view__count" data-chase-count data-of="{% copy 'product.chase.position' n='{n}' total='{total}' %}"></span>
+      </figcaption>
+    </figure>
+    <div class="chase-view__tools">
+      <button class="chase-view__step" type="button" data-chase-step="-1" aria-label="{% copy 'product.chase.previous' %}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="chase-view__shut" type="button" data-chase-close>{% copy "product.chase.close" %}</button>
+      <button class="chase-view__step" type="button" data-chase-step="1" aria-label="{% copy 'product.chase.next' %}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <p class="chase-view__note">{% copy "product.top_cards.note" date=top_cards_day|short_date %}</p>
+  </dialog>
+</div>

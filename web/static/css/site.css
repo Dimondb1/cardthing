@@ -367,6 +367,10 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 }
 .search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; width: 1rem; height: 1rem; cursor: pointer; background: var(--color-ink-subtle); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23000'/%3E%3Cpath d='M5 5l6 6M11 5l-6 6' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23000'/%3E%3Cpath d='M5 5l6 6M11 5l-6 6' stroke='%23fff' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
 .search input::placeholder { color: var(--color-ink-subtle); opacity: 1; }
+/* An empty box's hint ends in an ellipsis where the box is narrower than its words (without script or with reduced
+   motion; otherwise it runs past, .hint-glide), and gets the room Chrome keeps for the invisible clear button. */
+.search input { text-overflow: ellipsis; }
+.search input:placeholder-shown::-webkit-search-cancel-button { display: none; }
 .search input:focus-visible { outline: none; border-color: var(--color-brand); box-shadow: var(--shadow-input), 0 0 0 3px var(--color-brand-soft); }
 .search__button {
   position: absolute; right: 0.3rem; height: calc(100% - 0.6rem); padding: 0 var(--space-4);
@@ -3111,16 +3115,21 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 /* Chrome keeps the clear button's room while the box is empty, though the button is invisible: the hint gets it instead
    (on a phone 384 pixels wide it then fits whole). On its own line, so a browser without the pseudo-element keeps the rest. */
 .feed-search input:placeholder-shown::-webkit-search-cancel-button { display: none; }
-/* Where it is narrower, with script and motion, the hint glides to its end and back instead (feed.js sets where it sits
-   and how far it goes): over the box, only while the box is empty and not listening or searching, the box's own hint
-   hidden under it. Only transform moves. */
-.feed-search__glide { position: absolute; z-index: 1; display: flex; align-items: center; overflow: hidden; pointer-events: none; color: var(--color-ink-muted); font-size: var(--text-base); font-weight: var(--weight-medium); white-space: nowrap; }
-.feed-search__glide[hidden], .feed-search input:not(:placeholder-shown) ~ .feed-search__glide,
-.feed-search.is-listening .feed-search__glide, .feed-search.is-searching .feed-search__glide, .feed-search.is-voicing .feed-search__glide { display: none; }
-.feed-search__glide > span { flex: none; animation: feed-glide var(--motion-glide) var(--ease-standard) infinite alternate; }
-.feed-search.has-glide:not(.is-listening):not(.is-searching) input::placeholder { color: transparent; }
-@keyframes feed-glide { 0%, 20% { transform: translateX(0); } 80%, 100% { transform: translateX(var(--glide-shift, 0)); } }
-@media (prefers-reduced-motion: reduce) { .feed-search__glide { display: none; } .feed-search.has-glide:not(.is-listening):not(.is-searching) input::placeholder { color: var(--color-ink-muted); } }
+/* Where it is narrower, with script and motion, the hint runs past instead: from its start to its end and round again,
+   after a rest at its start, so every word is read (the owner, 23 Nov 2026, of the dock, "make the message scroll so
+   you can read it"; 2 Dec 2026, of every box, "it's always cut off. Sort it out"). site.js lays it over the box, sets
+   how far and how long it runs, and copies the box's own type. Over the box only while it is empty and not listening
+   or searching, the box's own hint hidden under it, faded at its edges rather than cut through a letter. Only
+   transform moves. */
+.hint-glide { position: absolute; z-index: 1; display: flex; align-items: center; overflow: hidden; pointer-events: none; white-space: nowrap; color: var(--color-ink-subtle); -webkit-mask-image: var(--fade-x); mask-image: var(--fade-x); }
+.search--large .hint-glide, .feed-search .hint-glide { color: var(--color-ink-muted); }
+.hint-glide[hidden], input[type=search]:not(:placeholder-shown) ~ .hint-glide,
+.is-listening > .hint-glide, .is-searching > .hint-glide, .is-voicing > .hint-glide { display: none; }
+.hint-glide > span { display: flex; flex: none; animation: hint-run var(--glide-time, var(--motion-glide)) linear infinite; }
+.hint-glide > span > span { flex: none; padding-right: var(--glide-gap); }
+.has-glide:not(.is-listening):not(.is-searching) input::placeholder { opacity: 0; }
+@keyframes hint-run { 0%, 18% { transform: translateX(0); } 100% { transform: translateX(var(--glide-shift, 0)); } }
+@media (prefers-reduced-motion: reduce) { .hint-glide { display: none; } .has-glide:not(.is-listening):not(.is-searching) input::placeholder { opacity: 1; } }
 /* Results as you type open above the search box, clear of the keyboard; the header's search has its own on a wide screen. */
 .feed-dock .live { position: absolute; z-index: 1; left: var(--space-3); right: var(--space-3); bottom: calc(100% + var(--space-2)); margin: 0; max-height: 60vh; overflow: auto; }
 /* Switching games: the pill answers the press at once; in Chrome the page cross-fades into the next while the dock stays put

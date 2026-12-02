@@ -229,9 +229,13 @@
   --motion-fast: 140ms;      /* presses, hovers, focus */
   --motion-normal: 220ms;    /* panels, reveals, price changes */
   --motion-slow: 340ms;      /* cards leaving the deck, entrances */
-  /* The search hint gliding to its end and back on a phone (feed.js): one way, with a rest at each end. Longer than
-     the 400ms rule on purpose, at the owner's request (23 Nov 2026): words moving faster cannot be read. */
+  /* A search box's hint running past where the box is too narrow for it (site.js), at a pace words can be read at,
+     with a rest at its start: far longer than the 400ms rule, on purpose, at the owner's request (23 Nov and 2 Dec
+     2026). site.js works out each run's length from the speed; --motion-glide is the length before it has. */
   --motion-glide: 6s;
+  --glide-speed: 45;          /* pixels a second */
+  --glide-gap: var(--space-6);
+  --fade-x: linear-gradient(to right, transparent, currentColor var(--space-3), currentColor calc(100% - var(--space-5)), transparent);
   --launch-split: 400ms;     /* the app's opening: the two halves parting, the longest movement allowed */
   --launch-most: 3s;         /* and if the page never says it is ready, it opens by itself after this */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);      /* entrances and movement */

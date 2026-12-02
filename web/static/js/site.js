@@ -33,6 +33,57 @@ document.addEventListener("click", (event) => {
   }
 }
 
+// A search box's hint, where the box is too narrow to show it whole ("Search by product, set or", "Search any
+// produc"): it runs past, from its start to its end and round again after a rest at its start, so every word can be
+// read (the owner, 23 Nov 2026: "make the message scroll so you can read it"; 2 Dec 2026, of every box: "it's always
+// cut off. Sort it out"). Laid over the box (.hint-glide), shown while it is empty and never over what is typed or
+// heard; the box keeps its own hint for screen readers. Its pace is --glide-speed, so a longer hint takes longer, and
+// its type is the box's own. Not with reduced motion: the hint then ends in an ellipsis, as without script.
+{
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const speed = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--glide-speed")) || 45;
+  const REST = 0.18;   // the share of each run spent resting at the start (hint-run in site.css)
+  const wire = (glide) => {
+    const form = glide.parentElement;
+    const field = form.querySelector("input[type=search]");
+    const run = glide.firstElementChild;
+    if (!field || !run || reduced) return;
+    const words = run.textContent;
+    run.textContent = "";
+    const copy = () => { const part = document.createElement("span"); part.textContent = words; run.appendChild(part); return part; };
+    const first = copy();
+    const fit = () => {
+      const style = getComputedStyle(field);
+      const px = (name) => parseFloat(style[name]) || 0;
+      // From the box's outline: Chrome gives a search box's clientWidth without its padding.
+      const left = px("borderLeftWidth") + px("paddingLeft");
+      const room = field.getBoundingClientRect().width - left - px("paddingRight") - px("borderRightWidth");
+      const off = () => { glide.hidden = true; form.classList.remove("has-glide"); };
+      if (!field.offsetParent || room <= 0) { off(); return; }
+      ["fontFamily", "fontSize", "fontWeight", "letterSpacing"].forEach((name) => { glide.style[name] = style[name]; });
+      glide.style.left = `${field.offsetLeft + left}px`;
+      glide.style.top = `${field.offsetTop}px`;
+      glide.style.height = `${field.offsetHeight}px`;
+      glide.style.width = `${room}px`;
+      glide.hidden = false;
+      glide.style.display = "flex";   // measured as shown, whatever the box holds now
+      const travel = first.offsetWidth;   // the words and the gap after them: one run
+      const wide = travel - (parseFloat(getComputedStyle(first).paddingRight) || 0);   // the words alone
+      glide.style.display = "";
+      if (wide <= room + 1) { off(); return; }
+      if (run.children.length < 2) copy();   // the start again, following on, so the run goes round without a jump
+      glide.style.setProperty("--glide-shift", `${-travel}px`);
+      glide.style.setProperty("--glide-time", `${(travel / speed() / (1 - REST)).toFixed(2)}s`);
+      form.classList.add("has-glide");
+    };
+    fit();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(field);
+    else window.addEventListener("resize", fit);
+  };
+  document.querySelectorAll(".hint-glide").forEach(wire);
+}
+
 // Apply filters as soon as one changes; the "Show results" button is kept for visitors without JavaScript. On
 // game, set and search pages browse.js answers the submit by changing the list in place. Run again for a form
 // those pages swap in later (ripraptor:content), once per form.

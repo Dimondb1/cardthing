@@ -105,14 +105,23 @@ class SwitchTests(CompactCase):
 class HomeTests(CompactCase):
     def test_the_home_page_leads_with_the_numbers_then_the_sets_people_want(self):
         html = self.page("/")
-        self.assertIn('<h1 id="home-title" class="cx-hero__title"><span class="mark section-head__mascot cx-hero__mark" '
-                      'aria-hidden="true"></span><span class="cx-hero__phone">4 sealed prices in stock at 2 UK shops.'
-                      '</span> <span class="dt-intro__title">Ripping Packs, Not Rip-Offs!</span></h1>', html)
+        # The heading stays in the page for search engines and screen readers, out of sight on a phone, which shows
+        # the small line every compact page has (the owner, 2 Dec 2026: the big headline "makes it look like every
+        # other Claude produced comparison site"; "Let's stick it somewhere that Google search can find it").
+        self.assertIn('<h1 id="home-title" class="cx-hero__title"><span class="cx-hero__phone visually-hidden">4 sealed '
+                      'prices in stock at 2 UK shops.</span> <span class="dt-intro__title">Ripping Packs, Not Rip-Offs!'
+                      '</span></h1>', html)
+        self.assertIn('<p class="cx-hero__lead visually-hidden">Delivery included in every price, cheapest first.</p>',
+                      html)
         # One heading on the page, whatever the screen (the owner, 9 Nov 2026: the home page had two).
         self.assertEqual(html.count("<h1"), 1)
         self.assertIn('class="hunt-mark"', html)   # the hunting raptor on Today's best deals
-        self.assertIn("Checked 1 hour ago", html)   # make_listing checks an hour back
-        self.assertNotIn("cx-status", html)   # the headline says it; the other pages carry the small line
+        self.assertIn('<p class="cx-status"><span class="cx-checked__dot" aria-hidden="true"></span>4 prices in stock at 2 '
+                      'UK shops<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>Checked 1 hour '
+                      'ago</p>', html)   # make_listing checks an hour back
+        hero = html[html.index('class="cx-hero cx-hero--home"'):html.index("</section>", html.index('class="cx-hero'))]
+        self.assertNotIn("cx-hero__mark", hero)   # no big mascot beside a headline
+        self.assertLess(html.index('class="cx-status"'), html.index('class="cx-strip'))
         sets = html[html.index('class="cx-sets"'):]
         # Only sets with something to buy, the newest first when nobody has looked yet; the cheapest a pack of each
         # among its products in stock: the box's 36 packs at £180 is £5.00, Surging Sparks' pack £4.50.
@@ -227,7 +236,7 @@ class DeskTests(CompactCase):
         # The count stays; the Shops we compare page it once opened was taken down (the owner, 14 Nov 2026).
         self.assertIn('<li class="dt-facts__item"><span class="dt-facts__number">2</span> UK shops compared</li>', html)
         # The phone's numbers are still there, for the phone, in the same heading.
-        self.assertIn('<span class="cx-hero__phone">4 sealed prices in stock at 2 UK shops.</span>', html)
+        self.assertIn('<span class="cx-hero__phone visually-hidden">4 sealed prices in stock at 2 UK shops.</span>', html)
 
     def test_the_home_page_has_no_browse_bar_the_row_of_games_is_the_way_in(self):
         # The owner, 26 Nov 2026: "Remove unnecessary duplication between the game navigation and the Browse Products
@@ -367,8 +376,8 @@ class DeskTests(CompactCase):
         self.assertIn(".dt-intro__title, .dt-intro__lead, .dt-facts, .dt-tabs, .dt-more, .cx-deal__where, "
                       ".cx-deal__delivered, .cx-deal__shop, .cx-deal__cta, .dt-panel--game { display: none; }", block)
         desktop = block[block.index("@media (min-width: 64rem) {"):]
-        self.assertIn(".cx-hero--home .cx-hero__mark, .cx-hero--home .cx-hero__phone, .cx-hero--home .cx-hero__lead, "
-                      ".cx-hero--home .cx-checked { display: none; }", desktop)
+        self.assertIn(".cx-hero--home .cx-hero__phone, .cx-hero--home .cx-hero__lead, .cx-hero--home .cx-status "
+                      "{ display: none; }", desktop)
 
 
 class GamePageTests(CompactCase):
@@ -380,7 +389,8 @@ class GamePageTests(CompactCase):
         self.assertIn('<h1 class="visually-hidden">Pokémon sealed product prices in the UK</h1>', html)
         self.assertIn('<p class="cx-facts">3 sealed Pokémon products in stock at 2 UK shops, out of 5 listed '
                       'across 2 sets. Every price includes UK delivery.</p>', html)
-        self.assertIn('<p class="cx-status">4 prices in stock at 2 UK shops<span aria-hidden="true"> · </span>'
+        self.assertIn('<p class="cx-status"><span class="cx-checked__dot" aria-hidden="true"></span>4 prices in stock at 2 UK '
+                      'shops<span aria-hidden="true"> · </span>'
                       '<span class="visually-hidden">, </span>Checked 1 hour ago</p>', html)
         sets = section(html, '<ul class="cx-sets">', "</ul>")
         self.assertLess(sets.index("Mega Evolution—Delta Reign"), sets.index("Surging Sparks"))

@@ -3429,13 +3429,13 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
    fun ripraptor icons in some respect"). */
 .page--compact { padding-top: var(--space-3); }
 .cx-status { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--color-ink-subtle); }
+.cx-status .cx-checked__dot { display: inline-block; margin-right: var(--space-2); vertical-align: middle; }
+.cx-hero--home .cx-status { margin: 0; }
 .cx-hero { display: grid; gap: var(--space-1); margin-bottom: var(--space-4); }
 .cx-hero__title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-section); line-height: var(--leading-tight); letter-spacing: -0.01em; text-wrap: balance; }
-.cx-hero__mark { flex: none; }
 .cx-hero--game .cx-hero__title { font-size: var(--text-xl); }
 .cx-hero__lead { margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
 .cx-facts { margin: var(--space-5) 0 0; color: var(--color-ink-muted); font-size: var(--text-sm); }   /* a game page's counts in words, at its foot */
-.cx-checked { justify-self: start; display: inline-flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); background: var(--color-price-soft); color: var(--color-price); font-size: var(--text-xs); font-weight: var(--weight-strong); }
 .cx-checked__dot { width: var(--stock-dot); height: var(--stock-dot); border-radius: 50%; background: var(--color-in-stock); }
 
 /* Today's deals in a strip: a bordered panel, small cards that scroll sideways, the hunting raptor on its title. */
@@ -3633,7 +3633,7 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
   /* The hero is one section with one heading: the phone's parts hide and the desktop's take their places, the
      headline on a line of its own, then its line with the live numbers beside it, or under it where they do not fit. */
   .cx-hero--home { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-5); margin-bottom: var(--space-4); }
-  .cx-hero--home .cx-hero__mark, .cx-hero--home .cx-hero__phone, .cx-hero--home .cx-hero__lead, .cx-hero--home .cx-checked { display: none; }
+  .cx-hero--home .cx-hero__phone, .cx-hero--home .cx-hero__lead, .cx-hero--home .cx-status { display: none; }
   .cx-hero--home .cx-hero__title { flex: 1 0 100%; display: block; font-size: var(--text-page-title); line-height: var(--leading-tight); letter-spacing: -0.02em; }
   .dt-intro__title { display: inline; }
   .dt-intro__lead { display: block; margin: 0; font-size: var(--text-base); color: var(--color-ink-muted); }

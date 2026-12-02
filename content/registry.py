@@ -895,12 +895,14 @@ ENTRIES = [
     # The compact layout (web/compact.py), while the owner's Compact layout switch is on.
     Entry("compact.home.title", H, "Compact layout: home page headline",
           "{offers} sealed prices in stock at {shops} UK shops.",
-          "The home page's headline in the compact layout. {offers} is how many shop prices are in stock now, {shops} "
-          "how many shops we compare.", placeholders=("offers", "shops")),
+          "The home page's headline in the compact layout, kept in the page for search engines and screen readers but "
+          "out of sight on a phone or a tablet, which show the line every compact page has instead. {offers} is how "
+          "many shop prices are in stock now, {shops} how many shops we compare.", placeholders=("offers", "shops")),
     Entry("compact.home.lead", T, "Compact layout: home page line", "Delivery included in every price, cheapest first.",
-          "Under the compact home page's headline."),
+          "Under the compact home page's headline, out of sight with it: for search engines and screen readers."),
     Entry("compact.checked", T, "Compact layout: when prices were checked", "Checked {ago}",
-          "By a green dot under the headline: the latest price check, as 14 minutes ago.", placeholders=("ago",)),
+          "At the end of the status line under the header, and by the green dot in the desktop home page's numbers: "
+          "the latest price check, as 14 minutes ago.", placeholders=("ago",)),
     Entry("compact.popular.title", H, "Compact layout: sets on the home page", "Sets people want now",
           "Heading of the list of sets on the compact home page, the ones people look at and buy most first."),
     Entry("compact.all_products", B, "Compact layout: all products link", "All products",
@@ -938,8 +940,8 @@ ENTRIES = [
           "The first of the small type tiles above a list: every type."),
     Entry("compact.status", T, "Compact layout: the line under the header",
           "{offers} prices in stock at {shops} UK shops",
-          "One small line under the header of every compact page but the home page, before when prices were "
-          "checked. {offers} is how many shop prices are in stock now, {shops} how many shops we compare.",
+          "One small line under the header of every compact page, the home page's on a phone or a tablet too, before "
+          "when prices were checked. {offers} is how many shop prices are in stock now, {shops} how many shops we compare.",
           placeholders=("offers", "shops")),
     Entry("compact.rip", B, "Compact layout: Best for ripping switch", "Best for ripping",
           "The switch beside In stock above a list. On, the list keeps the products you open, the cheapest a card first "

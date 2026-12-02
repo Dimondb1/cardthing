@@ -8093,9 +8093,20 @@ RipRaptor's own colours, words and prices throughout. While ticked it wins over
 the new home page; untick to go back. Staff see it any time with
 `?look=compact` (the Site look page links it). With it on:
 
-- The home page leads with the numbers ("14,128 sealed prices in stock at 95
-  UK shops."), a line that delivery is in every price, and a green Checked
-  14 minutes ago (the latest check). Then Today's best deals as a strip of
+- The home page leads, on a phone or a tablet, with the one small line every
+  compact page has under the header ("12,691 prices in stock at 143 UK shops
+  · Checked 11 minutes ago", by the in-stock dot). Until 2 Dec 2026 it led
+  with the numbers as a big headline beside the raptor, a line under it and
+  a green Checked pill; the owner: "I think it makes it look like every
+  other Claude produced comparison site", "Let's stick it somewhere that
+  Google search can find it", and he chose the quiet line from three
+  mock-ups. The headline and its line (`compact.home.title`,
+  `compact.home.lead`, his own words in Site wording) stay in the page as
+  its heading, out of sight, for search engines and screen readers. A
+  desktop screen keeps its slogan, line and numbers. The header logo grows
+  with a phone's width (`--masthead-logo`, from 1.75rem at 360px to
+  2.625rem from about 430px, as much as the room beside the menu holds;
+  the owner: "I want the circled logo bigger"). Then Today's best deals as a strip of
   small cards (the feed's rail, from its cache), then the sets people want
   now across every game (`popularity.set_demand`, then the newest), each with
   the cheapest price a pack among its products in stock.

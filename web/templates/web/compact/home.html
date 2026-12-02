@@ -9,10 +9,10 @@
 {% include "web/includes/feed_sprite.svg" %}
 {% include "web/includes/feed_dock.html" with feed=dock %}
 <section class="cx-hero cx-hero--home" aria-labelledby="home-title">
-  {# One heading for every screen (search engines count them): a phone shows the numbers, a desktop screen the headline, and each has its own line under it. #}
-  <h1 id="home-title" class="cx-hero__title"><span class="mark section-head__mascot cx-hero__mark" aria-hidden="true"></span><span class="cx-hero__phone">{% copy "compact.home.title" offers=numbers.offers_text shops=numbers.shops %}</span> <span class="dt-intro__title">{% copy "compact.desk.title" %}</span></h1>
-  <p class="cx-hero__lead">{% copy "compact.home.lead" %}</p>
-  {% if numbers.checked %}<p class="cx-checked"><span class="cx-checked__dot" aria-hidden="true"></span>{% copy "compact.checked" ago=numbers.checked|ago %}</p>{% endif %}
+  {# One heading for every screen (search engines count them). A desktop screen shows the headline, its line and the numbers. A phone or a tablet shows only the status line every compact page has, and keeps the heading and its line in the page for search engines and screen readers, out of sight (the owner, 2 Dec 2026, of the big headline: "Let's stick it somewhere that Google search can find it, but I think it makes it look like every other Claude produced comparison site"; he chose the one quiet line). #}
+  <h1 id="home-title" class="cx-hero__title"><span class="cx-hero__phone visually-hidden">{% copy "compact.home.title" offers=numbers.offers_text shops=numbers.shops %}</span> <span class="dt-intro__title">{% copy "compact.desk.title" %}</span></h1>
+  <p class="cx-hero__lead visually-hidden">{% copy "compact.home.lead" %}</p>
+  {% include "web/includes/compact_status.html" %}
   <p class="dt-intro__lead">{% copy "compact.desk.lead" %}</p>
   <ul class="dt-facts">
     <li class="dt-facts__item"><span class="dt-facts__number">{{ numbers.offers_text }}</span> {% copy "compact.desk.offers" %}</li>

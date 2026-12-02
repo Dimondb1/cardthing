@@ -299,7 +299,10 @@
   --season-drift-line: 0.5rem;      /* the drift of snow under a section's heading, this high at its deepest */
   --season-drift-under: 0.7em;      /* under a heading beside a raptor: this far below the middle of its words */
   --masthead-search: 2.5rem;        /* the header search box: compact, still a full finger wide */
-  --masthead-logo: 1.75rem;         /* the header logo's height on phones */
+  /* The header logo's height on phones: larger as the screen is wider, as much as the room beside the menu holds,
+     from 1.75rem on a 360px phone to 2.625rem (the home page's step) from about 430px (the owner, 2 Dec 2026: "I want
+     the circled logo bigger"). */
+  --masthead-logo: clamp(1.75rem, 24vw - 3.6rem, 2.625rem);
   --masthead-logo-wide: 2rem;       /* the same on tablets and desktops */
   --masthead-logo-home: 2.625rem;                                  /* the home page logo on phones: the 2.618rem step, the most a 320px screen holds beside the menu */
   --masthead-logo-home-wide: 4.25rem;                              /* and on wide screens (4.236rem) */

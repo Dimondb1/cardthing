@@ -133,6 +133,11 @@ class ProductSet(models.Model):
     # set last changed before this was recorded: stamped in save(), not auto_now, which would date every set
     # to the day the field was added.
     updated_at = models.DateTimeField(null=True, blank=True, editable=False)
+    # The English set in Cardmarket's catalogue that this set is (catalogue/cardmarket.py top_cards): its top cards
+    # are shown on this set's page and its English products' pages. Worked out daily, never typed.
+    cardmarket_expansion = models.PositiveIntegerField(
+        null=True, blank=True, editable=False,
+        help_text="Cardmarket's number for the English set this is, for its top cards. Worked out daily.")
 
     class Meta:
         ordering = ["game", F("release_date").desc(nulls_last=True), "name"]
@@ -1583,6 +1588,29 @@ class CardmarketProduct(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.category})"
+
+
+class CardmarketTopCards(models.Model):
+    """The most valuable single cards of one Cardmarket set (an "expansion": one set in one language), by Cardmarket's
+    trend price that day, kept from its daily download (catalogue/cardmarket.py top_cards). The owner, 2 Dec 2026,
+    asked how to show a set's chase cards without making the product page messy, and chose the top cards by real
+    market price, with no odds: no maker but a few publishes them. Prices are Cardmarket's in euros, for single cards
+    on its European market: a guide to what a card sells for, never a price for anything we compare."""
+
+    expansion_id = models.PositiveIntegerField(primary_key=True)
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="cardmarket_top_cards")
+    cards = models.JSONField(default=list, blank=True,
+                             help_text='[{"name": the card, "trend": its trend price in euros}], the most valuable '
+                                       "first.")
+    singles = models.PositiveIntegerField(default=0, help_text="Single cards Cardmarket lists in it, code cards left out.")
+    day = models.DateField(help_text="The price guide's day.")
+
+    class Meta:
+        verbose_name = "Cardmarket top cards"
+        verbose_name_plural = "Cardmarket top cards"
+
+    def __str__(self):
+        return f"Cardmarket set {self.expansion_id}: {len(self.cards)} cards"
 
 
 class CardmarketPrice(models.Model):

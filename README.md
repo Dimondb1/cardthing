@@ -6063,6 +6063,57 @@ can buy at. Cardmarket states no licence for the files beyond publishing
 them for everyone, so the site uses them to judge prices and does not
 republish the price list.
 
+### A set's top cards
+
+The owner, 2 Dec 2026, asked how to show "odds and chase cards" without
+making the product page messy (the What people ask page: What's inside? is
+the most tapped question but one). He chose the top cards by real market
+price, with no odds: Pokémon, One Piece and most makers publish no pull
+rates, and a guess is not shown as fact.
+
+`import_cardmarket` (daily at 6:44) also reads Cardmarket's public
+catalogue of single cards (`products_singles_<game>.json`, the same kind of
+file as the sealed one), for each card's name and set, and takes their trend
+prices from the price guide it reads already (`cardmarket.top_cards`). For
+every Cardmarket set ("expansion") one of our sets or matched products
+belongs to, it keeps the ten most valuable cards (`CardmarketTopCards`): a
+card is named once, at its most valuable printing, without the attacks
+Cardmarket adds in brackets; code cards for the online game are left out,
+and a "set" of fewer than 40 cards (a bucket of promos) is not a set. A
+card with no trend price counts at its average. If the singles cannot be
+read, the sealed prices are kept and the top cards wait for the next day.
+
+Which Cardmarket set is ours (`ProductSet.cardmarket_expansion`, worked
+out daily, never typed): Cardmarket keeps each language's version of a set
+apart, with other cards. For an English set, the matches Claude made
+(Cardmarket matches, confirmed or matched) of its English products vote;
+a set with none is found by its own name ("Scarlet & Violet—Black Bolt" is
+"black bolt") among Cardmarket's sealed products named in no other language
+(not "JP", "S-Ch" and the like). The set most votes name is taken when it
+holds at least 60% of them, and, found by name alone, at least two
+products. A name too short to trust ("151") waits for matches. A product
+in another language shows the top cards of the Cardmarket set it was
+matched to, and none without a match.
+
+Where they show, in pounds at the day's ECB rate, never green (they are
+not a price we compare), each with "What each card sells for on its own on
+Cardmarket in Europe, in pounds, {date}. No pack is sure to hold any of
+them.":
+
+- a product page's Details: a Top cards row with the first three in a
+  line, the rest behind See all (a details element, so it works without
+  script);
+- a set's page in the compact look: Top cards in this set, all ten, after
+  its products;
+- Rip's facts (`top_cards_in_this_set`, the first five): asked about chase
+  cards or what is worth pulling, he names up to three with their prices,
+  says what they are, and that no pack is sure to hold any. He still never
+  gives odds.
+
+`top_cards.html` is the one shared part (`web/design.py` CARD_PARTS). The
+wording is in Site wording (`product.details.top_cards`,
+`product.top_cards.*`, `compact.set.top_cards`).
+
 ## Guides and the Fair Price Checker
 
 Plain advice for parents and new collectors, wired to the site's live prices

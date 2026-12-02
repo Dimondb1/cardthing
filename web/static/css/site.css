@@ -3435,6 +3435,14 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .cx-hero__title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-section); line-height: var(--leading-tight); letter-spacing: -0.01em; text-wrap: balance; }
 .cx-hero--game .cx-hero__title { font-size: var(--text-xl); }
 .cx-hero__lead { margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
+/* A set's top cards (top_cards.html): plain rows of a card and what it sells for on its own, never coloured as a
+   price we compare; on a product page the first three in a line, the rest behind See all. */
+.top-cards__line { display: block; }
+.top-cards__more { margin-top: var(--space-1); color: var(--color-brand); font-size: var(--text-sm); font-weight: var(--weight-strong); cursor: pointer; }
+.top-cards__list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
+.top-cards__card { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--border-width) solid var(--color-line); font-size: var(--text-sm); }
+.top-cards__price { flex: none; }
+.top-cards__note { margin: var(--space-2) 0 0; color: var(--color-ink-subtle); font-size: var(--text-xs); }
 .cx-facts { margin: var(--space-5) 0 0; color: var(--color-ink-muted); font-size: var(--text-sm); }   /* a game page's counts in words, at its foot */
 .cx-checked__dot { width: var(--stock-dot); height: var(--stock-dot); border-radius: 50%; background: var(--color-in-stock); }
 

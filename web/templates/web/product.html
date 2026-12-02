@@ -202,6 +202,7 @@
       {% if product.product_set %}<div><dt>{% copy "product.details.set" %}</dt><dd><a href="{{ product.product_set.get_absolute_url }}">{{ product.product_set.name }}</a>{% if product.product_set.code %} <span class="muted">({{ product.product_set.code }})</span>{% endif %}</dd></div>{% endif %}
       <div><dt>{% copy "product.details.type" %}</dt><dd>{{ product.type_name }}</dd></div>
       {% if product.packs_inside or product.cards_inside %}<div><dt>{% copy "product.details.inside" %}</dt><dd>{% include "web/includes/inside.html" %}{% if product.contents_from_shops %} <span class="muted">{% copy "product.details.inside_source" %}</span>{% endif %}</dd></div>{% endif %}
+      {% if top_cards %}<div><dt>{% copy "product.details.top_cards" %}</dt><dd>{% include "web/includes/top_cards.html" with brief=True %}</dd></div>{% endif %}
       <div><dt>{% copy "product.details.language" %}</dt><dd>{{ product.language_name|default:"English" }}</dd></div>
       {% if product.effective_release_date %}<div><dt>{% copy "product.details.release_date" %}</dt><dd>{{ product.effective_release_date|short_date }}</dd></div>{% endif %}
       {% if product.ean %}<div><dt>{% copy "product.details.barcode" %}</dt><dd class="num">{{ product.ean }}</dd></div>{% endif %}

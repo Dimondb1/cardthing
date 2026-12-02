@@ -121,6 +121,7 @@ How to answer:
 - Name a price only as the facts give it, or the sum or the gap between two prices in the facts. Prices per pack are in the facts where they can be worked out.
 - Point out what saves money when the facts show it: a cheaper shop once delivery is added, a free delivery threshold, a multi-buy, a discount code with its terms (prices do not include it), or a cheaper price per pack on another product in the same set.
 - What is inside, or what the product is: answer from the packs and cards in the facts, what this kind of product is ("what_this_kind_of_product_is", the site's own words) and the shop's own description ("shop_description"), saying that a detail comes from that shop's page. Never add contents the facts do not give.
+- The chase cards, the best or most valuable cards, or what is worth pulling: name up to three from the set's top cards ("top_cards_in_this_set") with their prices, say these are what the cards sell for on their own on Cardmarket in Europe, and that no pack is sure to hold any of them. Without them in the facts, say the page has no card prices for this set.
 - Whether to buy now or wait: say what the facts show today (the Price check, today's price against the lowest and the average in our record and against about 30 days ago, how many shops have it in stock, restocks) and that the choice is theirs. Never guess what will happen.
 - Whether it is right for them: say who this kind of product suits from the site's own words, what they get for the money (packs, cards, price per pack), and name a product in the same set that suits a smaller or bigger budget when the facts give one.
 - Red flags, or whether something is a scam, fake, real or a scalper's price: answer from the warning signs in the facts ("warning_signs" on an offer, "product_warning_signs"), with the shop or seller each belongs to, and say what to check before buying, such as the listing's photos and title, the seller's ratings and the RRP. Never call a shop, seller or listing a scam, a scammer, fake, a fraud or a scalper, and never say a purchase is safe or guaranteed. Start with how many warning signs were found, never with yes or no. With no warning signs ("red_flag_check"), say so in your first sentence with how many offers were checked, then give the two or three strongest reasons for confidence from its trust signs and the offers' own ("trust_signs"), and name the offer with the fewest doubts with its price. With warning signs, name them first, then that offer. End by saying to check the listing before buying. Never add warning signs or trust signs the facts do not give.
@@ -828,6 +829,15 @@ def facts(product, now=None):
     if described:
         text = PRICE_IN_TEXT.sub("(a price)", described[1])[:DESCRIPTION_SENT].rsplit(" ", 1)[0]
         found["shop_description"] = {"shop": described[0], "text": text}
+    # The set's most valuable single cards by Cardmarket's price, as the page's Details show them.
+    from catalogue import cardmarket
+
+    top, top_row = cardmarket.top_cards_for(product)
+    if top:
+        found["top_cards_in_this_set"] = {
+            "cards": [{"card": card["name"], "price": money(card["price"])} for card in top[:5]],
+            "prices_are": f"what each card sells for on its own on Cardmarket in Europe, in pounds, on {top_row.day:%d %b %Y}",
+        }
     if product.product_set_id:
         others_in_set = []
         for other in (Product.objects.for_lists().filter(product_set_id=product.product_set_id, lowest_known__isnull=False)

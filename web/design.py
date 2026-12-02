@@ -90,6 +90,9 @@ PRODUCT_PARTS = {
     "watch__item",      # a watchlist or shopping list row
     "drop-card",        # a drop's card on the Drops page, with its shops' offers
 }
+# Shared parts that show something other than our products (the owner agreed each first): a set's most valuable
+# single cards by Cardmarket's price, on its product pages and its page (top_cards.html; 2 Dec 2026).
+CARD_PARTS = {"top-cards"}
 # A product named in a sentence: a plain link in running text.
 PROSE = {"hub-about__text", "browse-head__intro", "cx-setintro", "hub-faq__a", "prose", "guide"}
 

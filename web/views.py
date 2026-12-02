@@ -1748,6 +1748,7 @@ def set_detail(request, game_slug, set_slug):
         return compact.set_page(request, product_set, {
             "meta_title": meta_title, "meta_description": meta_description, "canonical_url": page_url,
             "set_facts": facts, "set_upcoming": upcoming, "instead": instead,
+            **top_cards_context(product_set=product_set),
         }, {"intro": hubs.intro(words, stats, date=intro_date, undated=undated), "crumbs": crumbs, "page_url": page_url})
     return _browse(
         request,
@@ -2269,6 +2270,8 @@ def product_detail(request, slug):
             "ask": askrip.box(request, product, request.GET.get("ask_state", ""), request.GET.get("ask", "")),
             "cheapest": cheapest,
             "cheaper_preorder": cheaper_preorder,
+            # The set's most valuable single cards by Cardmarket's price, in its Details (catalogue/cardmarket.py).
+            **top_cards_context(product=product),
             # The refresh dots under the logo: the next read of one of this product's shops (web/refresh.py).
             "refresh": refresh.for_product(listings, now=timezone.now()),
             # What one pack costs at the cheapest price, for a product holding two or more (catalogue/contents.py).
@@ -3385,6 +3388,16 @@ def note_api(request):
     if match is not None and match.namespace == "web" and match.url_name in insights.GUIDE_READ_PAGES:
         insights.mark_guide_reader(request, response)
     return response
+
+
+def top_cards_context(product=None, product_set=None):
+    """A set's top cards for a page (top_cards.html): {"top_cards": [{"name", "price"}], "top_cards_day"}, from
+    ``product`` (its own Cardmarket set, else its set's English one) or ``product_set``. Two or three queries."""
+    from catalogue import cardmarket
+
+    cards, row = (cardmarket.top_cards_for(product) if product is not None
+                  else cardmarket.top_cards_for_set(product_set))
+    return {"top_cards": cards, "top_cards_day": row.day if row is not None and cards else None}
 
 
 def page_match(path):

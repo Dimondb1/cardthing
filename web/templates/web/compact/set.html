@@ -28,4 +28,10 @@
 {% else %}
 <p class="cx-empty">{% copy "browse.no_filtered_results" %} <a href="{{ product_set.get_absolute_url }}">{% copy "browse.filters.clear" %}</a></p>
 {% endif %}
+{% if top_cards %}{# After the products, as the words that explain a list come after it. #}
+<section class="cx-section" aria-labelledby="top-cards-title">
+  <div class="cx-section__head"><h2 id="top-cards-title" class="cx-section__title">{% copy "compact.set.top_cards" %}</h2></div>
+  {% include "web/includes/top_cards.html" with brief=False %}
+</section>
+{% endif %}
 {% endblock %}

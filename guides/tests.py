@@ -20,6 +20,7 @@ from inbox.models import Conversation
 
 from . import checker, state, text
 from .models import Guide, PriceCheck, Section, Vote
+from content.registry import OWNERS_SLOGAN
 
 BROWSER = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"
 SOURCE = "Citizens Advice: changing your mind | https://www.citizensadvice.org.uk/consumer/ | 27 Oct 2026"
@@ -335,7 +336,7 @@ class GuidePageTests(PageCase):
         for url in urls:
             html = self.client.get(url).content.decode()
             with self.subTest(url):
-                self.assertNotIn("!", visible(html))
+                self.assertNotIn("!", (visible(html)).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                 for phrase in CopyStyleTests.BANNED:
                     self.assertNotIn(phrase, html.lower())
 

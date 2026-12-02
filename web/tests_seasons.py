@@ -19,6 +19,7 @@ from django.urls import reverse
 from catalogue.models import SeasonalThemes
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from web import pagecache, seasons
+from content.registry import OWNERS_SLOGAN
 
 SEASON_DIR = Path(settings.BASE_DIR) / "web" / "templates" / "web" / "includes" / "season"
 CSS = (Path(settings.BASE_DIR) / "web" / "static" / "css" / "site.css").read_text(encoding="utf-8")
@@ -478,7 +479,7 @@ class ChristmasTests(TestCase):
 
         html = self.home()
         words = re.sub(r"<[^>]*>", " ", html)
-        self.assertNotIn("!", words)
+        self.assertNotIn("!", (words).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
         self.assertNotIn("\u2014", html)
         for phrase in CopyStyleTests.BANNED:
             self.assertNotIn(phrase, html.lower())

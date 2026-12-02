@@ -35,7 +35,7 @@ class RegistryTests(TestCase):
         # But for the owner's slogan, which is his to punctuate (registry.OWNERS_SLOGAN): it alone, word for word.
         for entry in ENTRIES:
             self.assertNotIn("!", entry.default.replace(OWNERS_SLOGAN, ""), entry.key)
-        self.assertEqual([entry.key for entry in ENTRIES if "!" in entry.default], ["compact.desk.title"])
+        self.assertEqual([entry.key for entry in ENTRIES if "!" in entry.default], ["site.slogan"])
 
     def test_keys_start_with_a_known_section(self):
         for entry in ENTRIES:

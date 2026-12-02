@@ -4733,7 +4733,7 @@ unchanged, pixel for pixel.
   grids take as many columns as fit from 80rem too. The picture well is
   `--desk-deal-well` (10rem), kept short so the words under it have room.
 - **The home page** on a desktop screen leads with the row of games, then the
-  slogan with the live numbers, today's deals and the sets. It has no browse
+  quiet status line a phone has, today's deals and the sets. It has no browse
   bar: its game and product type choices repeated the steps (the owner, 26 Nov
   2026), and a list's own filters hold the price bands and In stock.
 - **Spacing**: the lines between the steps and the list sit closer on a desktop
@@ -4797,11 +4797,25 @@ unchanged, pixel for pixel.
   before Black Friday to Cyber Monday); there is no permanent banner, and out
   of season the content simply starts higher. On a desktop screen it is one
   slim band, its words at the left and its button at the right.
-- **The slogan**: the desktop home page's headline is the owner's, "Ripping
-  Packs, Not Rip-Offs!" (`content.registry.OWNERS_SLOGAN`, the wording
-  `compact.desk.title`). It is the one sentence allowed an exclamation mark:
-  the copy tests take it out, word for word, before they look, so every other
-  sentence is still held to the rule.
+- **The slogan** is the owner's, "Ripping Packs, Not Rip-Offs!"
+  (`content.registry.OWNERS_SLOGAN`, the wording `site.slogan`), in small
+  capitals under the logo and its refresh dots on every page on a desktop
+  screen (`.brand__slogan`, hidden below 64rem). Until 2 Dec 2026 it was the
+  desktop home page's big headline, with a line and the live numbers; the
+  owner: "I think it cheapens it", and he chose this from three mock-ups. It
+  is the one sentence allowed an exclamation mark: the copy tests take it
+  out, word for word, before they look, so every other sentence is still
+  held to the rule.
+- **The header lines up on the logo**: from a tablet up, the menu and the
+  search box share the logo's own middle, not the middle of the logo with
+  the dots and slogan under it (the owner, 2 Dec 2026: "It doesn't look
+  vertically centered"). The brand's box gives way (`.brand { display:
+  contents; }`) and its parts take two rows of the header grid: the logo
+  beside the menu, and `.brand__under` (dots and slogan) under it, risen
+  into the room the taller search box leaves under the logo. A phone keeps
+  the box: there the words under the menu's icons hang as far as the dots,
+  so the icons already line up. A tablet keeps the search box on its own
+  row until 64rem (between 60rem and 64rem the menu left it a sliver).
 
 ## Layout rules
 
@@ -8154,7 +8168,9 @@ the new home page; untick to go back. Staff see it any time with
   mock-ups. The headline and its line (`compact.home.title`,
   `compact.home.lead`, his own words in Site wording) stay in the page as
   its heading, out of sight, for search engines and screen readers. A
-  desktop screen keeps its slogan, line and numbers. The header logo grows
+  desktop screen now does the same (the owner: "I think it cheapens it");
+  the slogan moved under the logo. The status line's dot sits on the middle
+  of the figures beside it (`--cap-middle`). The header logo grows
   with a phone's width (`--masthead-logo`, from 1.75rem at 360px to
   2.625rem from about 430px, as much as the room beside the menu holds;
   the owner: "I want the circled logo bigger"). Then Today's best deals as a strip of
@@ -8362,8 +8378,9 @@ wider than the box as measured on the phone itself, they run from their
 start to their end and round again, the start following on after a gap,
 at a reading pace (`--glide-speed`, 45 pixels a second) with a short rest
 at the start (`REST`, 18% of each run), faded at the box's edges
-(`--fade-x`) rather than cut through a letter, in the box's own type, and
-only by transform. Only while the box is empty and not listening or
+(`--fade-x`) rather than cut through a letter, in the box's own type, on the
+line a box's own hint uses (`line-height: normal`, so the two sit at the
+same height to the pixel), and only by transform. Only while the box is empty and not listening or
 searching; the box keeps its own hint for screen readers. Not with reduced
 motion, where the hint ends in an ellipsis, as without script. This is the
 one animation longer than 400ms, at the owner's request (`--motion-glide`).

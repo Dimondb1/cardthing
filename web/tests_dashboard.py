@@ -25,6 +25,7 @@ from catalogue.tests_traffic import add_visitors
 from content.registry import REGISTRY
 from inbox.models import Conversation, ShopEnquiry
 from web import dashboard
+from content.registry import OWNERS_SLOGAN
 
 LONDON = ZoneInfo("Europe/London")
 # Sunday 18 Oct 2026 at 13:13, as in the traffic explainer's tests.
@@ -628,7 +629,7 @@ class CopyTests(DashboardCase):
         from web.tests import CopyStyleTests
 
         text = visible(html)
-        self.assertNotIn("!", text)
+        self.assertNotIn("!", (text).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
         self.assertNotIn("—", html)
         for phrase in CopyStyleTests.BANNED:
             with self.subTest(phrase=phrase):

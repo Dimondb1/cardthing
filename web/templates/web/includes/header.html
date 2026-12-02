@@ -2,7 +2,8 @@
 <header class="masthead{% if hide_header_search %} masthead--home{% endif %}">
   {% if season.garland %}{% include season.garland %}{% endif %}
   <div class="masthead__inner">
-    <div class="brand"><a class="wordmark" href="{% url 'web:home' %}">{% include "web/includes/wordmark.html" %}{% if season.hat %}{% include season.hat %}{% endif %}<span class="visually-hidden">{{ site_name }}, home</span></a>{% include "web/includes/refresh_dots.html" %}</div>
+    {# The logo, and under it the refresh dots and the slogan (brand__under). From a tablet up the two take rows of their own in the header's grid, so the menu and the search line up with the logo itself (the owner, 2 Dec 2026: "It doesn't look vertically centered"). #}
+    <div class="brand"><a class="wordmark" href="{% url 'web:home' %}">{% include "web/includes/wordmark.html" %}{% if season.hat %}{% include season.hat %}{% endif %}<span class="visually-hidden">{{ site_name }}, home</span></a><div class="brand__under">{% include "web/includes/refresh_dots.html" %}{# The owner's slogan in small capitals under the logo, on a desktop screen only (the owner, 2 Dec 2026, chose it over a headline on the home page). #}<p class="brand__slogan">{% copy "site.slogan" %}</p></div></div>
     {% if not hide_header_search %}
       <div class="masthead__search">{% include "web/includes/search_form.html" with variant="header" button_key="site.search.button" field_id="header-q" live=True %}</div>
     {% endif %}

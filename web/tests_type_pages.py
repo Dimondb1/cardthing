@@ -11,6 +11,7 @@ from django.test import TestCase
 from catalogue.models import Listing, Product
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from web import type_pages
+from content.registry import OWNERS_SLOGAN
 
 
 class TypePageTests(TestCase):
@@ -111,4 +112,4 @@ class TypePageTests(TestCase):
         html = self.page()
         visible = re.sub(r"<script.*?</script>|<style.*?</style>|<!--.*?-->", "", html.split("<body", 1)[1], flags=re.S)
         self.assertNotIn("—", visible)
-        self.assertNotIn("!", visible)
+        self.assertNotIn("!", (visible).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his

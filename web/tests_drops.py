@@ -19,6 +19,7 @@ from catalogue.models import DropAlert, Listing, PreorderOpen, Release, Retailer
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 
 from .tests import CopyStyleTests
+from content.registry import OWNERS_SLOGAN
 
 UK = ZoneInfo("Europe/London")
 MAIL_ON = {"RIPRAPTOR_ZEPTOMAIL_TOKEN": "tok", "RIPRAPTOR_MAIL_FROM": "alerts@ripraptor.com"}
@@ -216,7 +217,7 @@ class DropPageTests(DropData):
                         reverse("web:drops") + f"?remind={self.later.pk}",
                         reverse("web:drop_ask", args=[self.soon.pk]) + "?state=sent"):
                 html = self.client.get(url).content.decode()
-                self.assertNotIn("!", re.sub(r"<[^>]*>", " ", re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", html)))
+                self.assertNotIn("!", (re.sub(r"<[^>]*>", " ", re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", html))).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                 for phrase in CopyStyleTests.BANNED:
                     self.assertNotIn(phrase, html.lower())
 

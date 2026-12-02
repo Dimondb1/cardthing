@@ -18,6 +18,7 @@ from catalogue.models import (
 )
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from web.sitemaps import RECENT_DAYS, ProductSitemap, SetSitemap
+from content.registry import OWNERS_SLOGAN
 
 IN_STOCK, PREORDER, OUT = Listing.Availability.IN_STOCK, Listing.Availability.PREORDER, Listing.Availability.OUT_OF_STOCK
 
@@ -532,7 +533,7 @@ class RemovedProductTests(TestCase):
         RemovedProduct.objects.create(slug="gone", name="Gone Booster Box", game=self.game, product_set=self.set)
         html = self.client.get("/products/gone/").content.decode()
         visible = re.sub(r"<[^>]*>", " ", html)
-        self.assertNotIn("!", visible)
+        self.assertNotIn("!", (visible).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
         for phrase in CopyStyleTests.BANNED:
             self.assertNotIn(phrase, html.lower())
 

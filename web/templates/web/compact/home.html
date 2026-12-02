@@ -5,20 +5,14 @@
 {% block page_class %}page--feed page--compact{% endblock %}
 
 {% block content %}
-{# The home page in the compact layout (web/compact.py): the numbers, today's deals in a strip, the sets people want now. The search box and the games at the foot of a phone, as the feed's (feed_dock.html). A desktop screen (from 64rem) shows its own headline and line in place of the numbers, with the live numbers beside them, the deals as a grid and the sets in a tab for each game (desk); the dt- parts are hidden below it and the phone's parts of the hero above it. It has no browse bar: the row of games above it, then a game's sets and types, are the way in (the owner, 26 Nov 2026: "Remove unnecessary duplication between the game navigation and the Browse Products dropdowns"). #}
+{# The home page in the compact layout (web/compact.py): the status line, today's deals in a strip, the sets people want now. The search box and the games at the foot of a phone, as the feed's (feed_dock.html). A desktop screen (from 64rem) shows the deals as a grid and the sets in a tab for each game (desk); the dt- parts are hidden below it. It has no browse bar: the row of games above it, then a game's sets and types, are the way in (the owner, 26 Nov 2026: "Remove unnecessary duplication between the game navigation and the Browse Products dropdowns"). #}
 {% include "web/includes/feed_sprite.svg" %}
 {% include "web/includes/feed_dock.html" with feed=dock %}
 <section class="cx-hero cx-hero--home" aria-labelledby="home-title">
-  {# One heading for every screen (search engines count them). A desktop screen shows the headline, its line and the numbers. A phone or a tablet shows only the status line every compact page has, and keeps the heading and its line in the page for search engines and screen readers, out of sight (the owner, 2 Dec 2026, of the big headline: "Let's stick it somewhere that Google search can find it, but I think it makes it look like every other Claude produced comparison site"; he chose the one quiet line). #}
-  <h1 id="home-title" class="cx-hero__title"><span class="cx-hero__phone visually-hidden">{% copy "compact.home.title" offers=numbers.offers_text shops=numbers.shops %}</span> <span class="dt-intro__title">{% copy "compact.desk.title" %}</span></h1>
+  {# One heading (search engines count them), kept in the page for search engines and screen readers but out of sight on every screen: the page opens on the status line every compact page has (the owner, 2 Dec 2026, of the big headline: "Let's stick it somewhere that Google search can find it, but I think it makes it look like every other Claude produced comparison site", and of the desktop's: "I think it cheapens it"; he chose the one quiet line, with the slogan under the logo, header.html). #}
+  <h1 id="home-title" class="cx-hero__title visually-hidden">{% copy "compact.home.title" offers=numbers.offers_text shops=numbers.shops %}</h1>
   <p class="cx-hero__lead visually-hidden">{% copy "compact.home.lead" %}</p>
   {% include "web/includes/compact_status.html" %}
-  <p class="dt-intro__lead">{% copy "compact.desk.lead" %}</p>
-  <ul class="dt-facts">
-    <li class="dt-facts__item"><span class="dt-facts__number">{{ numbers.offers_text }}</span> {% copy "compact.desk.offers" %}</li>
-    <li class="dt-facts__item"><span class="dt-facts__number">{{ numbers.shops }}</span> {% copy "compact.desk.shops" %}</li>
-    {% if numbers.checked %}<li class="dt-facts__item dt-facts__item--checked"><span class="cx-checked__dot" aria-hidden="true"></span>{% copy "compact.checked" ago=numbers.checked|ago %}</li>{% endif %}
-  </ul>
 </section>
 {% include "web/includes/black_friday_banner.html" %}
 {% if season.key == "christmas" %}{% include "web/includes/season/christmas_gifts.html" %}{% endif %}

@@ -18,6 +18,7 @@ from catalogue import mail, referrals
 from catalogue.models import KeyringClaim, PromoMark, Referral, ReferralSettings, Referrer
 
 from .tests import CopyStyleTests
+from content.registry import OWNERS_SLOGAN
 
 MAIL_ON = {"RIPRAPTOR_ZEPTOMAIL_TOKEN": "tok", "RIPRAPTOR_MAIL_FROM": "alerts@ripraptor.com",
            "RIPRAPTOR_SITE_URL": "https://ripraptor.com", "RIPRAPTOR_CONTACT_EMAIL": "owner@ripraptor.com"}
@@ -805,7 +806,7 @@ class CopyTests(ReferTestCase):
             html = self.get(url, ip="51.4.4.4").content.decode()
             visible = re.sub(r"<[^>]*>", " ", re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", html))
             with self.subTest(url=url):
-                self.assertNotIn("!", visible)
+                self.assertNotIn("!", (visible).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                 for phrase in CopyStyleTests.BANNED:
                     self.assertNotIn(phrase, html.lower())
         for message in self.sent:

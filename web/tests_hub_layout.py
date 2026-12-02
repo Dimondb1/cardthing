@@ -18,6 +18,7 @@ from catalogue.testing import make_game, make_listing, make_product, make_retail
 from .tests import CopyStyleTests
 from .tests_hubs import by_type, visible
 from .views import FILTERS_FROM
+from content.registry import OWNERS_SLOGAN
 
 MAIL_ON = {"RIPRAPTOR_ZEPTOMAIL_TOKEN": "tok", "RIPRAPTOR_MAIL_FROM": "alerts@ripraptor.com"}
 PRE, OUT, STOCK = Listing.Availability.PREORDER, Listing.Availability.OUT_OF_STOCK, Listing.Availability.IN_STOCK
@@ -471,6 +472,6 @@ class HubLayoutCopyStyleTests(HubLayoutTestCase):
             for url in urls:
                 html = self.get(url)
                 with self.subTest(url=url):
-                    self.assertNotIn("!", visible(html).replace("Yu-Gi-Oh!", ""))
+                    self.assertNotIn("!", (visible(html).replace("Yu-Gi-Oh!", "")).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                     for phrase in CopyStyleTests.BANNED:
                         self.assertNotIn(phrase, html.lower())

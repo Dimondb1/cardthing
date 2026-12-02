@@ -105,12 +105,12 @@ class SwitchTests(CompactCase):
 class HomeTests(CompactCase):
     def test_the_home_page_leads_with_the_numbers_then_the_sets_people_want(self):
         html = self.page("/")
-        # The heading stays in the page for search engines and screen readers, out of sight on a phone, which shows
-        # the small line every compact page has (the owner, 2 Dec 2026: the big headline "makes it look like every
-        # other Claude produced comparison site"; "Let's stick it somewhere that Google search can find it").
-        self.assertIn('<h1 id="home-title" class="cx-hero__title"><span class="cx-hero__phone visually-hidden">4 sealed '
-                      'prices in stock at 2 UK shops.</span> <span class="dt-intro__title">Ripping Packs, Not Rip-Offs!'
-                      '</span></h1>', html)
+        # The heading stays in the page for search engines and screen readers, out of sight on every screen, which
+        # shows the small line every compact page has (the owner, 2 Dec 2026: the big headline "makes it look like
+        # every other Claude produced comparison site"; "Let's stick it somewhere that Google search can find it";
+        # of the desktop's: "I think it cheapens it").
+        self.assertIn('<h1 id="home-title" class="cx-hero__title visually-hidden">4 sealed prices in stock at 2 UK '
+                      'shops.</h1>', html)
         self.assertIn('<p class="cx-hero__lead visually-hidden">Delivery included in every price, cheapest first.</p>',
                       html)
         # One heading on the page, whatever the screen (the owner, 9 Nov 2026: the home page had two).
@@ -225,18 +225,35 @@ class DeskTests(CompactCase):
         self.item(tarkir, "Tarkir: Dragonstorm Play Booster Box", BOX, ["120.00", "125.00"], packs=30)
         return magic
 
-    def test_the_desktop_intro_says_what_the_site_does_with_the_live_numbers(self):
+    def test_the_desktop_opens_on_the_quiet_line_with_the_slogan_under_the_logo(self):
+        # The owner, 2 Dec 2026, of the desktop's big headline: "I think it cheapens it"; he chose the phone's one
+        # quiet line, with his slogan small under the logo on every desktop page.
         html = self.page("/")
-        # The owner's slogan, word for word and with his exclamation mark (content.registry.OWNERS_SLOGAN).
-        self.assertIn(f'<span class="dt-intro__title">{OWNERS_SLOGAN}</span></h1>', html)
+        hero = html[html.index('class="cx-hero cx-hero--home"'):html.index("</section>", html.index('class="cx-hero'))]
+        for gone in ("dt-intro", "dt-facts", "cx-hero__phone"):
+            self.assertNotIn(gone, hero)
+        self.assertIn('class="cx-status"', hero)
+        # The owner's slogan, word for word and with his exclamation mark (content.registry.OWNERS_SLOGAN), on every
+        # page, under the logo with the refresh dots.
         self.assertEqual(OWNERS_SLOGAN, "Ripping Packs, Not Rip-Offs!")
-        self.assertIn('<p class="dt-intro__lead">Compare sealed TCG prices from UK retailers. Delivery included, '
-                      'cheapest first.</p>', html)
-        self.assertIn('<span class="dt-facts__number">4</span> prices in stock', html)
-        # The count stays; the Shops we compare page it once opened was taken down (the owner, 14 Nov 2026).
-        self.assertIn('<li class="dt-facts__item"><span class="dt-facts__number">2</span> UK shops compared</li>', html)
-        # The phone's numbers are still there, for the phone, in the same heading.
-        self.assertIn('<span class="cx-hero__phone visually-hidden">4 sealed prices in stock at 2 UK shops.</span>', html)
+        for url in ("/", self.pokemon.get_absolute_url()):
+            self.assertIn(f'<p class="brand__slogan">{OWNERS_SLOGAN}</p></div></div>', self.page(url))
+        css = static_text("css/site.css")
+        self.assertIn(".brand__slogan { display: none; }", css)
+        wide = css[css.index(".brand__slogan { display: none; }"):]
+        self.assertIn("@media (min-width: 64rem) {\n  .brand__slogan { display: block;", wide)
+
+    def test_the_menu_and_the_search_line_up_with_the_logo_itself(self):
+        # The owner, 2 Dec 2026: "It doesn't look vertically centered". From a tablet up the logo takes the menu's row
+        # and the dots and the slogan a row of their own under it, so the row's middle is the logo's middle.
+        css = static_text("css/site.css")
+        tablet = css[css.index("@media (min-width: 48rem) {\n  .masthead__inner"):]
+        self.assertIn(".brand { display: contents; }", tablet)
+        self.assertIn('grid-template-areas: "brand . nav" "under . ." "search search search";', tablet)
+        desktop = css[css.index("/* The row of places:") - 2000:]
+        self.assertIn('grid-template-areas: "brand search nav" "under . ." "more more more";', desktop)
+        self.assertIn(".brand__under { margin-top: calc((var(--masthead-logo-wide) - var(--desk-search-height)) / 2); }",
+                      desktop)
 
     def test_the_home_page_has_no_browse_bar_the_row_of_games_is_the_way_in(self):
         # The owner, 26 Nov 2026: "Remove unnecessary duplication between the game navigation and the Browse Products
@@ -373,11 +390,11 @@ class DeskTests(CompactCase):
     def test_phone_parts_are_unchanged_and_desktop_parts_hidden_below_64rem(self):
         text = static_text("css/site.css")
         block = text[text.index("/* The home page on a desktop screen"):]
-        self.assertIn(".dt-intro__title, .dt-intro__lead, .dt-facts, .dt-tabs, .dt-more, .cx-deal__where, "
+        self.assertIn(".dt-tabs, .dt-more, .cx-deal__where, "
                       ".cx-deal__delivered, .cx-deal__shop, .cx-deal__cta, .dt-panel--game { display: none; }", block)
-        desktop = block[block.index("@media (min-width: 64rem) {"):]
-        self.assertIn(".cx-hero--home .cx-hero__phone, .cx-hero--home .cx-hero__lead, .cx-hero--home .cx-status "
-                      "{ display: none; }", desktop)
+        # The status line shows on every screen now: nothing hides it on a desktop's.
+        self.assertNotIn(".cx-status { display: none; }", block)
+        self.assertNotIn(".cx-hero--home .cx-status { display: none", block)
 
 
 class GamePageTests(CompactCase):

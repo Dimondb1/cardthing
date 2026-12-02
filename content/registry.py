@@ -269,6 +269,9 @@ ENTRIES = [
           "The time in the line, a minute or more.", placeholders=("m", "s")),
     Entry("site.refresh.seconds", T, "Refresh dots: seconds", "{s} s",
           "The time in the line, under a minute.", placeholders=("s",)),
+    # The slogan is the owner's (OWNERS_SLOGAN, above).
+    Entry("site.slogan", T, "Header: the slogan under the logo", OWNERS_SLOGAN,
+          "In small capitals under the logo on a desktop screen, on every page. Short: it fits under the logo."),
     Entry("site.nav.places", T, "Header: name of the desktop row of places", "Browse",
           "Read out by screen readers for the row under the search box on a desktop screen: Games, Deals, Drops and "
           "the rest. One word."),
@@ -896,13 +899,13 @@ ENTRIES = [
     Entry("compact.home.title", H, "Compact layout: home page headline",
           "{offers} sealed prices in stock at {shops} UK shops.",
           "The home page's headline in the compact layout, kept in the page for search engines and screen readers but "
-          "out of sight on a phone or a tablet, which show the line every compact page has instead. {offers} is how "
+          "out of sight on every screen, which show the line every compact page has instead. {offers} is how "
           "many shop prices are in stock now, {shops} how many shops we compare.", placeholders=("offers", "shops")),
     Entry("compact.home.lead", T, "Compact layout: home page line", "Delivery included in every price, cheapest first.",
           "Under the compact home page's headline, out of sight with it: for search engines and screen readers."),
     Entry("compact.checked", T, "Compact layout: when prices were checked", "Checked {ago}",
-          "At the end of the status line under the header, and by the green dot in the desktop home page's numbers: "
-          "the latest price check, as 14 minutes ago.", placeholders=("ago",)),
+          "At the end of the status line under the header: the latest price check, as 14 minutes ago.",
+          placeholders=("ago",)),
     Entry("compact.popular.title", H, "Compact layout: sets on the home page", "Sets people want now",
           "Heading of the list of sets on the compact home page, the ones people look at and buy most first."),
     Entry("compact.all_products", B, "Compact layout: all products link", "All products",
@@ -973,19 +976,8 @@ ENTRIES = [
           "Before the shop's name on a product row when its cheapest price is a pre-order."),
     Entry("compact.row.none", T, "Compact layout: a row none has", "None in stock",
           "On a product row when no shop has it in stock or on pre-order."),
-    # The compact home page on a desktop screen (from 64rem wide): its own intro, the deals as a grid and the sets in a
-    # tab for each game. Phones and tablets keep the compact.home wording above.
-    # The headline is the owner's slogan (OWNERS_SLOGAN, above).
-    Entry("compact.desk.title", H, "Desktop home: headline", OWNERS_SLOGAN,
-          "The home page's headline on a desktop screen: the site's slogan. Short: it sits on one line beside the "
-          "numbers."),
-    Entry("compact.desk.lead", T, "Desktop home: line under the headline",
-          "Compare sealed TCG prices from UK retailers. Delivery included, cheapest first.",
-          "Under the desktop headline. Says what the site does in one line."),
-    Entry("compact.desk.offers", T, "Desktop home: label after the prices count", "prices in stock",
-          "After the live count of shop prices in stock, beside the desktop headline."),
-    Entry("compact.desk.shops", T, "Desktop home: label after the shops count", "UK shops compared",
-          "After the live count of shops, beside the desktop headline."),
+    # The compact home page on a desktop screen (from 64rem wide): the deals as a grid and the sets in a tab for each
+    # game. Its heading and status line are the phone's (compact.home above).
     Entry("compact.desk.cheapest_at", T, "Desktop home: the shop on a deal card", "Cheapest at {shop}",
           "On a deal card on a desktop screen, under the price: the shop with the cheapest price.",
           placeholders=("shop",)),

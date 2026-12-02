@@ -402,7 +402,7 @@ class CopyStyleTests(PageTestCase):
                 html = self.client.get(url).content.decode()
                 with self.subTest(url=url):
                     self.assertIn("Tell me when a shop has it or opens pre-orders", html)
-                    self.assertNotIn("!", re.sub(r"<[^>]*>", " ", html))
+                    self.assertNotIn("!", (re.sub(r"<[^>]*>", " ", html)).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                     for phrase in self.BANNED:
                         self.assertNotIn(phrase, html.lower())
 
@@ -2168,7 +2168,7 @@ class ComingSoonTests(PageTestCase):
                                release_date=self.today + timedelta(days=5), release_date_source="bushiroad_vanguard")
         html = self.client.get(product_set.get_absolute_url()).content.decode()
         self.assertIn("Date from Cardfight Vanguard site", html)
-        self.assertNotIn("!", re.sub(r"<[^>]*>", " ", html))
+        self.assertNotIn("!", (re.sub(r"<[^>]*>", " ", html)).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
 
     def test_coming_soon_sets_is_one_query(self):
         from django.core.cache import cache
@@ -2258,7 +2258,7 @@ class ComingSoonTests(PageTestCase):
                 else:
                     # The line under the heading gives the date, or says none is announced.
                     self.assertTrue("due out on " in visible or "Release date not announced yet." in visible)
-                self.assertNotIn("!", visible)
+                self.assertNotIn("!", (visible).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                 for phrase in CopyStyleTests.BANNED:
                     self.assertNotIn(phrase, html.lower())
 
@@ -2480,7 +2480,7 @@ class AnalyticsTests(PageTestCase):
                     self.assertIn("data-consent-open hidden", html)
                     # Google's own script is added by analytics.js once the visitor allows it.
                     self.assertNotIn("googletagmanager", html)
-                    self.assertNotIn("!", re.sub(r"<[^>]*>", " ", html))
+                    self.assertNotIn("!", (re.sub(r"<[^>]*>", " ", html)).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                     for phrase in CopyStyleTests.BANNED:
                         self.assertNotIn(phrase, html.lower())
 

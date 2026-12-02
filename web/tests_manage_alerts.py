@@ -22,6 +22,7 @@ from catalogue.models import (
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 
 from .tests import CopyStyleTests
+from content.registry import OWNERS_SLOGAN
 
 MAIL_ON = {"RIPRAPTOR_ZEPTOMAIL_TOKEN": "tok", "RIPRAPTOR_MAIL_FROM": "alerts@ripraptor.com",
            "RIPRAPTOR_SITE_URL": "https://ripraptor.com"}
@@ -550,7 +551,7 @@ class WordingTests(AlertsData):
             html = self.client.get(url).content.decode()
             visible = re.sub(r"<[^>]*>", " ", re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", html))
             with self.subTest(url=url):
-                self.assertNotIn("!", visible)
+                self.assertNotIn("!", (visible).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                 for mark in ("{#", "#}", "{%", "%}", "{{", "}}"):
                     self.assertNotIn(mark, visible)
                 for phrase in CopyStyleTests.BANNED:

@@ -291,6 +291,11 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 /* The logo keeps its proportions however crowded the row. When a narrow screen or very large text leaves less room
    than its full width beside the menu, it draws smaller inside its own box rather than pushing the page sideways. */
 .wordmark__img { height: var(--masthead-logo-wide); width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
+/* The owner's slogan under the logo (header.html): a desktop screen only, in small capitals, quiet beside the logo. */
+.brand__slogan { display: none; }
+@media (min-width: 64rem) {
+  .brand__slogan { display: block; margin: 0; font-size: var(--text-2xs); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; line-height: var(--leading-tight); color: var(--color-ink-subtle); white-space: nowrap; }
+}
 .masthead__search { grid-area: search; position: relative; }
 .masthead__nav { grid-area: nav; justify-self: end; display: flex; gap: var(--space-4); font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .masthead__nav a { text-decoration: none; padding-block: var(--space-1); white-space: nowrap; color: var(--color-ink); transition: color var(--motion-fast); text-underline-offset: 0.35em; text-decoration-thickness: 2px; }
@@ -341,15 +346,24 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   .masthead__find-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (min-width: 48rem) {
-  .masthead__inner { max-width: calc(var(--page-width) + 2 * var(--gutter-wide)); padding: var(--space-4) var(--gutter-wide); gap: var(--space-4) var(--space-5); }
+  .masthead__inner { max-width: calc(var(--page-width) + 2 * var(--gutter-wide)); padding: var(--space-4) var(--gutter-wide); gap: 0 var(--space-5); }
   .masthead__nav { gap: var(--space-5); font-size: var(--text-base); }
+  /* The menu and the search line up with the logo itself, not with the logo and what hangs under it: the brand's box
+     gives way to its parts, the logo in the row with the menu and the dots and the slogan in a row of their own
+     under it (the owner, 2 Dec 2026: "It doesn't look vertically centered"). A phone keeps the box: there the words
+     under the menu's icons hang as far as the dots, so the icons already line up with the logo. */
+  .brand { display: contents; }
+  .wordmark { grid-area: brand; justify-self: start; }
+  .brand__under { grid-area: under; justify-self: start; }
+  .masthead__inner { grid-template-areas: "brand . nav" "under . ." "search search search"; }
+  .masthead--home .masthead__inner { grid-template-areas: "brand . nav" "under . ."; }
+  .masthead__search { margin-top: var(--space-4); }
 }
 /* A tablet's row holds the large home logo and six links only at the smaller gap. */
 @media (min-width: 48rem) and (max-width: 59.99rem) { .masthead__nav { gap: var(--space-4); } }
-/* One row once the search box fits beside the logo and the menu; a tablet keeps it on a row of its own. */
+/* A tablet keeps the search box on a row of its own until the desktop's one row (from 64rem): between, the menu's
+   six links at this size left the box beside them a sliver. */
 @media (min-width: 60rem) {
-  .masthead__inner { grid-template-columns: auto minmax(0, 30rem) 1fr; grid-template-areas: "brand search nav"; }
-  .masthead--home .masthead__inner { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand . nav"; }
   .masthead__nav { gap: var(--space-6); font-size: var(--text-lg); }
 }
 
@@ -432,7 +446,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   .search.is-searching .search__icon, .feed-search.is-searching::before { animation: none; }
 }
 .search--header input { padding-right: calc(var(--search-tools) + var(--search-header-button)); }
-.search--header input { height: 2.75rem; box-shadow: none; }
+.search--header input { height: var(--header-search-height); box-shadow: none; }
 .search--header .search__button { font-size: var(--text-sm); }
 .search--large input { height: 3.5rem; font-size: var(--text-lg); padding-right: 8rem; }
 .search--large .search__icon { left: var(--space-5); }
@@ -3121,7 +3135,9 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
    how far and how long it runs, and copies the box's own type. Over the box only while it is empty and not listening
    or searching, the box's own hint hidden under it, faded at its edges rather than cut through a letter. Only
    transform moves. */
-.hint-glide { position: absolute; z-index: 1; display: flex; align-items: center; overflow: hidden; pointer-events: none; white-space: nowrap; color: var(--color-ink-subtle); -webkit-mask-image: var(--fade-x); mask-image: var(--fade-x); }
+/* Its words on the line a box's own hint uses (normal, whatever the box's line-height says), so the two sit at the same
+   height to the pixel. */
+.hint-glide { position: absolute; z-index: 1; display: flex; align-items: center; overflow: hidden; pointer-events: none; white-space: nowrap; line-height: normal; color: var(--color-ink-subtle); -webkit-mask-image: var(--fade-x); mask-image: var(--fade-x); }
 .search--large .hint-glide, .feed-search .hint-glide { color: var(--color-ink-muted); }
 .hint-glide[hidden], input[type=search]:not(:placeholder-shown) ~ .hint-glide,
 .is-listening > .hint-glide, .is-searching > .hint-glide, .is-voicing > .hint-glide { display: none; }
@@ -3429,7 +3445,8 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
    fun ripraptor icons in some respect"). */
 .page--compact { padding-top: var(--space-3); }
 .cx-status { margin: 0 0 var(--space-3); font-size: var(--text-xs); color: var(--color-ink-subtle); }
-.cx-status .cx-checked__dot { display: inline-block; margin-right: var(--space-2); vertical-align: middle; }
+/* The dot's middle at the middle of the capitals and figures beside it, not on the line under them. */
+.cx-status .cx-checked__dot { display: inline-block; margin-right: var(--space-2); vertical-align: calc(var(--cap-middle) - var(--stock-dot) / 2); }
 .cx-hero--home .cx-status { margin: 0; }
 .cx-hero { display: grid; gap: var(--space-1); margin-bottom: var(--space-4); }
 .cx-hero__title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: var(--text-section); line-height: var(--leading-tight); letter-spacing: -0.01em; text-wrap: balance; }
@@ -3597,8 +3614,14 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
    changes them is inside the one query, and the row is hidden below it. */
 .masthead__more { display: none; }
 @media (min-width: 64rem) {
-  .masthead__inner { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand search nav" "more more more"; gap: 0 var(--space-6); padding-top: var(--space-3); padding-bottom: 0; }
-  .masthead--home .masthead__inner { grid-template-areas: "brand . nav" "more more more"; }
+  .masthead__inner { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand search nav" "under . ." "more more more"; gap: 0 var(--space-6); padding-top: var(--space-3); padding-bottom: 0; }
+  .masthead--home .masthead__inner { grid-template-areas: "brand . nav" "under . ." "more more more"; }
+  .masthead__search { margin-top: 0; }
+  /* The search box is the row's tallest part, so the logo sits in its middle: the dots and the slogan rise into the
+     room left under the logo, keeping their place just under it. */
+  .brand__under { margin-top: calc((var(--masthead-logo-wide) - var(--desk-search-height)) / 2); }
+  .masthead--home .brand__under { margin-top: 0; }
+  .brand__slogan:first-child { margin-top: var(--pulse-gap); }   /* a page with no refresh dots: a little air under the logo */
   .masthead__search { justify-self: center; width: 100%; max-width: var(--desk-search); }
   .masthead .search--header input { height: var(--desk-search-height); font-size: var(--text-base); border-radius: var(--radius); }
   .masthead__nav { align-items: center; gap: var(--space-2); font-size: var(--text-base); }
@@ -3635,20 +3658,9 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
    headline, its line, the tabs, the links under the sets and the deal cards' extra lines show only here. One raptor
    stays, on the deals' heading. The row of games above it is the way in (the owner, 26 Nov 2026, of the browse bar
    that sat here: "unnecessary duplication between the game navigation and the Browse Products dropdowns"). */
-.dt-intro__title, .dt-intro__lead, .dt-facts, .dt-tabs, .dt-more, .cx-deal__where, .cx-deal__delivered, .cx-deal__shop, .cx-deal__cta, .dt-panel--game { display: none; }
+.dt-tabs, .dt-more, .cx-deal__where, .cx-deal__delivered, .cx-deal__shop, .cx-deal__cta, .dt-panel--game { display: none; }
 .dt-panel--all[hidden] { display: block; }
 @media (min-width: 64rem) {
-  /* The hero is one section with one heading: the phone's parts hide and the desktop's take their places, the
-     headline on a line of its own, then its line with the live numbers beside it, or under it where they do not fit. */
-  .cx-hero--home { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-5); margin-bottom: var(--space-4); }
-  .cx-hero--home .cx-hero__phone, .cx-hero--home .cx-hero__lead, .cx-hero--home .cx-status { display: none; }
-  .cx-hero--home .cx-hero__title { flex: 1 0 100%; display: block; font-size: var(--text-page-title); line-height: var(--leading-tight); letter-spacing: -0.02em; }
-  .dt-intro__title { display: inline; }
-  .dt-intro__lead { display: block; margin: 0; font-size: var(--text-base); color: var(--color-ink-muted); }
-  .dt-facts { list-style: none; display: flex; align-items: baseline; gap: var(--space-5); margin: 0; padding: 0; font-size: var(--text-sm); color: var(--color-ink-muted); white-space: nowrap; }
-  .dt-facts__number { font-size: var(--text-lg); font-weight: var(--weight-price); color: var(--color-ink); font-variant-numeric: tabular-nums; }
-  .dt-facts__item--checked { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: var(--weight-strong); color: var(--color-price); }
-
   /* Today's deals as a grid: three cards to a row, four on a wider screen, two rows of them. */
   .cx-strip { margin-bottom: var(--space-5); padding: 0; border: 0; background: none; }
   .cx-strip__head { margin-bottom: var(--space-3); padding-right: 0; }

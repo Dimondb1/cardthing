@@ -15,6 +15,7 @@ from catalogue.testing import make_game, make_listing, make_product, make_retail
 from web import look
 
 from .tests import CopyStyleTests
+from content.registry import OWNERS_SLOGAN
 
 FIND = reverse("web:find")
 
@@ -147,7 +148,7 @@ class StepTests(FindCase):
                 self.assertNotIn("<button", html[html.index('<div class="find">'):html.index("</main>")])
                 self.assertNotIn("<form", html[html.index('<div class="find">'):html.index("</main>")])
                 text = re.sub(r"<[^>]*>", " ", re.sub(r"(?s)<(script|style|svg)\b.*?</\1>", " ", html))
-                self.assertNotIn("!", text)
+                self.assertNotIn("!", (text).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                 for phrase in CopyStyleTests.BANNED:
                     self.assertNotIn(phrase, html.lower())
                 self.assertIn("<style>@view-transition { navigation: auto; }</style>", html)

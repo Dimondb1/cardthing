@@ -17,6 +17,7 @@ from catalogue.testing import make_game, make_listing, make_product, make_retail
 from . import hubs
 from .templatetags.ripraptor import short_date
 from .tests import CopyStyleTests, PageTestCase
+from content.registry import OWNERS_SLOGAN
 
 LD_START = '<script type="application/ld+json">'
 
@@ -476,7 +477,7 @@ class HubCopyStyleTests(PageTestCase):
             for url in urls:
                 html = self.client.get(url).content.decode()
                 with self.subTest(url=url):
-                    self.assertNotIn("!", visible(html))
+                    self.assertNotIn("!", (visible(html)).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                     self.assertNotIn("!", title_of(html) + description_of(html))
                     for phrase in CopyStyleTests.BANNED:
                         self.assertNotIn(phrase, html.lower())

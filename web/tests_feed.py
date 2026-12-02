@@ -23,6 +23,7 @@ from content import service as copy
 from web import feed, listcache, look, pagecache, warming
 
 from .tests import CopyStyleTests
+from content.registry import OWNERS_SLOGAN
 
 HOME = reverse("web:home")
 CARD_START = (r'<li class="feed-card" data-game="([^"]+)" data-side="[a-z]+"( data-spare hidden)?>'
@@ -466,7 +467,7 @@ class HomeFeedTests(FeedCase):
             html = self.page(url)
             text = text_of(html)
             with self.subTest(url=url):
-                self.assertNotIn("!", text)
+                self.assertNotIn("!", (text).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                 for phrase in CopyStyleTests.BANNED:
                     self.assertNotIn(phrase, html.lower())
                 for mark in ("{#", "#}", "{%", "%}", "{{", "}}"):
@@ -837,7 +838,7 @@ class TypeTileTests(FeedCase):
             html = self.page(url, **params)
             text = text_of(html)
             with self.subTest(url=url):
-                self.assertNotIn("!", text)
+                self.assertNotIn("!", (text).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
                 for phrase in CopyStyleTests.BANNED:
                     self.assertNotIn(phrase, html.lower())
                 for mark in ("{#", "#}", "{%", "%}", "{{", "}}"):

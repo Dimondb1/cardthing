@@ -8174,9 +8174,15 @@ booster box, and "pokemon card tin" (about 2,400 UK searches a month) finding th
   product address first: 13 bundle and blister displays, 11 display sets and gift boxes and 4 tin displays move. The
   hourly retype (`set_types`) moves the ones already on the site; a type the owner set stays.
 - **Pack counts a display can trust.** A product whose name says it holds several tins, bundles, blisters or boxes
-  ("Mini Tin Display (10 Tins)", "Booster Bundle Display Box") takes no pack count from its shops, who give one unit's
-  ("2 packs, £114.98 each"), so no price a pack shows (`contents.UNITS_IN_NAME`; 30 live products). The owner's own
-  count (`Product.packs`) still shows.
+  takes no pack count from its shops, who give one unit's ("2 packs, £114.98 each"), so no price a pack shows. The
+  owner, the same day, of "Mega Evolution Ascended Heroes Mini Tins Assorted Display CDU 10" at "2 packs, £139.98
+  each": "hide the per-pack price on multi-tin displays unless the total pack count is verified". So a product holds
+  several when its name puts a display or CDU after a tin, counts tins ("6 tins", "8 pack mini tins"), says "set of
+  3" or "tin bundle", or is a display of bundles or blisters (`contents.holds_several`; 116 live products that day,
+  Commander deck and ETB sets of several among them); one tin "at random" from a display is one. Its count is only
+  the owner's total in Admin (`Product.packs`), and only when it is at least one pack for each unit the name counts
+  (`contents.verified_packs`, behind `Product.packs_inside`), so every page, card, Rip's facts and Rip's typical price
+  a pack follow it at once, before the hourly refresh clears the shops' figure.
 - **Titles that lead with the search**: "Pokémon booster boxes UK: compare delivered prices" for every game and kind
   (`meta.type.title`). Pokémon's tins are "card tins" in the heading, title, description, line and About
   (`type_pages.SEARCH_WORDS`), at the same address, `/games/pokemon/tins/`.

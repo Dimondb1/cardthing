@@ -85,13 +85,48 @@ UNITS = re.compile(NUMBER + r"\s*(?:x|×)\s*" + WORDS + r"{0,2}?(?:blisters?|tin
                    re.I)
 # A product whose own name says it holds several tins, bundles, blisters or boxes, each with packs of its own: "Ascended
 # Heroes ME2.5 Mini Tin Display (10 Tins)" was "2 packs, £114.98 each" and "White Flare Booster Bundle Display Box" "6
-# packs, £158.33 each" on 3 Dec 2026, a single tin's or bundle's count. Its shops' counts are a unit's: it gets none,
-# so no price a pack is shown for it. Shown with a count only where the owner gives one (Product.packs).
+# packs, £158.33 each" on 3 Dec 2026, a single tin's or bundle's count. The owner, the same day, of "Mega Evolution
+# Ascended Heroes Mini Tins Assorted Display CDU 10" at "2 packs, £139.98 each": "hide the per-pack price on multi-tin
+# displays unless the total pack count is verified". Its shops' counts are a unit's, so it takes none of theirs
+# (refresh_contents), and only the owner's own total counts (Product.packs_inside, holds_several). Any tin named with a
+# display or a counter display unit (CDU) after it, a counted number of tins ("6 tins", "8 pack mini tins"), a set of
+# several ("Mega Forces Tin Set of 3") and a tin bundle are several; one tin at random from an assorted display is one.
 UNITS_IN_NAME = re.compile(
     r"\b(?:mini\s+)?(?:tins?|bundles?|blisters?)(?:\s+mini)?\s+(?:sealed\s+)?display\b|"
+    r"\btins?\b.*\b(?:display|cdu)\b|"
     r"\bbuild\s*(?:&|and|\+)\s*battle\s+(?:box(?:es)?\s+)?display\b|"
     r"\(\s*\d{1,2}\s*(?:x\s*)?(?:mini\s+)?(?:tins|bundles|blisters|boxes)\s*\)|"
-    r"\b(?:display|case)\s+of\s+\d{1,2}\s+(?:mini\s+)?(?:tins|bundles|blisters|boxes)\b", re.I)
+    r"\b(?:display|case)\s+of\s+\d{1,2}\s+(?:mini\s+)?(?:tins|bundles|blisters|boxes)\b|"
+    r"\b\d{1,2}\s*(?:x\s*)?(?:pack\s+)?(?:mini\s+)?tins\b|\bset\s+of\s+(?:all\s+)?\d{1,2}\b|"
+    r"\b(?:mini\s+)?tins?\s+bundles?\b", re.I)
+# One of a display's tins, picked at random ("Mini Tins Assorted Display 30th Celebration 1 At Random"): one tin.
+ONE_OF_THEM = re.compile(r"\b(?:1|one)\s+(?:tin\s+)?at\s+random\b|\bsingle\s+(?:mini\s+)?tin\b", re.I)
+# How many units such a name counts ("(10 Tins)", "CDU 10", "Set of 5", "6 tins"), when it says.
+UNITS_COUNT = re.compile(r"\b(\d{1,2})\s*(?:x\s*)?(?:pack\s+)?(?:mini\s+)?(?:tins|bundles|blisters|boxes)\b|"
+                         r"\bcdu\s+(\d{1,2})\b|\bset\s+of\s+(?:all\s+)?(\d{1,2})\b", re.I)
+
+
+def holds_several(name):
+    """(True, how many units it names or None) when a product's own name says it holds several tins, bundles, blisters
+    or boxes (UNITS_IN_NAME), else (False, None)."""
+    name = name or ""
+    if not UNITS_IN_NAME.search(name) or ONE_OF_THEM.search(name):
+        return False, None
+    found = UNITS_COUNT.search(name)
+    units = int(next(group for group in found.groups() if group)) if found else None
+    return True, units if units and units >= 2 else None
+
+
+def verified_packs(name, owner_packs, shop_packs):
+    """The packs a product holds, as pages and Rip give it (Product.packs_inside): the owner's figure, else the one
+    its shops agree on. A product that holds several units (holds_several) has only the owner's, and only when it is
+    at least one pack a unit it names: its shops give one unit's."""
+    several, units = holds_several(name)
+    if not several:
+        return owner_packs or shop_packs
+    if owner_packs and (units is None or owner_packs >= units):
+        return owner_packs
+    return None
 # What a carton holds ("QTY: 12 per Carton", "Carton of 12 blisters"): the description is of the carton the product
 # ships in, or of a carton, so its counts are not the product's. The owner's screenshot of 28 Nov 2026 pictured 30th
 # Celebration by a carton labelled "2-PACK BLISTER ... QTY: 12 per Carton", beside "From £0.60 a pack".
@@ -303,7 +338,7 @@ def refresh_contents(dry_run=False):
         now = (agreed(packs for packs, _cards in given), agreed(cards for _packs, cards in given))
         if product.product_type in PACK_TYPES and not names_several_packs(product.name, now[0]):
             now = (None, now[1])
-        if UNITS_IN_NAME.search(product.name or ""):
+        if holds_several(product.name)[0]:
             now = (None, now[1])   # a display of tins or bundles: its shops count a unit's packs, not its own
         if (product.packs_found, product.cards_found) != now:
             product.packs_found, product.cards_found = now

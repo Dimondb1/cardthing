@@ -44,7 +44,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from catalogue import insights, judge, pricing
-from catalogue.contents import product_price_a_pack
+from catalogue.contents import product_price_a_pack, verified_packs
 from catalogue.models import (
     AMAZON, AskRipSettings, CardmarketMatch, ClaudeAsk, ClaudeJudge, DailyLowestPrice, Listing, Product, Retailer,
 )
@@ -538,8 +538,10 @@ def typical_price_a_pack(product):
             .exclude(product=product).exclude(sanity=Listing.Sanity.DOUBTFUL)
             .exclude(retailer__source_type__in=pricing.MARKETPLACES)
             .order_by().values("product_id").annotate(low=Min("delivered_price"))
-            .values_list("low", "product__packs", "product__packs_found"))
-    each = [low / (packs or found) for low, packs, found in rows if (packs or found or 0) > 1]
+            .values_list("low", "product__name", "product__packs", "product__packs_found"))
+    # A display of several tins counts only the owner's total (contents.verified_packs), as its page does.
+    counted = [(low, verified_packs(name, packs, found)) for low, name, packs, found in rows]
+    each = [low / packs for low, packs in counted if (packs or 0) > 1]
     if len(each) < TYPICAL_MIN:
         return None
     return Decimal(median(each)).quantize(Decimal("0.01")), len(each)

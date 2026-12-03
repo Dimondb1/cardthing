@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.urls import reverse
 
 from catalogue import fair_price, offers, pictures, pricing, popularity
-from catalogue.contents import cards_total, pack_price, price_a_card, product_pack_price
+from catalogue.contents import cards_total, pack_price, price_a_card, product_pack_price, verified_packs
 from catalogue.models import Listing, Product, ProductSet
 from catalogue.types import type_choices
 from content import service as copy
@@ -101,7 +101,7 @@ def set_rows(game=None):
     found = {}
     for (pk, set_id, kind, price, stocked, preordered, listed, owner_packs, shop_packs, image, image_url, name,
          low) in rows:
-        packs = owner_packs or shop_packs   # Product.packs_inside
+        packs = verified_packs(name, owner_packs, shop_packs)   # Product.packs_inside
         row = found.setdefault(set_id, {"products": 0, "in_stock": 0, "preorder": 0, "from": None, "from_preorder": None,
                                         "pack": None, "cover": None, "cover_rank": None})
         row["products"] += 1

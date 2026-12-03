@@ -466,8 +466,11 @@ class Product(models.Model):
 
     @property
     def packs_inside(self):
-        """How many packs it holds: the owner's figure, else the one the shops agree on, else None."""
-        return self.packs or self.packs_found
+        """How many packs it holds: the owner's figure, else the one the shops agree on, else None. A display of
+        several tins or bundles has only the owner's total (contents.verified_packs): its shops give one unit's."""
+        from .contents import verified_packs
+
+        return verified_packs(self.name, self.packs, self.packs_found)
 
     @property
     def cards_inside(self):

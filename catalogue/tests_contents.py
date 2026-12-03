@@ -139,6 +139,7 @@ class RefreshTests(TestCase):
         self.refresh()
         self.assertEqual(self.box.packs_found, 2)
 
+
     def test_shops_that_disagree_evenly_give_nothing(self):
         self.listing(self.shops[0], "36 booster packs")
         self.listing(self.shops[1], "30 booster packs")
@@ -428,3 +429,77 @@ class BelievableTests(TestCase):
                      .values_list("pk", "price_per_card"))
         self.assertAlmostEqual(found[self.carton.pk], 0.06)
 
+
+class SeveralUnitsTests(TestCase):
+    """A display of several tins shows a price a pack only from a total the owner gave. The owner, 3 Dec 2026, of "Mega
+    Evolution Ascended Heroes Mini Tins Assorted Display CDU 10" at "2 packs, £139.98 each" on the tins page: "hide the
+    per-pack price on multi-tin displays unless the total pack count is verified"."""
+
+    SEVERAL = (
+        ("Mega Evolution Ascended Heroes Mini Tins Assorted Display CDU 10", 10),
+        ("Ascended Heroes ME2.5 Mini Tin Display (10 Tins)", 10),
+        ("Mega Evolution - Ascended Heroes Mini Tin Sealed Display", None),
+        ("Lumiose City Mini Tins Assorted Display", None),
+        ("Scarlet & Violet Prismatic Evolutions 8 Tin Mini Display", None),
+        ("Celebrations Mini Tin Sealed Display (8 Tins)", 8),
+        ("Mega Forces Tin Set of 3", 3),
+        ("Scarlet & Violet 151 5 Pack Mini Tins Bundle (Electabuzz, Scyther, Magneton, Dragonite, Gengar)", 5),
+        ("Costco Prismatic Evolutions 8 Pack Mini Tins", 8),
+        ("Azure Legends Kyogre Dialga Xerneas Tin Bundle", None),
+        ("Bandai One Piece Card Game Mini Tin Pack Set Vol.3 Sealed Box 6 Tins", 6),
+        ("Tin Pack Set Vol.2 (TS02) Display Box", None),
+        ("White Flare Booster Bundle Display Box", None),
+        ("Final Fantasy Commander Deck Set of 4", 4),
+    )
+    ONE = ("Mini Tins Assorted Display 30th Celebration 1 At Random", "Ascended Heroes Mini Tin Pikachu",
+           "Mega Charizard X ex Tin", "Prismatic Evolutions Booster Bundle", "Surging Sparks Booster Box",
+           "Topps UCC Match Attax 2026/27 Booster Tins", "Ascended Heroes 2 Pack Mini Tin")
+
+    def test_names_that_hold_several_units_and_names_that_hold_one(self):
+        for name, units in self.SEVERAL:
+            with self.subTest(name=name):
+                self.assertEqual(contents.holds_several(name), (True, units))
+        for name in self.ONE:
+            with self.subTest(name=name):
+                self.assertEqual(contents.holds_several(name), (False, None))
+
+    def test_only_the_owners_total_counts_and_never_under_a_pack_a_unit(self):
+        display = "Mega Evolution Ascended Heroes Mini Tins Assorted Display CDU 10"
+        self.assertIsNone(contents.verified_packs(display, None, 2))       # a single tin's, from the shops
+        self.assertEqual(contents.verified_packs(display, 20, 2), 20)      # the owner's total
+        self.assertIsNone(contents.verified_packs(display, 2, None))       # fewer packs than the tins it names
+        self.assertEqual(contents.verified_packs("Lumiose City Mini Tins Assorted Display", 20, None), 20)
+        self.assertEqual(contents.verified_packs("Ascended Heroes Mini Tin Pikachu", None, 2), 2)
+
+    def test_the_tins_list_and_the_product_page_show_no_price_a_pack_until_the_owner_gives_the_total(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        game = make_game()
+        tin_set = make_set(game, name="Ascended Heroes", slug="ascended-heroes")
+        display = make_product(tin_set, name="Mega Evolution Ascended Heroes Mini Tins Assorted Display CDU 10",
+                               slug="ah-cdu-10", product_type="tin")
+        tin = make_product(tin_set, name="Ascended Heroes Mini Tin Pikachu", slug="ah-pikachu", product_type="tin")
+        shop = make_retailer("Harbour Games")
+        make_listing(display, shop, price="279.96")
+        make_listing(tin, shop, price="19.00")
+        # The shops' count is still kept, as it was before the hourly refresh: the page must not use it.
+        Product.objects.filter(pk__in=[display.pk, tin.pk]).update(packs_found=2)
+        from web.tests_compact import switch
+
+        for compact, single in ((False, "£9.50 a pack"), (True, "2 packs, £9.50 each")):   # both looks
+            with self.subTest(compact=compact):
+                cache.clear()
+                switch(on=compact)   # kept in the cache: set after clearing it
+                html = self.client.get("/games/pokemon/tins/").content.decode()
+                self.assertNotIn("£139.98", html)
+                self.assertIn(single, html)   # the single tin keeps its own
+        page = self.client.get(display.get_absolute_url()).content.decode()
+        self.assertNotIn("buybox__packs", page)
+        self.assertNotIn("£139.98", page)
+        # Once the owner gives the total, it shows.
+        Product.objects.filter(pk=display.pk).update(packs=20)
+        cache.clear()
+        page = self.client.get(display.get_absolute_url()).content.decode()
+        self.assertIn('<p class="buybox__packs">20 packs, £14.00 each', page)

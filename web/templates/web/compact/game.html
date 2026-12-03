@@ -27,7 +27,7 @@
 <section class="hub-answer" aria-labelledby="hub-answer-title">
   <h2 id="hub-answer-title" class="hub-answer__title">{% copy "browse.hub.answer.cheapest" game=game.display_short %}</h2>
   <ul class="hub-answer__list">
-    {% for pick in picks %}<li class="hub-answer__row"><span class="hub-answer__kind">{{ pick.label }}</span> <a class="hub-answer__product" href="{{ pick.listing.product.get_absolute_url }}">{{ pick.listing.product.name }}</a> <span class="hub-answer__offer"><strong class="hub-answer__price">{{ pick.listing.delivered_price|gbp }}</strong> {% copy "browse.hub.answer.price" shop=pick.listing.retailer.name %}</span> <span class="hub-answer__checked">{% copy "browse.hub.answer.checked" checked=pick.listing.last_checked|stamp %}</span></li>{% endfor %}
+    {% for pick, kind_url in pick_rows %}<li class="hub-answer__row">{% if kind_url %}<a class="hub-answer__kind" href="{{ kind_url }}">{{ pick.label }}</a>{% else %}<span class="hub-answer__kind">{{ pick.label }}</span>{% endif %} <a class="hub-answer__product" href="{{ pick.listing.product.get_absolute_url }}">{{ pick.listing.product.name }}</a> <span class="hub-answer__offer"><strong class="hub-answer__price">{{ pick.listing.delivered_price|gbp }}</strong> {% copy "browse.hub.answer.price" shop=pick.listing.retailer.name %}</span> <span class="hub-answer__checked">{% copy "browse.hub.answer.checked" checked=pick.listing.last_checked|stamp %}</span></li>{% endfor %}
   </ul>
   <p class="hub-answer__note">{% copy "browse.hub.answer.note" %}</p>
 </section>

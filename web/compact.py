@@ -402,7 +402,7 @@ def game_page(request, game, extra, answer):
     cheapest of each main kind in stock, the questions), its deals strip and every set. ``extra``: its meta.
     ``answer``: {"words", "stats", "facts", "crumbs", "page_url"} from the view, the figures the words quote. Its
     structured data names the products the page shows (ItemList) and gives the questions again (FAQPage)."""
-    from . import answers, hubs
+    from . import answers, hubs, type_pages
     from .views import ld_json, sports_filter
 
     sets = with_covers(game_sets(game))
@@ -423,6 +423,9 @@ def game_page(request, game, extra, answer):
         "sets": sets,
         "stock_line": answers.stock_line(words, game, stats, len(sets)),
         "picks": facts["picks"],
+        # Each kind named in the cheapest list links its own page (web/type_pages.py): a Search Console review, 3 Dec
+        # 2026, asked for the game's page to link the booster boxes and tins pages in words that say what they are.
+        "pick_rows": [(pick, type_pages.url_for(game, pick.kind)) for pick in facts["picks"]],
         "faq": faq,
         "structured_json": ld_json(structured),
         "all_url": all_url,

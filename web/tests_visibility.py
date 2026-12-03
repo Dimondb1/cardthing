@@ -213,7 +213,10 @@ class HubAboutTests(TestCase):
     def test_a_game_page_says_what_it_compares_and_its_numbers(self):
         html, about = self.about(self.game.get_absolute_url())
         self.assertIn(f'<h2 id="about-title" class="section-title">About {self.game.name}</h2>', about)
-        self.assertIn(f"RipRaptor compares UK prices for sealed {self.game.name} products: booster boxes and ETBs.", about)
+        # Each kind links its own page (a Search Console review, 3 Dec 2026: link them in words that say what they are).
+        self.assertIn(f'RipRaptor compares UK prices for sealed {self.game.name} products: '
+                      '<a href="/games/pokemon/booster-boxes/">booster boxes</a> and '
+                      '<a href="/games/pokemon/elite-trainer-boxes/">ETBs</a>.', about)
         self.assertIn("2 sealed products compared across 2 UK shops, 2 in stock now.", about)
         self.assertIn(f'Cheapest in stock: <a href="{self.etb.get_absolute_url()}">Surging Sparks Elite Trainer Box</a>, '
                       "£45.00 delivered at Tollgate TCG.", about)

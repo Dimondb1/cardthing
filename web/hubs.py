@@ -20,7 +20,7 @@ from django.utils.safestring import mark_safe
 
 from catalogue.models import Listing, Product, stale_cutoff
 from catalogue.pricing import MARKETPLACES
-from catalogue.types import plural_words
+from catalogue.types import DEFAULT as DEFAULT_TYPES, plural_words, type_choices
 
 # Search engines show about this many characters of a title before the site name, and of a description.
 TITLE_LIMIT = 60
@@ -233,7 +233,7 @@ def type_about(words, stats, game, kinds):
     if not stats.products:
         return ""
     first = words("browse.hub.about.type", game=game.name, types=kinds)
-    return mark_safe(f"{escape(tidy_stops(first))} {intro(words, stats)}")
+    return mark_safe(f"{escape(tidy_stops(first))} {intro(words, stats, kinds=kinds, game=game)}")
 
 
 # Set codes ----------------------------------------------------------------------------------------
@@ -483,16 +483,20 @@ def intro_gives_date(stats, date="", undated=False):
     return bool(stats.products and not stats.in_stock and (date or undated))
 
 
-def intro(words, stats, date="", undated=False, brief=False):
+def intro(words, stats, date="", undated=False, brief=False, kinds="", game=None):
     """The line under a hub's heading, as safe HTML, or "" for a hub with no products. The cheapest
     product in stock is a link to its page. ``date`` is the release date as shown, for a set still to come:
     while nothing is in stock its line gives the date and how many shops take pre-orders. ``undated`` is a
     set still to come with no date announced: while nothing is in stock its line ends saying so. ``brief``
     (a game page, thousands of products) says only how many products and shops while something is in stock:
-    the In stock tab counts the rest."""
+    the In stock tab counts the rest. ``kinds`` and ``game``, on a game's page of one kind, count them in the words
+    people search ("985 Pokémon booster boxes"), not as sealed products (a Search Console review, 3 Dec 2026)."""
     if not stats.products:
         return ""
-    products = words.count("browse.hub.products", stats.products)
+    if kinds and game is not None:
+        products = words.count("browse.hub.type_products", stats.products, game=game.display_short, types=kinds)
+    else:
+        products = words.count("browse.hub.products", stats.products)
     if date and not stats.in_stock:
         if stats.preorder_shops:
             return escape(words("browse.hub.upcoming", products=products, date=date,
@@ -535,9 +539,23 @@ def about(words, stats, game, product_set=None):
     if not stats.products:
         return ""
     if product_set is None:
-        types = words.types(game.slug, stats.all_types)[:4]
-        first = (words("browse.hub.about.game", game=game.name, types=words.join(types)) if types
-                 else words("browse.hub.about.game_plain", game=game.name))
+        present = set(stats.all_types or ())
+        order = [code for code, _label in [*type_choices(game.slug), *DEFAULT_TYPES]]
+        codes = [code for code in dict.fromkeys(order) if code in present and code != Product.Type.OTHER][:4]
+        if codes:
+            # Each kind links to its own page (web/type_pages.py), so the game's page names them in its own words (a
+            # Search Console review, 3 Dec 2026: link the kinds' pages from the game's, with words that say what
+            # they are). Each kind's words go in as a marker, so the sentence is escaped whole first.
+            from . import type_pages
+
+            markers = {f"\x00kind{n}\x00": (type_pages.url_for(game, code), type_pages.search_words(game.slug, code))
+                       for n, code in enumerate(codes)}
+            first = escape(tidy_stops(words("browse.hub.about.game", game=game.name, types=words.join(list(markers)))))
+            for marker, (url, kind) in markers.items():
+                shown = format_html('<a href="{}">{}</a>', url, kind) if url else escape(kind)
+                first = first.replace(escape(marker), shown)
+            return mark_safe(f"{first} {intro(words, stats)}")
+        first = words("browse.hub.about.game_plain", game=game.name)
     else:
         first = words("browse.hub.about.set", set=product_set.name, game=game.display_short)
     return mark_safe(f"{escape(tidy_stops(first))} {intro(words, stats)}")

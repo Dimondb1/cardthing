@@ -83,6 +83,15 @@ MULTIPLES = re.compile(NUMBER + r"\s*(?:x|×)\s*\d{1,2}\s*-?\s*(?:booster\s+)?pa
 UNITS = re.compile(NUMBER + r"\s*(?:x|×)\s*" + WORDS + r"{0,2}?(?:blisters?|tins?|bundles?)\b"
                    r"|\b(?:display|case|carton)\s+of\s+" + NUMBER + r"\s*" + WORDS + r"{0,2}?(?:blisters|tins|bundles)\b",
                    re.I)
+# A product whose own name says it holds several tins, bundles, blisters or boxes, each with packs of its own: "Ascended
+# Heroes ME2.5 Mini Tin Display (10 Tins)" was "2 packs, £114.98 each" and "White Flare Booster Bundle Display Box" "6
+# packs, £158.33 each" on 3 Dec 2026, a single tin's or bundle's count. Its shops' counts are a unit's: it gets none,
+# so no price a pack is shown for it. Shown with a count only where the owner gives one (Product.packs).
+UNITS_IN_NAME = re.compile(
+    r"\b(?:mini\s+)?(?:tins?|bundles?|blisters?)(?:\s+mini)?\s+(?:sealed\s+)?display\b|"
+    r"\bbuild\s*(?:&|and|\+)\s*battle\s+(?:box(?:es)?\s+)?display\b|"
+    r"\(\s*\d{1,2}\s*(?:x\s*)?(?:mini\s+)?(?:tins|bundles|blisters|boxes)\s*\)|"
+    r"\b(?:display|case)\s+of\s+\d{1,2}\s+(?:mini\s+)?(?:tins|bundles|blisters|boxes)\b", re.I)
 # What a carton holds ("QTY: 12 per Carton", "Carton of 12 blisters"): the description is of the carton the product
 # ships in, or of a carton, so its counts are not the product's. The owner's screenshot of 28 Nov 2026 pictured 30th
 # Celebration by a carton labelled "2-PACK BLISTER ... QTY: 12 per Carton", beside "From £0.60 a pack".
@@ -294,6 +303,8 @@ def refresh_contents(dry_run=False):
         now = (agreed(packs for packs, _cards in given), agreed(cards for _packs, cards in given))
         if product.product_type in PACK_TYPES and not names_several_packs(product.name, now[0]):
             now = (None, now[1])
+        if UNITS_IN_NAME.search(product.name or ""):
+            now = (None, now[1])   # a display of tins or bundles: its shops count a unit's packs, not its own
         if (product.packs_found, product.cards_found) != now:
             product.packs_found, product.cards_found = now
             changed.append(product)

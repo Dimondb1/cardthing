@@ -8154,7 +8154,7 @@ game under the heading as well as in the breadcrumb.
 position 70, because the list of one kind (`?type=`) named the game's page as its canonical address and no page was
 about the kind searched for. Each kind with products now has its own page: the game's page with the kind fixed
 (`views.game_page`, in whichever look the site wears), headed in the words people search ("Pokémon booster boxes",
-"Magic Commander decks"), titled "Cheapest {game} {types} UK: compare prices" while one is in stock (the short form
+"Magic Commander decks"), titled "{game} {types} UK: compare delivered prices" while one is in stock (the short form
 "{game} {types}: UK prices" past 60 characters; "{game} {types}: UK prices and pre-orders" with none in stock), with
 the line of live figures and the cheapest in stock linked, the game's sets that hold the kind, an About paragraph,
 breadcrumbs and an ItemList (wording in Site wording: `meta.type.*`, `browse.hub.about.type`). The address is the
@@ -8163,6 +8163,35 @@ same slug wins, since set pages are looked up first. A kind with no products ans
 page open these pages, and the game's `?type=` list still works and names the kind's page as its canonical address
 (not with a set chosen). Kinds with 3 products or more (`type_pages.PAGE_LEAST`) are in the sitemap and go to
 IndexNow with their game.
+
+**The Search Console review of 3 Dec 2026** (the owner: "do this recommended") found the Pokémon booster boxes page
+"Discovered, currently not indexed", its summary calling "CSGC Charizard Display Set Blind Box" at £20 the cheapest
+booster box, and "pokemon card tin" (about 2,400 UK searches a month) finding the tins page at about 15. What changed:
+
+- **The right products on the page.** A display named after another kind now holds that kind
+  (`classify.SETTLED_KINDS`): displays of bundles or blisters are bundles, displays of tins are tins, and Chinese
+  display sets, gift blind boxes, charm boxes and Build & Battle displays are collection boxes. Run over every live
+  product address first: 13 bundle and blister displays, 11 display sets and gift boxes and 4 tin displays move. The
+  hourly retype (`set_types`) moves the ones already on the site; a type the owner set stays.
+- **Pack counts a display can trust.** A product whose name says it holds several tins, bundles, blisters or boxes
+  ("Mini Tin Display (10 Tins)", "Booster Bundle Display Box") takes no pack count from its shops, who give one unit's
+  ("2 packs, £114.98 each"), so no price a pack shows (`contents.UNITS_IN_NAME`; 30 live products). The owner's own
+  count (`Product.packs`) still shows.
+- **Titles that lead with the search**: "Pokémon booster boxes UK: compare delivered prices" for every game and kind
+  (`meta.type.title`). Pokémon's tins are "card tins" in the heading, title, description, line and About
+  (`type_pages.SEARCH_WORDS`), at the same address, `/games/pokemon/tins/`.
+- **The line under the heading counts the kind**: "985 Pokémon booster boxes compared across 119 UK shops, 470 in
+  stock now", not "985 sealed products" (`browse.hub.type_products`).
+- **Links in words that say what they are.** On a game's page each kind in "Cheapest ... prices in stock now" links
+  its own page (and in the classic look each kind in the About paragraph does). A guide's "What is in the box" card
+  ends "Compare prices for Pokémon booster boxes", linking that page, Pokémon's where the card names no game
+  (`guides.box.compare`).
+
+Labels for full boxes, half boxes and languages were already there: a box's name says Half, its line says "18
+packs" or "36 packs", and a product in another language says which beside its shop. Not done from the review: a
+filter to split mini tins, tins and tin displays (a new part, which needs the owner's say; the names already say
+which), and the later items (Magic Play and Collector boxes, football cards, One Piece). Requesting indexing is the
+owner's, in Search Console's URL Inspection, once the update is live.
 
 Set codes are what searchers type ("eb05 booster box uk", "op18 booster
 box uk"), so titles carry them. A set whose code has letters and digits

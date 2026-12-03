@@ -387,9 +387,20 @@ DISPLAY_CATEGORIES = {"display", "displays", "booster display", "booster display
 # a shop's display of them is a tin, not the display: "Mini Tins Assorted Display 30th Celebration 1 At Random" was a
 # Booster box on the Pokémon page. A single pack blister is one pack and a promo, not a bundle of packs: "Pitch Black
 # Single Pack Blister (Slowpoke)" was a Booster bundle. The owner, 11 Nov 2026, asked for both to be fixed.
+#
+# A display named after another kind holds that kind, not booster packs: "Black Bolt Booster Bundle Display (10
+# Bundles)", "Paradox Rift SV4 Checklane Blister Display 12 Blisters", "Prismatic Evolutions 8 Tin Mini Display" and
+# "Delta Reign Build & Battle Display" were booster boxes on 3 Dec 2026. So were a Chinese display set, a figure on a
+# stand sold as a gift ("CSGC Charizard Display Set Blind Box" at £20, which the booster boxes page then called the
+# cheapest booster box in stock; "Chinese: Original Partner Display Set Charmander, Bulbasaur and Squirtle") and a
+# charm box: a Search Console review that day found the page unindexed and its summary naming the blind box. A
+# booster display numbered as a set ("A Lawless Time Booster Display Set 7") is still a booster box.
 SETTLED_KINDS = (
-    (re.compile(r"\bmini[\s-]*tins?\b", re.I), "tin"),
+    (re.compile(r"\bmini[\s-]*tins?\b|\btins?[\s-]+mini\b|\btins?\s+(?:sealed\s+)?display\b", re.I), "tin"),
     (re.compile(r"\b(?:single|one|1)[\s-]*(?:booster[\s-]*)?pack[\s-]*blisters?\b", re.I), "booster_pack"),
+    (re.compile(r"\b(?:bundles?|blisters?)\s+(?:sealed\s+)?display\b", re.I), "bundle"),
+    (re.compile(r"\bbuild\s*(?:&|and|\+)\s*battle\s+(?:box(?:es)?\s+)?display\b|(?<!booster )\bdisplay\s+set\b|"
+                r"\bgift\s+blind\s+box(?:es)?\b|\bcharm\s+box(?:es)?\b", re.I), "collection_box"),
 )
 
 

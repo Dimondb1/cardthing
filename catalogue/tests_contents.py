@@ -122,6 +122,23 @@ class RefreshTests(TestCase):
         self.assertEqual((self.box.packs_found, self.box.cards_found), (36, 10))
         self.assertEqual(self.refresh(), 0)   # written only when it changes
 
+    def test_a_display_of_tins_or_bundles_gets_no_count_from_a_single_units(self):
+        """A Search Console review, 3 Dec 2026: "Verify pack counts before showing a cost per pack". "Ascended Heroes
+        ME2.5 Mini Tin Display (10 Tins)" read "2 packs, £114.98 each", a single tin's count."""
+        for name in ("Ascended Heroes ME2.5 Mini Tin Display (10 Tins)", "White Flare Booster Bundle Display Box",
+                     "Scarlet & Violet Prismatic Evolutions 8 Tin Mini Display", "Delta Reign Build & Battle Display"):
+            with self.subTest(name=name):
+                Product.objects.filter(pk=self.box.pk).update(name=name, packs_found=2)
+                Listing.objects.filter(product=self.box).delete()
+                self.listing(self.shops[0], "Each tin contains 2 booster packs and a coin.")
+                self.listing(self.shops[1], "Contains 2 booster packs")
+                self.refresh()
+                self.assertIsNone(self.box.packs_found)
+        # A single mini tin keeps its count.
+        Product.objects.filter(pk=self.box.pk).update(name="Ascended Heroes Mini Tin Pikachu")
+        self.refresh()
+        self.assertEqual(self.box.packs_found, 2)
+
     def test_shops_that_disagree_evenly_give_nothing(self):
         self.listing(self.shops[0], "36 booster packs")
         self.listing(self.shops[1], "30 booster packs")

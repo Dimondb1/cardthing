@@ -1718,6 +1718,13 @@ ENTRIES = [
           "Starts the line under the heading of a game or set page with one product."),
     Entry("browse.hub.products.other", T, "Hub product count (more than one)", "{count} sealed products",
           "Starts the line under the heading of a game or set page.", placeholders=("count",)),
+    Entry("browse.hub.type_products.one", T, "Kind page product count (one)", "1 sealed {game} product",
+          "Starts the line under the heading of a game's page of one kind of product, such as Pokémon booster boxes, "
+          "when it has one product.", placeholders=("count", "game", "types")),
+    Entry("browse.hub.type_products.other", T, "Kind page product count (more than one)", "{count} {game} {types}",
+          "Starts the line under the heading of a game's page of one kind of product: \"985 Pokémon booster boxes\". "
+          "{types} is the kind in the words people search, so the line says what the page is about.",
+          placeholders=("count", "game", "types")),
     Entry("browse.hub.shops.one", T, "Hub shop count (one)", "1 UK shop",
           "In the line under the heading of a game or set page: shops listing any of its products."),
     Entry("browse.hub.shops.other", T, "Hub shop count (more than one)", "{count} UK shops",
@@ -5554,9 +5561,10 @@ ENTRIES = [
     ),
     Entry(
         "meta.type.title", T, "Game and kind page title",
-        "Cheapest {game} {types} UK: compare prices",
+        "{game} {types} UK: compare delivered prices",
         "Browser tab title for a game's page of one kind of product (/games/<game>/<kind>/) while a shop has one in "
-        "stock. {types} is the kind in the game's own words, such as booster boxes. The site name is added after it.",
+        "stock. {types} is the kind in the game's own words, such as booster boxes. The site name is added after it. "
+        "It leads with what people search (a Search Console review, 3 Dec 2026).",
         placeholders=("game", "types"),
     ),
     Entry(
@@ -6707,6 +6715,9 @@ ENTRIES = [
     Entry("guides.red", H, "Red flags heading", "Warning signs", "Over a list of warning signs, each with a cross."),
     Entry("guides.box", H, "What is in the box card heading", "What is in the box: {thing}",
           "Over a product type's explainer in a guide.", placeholders=("thing",)),
+    Entry("guides.box.compare", B, "What is in the box card link", "Compare prices for {kinds}",
+          "Under a product type's explainer in a guide: a link to the game's page of that kind, such as Pokémon "
+          "booster boxes.", placeholders=("kinds",)),
     Entry("guides.cards", H, "Price cards heading", "Live prices", "Over a guide's price cards."),
     Entry("guides.card.cheapest", T, "Price card cheapest", "Cheapest delivered today",
           "Over the price on a guide's price card."),

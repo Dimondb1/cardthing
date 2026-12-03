@@ -50,6 +50,7 @@
     <div class="guide-box">
       <h3 class="guide-box__title">{% copy "guides.box" thing=section.box.0 %}</h3>
       {% for line in section.box.1 %}<p>{{ line }}</p>{% endfor %}
+      {% if section.box.2 %}<p><a href="{{ section.box.2.0 }}">{% copy "guides.box.compare" kinds=section.box.2.1 %}</a></p>{% endif %}
     </div>
     {% endif %}
     {% if section.cards %}

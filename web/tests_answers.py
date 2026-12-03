@@ -19,7 +19,7 @@ from django.utils import timezone
 from catalogue.models import Listing, Product, Retailer
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from guides.models import Guide, not_reserved
-from web import answers
+from web import answers, type_pages
 
 from .tests_compact import section, switch
 
@@ -130,7 +130,9 @@ class GameAnswerTests(AnswersCase):
                     ("Booster bundle", self.bundle, "£50.48", "Kestrel Cards", self.bundle_best)]
         for row, (kind, product, price, shop, listing) in zip(rows, expected):
             with self.subTest(kind=kind):
-                self.assertIn(f'<span class="hub-answer__kind">{kind}</span>', row)
+                # The kind links its own page, in words that say what it is (a Search Console review, 3 Dec 2026).
+                self.assertIn(f'<a class="hub-answer__kind" href="{type_pages.url_for(self.pokemon, product.product_type)}">'
+                              f'{kind}</a>', row)
                 self.assertIn(f'<a class="hub-answer__product" href="{product.get_absolute_url()}">{product.name}</a>', row)
                 self.assertIn(f'<strong class="hub-answer__price">{price}</strong> delivered at {shop}', row)
                 self.assertIn(f"Checked {answers.stamp(listing.last_checked)}", row)
@@ -246,7 +248,7 @@ class GameAnswerTests(AnswersCase):
         html = self.page(magic.get_absolute_url())
         self.assertIn('<h1 class="visually-hidden">Magic: The Gathering sealed product prices in the UK</h1>', html)
         block = section(html, '<section class="hub-answer"', "</section>")
-        self.assertEqual(re.findall(r'<span class="hub-answer__kind">(.*?)</span>', block),
+        self.assertEqual(re.findall(r'<a class="hub-answer__kind" href="[^"]+">(.*?)</a>', block),
                          ["Play booster box", "Collector booster box", "Commander deck", "Bundle"])
         self.assertIn("Where is the cheapest place to buy Magic play booster boxes in the UK?", html)
 

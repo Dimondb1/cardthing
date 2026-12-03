@@ -19,7 +19,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from catalogue import insights
-from catalogue.models import Listing, Product, ProductAlias
+from catalogue.models import Game, Listing, Product, ProductAlias
 from catalogue.offers import buyable_prefetch
 from catalogue.pricing import MARKETPLACES
 from catalogue.search import apply_search
@@ -185,9 +185,13 @@ def rating_key(store):
 
 
 def box_card(request, section):
-    """(title, [sentences]) for a section's "What is in the box" card, from the product type's own explainer
-    (the one product pages show), or None."""
+    """(title, [sentences], link) for a section's "What is in the box" card, from the product type's own explainer
+    (the one product pages show), or None. ``link`` is (address, words) of the game's page of that kind
+    (web/type_pages.py), Pokémon's when the card names no game as its title does, or None when the game has none of
+    that kind: a Search Console review, 3 Dec 2026, asked for the buying guides to link those pages, in words that
+    say what they are."""
     from content.registry import REGISTRY
+    from web import type_pages
     from web.templatetags.ripraptor import info_keys
 
     if not section.box_type:
@@ -198,7 +202,12 @@ def box_card(request, section):
     lines = [line for line in lines if line]
     if not lines:
         return None
-    return type_label(game or "pokemon", section.box_type), lines
+    link = None
+    shown = section.box_game if section.box_game_id else Game.objects.filter(slug="pokemon").first()
+    if shown is not None and Product.objects.active().filter(game=shown, product_type=section.box_type).exists():
+        url = type_pages.url_for(shown, section.box_type)
+        link = (url, type_pages.heading(shown, section.box_type)) if url else None
+    return type_label(game or "pokemon", section.box_type), lines, link
 
 
 def shown_sections(request, guide):

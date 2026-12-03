@@ -39,7 +39,9 @@ class TypePageTests(TestCase):
 
     def test_the_page_is_about_the_kind_searched_for(self):
         html = self.page()
-        self.assertIn("<title>Cheapest Pokémon booster boxes UK: compare prices | RipRaptor</title>", html)
+        # Led by what people search (a Search Console review, 3 Dec 2026: "Pokémon Booster Boxes UK: Compare
+        # Delivered Prices").
+        self.assertIn("<title>Pokémon booster boxes UK: compare delivered prices | RipRaptor</title>", html)
         self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/booster-boxes/">', html)
         self.assertIn('<h1 class="browse-head__title">Pokémon booster boxes</h1>', html)
         description = re.search(r'<meta name="description" content="([^"]+)"', html).group(1)
@@ -60,6 +62,44 @@ class TypePageTests(TestCase):
         crumbs = next(block for block in blocks if block.get("@type") == "BreadcrumbList")
         self.assertEqual([item["name"] for item in crumbs["itemListElement"]], ["Pokémon", "Pokémon booster boxes"])
         self.assertTrue(any(block.get("@type") == "CollectionPage" for block in blocks))
+
+    def test_the_line_under_the_heading_counts_the_kind_in_the_words_people_search(self):
+        """The Search Console review, 3 Dec 2026: use the words people search naturally in the title, heading and
+        intro."""
+        html = self.page()
+        self.assertIn("3 Pokémon booster boxes compared across 2 UK shops, 3 in stock now.", html)
+        self.assertNotIn("3 sealed products compared", html)
+        # The About paragraph at the foot counts them the same way.
+        about = html[html.index("hub-about"):]
+        self.assertIn("3 Pokémon booster boxes compared across 2 UK shops", about)
+
+    def test_pokemon_tins_are_card_tins_on_their_page_and_the_address_stays(self):
+        """The review: "pokemon card tin" has about 2,400 UK searches a month and found the tins page at about 15."""
+        for n in range(3):
+            tin = make_product(self.set, name=f"Prismatic Evolutions Tin {n}", slug=f"pe-tin-{n}",
+                               product_type=Product.Type.TIN)
+            make_listing(tin, self.harbour, price="25.00")
+        self.assertEqual(type_pages.slug_for("pokemon", Product.Type.TIN), "tins")
+        html = self.page("/games/pokemon/tins/")
+        self.assertIn("<title>Pokémon card tins UK: compare delivered prices | RipRaptor</title>", html)
+        self.assertIn('<h1 class="browse-head__title">Pokémon card tins</h1>', html)
+        self.assertIn("3 Pokémon card tins compared across 1 UK shop", html)
+        self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/tins/">', html)
+        names = [item["name"] for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+                 for found in [json.loads(block)] for item in (found if isinstance(found, list) else [found])
+                 if item.get("@type") == "BreadcrumbList" for item in item["itemListElement"]]
+        self.assertEqual(names, ["Pokémon", "Pokémon card tins"])
+        # Another game's tins keep their plain words.
+        self.assertEqual(type_pages.search_words("one-piece", Product.Type.TIN), "tins")
+
+    def test_the_games_page_links_each_kind_it_names_to_the_kinds_page(self):
+        """The review: link the kinds' pages from the game's page, in words that say what they are."""
+        html = self.page(self.game.get_absolute_url())
+        about = html[html.index("hub-about"):]
+        about = about[:about.index("</p>")]
+        self.assertIn('<a href="/games/pokemon/booster-boxes/">booster boxes</a>', about)
+        self.assertIn('<a href="/games/pokemon/elite-trainer-boxes/">ETBs</a>', about)
+        self.assertNotIn("\x00", about)
 
     def test_the_games_list_of_one_kind_names_the_kinds_page_as_its_canonical_address(self):
         html = self.page(self.game.get_absolute_url(), type="booster_box")

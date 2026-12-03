@@ -1662,7 +1662,7 @@ def game_page(request, game, type_code=None):
         set_clear_url = set_link("")
     words = hubs.Words(text, request)
     if type_code:
-        kinds = type_pages.plural(game.slug, type_code)
+        kinds = type_pages.search_words(game.slug, type_code)
         heading = type_pages.heading(game, type_code)
         stats = hubs.HubStats() if pane else shared_for_game(
             f"stats/{game.pk}/{type_code}", lambda: hubs.hub_stats(game=game, product_type=type_code))
@@ -1671,7 +1671,7 @@ def game_page(request, game, type_code=None):
         page_url = canonical_url = request.build_absolute_uri(page_path)
         crumbs = breadcrumbs_json(request, [(game.name, game.get_absolute_url()), (heading, page_path)],
                                   page_url=page_url)
-        intro, about = hubs.intro(words, stats), hubs.type_about(words, stats, game, kinds)
+        intro, about = hubs.intro(words, stats, kinds=kinds, game=game), hubs.type_about(words, stats, game, kinds)
         base = Product.objects.for_lists().filter(game=game, product_type=type_code)
     else:
         heading = game.name

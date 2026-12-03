@@ -13,7 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogue.models import DailyPageView, Listing, Retailer
+from catalogue.models import DailyPageView, Listing, Product, Retailer
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from catalogue.tests_fair_price import record
 from inbox.models import Conversation
@@ -669,3 +669,28 @@ class ReturningReaderTests(PageCase):
     def test_the_terms_page_says_so(self):
         self.assertContains(self.client.get(reverse("web:terms")),
                             "read one of our guides or shown one of our pages")
+
+
+class BoxCardLinkTests(TestCase):
+    """A guide's "What is in the box" card links the game's page of that kind, in words that say what it is (a Search
+    Console review, 3 Dec 2026: link the booster boxes and tins pages from the buying guides)."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.game = make_game()
+        box = make_product(make_set(self.game), name="Prismatic Evolutions Booster Box", slug="pe-box",
+                           product_type=Product.Type.BOOSTER_BOX)
+        make_listing(box, make_retailer("Harbour Games"), price="150.00")
+        self.guide = make_guide()
+
+    def test_the_box_card_links_the_kinds_page(self):
+        add_section(self.guide, question="What is a booster box?", box_type="booster_box", states_facts=False)
+        html = self.client.get(self.guide.get_absolute_url()).content.decode()
+        self.assertIn('<a href="/games/pokemon/booster-boxes/">Compare prices for Pokémon booster boxes</a>', html)
+
+    def test_a_kind_the_game_has_none_of_has_no_link(self):
+        add_section(self.guide, question="What is a tin?", box_type="tin", states_facts=False)
+        html = self.client.get(self.guide.get_absolute_url()).content.decode()
+        self.assertIn("What is in the box", html)
+        self.assertNotIn("Compare prices for", html)

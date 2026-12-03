@@ -22,6 +22,11 @@ from django.utils.text import slugify
 from catalogue import types
 from catalogue.models import Product, ProductSet
 
+# The words a kind's page is headed and titled with, where people search with others than its address's plural. A
+# Search Console review, 3 Dec 2026: "pokemon card tin" (about 2,400 UK searches a month) and "pokemon card tins" were
+# finding the tins page at about 15 and 8, from a handful of impressions. The address keeps the plural
+# (/games/pokemon/tins/): changing it would change the site's addresses.
+SEARCH_WORDS = {("pokemon", "tins"): "card tins"}
 # A kind with fewer products than this has its page, but it is not offered to search engines in the sitemap.
 PAGE_LEAST = 3
 # Where a plural is a short form people also spell out, the address spells it out.
@@ -59,9 +64,16 @@ def url_for(game, code):
     return reverse("web:set", args=[game.slug, slug]) if slug else ""
 
 
+def search_words(game_slug, code):
+    """The kind as the page heads, titles and describes it (SEARCH_WORDS), else its plural: "card tins" for Pokémon's
+    tins, "booster boxes"."""
+    words = plural(game_slug, code)
+    return SEARCH_WORDS.get((game_slug, words), words)
+
+
 def heading(game, code):
-    """The page's heading as people search it: "Digimon booster boxes"."""
-    return f"{game.display_short} {plural(game.slug, code)}"
+    """The page's heading as people search it: "Digimon booster boxes", "Pokémon card tins"."""
+    return f"{game.display_short} {search_words(game.slug, code)}"
 
 
 def sitemap_pages():

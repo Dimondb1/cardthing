@@ -1227,6 +1227,35 @@ class SettledKindTests(TestCase):
         self.assertIsNone(plain_type("Pitch Black Single Pack Blister (Slowpoke)", "booster_pack"))
         self.assertEqual(find_type("Pitch Black 3 Pack Blister (Binacle)"), "bundle")
 
+    def test_a_display_named_after_another_kind_holds_that_kind_not_booster_packs(self):
+        """A Search Console review, 3 Dec 2026, found the Pokémon booster boxes page unindexed and its summary calling
+        "CSGC Charizard Display Set Blind Box" at £20 the cheapest booster box. These were booster boxes that day."""
+        from .classify import plain_type
+
+        for title, kind in (
+            ("CSGC Charizard Display Set Blind Box", "collection_box"),
+            ("Charizard Simplified Chinese Display Set Gift Blind Box (csMC)", "collection_box"),
+            ("Chinese: Original Partner Display Set Charmander, Bulbasaur and Squirtle (Charmander)", "collection_box"),
+            ("Simplified Chinese Pokemon: Terastal Grand Gathering Display Charm Box", "collection_box"),
+            ("Delta Reign Build & Battle Display Double Sleeved", "collection_box"),
+            ("Black Bolt Booster Bundle Display (10 Bundles)", "bundle"),
+            ("White Flare Booster Bundle Display Box", "bundle"),
+            ("Paradox Rift SV4 Checklane Blister Display 12 Blisters", "bundle"),
+            ("Scarlet & Violet Prismatic Evolutions 8 Tin Mini Display", "tin"),
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(classify(f"Pokemon {title}", price=Decimal("30")).product_type, kind)
+                self.assertEqual(plain_type(title, "booster_box"), kind)
+        # Booster boxes, a booster display numbered as a set, and a Build & Battle box keep theirs.
+        for title, kind in (("Surging Sparks Booster Box", "booster_box"), ("Delta Reign Half Booster Box", "booster_box"),
+                            ("Destined Rivals Booster Display Box", "booster_box"),
+                            ("Paradox Veil csv6 C Simplified Chinese Slim Booster Box", "booster_box"),
+                            ("A Lawless Time Booster Display Set 7 (24)", "booster_box"),
+                            ("Delta Reign Build & Battle Box", "collection_box"),
+                            ("Electric Plush Blind Box Tin", "tin")):
+            with self.subTest(title=title):
+                self.assertEqual(classify(f"Pokemon {title}", price=Decimal("30")).product_type, kind)
+
     def test_the_ones_already_on_the_site_are_retyped_at_the_next_update(self):
         from io import StringIO
 
@@ -1240,6 +1269,11 @@ class SettledKindTests(TestCase):
                            product_type="booster_box")
         blister = make_product(pset, name="Pitch Black Single Pack Blister (Slowpoke)", slug="slowpoke-blister",
                                product_type="bundle")
+        blind = make_product(pset, name="CSGC Charizard Display Set Blind Box", slug="csgc-blind", product_type="booster_box")
+        bundles = make_product(pset, name="Black Bolt Booster Bundle Display (10 Bundles)", slug="bb-display",
+                               product_type="booster_box")
         call_command("set_types", stdout=StringIO())
         self.assertEqual(Product.objects.get(pk=tin.pk).product_type, "tin")
         self.assertEqual(Product.objects.get(pk=blister.pk).product_type, "booster_pack")
+        self.assertEqual(Product.objects.get(pk=blind.pk).product_type, "collection_box")
+        self.assertEqual(Product.objects.get(pk=bundles.pk).product_type, "bundle")

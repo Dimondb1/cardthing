@@ -9,7 +9,9 @@ Cron runs `manage.py read_card_prices` every five minutes, on its own lock, and 
   whenever Read card prices now was tapped since the last read began;
 * the pictures alone: each hour while some still wait to be fetched, PICTURE_TRIES times after each read of the
   prices at most, and at once where they were never looked for, or last looked for in an older way
-  (card_pictures.VERSION). Chase cards kept before each said which printing it is have the prices read first;
+  (card_pictures.VERSION). Chase cards kept before each said which printing it is, or before each carried
+  Cardmarket's number for it, have the prices read first. Pokémon's pictures first (card_pictures), then the other
+  games', each from its own source (card_sources), all within the one run's time;
 * a read of the prices that began and never ended (the server restarted, cron's timeout) is begun again an hour on.
 
 Stop (CrawlerSettings.cards_stop_at) ends a run between games, sets and pictures, and nothing more is read on its own
@@ -29,7 +31,7 @@ from datetime import time as day_time
 
 from django.utils import timezone
 
-from . import card_pictures, cardmarket
+from . import card_pictures, card_sources, cardmarket
 from .models import CrawlerSettings, WorkerState
 
 logger = logging.getLogger(__name__)
@@ -70,7 +72,8 @@ def due(controls, state, now):
     last = moment(pictures.get("at"))
     if last is None or pictures.get("v") != card_pictures.VERSION:
         return False, True   # never looked for, or not in the way they are found now
-    more = (pictures.get("waiting") or 0) > 0 and (pictures.get("tries") or 0) < PICTURE_TRIES
+    waiting = (pictures.get("waiting") or 0) + ((pictures.get("others") or {}).get("waiting") or 0)
+    more = waiting > 0 and (pictures.get("tries") or 0) < PICTURE_TRIES
     return False, more and now - last >= PICTURES_EVERY
 
 
@@ -87,18 +90,22 @@ def prices_note(rate, done, errors):
     return " ".join([note, *(f"Not read: {error}." for error in errors[:2])])
 
 
-def run(now=None, clock=None, force=False, prices=None, pictures=None):
+def run(now=None, clock=None, force=False, prices=None, pictures=None, others=None):
     """Read what is due (everything with ``force``) and note it on WorkerState. Returns the lines to print: none when
-    nothing was due. The caller holds cron's lock, so no other run is going."""
+    nothing was due. The caller holds cron's lock, so no other run is going. ``pictures`` are Pokémon's
+    (card_pictures.run) and ``others`` the other games' (card_sources.run), which follow them in the same run."""
     clock = clock or timezone.now
     now = now or clock()
     prices = prices or cardmarket.run
     pictures = pictures or card_pictures.run
+    others = others or card_sources.run
     controls = CrawlerSettings.current()
     state = WorkerState.load()
     want_prices, want_pictures = (True, True) if force else due(controls, state, now)
-    if want_pictures and not want_prices and card_pictures.unplaced():
-        want_prices = True   # the chase cards do not say which printing each is yet: the prices first, which do
+    if want_pictures and not want_prices and (card_pictures.unplaced() or card_sources.needs_ids()):
+        # The chase cards do not say which printing each is yet, or Cardmarket's number for it: the prices first,
+        # which do.
+        want_prices = True
     if state.cards_since is not None and not (want_prices or want_pictures):
         # A run that died left its mark (we hold the lock, so none is going): cleared, and due() reads the prices
         # again an hour after they began.
@@ -129,6 +136,14 @@ def run(now=None, clock=None, force=False, prices=None, pictures=None):
                 "tries": 1 if want_prices else (before.get("tries") or 0) + 1, "error": found.said[:300],
             }
             lines.append(found.line())
+            if not stop():
+                # The other games', each from its own source, in what is left of the run's time.
+                rest = others(now=now, stop=stop, until=now + RUN_LIMIT, clock=clock)
+                fields["cards_pictures"]["others"] = {
+                    "saved": sum(done.saved for done in rest), "waiting": sum(done.waiting for done in rest),
+                    "said": next((done.said for done in rest if done.said), "")[:300],
+                }
+                lines.extend(done.line() for done in rest)
     except Exception as exc:  # noqa: BLE001 - said on Crawler settings; the next run goes on from what was saved
         logger.exception("The card prices read failed")
         fields["cards_note"] = f"It ended with an error ({exc.__class__.__name__}: {exc})."[:500]

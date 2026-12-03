@@ -291,10 +291,24 @@ class PictureTests(PictureCase):
         self.assertEqual(row.cards[0]["name"], "Zekrom ex")
         row.cards[0].update(picture="cards/zsv10pt5-172.webp", number="172", rarity="Black White Rare")
         row.save()
+        row.cards[1]["sought"] = "1:2026-12-02"   # looked for and not found (card_sources): kept too, not asked again
+        row.save()
         cardmarket.import_game(game, files())   # the next morning's read
         again = CardmarketTopCards.objects.get(pk=BLACK_BOLT).cards
         self.assertEqual((again[0]["picture"], again[0]["number"]), ("cards/zsv10pt5-172.webp", "172"))
         self.assertNotIn("picture", again[1])
+        self.assertEqual(again[1]["sought"], "1:2026-12-02")
+        # Each card carries Cardmarket's own number for its printing. When another printing of the name becomes the
+        # dearest, what was found was found for the other card: it is not kept, and is looked for afresh.
+        self.assertEqual(again[0]["id"], 200)
+        row = CardmarketTopCards.objects.get(pk=BLACK_BOLT)
+        row.cards[0]["id"] = 199
+        row.save()
+        cardmarket.import_game(game, files())
+        changed = CardmarketTopCards.objects.get(pk=BLACK_BOLT).cards[0]
+        self.assertEqual(changed["id"], 200)
+        self.assertNotIn("picture", changed)
+        self.assertNotIn("number", changed)
 
     def test_the_printing_cardmarket_prices_is_the_one_pictured(self):
         # Surging Sparks' four Pikachu ex, as the data has them. On Cardmarket, 2 Dec 2026, they sold for 3.81, 21.10,

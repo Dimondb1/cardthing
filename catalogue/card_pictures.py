@@ -1,6 +1,7 @@
 """
 Pictures for the chase cards of Pokémon sets (the owner, 2 Dec 2026: "I want them there card images that can swiped
-through like a deck"; he chose the free Pokémon TCG API from three sources).
+through like a deck"; he chose the free Pokémon TCG API from three sources). The other games' are found by
+catalogue/card_sources.py, each from a source of its own, and saved by save_picture here.
 
 The chase cards and their prices stay Cardmarket's (catalogue/cardmarket.py top_cards: each card named once, at its
 dearest printing, with which printing of that name it is). This only finds each card's picture.
@@ -50,7 +51,7 @@ from .models import CardmarketTopCards, PokemonCardSet, ProductSet
 
 logger = logging.getLogger(__name__)
 
-VERSION = 3                         # of how pictures are found: a change looks for them all again (card_prices.due)
+VERSION = 4                         # of how pictures are found: a change looks for them all again (card_prices.due)
 DATA = "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master"
 SETS_URL = f"{DATA}/sets/en.json"
 CARDS_URL = DATA + "/cards/en/{set_id}.json"

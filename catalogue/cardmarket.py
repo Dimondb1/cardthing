@@ -50,6 +50,7 @@ ENTRY = re.compile(rb'\{"idProduct":(\d+),[^{}]*\}')
 SINGLES_URL = "https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_{id}.json"
 CARD = re.compile(rb"\{[^{}]*\}")
 TOP_CARDS = 10            # cards kept for each set, the most valuable first
+KEPT_KEYS = ("picture", "number", "rarity", "english", "sought")   # what is found for a card, kept from read to read
 MIN_SINGLES = 40          # fewer single cards is not a set of its own (a promo bucket, a code card list): no top cards
 MATCH_SHARE = 0.6         # the share of the votes a Cardmarket set needs to be taken as one of our sets
 NAME_VOTES = 2            # and, found by name alone, at least this many sealed products
@@ -286,9 +287,9 @@ def top_cards(game, guide, day, read=fetch):
         found = best.setdefault(expansion, {})
         if name and price > found.get(name, (Decimal(0), 0))[0]:
             found[name] = (price, pk)
-    # A card keeps the picture found for it (catalogue/card_pictures.py) from one day's read to the next.
-    pictured = {row.pk: {card.get("name"): {key: card[key] for key in ("picture", "number", "rarity", "english")
-                                             if card.get(key)}
+    # A card keeps the picture found for it (catalogue/card_pictures.py, card_sources.py), or the note that none was
+    # ("sought"), from one day's read to the next, while its dearest printing is the one it was found for.
+    pictured = {row.pk: {card.get("name"): (card.get("id"), {key: card[key] for key in KEPT_KEYS if card.get(key)})
                          for card in row.cards or []}
                 for row in CardmarketTopCards.objects.filter(game=game, pk__in=list(best))}
     rows = []
@@ -300,8 +301,10 @@ def top_cards(game, guide, day, read=fetch):
         kept_cards = []
         for name, (price, pk) in top:
             same = printings[(expansion, name)]
-            kept_cards.append({"name": name[:120], "trend": str(price), "nth": same.index(pk) + 1, "of": len(same),
-                               **pictures.get(name[:120], {})})
+            was, kept = pictures.get(name[:120], (None, {}))
+            # "id": Cardmarket's own number for the printing, which a source that knows it finds the exact card by.
+            kept_cards.append({"name": name[:120], "trend": str(price), "id": pk, "nth": same.index(pk) + 1,
+                               "of": len(same), **(kept if was in (None, pk) else {})})
         rows.append(CardmarketTopCards(expansion_id=expansion, game=game, day=day, singles=sizes[expansion],
                                        cards=kept_cards))
     CardmarketTopCards.objects.bulk_create(rows, batch_size=200, update_conflicts=True, unique_fields=["expansion_id"],

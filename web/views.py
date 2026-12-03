@@ -3422,16 +3422,22 @@ def top_cards_context(product=None, product_set=None):
     deck}, from ``product`` (its own Cardmarket set, else its
     set's English one; a Korean product the Japanese set's cards with no prices, cardmarket.chase_cards_for) or
     ``product_set``. Two or three queries."""
-    from catalogue import cardmarket
+    from catalogue import card_sources, cardmarket
 
     priced = True
     if product is not None:
         cards, row, priced = cardmarket.chase_cards_for(product)
     else:
         cards, row = cardmarket.top_cards_for_set(product_set)
+    # Where a card's picture is its English printing: a Pokémon card is marked so (card_pictures), and the other
+    # games' sources hold English printings only (card_sources), so every picture of their products in another
+    # language is one.
+    english = any(card["english"] for card in cards) or bool(
+        product is not None and product.language and product.game.slug in card_sources.GAMES
+        and any(card["picture"] for card in cards))
     # The line under them: no prices for a Korean product's; where a card's picture is its English printing, said so.
     note = ("product.top_cards.note_unpriced" if not priced else
-            "product.top_cards.note_english" if any(card["english"] for card in cards) else "product.top_cards.note")
+            "product.top_cards.note_english" if english else "product.top_cards.note")
     return {"top_cards": cards, "top_cards_day": row.day if row is not None and cards else None,
             "top_cards_priced": priced, "top_cards_note": note,
             # The deck beside a product's name holds only the cards with a picture, so a card never opens blank, and

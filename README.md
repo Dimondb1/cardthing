@@ -6229,7 +6229,8 @@ they expand and tap gain it makes them small".
   free Pokémon TCG API project, which the owner chose from three sources.
   The API closes on 1 March 2027 (it points to Scrydex, paid, from $29 a
   month), so a paid source is to be decided before then; pictures already
-  saved keep working.
+  saved keep working. The other games' are under Pictures for the other
+  games, below.
 - **Only cards with a picture are in the deck**, and a set with none has no
   deck (the owner, 3 Dec 2026, of a Digimon card that opened as a name on a
   plain card, chose "Hide the deck, keep the list"). The Chase cards row in
@@ -6275,6 +6276,82 @@ they expand and tap gain it makes them small".
   Cardmarket read to the next. A set's cards are read once, and weekly
   while the set is under 60 days old.
 
+### Pictures for the other games
+
+The owner, 3 Dec 2026, of a Digimon card that opened as a name on a plain
+card: "Need to know how many blanks we have and then work out how can fill
+them". Every game but Pokémon was blank: up to about 5,800 cards, ten a set
+for the 580 or so sets the other games' pages listed that day. Shown what
+each game could have, free and paid, he chose the free sources and asked
+"could we scrape the rest".
+
+`catalogue/card_sources.py` finds each card's picture from one source a
+game. Each was asked by hand that day, with a plain request that says who is
+asking, and answered. The share found is from a trial on two real sets a
+game (20 chase cards), each picture looked at:
+
+| Game | Source | Found by | In the trial |
+| --- | --- | --- | --- |
+| Magic: The Gathering | Scryfall's API | Cardmarket's own number for the printing | 20 of 20 |
+| Yu-Gi-Oh! | YGOPRODeck's API | the card's name | 19 of 20 |
+| One Piece | the OPTCG API, then the publisher's card list | the code in the name ("OP17-079") | 13 of 20 before the publisher's list was added for the newest set |
+| Digimon | the publisher's card list (world.digimoncard.com) | the code in the name ("BT27-018") | 20 of 20 |
+| Dragon Ball | the publisher's card list, Fusion World only | the code in the name ("FB10-031") | 10 of 10 in the Fusion World set |
+| Disney Lorcana | LorcanaJSON's file of every card | name, in the set holding the list's names | 20 of 20 |
+| Star Wars: Unlimited | SWU-DB's API | name and subtitle, the same way | 20 of 20 |
+| Riftbound | Riftcodex's API | name, the same way | 9 or 10 of 10 in sets it has |
+
+Flesh and Blood has no source yet: its game page listed no sets that day.
+Crawler settings' count of blank cards shows whether it has any.
+
+- **What "scrape the rest" came to.** Digimon, Dragon Ball Fusion World and
+  One Piece's newest set have no free API with pictures we may fetch, so
+  their pictures are the publishers' own picture files, one request a card,
+  once, a second apart, at most 120 or 150 a run. Those files are served to
+  anyone, with no check for automated visitors and no robots file against
+  it. No page is read and nothing is got round: the Digimon fan site that
+  has an API (digimoncard.io) keeps its pictures behind such a check, so it
+  is not used.
+- **The "SAMPLE" mark.** The publishers' files for Digimon and One Piece
+  carry the word SAMPLE across the card. It is left as it is.
+- **What stays blank.** Dragon Ball Masters cards (Cardmarket's names for
+  them carry no code, and no free source knows them by name); cards whose
+  name has no code in One Piece and Digimon (tokens, Don cards); a set the
+  source does not have yet (Riftbound's newest on the day). A card not
+  found is marked `"sought"` and asked about again after seven days
+  (`AGAIN_AFTER`), so new sets fill in as the sources add them.
+- **Which printing.** Magic's is exact: each chase card now carries
+  Cardmarket's number for its dearest printing (`"id"`, kept by
+  `cardmarket.top_cards`), which Scryfall knows cards by. Elsewhere the
+  card's place among Cardmarket's printings of the name (`"nth"`) picks the
+  same place among the source's: the second of two is the alternate art
+  (`OP17-079_p1`, `BT27-016_P1`), and the plain card stands in where that
+  file is not there. A card keeps its picture from one day's read to the
+  next only while its dearest printing is the one the picture was found
+  for.
+- **Only the source's own picture host** is fetched from (`hosts` on each
+  source), over https: an address comes from outside.
+- **Kindness to the sources.** A pause after every answer (0.12 to 1
+  second), a cap on new pictures a run (`most`: 700 for Magic and
+  Yu-Gi-Oh!, 150 for One Piece, 120 for the others), the newest sets first,
+  each picture fetched once and served from here. A source that refuses us
+  (429, 403) or cannot be read four times running is left alone for the
+  rest of the run and its cards wait for the next.
+- **Order in a run**: the small games first (minutes), then Magic and
+  Yu-Gi-Oh!, which take the rest of the run and the runs after it. The
+  cards fill over the day's hourly runs (nine a day at most): Digimon's 690
+  or so take about six of them, Magic's and Yu-Gi-Oh!'s three or four.
+- **Size**: about 45 KB a card for both sizes, about 260 MB if every card
+  were found.
+- **Taking a game's pictures down** (a publisher or a source asks): each
+  game's files begin with its own letters (`lor-`, `swu-`, `rb-`, `op-`,
+  `dgm-`, `dbs-`, `mtg-`, `ygo-`). Take its source out of
+  `card_sources.SOURCES` and delete those files from `media/cards/`; its
+  cards go back to a name and a price in the list, with no deck.
+- **Paid sources looked at and not taken**: API TCG ($19 a month, 21
+  games, no published terms), Scrydex ($29 a month, 5 of the 10 games).
+  Either would need the owner's say first.
+
 ### Chase cards in other languages
 
 The owner, 2 Dec 2026, of a Korean 151 pack with no chase cards: "Does it
@@ -6315,6 +6392,9 @@ not do it for Korean cards then?"
   name. To find it every English set's cards are read once (177 files,
   a few seconds), then only new sets weekly. Such a card keeps no number
   or rarity, which would be the English card's.
+- **The other games**: every source above holds English printings, so a
+  product of theirs in another language shows the same line under its
+  chase cards wherever a card has a picture (`top_cards_context`).
 
 The wording is `product.top_cards.note_english` and
 `product.top_cards.note_unpriced`.
@@ -6329,12 +6409,14 @@ otherwise:
 - **the prices, then the pictures**: each morning from 6:44 while **Read
   card prices every morning** is on (Crawler settings, Card prices), and
   within five minutes of **Read card prices now**, whether the morning
-  read is on or not;
-- **the pictures alone**: each hour while some are still waiting, and at
-  once where they were never looked for or last looked for in an older way
-  (`card_pictures.VERSION`), so an update that changes how they are found
-  fills them within five minutes. Chase cards kept before each said which
-  printing it is have the prices read first;
+  read is on or not. Pokémon's pictures first, then the other games'
+  (`card_sources.run`), all within the one run's 35 minutes;
+- **the pictures alone**: each hour while some are still waiting, in any
+  game, and at once where they were never looked for or last looked for in
+  an older way (`card_pictures.VERSION`), so an update that changes how
+  they are found fills them within five minutes. Chase cards kept before
+  each said which printing it is, or before each carried Cardmarket's
+  number for it, have the prices read first;
 - a read of the prices that died part way (the server restarted) is begun
   again an hour on, never every five minutes.
 
@@ -6346,16 +6428,17 @@ Crawler settings shows whether it is reading, what the last read of the
 prices did ("10 games read, 9,120 sealed prices, chase cards for 214
 sets."), and how the pictures stand ("412 of 472 Pokémon chase cards have
 one. 37 are still to fetch, tried again each hour. 23 have none at the
-source.", with what the API last said). Under that it counts **every
+source.", with what the API last said), then the other games' ("The other
+games' pictures: 1,240 saved in the last run, 3,100 still to fetch.", with
+what a source said where one would not answer). Under that it counts **every
 game's chase cards, pictured and blank** (the owner, 3 Dec 2026, of a
 Digimon card opened blank: "Need to know how many blanks we have"): "Every
 game: 3,410 chase cards in 341 sets. 1,020 have a picture and 2,390 are
 blank." and "Blank, by game: Yu-Gi-Oh! 980 of 980; Magic: The Gathering
 860 of 860; ...", the game with the most blanks first
 (`card_pictures.standing`, one query; a card counts as pictured when its
-file is on the server, as a page would show it). Only Pokémon has a source
-of pictures so far, so every other game's cards are blank until one is
-added.
+file is on the server, as a page would show it). That count is how to see
+the other games filling in after an update.
 
 `python manage.py read_card_prices --now` reads everything at once.
 `import_cardmarket` is still there for a run by hand without the schedule.

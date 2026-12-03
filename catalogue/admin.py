@@ -896,7 +896,7 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         ("Now", {"fields": ("now",)}),
         ("Card prices", {
             "fields": ("cards_daily", "cards_now"),
-            "description": "Cardmarket's sealed prices and each set's chase cards, with pictures for Pokémon sets. "
+            "description": "Cardmarket's sealed prices and each set's chase cards, with their pictures. "
                            "Read on their own schedule, apart from the shops, so they never slow the reading of "
                            "prices. Pause all does not stop them: Stop does.",
         }),
@@ -1071,8 +1071,17 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
             if pictures.get("error") and waiting:
                 line += f" It last said: {pictures['error']}"
             lines.append(line)
+        # The other games' pictures, each from its own source (catalogue/card_sources.py): what the last run saved,
+        # what still waits, and what a source said where one would not answer.
+        rest = pictures.get("others") or {}
+        if rest:
+            line = f"The other games' pictures: {rest.get('saved') or 0:,} saved in the last run"
+            line += f", {rest['waiting']:,} still to fetch." if rest.get("waiting") else ", none waiting."
+            if rest.get("said"):
+                line += f" It last said: {rest['said']}"
+            lines.append(line)
         # Every game's chase cards, pictured and blank (the owner, 3 Dec 2026, of a Digimon card opened blank: "Need
-        # to know how many blanks we have"): only Pokémon has a source of pictures so far.
+        # to know how many blanks we have").
         games = card_pictures.standing()
         if games:
             cards, blank = sum(row["cards"] for row in games), sum(row["blank"] for row in games)

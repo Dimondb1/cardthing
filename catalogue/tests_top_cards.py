@@ -89,8 +89,9 @@ class ImportTests(TopCase):
         names = [card["name"] for card in row.cards]
         # Zekrom ex at its dearer printing, its attacks and the version left off; a card with no trend at its average.
         self.assertEqual(names[:3], ["Zekrom ex", "Victini", "Seismitoad"])
-        # With which of the set's printings of that name it is: the first of two (card_pictures picks its picture so).
-        self.assertEqual(row.cards[0], {"name": "Zekrom ex", "trend": "428.20", "nth": 1, "of": 2})
+        # With which of the set's printings of that name it is: the first of two (card_pictures picks its picture so),
+        # and Cardmarket's own number for it, which a source that knows it finds the exact card by (card_sources).
+        self.assertEqual(row.cards[0], {"name": "Zekrom ex", "trend": "428.20", "id": 200, "nth": 1, "of": 2})
         self.assertEqual(len(row.cards), cardmarket.TOP_CARDS)
         self.assertNotIn("Live Code Card (Black Bolt Booster)", names)
 

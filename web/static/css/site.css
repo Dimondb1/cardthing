@@ -796,38 +796,73 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   [data-season="christmas"] .site-footer::before { background: var(--season-spark-quiet); }
   [data-season="christmas"] .site-footer::after { top: auto; bottom: 100%; transform: scaleY(-1); }
 }
-/* Gifts by budget (Christmas, a home page: includes/season/christmas_gifts.html). A tile for each budget, two
-   across on a phone and four from a tablet up, each the price list of what is in stock, and under them Royal
-   Mail's next last posting day. Cards as everywhere else, with snow on their corners (Snow, below). */
-.gifts__row { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+/* Christmas gifts (a home page and each game's page at Christmas: includes/season/christmas_gifts.html; the owner's
+   brief, 3 Dec 2026). Three tabs over three panels of four tiles. The panels sit side by side and the browser's own
+   scrolling moves between them, snapping to one at a time (the stock tabs' way): nothing else moves during a swipe,
+   up and down the page scrolls as ever, and a swipe stops at the first and last. Every panel is as tall as the
+   tallest, so the page under them stays put from tab to tab. A tile is a card as everywhere else, its words on the
+   left, free to wrap, and its picture (the owner's outline artwork, its size set in the page) on the right; two
+   across a phone, where the words and the picture give a little with the screen's width, four from a tablet up. The tab in view has the page's ink and the brand's line under its words:
+   site.js marks it, and without script it is the first, or the one a tap went to. The panels keep the room a
+   focused tile's outline needs inside their own edge, where the scrolling would cut it off. Under them Royal Mail's
+   next last posting day. */
+/* Their heading is a banner (the owner, 3 Dec 2026, of the plain heading: "The Christmas gifts header looks sad, can
+   you do this", with a picture of it): a band the colour of mulled wine in the dark and a warm blush in the light
+   (--gift-band, his picture's own), a little wider than the tiles under it, the heading on the left at the size
+   headings have on a wide screen, and on the right the wrapped present from the tiles' artwork between two sparks,
+   the same spark the fairy leaves on a lit game. */
+.gifts > .section-head { margin-inline: calc(-1 * var(--space-2)); padding: var(--space-2) calc(2 * var(--space-2)); border-radius: var(--radius); background: var(--gift-band); }
+.gifts > .section-head > .section-head__title { font-size: var(--text-section); }
+.gifts__cheer { flex: none; display: flex; align-items: center; gap: var(--space-2); }
+.gifts__cheer::before, .gifts__cheer::after { content: "✦"; font-size: var(--feed-spark); line-height: 1; }
+.gifts__tabs { display: flex; margin-bottom: var(--space-1); }
+.gifts__tab { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: var(--tap); color: var(--color-ink-muted); font-weight: var(--weight-medium); text-decoration: none; white-space: nowrap; }
+.gifts__tab:hover { color: var(--color-ink); }
+.gifts__tab-label { padding: var(--space-2) var(--space-1); box-shadow: inset 0 calc(-1 * var(--tab-bar)) 0 transparent; }
+.gifts__tab[aria-selected="true"],
+.gifts__swipe:not(:has(.gifts__panel:target)) .gifts__tab[data-first]:not([aria-selected]),
+.gifts__swipe:has(#gifts-budget:target) #gifts-tab-budget:not([aria-selected]),
+.gifts__swipe:has(#gifts-who:target) #gifts-tab-who:not([aria-selected]),
+.gifts__swipe:has(#gifts-ideas:target) #gifts-tab-ideas:not([aria-selected]) { color: var(--color-ink); font-weight: var(--weight-strong); }
+.gifts__tab[aria-selected="true"] .gifts__tab-label,
+.gifts__swipe:not(:has(.gifts__panel:target)) .gifts__tab[data-first]:not([aria-selected]) .gifts__tab-label,
+.gifts__swipe:has(#gifts-budget:target) #gifts-tab-budget:not([aria-selected]) .gifts__tab-label,
+.gifts__swipe:has(#gifts-who:target) #gifts-tab-who:not([aria-selected]) .gifts__tab-label,
+.gifts__swipe:has(#gifts-ideas:target) #gifts-tab-ideas:not([aria-selected]) .gifts__tab-label { box-shadow: inset 0 calc(-1 * var(--tab-bar)) 0 var(--color-brand); }
+.gifts__panels { display: flex; overflow: auto hidden; margin-inline: calc(-1 * var(--space-1)); scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.gifts__panels::-webkit-scrollbar { display: none; }
+.gifts__panel { flex: 0 0 100%; min-width: 0; padding: var(--space-1); scroll-snap-align: start; scroll-snap-stop: always; }
+@media (prefers-reduced-motion: no-preference) { .gifts__panels { scroll-behavior: smooth; } }
+.gifts__row { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: var(--space-2); }
+/* Two rows of tiles fill their panel, so they are the same height in every tab. One row (a game with little in
+   stock) keeps its own height rather than growing to two rows' worth. */
+.gifts__row:has(> :nth-child(3)) { height: 100%; }
 .gifts__tile {
-  display: grid; gap: var(--space-1); height: 100%; padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--color-brand-line); border-radius: var(--radius-card);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: var(--space-1) var(--space-2);
+  height: 100%; padding: var(--space-3); border: var(--border-width) solid var(--color-brand-line); border-radius: var(--radius-card);
   background: var(--color-paper); color: var(--color-ink); text-decoration: none;
   transition: transform var(--motion-normal) var(--ease-out), border-color var(--motion-normal);
 }
 @media (hover: hover) { .gifts__tile:hover { transform: translateY(var(--lift)); border-color: var(--color-brand); } }
 .gifts__tile:active { transform: scale(0.99); }
-.gifts__band { font-weight: var(--weight-heading); line-height: var(--leading-snug); white-space: nowrap; }
-.gifts__suits { font-size: var(--text-sm); color: var(--color-ink-muted); }
-.gifts__post { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-ink-muted); }
+/* The name beside the picture, and the second line under the two, the tile's width to itself: on a phone 360 wide the
+   longest ("Boosters and bundles") then stays on one line and the longest name takes two. */
+.gifts__band { grid-area: 1 / 1; font-size: var(--gift-title); font-weight: var(--weight-heading); line-height: var(--leading-snug); overflow-wrap: anywhere; text-wrap: balance; }
+.gifts__art { grid-area: 1 / 2; width: var(--gift-art); height: var(--gift-art); }
+.gifts__suits { grid-area: 2 / 1 / 3 / 3; font-size: var(--gift-note); line-height: var(--leading-snug); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+.gifts__post { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--color-ink-muted); }
 .feed-look .gifts { margin-bottom: var(--space-4); }   /* the feed's and the compact layout's next row starts closer than a section does */
-@media (min-width: 48rem) { .gifts__row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); } }
-/* Snow (Christmas; the owner, 1 Dec 2026: "Could we add snowy themes to the Christmas theme"). Snow settled on the
-   top corner of each gift tile, the left corner of the left ones and the right of the right, and a drift under each
-   section's heading on the list pages. Nothing falls and nothing moves, and none of it is on a product, a price or
-   the product page. A cold white with a shaded underside (--season-drift), so it shows on the white page and is
-   bright on the dark one; the shapes are masks, so no colour is written here, and they hang over the edges rather
-   than taking room, so nothing moves when the season starts or ends. */
-[data-season="christmas"] .gifts__tile { position: relative; }
-[data-season="christmas"] .gifts__tile::before {
-  content: ""; position: absolute; top: calc(-1 * (var(--border-width) + var(--season-cap-rise))); left: calc(-1 * var(--border-width));
-  width: var(--season-cap); height: var(--season-cap-high); pointer-events: none;
-  background: linear-gradient(var(--season-drift) 45%, var(--season-drift-shade));
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 24' preserveAspectRatio='none'%3E%3Cpath d='M0 20C0 10 6 2 18 1.5C30 1 44 3 56 3.5C64 4 70 4 72 6C68 8.5 60 8 50 8.5C40 9 30 8.5 22 9.5C14 10.5 9 13 8 17C7.5 20 8 22 6 23.5C4 24.5 1 24 0 20z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 72 24' preserveAspectRatio='none'%3E%3Cpath d='M0 20C0 10 6 2 18 1.5C30 1 44 3 56 3.5C64 4 70 4 72 6C68 8.5 60 8 50 8.5C40 9 30 8.5 22 9.5C14 10.5 9 13 8 17C7.5 20 8 22 6 23.5C4 24.5 1 24 0 20z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+@media (min-width: 48rem) {
+  .gifts__tabs { justify-content: flex-start; gap: var(--space-4); }
+  .gifts__tab { flex: none; }
+  .gifts__row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); height: 100%; }
 }
-[data-season="christmas"] .gifts__row > li:nth-child(even) .gifts__tile::before { left: auto; right: calc(-1 * var(--border-width)); transform: scaleX(-1); }
+/* Snow (Christmas; the owner, 1 Dec 2026: "Could we add snowy themes to the Christmas theme"). A drift of snow under
+   each section's heading on the list pages. Nothing falls and nothing moves, and none of it is on a product, a
+   price or the product page. A cold white with a shaded underside (--season-drift), so it shows on the white page
+   and is bright on the dark one; the shape is a mask, so no colour is written here, and it hangs under the words
+   rather than taking room, so nothing moves when the season starts or ends. Not on the gift tiles, which it first
+   capped, nor under their heading: their pictures are the decoration there (the owner's brief, 3 Dec 2026). */
 [data-season="christmas"] .page:not(.page--product) :is(.section-head, .cx-section__head, .cx-strip__head) > :is(.section-head__title, .cx-section__title, .cx-strip__title) { position: relative; }
 /* A heading with a raptor beside it: the drift lies under its words alone, not under the raptor. */
 [data-season="christmas"] :is(.section-head__title, .cx-section__title, .cx-strip__title):has(> .mark) { --drift-from: calc(var(--mark-sm) + var(--space-2)); --drift-top: calc(50% + var(--season-drift-under)); }
@@ -839,6 +874,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M0 7C12 4 22 2 36 3C48 1 58 2 70 2.5C84 0.5 98 1.5 112 2C128 0.5 144 2 158 3C172 2 186 4 200 7C186 9 170 8.5 154 9C136 10 118 9 100 9.5C82 10 64 9 46 9.5C28 10 12 9.5 0 7z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M0 7C12 4 22 2 36 3C48 1 58 2 70 2.5C84 0.5 98 1.5 112 2C128 0.5 144 2 158 3C172 2 186 4 200 7C186 9 170 8.5 154 9C136 10 118 9 100 9.5C82 10 64 9 46 9.5C28 10 12 9.5 0 7z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
 }
+[data-season="christmas"] .page:not(.page--product) .gifts > .section-head > .section-head__title::after { content: none; }
 .s-red { fill: var(--season-red); }
 .s-red-shade { fill: var(--season-red-shade); }
 .s-pine { fill: var(--season-pine); }
@@ -3085,7 +3121,7 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 /* The dock: the search pill and the game bar, fixed to the foot of a phone, clear of its home indicator. */
 .feed-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--color-paper); box-shadow: 0 calc(-1 * var(--border-width)) 0 var(--color-line); }
 .feed-dock__in { padding: var(--space-2) 0 calc(var(--space-2) + env(safe-area-inset-bottom)); }
-.feed-search { display: flex; align-items: center; gap: var(--space-3); height: var(--feed-search); margin: 0 var(--space-3); padding: 0 var(--space-2) 0 var(--space-4); border: var(--feed-line) solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-paper); box-shadow: var(--shadow-search); }
+.feed-search { display: flex; align-items: center; gap: var(--space-3); height: var(--feed-search); margin: 0 var(--space-3); padding: 0 var(--space-2) 0 var(--space-4); border: var(--feed-line) solid var(--color-line-strong); border-radius: var(--radius-pill); background: var(--color-raised); box-shadow: var(--shadow-search); }
 .feed-search:focus-within { border-color: var(--color-ink); }
 .feed-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font: inherit; font-size: var(--text-base); font-weight: var(--weight-medium); color: var(--color-ink); }
 .feed-search input::placeholder { color: var(--color-ink-muted); }
@@ -3235,6 +3271,16 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 }
 /* On a phone the dock has the search box, so the header's is put away. */
 @media (max-width: 47.99rem) { body.feed-look .masthead__search { display: none; } }
+/* At the foot of a phone the search box and the games are told apart (the owner's brief, 3 Dec 2026): the box is a
+   panel raised off the dock, lighter than the page in the dark, and the games stand on a shelf of their own that
+   runs to the bottom edge of the screen, under the phone's own bar. */
+@media (max-width: 47.99rem) {
+  .feed-dock__in { padding-bottom: 0; }
+  /* The box and what is in it sit a little closer, so "Search any product" shows whole on a phone 360 wide. */
+  .feed-dock .feed-search { gap: var(--space-2); margin-inline: var(--space-2); }
+  .feed-dock .live { left: var(--space-2); right: var(--space-2); }
+  .feed-dock .feed-games { margin-top: var(--space-2); padding-bottom: calc(var(--space-1) + env(safe-area-inset-bottom)); background: var(--color-shelf); }
+}
 @media (min-width: 48rem) {
   /* A tab row under the header, in the page's flow; the header has the search box. */
   .feed-dock { position: relative; box-shadow: none; }

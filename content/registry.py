@@ -382,25 +382,121 @@ ENTRIES = [
         "Heading above the game tiles under the home page search box, and the label before the game links "
         "when a search finds nothing.",
     ),
-    Entry("home.gifts.title", H, "Christmas: gifts heading", "Gifts by budget",
-          "Heading above the budget tiles on the home page while the Christmas theme is on. Each tile opens a "
-          "price list of what is in stock, best value first."),
-    Entry("home.gifts.game_title", H, "Christmas: a game's gifts heading", "{game} gifts by budget",
-          "Heading above the budget tiles on a game's own page while the Christmas theme is on. Each tile opens "
-          "that game's price list of what is in stock, best value first. {game} is the game's short name.",
+    Entry("home.gifts.title", H, "Christmas: gifts heading", "Christmas gifts",
+          "Heading above the gift tiles on the home page while the Christmas theme is on. Under it are three tabs "
+          "of four tiles, each opening a list of what is in stock, best value first."),
+    Entry("home.gifts.game_title", H, "Christmas: a game's gifts heading", "{game} Christmas gifts",
+          "Heading above the gift tiles on a game's own page while the Christmas theme is on. Each tile opens "
+          "that game's list of what is in stock, best value first. {game} is the game's short name.",
           placeholders=("game",)),
-    Entry("home.gifts.fillers", T, "Christmas: under £10", "Stocking fillers",
-          "Under the Under £10 tile: what that budget suits."),
-    Entry("home.gifts.small", T, "Christmas: £10 to £25", "Small gifts",
-          "Under the £10 to £25 tile: what that budget suits."),
-    Entry("home.gifts.main", T, "Christmas: £25 to £50", "Main presents",
-          "Under the £25 to £50 tile: what that budget suits."),
-    Entry("home.gifts.big", T, "Christmas: £50 to £100", "Big presents",
-          "Under the £50 to £100 tile: what that budget suits."),
+    Entry("home.gifts.tabs", T, "Christmas: the gift tabs, for screen readers", "Ways to choose a gift",
+          "Read out before the three tabs over the gift tiles. Not shown on the page."),
+    Entry("home.gifts.tab.budget", B, "Christmas: first gift tab", "By budget",
+          "The first tab over the gift tiles: four price ranges."),
+    Entry("home.gifts.tab.who", B, "Christmas: second gift tab", "Who's it for?",
+          "The second tab over the gift tiles: four kinds of person to buy for."),
+    Entry("home.gifts.tab.ideas", B, "Christmas: third gift tab", "Gift ideas",
+          "The third tab over the gift tiles: four kinds of present."),
+    Entry("home.gifts.under_10.title", T, "Christmas gift tile: Under £10", "Under £10",
+          "A tile under By budget, and the heading of the list it opens. Its list holds every product priced under £10 "
+          "(web/gifts.py)."),
+    Entry("home.gifts.under_10.note", T, "Christmas gift tile: Under £10, second line", "Stocking fillers",
+          "The smaller line on the Under £10 tile."),
+    Entry("home.gifts.under_10.holds", T, "Christmas gift list: Under £10", "Stocking fillers, £9.99 and under.",
+          "The line under the heading of the list the Under £10 tile opens. It says what the list holds, so keep "
+          "it true to that: every product priced under £10."),
+    Entry("home.gifts.10_to_25.title", T, "Christmas gift tile: £10 to £25", "£10 to £25",
+          "A tile under By budget, and the heading of the list it opens. Its list holds every product priced from £10 to £24.99 "
+          "(web/gifts.py)."),
+    Entry("home.gifts.10_to_25.note", T, "Christmas gift tile: £10 to £25, second line", "Small gifts",
+          "The smaller line on the £10 to £25 tile."),
+    Entry("home.gifts.10_to_25.holds", T, "Christmas gift list: £10 to £25", "Small gifts, from £10 to £24.99.",
+          "The line under the heading of the list the £10 to £25 tile opens. It says what the list holds, so keep "
+          "it true to that: every product priced from £10 to £24.99."),
+    Entry("home.gifts.25_to_50.title", T, "Christmas gift tile: £25 to £50", "£25 to £50",
+          "A tile under By budget, and the heading of the list it opens. Its list holds every product priced from £25 to £49.99 "
+          "(web/gifts.py)."),
+    Entry("home.gifts.25_to_50.note", T, "Christmas gift tile: £25 to £50, second line", "Main presents",
+          "The smaller line on the £25 to £50 tile."),
+    Entry("home.gifts.25_to_50.holds", T, "Christmas gift list: £25 to £50", "Main presents, from £25 to £49.99.",
+          "The line under the heading of the list the £25 to £50 tile opens. It says what the list holds, so keep "
+          "it true to that: every product priced from £25 to £49.99."),
+    Entry("home.gifts.50_to_100.title", T, "Christmas gift tile: £50 to £100", "£50 to £100",
+          "A tile under By budget, and the heading of the list it opens. Its list holds every product priced from £50 to £100, £100 itself included "
+          "(web/gifts.py)."),
+    Entry("home.gifts.50_to_100.note", T, "Christmas gift tile: £50 to £100, second line", "Big presents",
+          "The smaller line on the £50 to £100 tile."),
+    Entry("home.gifts.50_to_100.holds", T, "Christmas gift list: £50 to £100", "Big presents, from £50 to £100.",
+          "The line under the heading of the list the £50 to £100 tile opens. It says what the list holds, so keep "
+          "it true to that: every product priced from £50 to £100, £100 itself included."),
+    Entry("home.gifts.new_to_cards.title", T, "Christmas gift tile: New to cards", "New to cards",
+          "A tile under Who's it for?, and the heading of the list it opens. Its list holds decks and sets whose name says starter, beginner, Battle Academy, trainer kit or the like "
+          "(web/gifts.py)."),
+    Entry("home.gifts.new_to_cards.note", T, "Christmas gift tile: New to cards, second line", "Starter decks",
+          "The smaller line on the New to cards tile."),
+    Entry("home.gifts.new_to_cards.holds", T, "Christmas gift list: New to cards", "Starter decks and beginner sets, made for learning a game.",
+          "The line under the heading of the list the New to cards tile opens. It says what the list holds, so keep "
+          "it true to that: decks and sets whose name says starter, beginner, Battle Academy, trainer kit or the like."),
+    Entry("home.gifts.opening_packs.title", T, "Christmas gift tile: Loves opening packs", "Loves opening packs",
+          "A tile under Who's it for?, and the heading of the list it opens. Its list holds booster packs, collector booster packs and bundles "
+          "(web/gifts.py)."),
+    Entry("home.gifts.opening_packs.note", T, "Christmas gift tile: Loves opening packs, second line", "Boosters and bundles",
+          "The smaller line on the Loves opening packs tile."),
+    Entry("home.gifts.opening_packs.holds", T, "Christmas gift list: Loves opening packs", "Booster packs and bundles to open.",
+          "The line under the heading of the list the Loves opening packs tile opens. It says what the list holds, so keep "
+          "it true to that: booster packs, collector booster packs and bundles."),
+    Entry("home.gifts.plays_with_friends.title", T, "Christmas gift tile: Plays with friends", "Plays with friends",
+          "A tile under Who's it for?, and the heading of the list it opens. Its list holds every deck "
+          "(web/gifts.py)."),
+    Entry("home.gifts.plays_with_friends.note", T, "Christmas gift tile: Plays with friends, second line", "Ready-to-play decks",
+          "The smaller line on the Plays with friends tile."),
+    Entry("home.gifts.plays_with_friends.holds", T, "Christmas gift list: Plays with friends", "Decks ready to play as they come.",
+          "The line under the heading of the list the Plays with friends tile opens. It says what the list holds, so keep "
+          "it true to that: every deck."),
+    Entry("home.gifts.already_collects.title", T, "Christmas gift tile: Already collects", "Already collects",
+          "A tile under Who's it for?, and the heading of the list it opens. Its list holds collection boxes and collector booster boxes "
+          "(web/gifts.py)."),
+    Entry("home.gifts.already_collects.note", T, "Christmas gift tile: Already collects, second line", "Collector boxes",
+          "The smaller line on the Already collects tile."),
+    Entry("home.gifts.already_collects.holds", T, "Christmas gift list: Already collects", "Collector boxes and collections.",
+          "The line under the heading of the list the Already collects tile opens. It says what the list holds, so keep "
+          "it true to that: collection boxes and collector booster boxes."),
+    Entry("home.gifts.stocking_fillers.title", T, "Christmas gift tile: Stocking fillers", "Stocking fillers",
+          "A tile under Gift ideas, and the heading of the list it opens. Its list holds booster packs and collector booster packs priced under £10 "
+          "(web/gifts.py)."),
+    Entry("home.gifts.stocking_fillers.note", T, "Christmas gift tile: Stocking fillers, second line", "Small packs",
+          "The smaller line on the Stocking fillers tile."),
+    Entry("home.gifts.stocking_fillers.holds", T, "Christmas gift list: Stocking fillers", "Single booster packs under £10.",
+          "The line under the heading of the list the Stocking fillers tile opens. It says what the list holds, so keep "
+          "it true to that: booster packs and collector booster packs priced under £10."),
+    Entry("home.gifts.ready_to_wrap.title", T, "Christmas gift tile: Ready to wrap", "Ready to wrap",
+          "A tile under Gift ideas, and the heading of the list it opens. Its list holds gift sets, Elite Trainer Boxes and tins "
+          "(web/gifts.py)."),
+    Entry("home.gifts.ready_to_wrap.note", T, "Christmas gift tile: Ready to wrap, second line", "Boxed sets",
+          "The smaller line on the Ready to wrap tile."),
+    Entry("home.gifts.ready_to_wrap.holds", T, "Christmas gift list: Ready to wrap", "Gift sets, Elite Trainer Boxes and tins, each a present in one box.",
+          "The line under the heading of the list the Ready to wrap tile opens. It says what the list holds, so keep "
+          "it true to that: gift sets, Elite Trainer Boxes and tins."),
+    Entry("home.gifts.two_players.title", T, "Christmas gift tile: For two players", "For two players",
+          "A tile under Gift ideas, and the heading of the list it opens. Its list holds products named for two players, the known two-deck sets, and decks named one against another "
+          "(web/gifts.py)."),
+    Entry("home.gifts.two_players.note", T, "Christmas gift tile: For two players, second line", "Two-player sets",
+          "The smaller line on the For two players tile."),
+    Entry("home.gifts.two_players.holds", T, "Christmas gift list: For two players", "Sets with what two players need to play each other.",
+          "The line under the heading of the list the For two players tile opens. It says what the list holds, so keep "
+          "it true to that: products named for two players, the known two-deck sets, and decks named one against another."),
+    Entry("home.gifts.big_day.title", T, "Christmas gift tile: For the big day", "For the big day",
+          "A tile under Gift ideas, and the heading of the list it opens. Its list holds booster boxes, collector booster boxes, Elite Trainer Boxes, collection boxes and gift sets from £100 "
+          "(web/gifts.py)."),
+    Entry("home.gifts.big_day.note", T, "Christmas gift tile: For the big day, second line", "Premium boxes",
+          "The smaller line on the For the big day tile."),
+    Entry("home.gifts.big_day.holds", T, "Christmas gift list: For the big day", "Boxes at £100 and over.",
+          "The line under the heading of the list the For the big day tile opens. It says what the list holds, so keep "
+          "it true to that: booster boxes, collector booster boxes, Elite Trainer Boxes, collection boxes and gift sets from £100."),
     Entry(
         "home.gifts.post", T, "Christmas: last posting day",
         "Royal Mail's last posting day for {service} is {day}. Shops need time to pack, so order sooner.",
-        "Under the budget tiles until the last posting day has passed. {service} and {day} are Royal Mail's next "
+        "Under the gift tiles until the last posting day has passed. {service} and {day} are Royal Mail's next "
         "last recommended posting day for UK delivery by Christmas, from the Post Office's published list. It is "
         "a day for posting, not a shop's last day for orders, so keep the second sentence. Leave empty to hide it.",
         optional=True, placeholders=("service", "day"),

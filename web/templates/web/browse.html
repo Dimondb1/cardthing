@@ -67,6 +67,7 @@
     {% if form.in_stock.value and not stock_tabs %}<input type="hidden" name="in_stock" value="on">{% endif %}
     {% if form.rip.value %}<input type="hidden" name="rip" value="on">{% endif %}
     {% if form.great.value %}<input type="hidden" name="great" value="on">{% endif %}
+    {% if gift_list %}<input type="hidden" name="gift" value="{{ gift_list.key }}">{% endif %}
     {% if tab %}<input type="hidden" name="tab" value="{{ tab_asked }}" data-tab-input>{% endif %}
     <div class="pill pill--sort">
       <label class="visually-hidden" for="{{ form.sort.id_for_label }}">{{ form.sort.label }}</label>
@@ -88,6 +89,7 @@
       {% if form.game.value %}<input type="hidden" name="game" value="{{ form.game.value }}">{% endif %}
       {% if form.lang.value %}<input type="hidden" name="lang" value="{{ form.lang.value }}">{% endif %}
       {% if form.sort.value %}<input type="hidden" name="sort" value="{{ form.sort.value }}">{% endif %}
+      {% if gift_list %}<input type="hidden" name="gift" value="{{ gift_list.key }}">{% endif %}
       {% if tab %}<input type="hidden" name="tab" value="{{ tab_asked }}" data-tab-input>{% endif %}
       <div class="pill">
         <label class="visually-hidden" for="{{ form.price.id_for_label }}">{{ form.price.label }}</label>
@@ -217,6 +219,8 @@
 {% endif %}
 <form class="filters" method="get" action="" data-autosubmit>
   {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+  {# A Christmas gift list (web/gifts.py) stays that list while it is sorted and filtered. #}
+  {% if gift_list %}<input type="hidden" name="gift" value="{{ gift_list.key }}">{% endif %}
   {# The tab only when the address named it (tabs.js: when one other than the opening tab is in view), so a filter that empties the tab in view opens on the first with products. #}
   {% if tab %}<input type="hidden" name="tab" value="{{ tab_asked }}" data-tab-input>{% endif %}
   <div class="pill pill--sort">

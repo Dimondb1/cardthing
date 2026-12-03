@@ -548,6 +548,90 @@ document.addEventListener("ripraptor:content", (event) => {
   }
 }
 
+// Christmas gifts (season/christmas_gifts.html, data-gifts; the owner's brief, 3 Dec 2026): three panels of tiles side
+// by side, moved between by the browser's own scrolling, which snaps to one at a time and stops at the first and the
+// last. Without this file a swipe still works and each tab is a link to its panel. With it the row is a set of tabs:
+// the one in view is marked, a tap brings its panel in (at once for those who ask for less motion), the arrow keys,
+// Home and End move along the row, and the panels out of view are inert, so their tiles are out of the tab order.
+// Nothing moves until the shopper swipes, taps or keys. The panel in view is read from where the scrolling is as it
+// moves, so the tab changes as a swipe passes half way, and a page come back to, which the browser opens scrolled as
+// it was left, has the right tab marked. Only the browser's scrolling moves; nothing here runs on a pointer's move.
+// Run again for a game's page whose list was swapped back in (ripraptor:content).
+function giftTabs(root) {
+  const box = root.querySelector("[data-gifts]:not([data-gifts-on])");
+  const row = box && box.querySelector("[data-gifts-tabs]");
+  const track = box && box.querySelector("[data-gifts-panels]");
+  if (!row || !track) return;
+  const tabs = Array.from(row.querySelectorAll(".gifts__tab"));
+  const panels = tabs.map((tab) => track.querySelector(`[id="${tab.hash.slice(1)}"]`));
+  if (!tabs.length || panels.some((panel) => !panel)) return;
+  box.dataset.giftsOn = "";
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const inView = () => Math.max(0, Math.min(tabs.length - 1, Math.round(track.scrollLeft / (track.clientWidth || 1))));
+  let current = -1;
+  let going = null;   // the panel a tap or key is bringing in: the tab is not changed by the panels passed on the way
+
+  const mark = (index) => {
+    if (index === current) return;
+    current = index;
+    tabs.forEach((tab, i) => {
+      tab.setAttribute("aria-selected", i === index ? "true" : "false");
+      tab.tabIndex = i === index ? 0 : -1;
+      panels[i].inert = i !== index;
+    });
+  };
+  const show = (index, focus) => {
+    index = Math.max(0, Math.min(tabs.length - 1, index));
+    going = index;
+    mark(index);
+    track.scrollTo({ left: index * track.clientWidth, behavior: still.matches ? "instant" : "smooth" });
+    if (inView() === index) going = null;
+    if (focus) tabs[index].focus({ preventScroll: true });
+  };
+
+  row.setAttribute("role", "tablist");
+  tabs.forEach((tab, index) => {
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", panels[index].id);
+    panels[index].setAttribute("role", "tabpanel");
+    panels[index].setAttribute("aria-labelledby", tab.id);
+    tab.addEventListener("click", (event) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      show(index, false);
+    });
+    tab.addEventListener("keydown", (event) => {
+      const to = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1, " ": index }[event.key];
+      if (to === undefined || event.metaKey || event.ctrlKey || event.altKey) return;
+      event.preventDefault();
+      show(to, true);
+    });
+  });
+  // A swipe, or the browser putting the row back where it was left: the tab follows the panel in view.
+  track.addEventListener("scroll", () => {
+    const index = inView();
+    if (going !== null) {
+      if (index === going) going = null;
+      return;
+    }
+    mark(index);
+  }, { passive: true });
+  // A finger or a wheel takes over from a tap's own move.
+  ["touchstart", "pointerdown", "wheel"].forEach((type) => track.addEventListener(type, () => { going = null; }, { passive: true }));
+  track.addEventListener("scrollend", () => { going = null; mark(inView()); });
+  // A screen turned or a window resized: the panel in view stays the one in view. Not for a change of height alone
+  // (a phone's address bar sliding away), which moves nothing sideways.
+  let width = track.clientWidth;
+  window.addEventListener("resize", () => {
+    if (!box.isConnected || current < 0 || track.clientWidth === width) return;
+    width = track.clientWidth;
+    track.scrollTo({ left: current * width, behavior: "instant" });
+  });
+  mark(inView());
+}
+giftTabs(document);
+document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail && event.detail.querySelector ? event.detail : document));
+
 // A shop's discount code (discount_code.html): Copy is shown only where this browser can copy, and says Copied for a
 // moment once it has. Without it the code is there to read and type.
 (() => {

@@ -194,6 +194,7 @@
   --season-flake: #c7d3e3;        /* snowflakes in the air */
   --season-drift: #eef3f9;        /* Christmas: settled snow, a cold white that still shows on the white page */
   --season-drift-shade: #c4d0df;  /* its shaded underside */
+  --gift-band: #fde6df;           /* Christmas: the band behind the gifts' heading, a warm blush; mulled wine in the dark */
   --season-night: #2a2438;        /* the witch's hat and the bats */
   --season-violet: #6b3fa0;       /* the witch's hat band */
   --season-shell: #fbf3dc;        /* eggshell */
@@ -293,9 +294,9 @@
   --season-crimp-tooth: 0.75rem;    /* one tooth of that edge, as wide as this */
   --season-crimp-ridge: 0.3125rem;  /* one pressed line of it and the gap to the next */
   --season-print: 10rem;            /* one repeat of the sparkle print on the foil: wide, so it scatters and no grid shows */
-  --season-cap: 4.5rem;             /* Christmas: the snow on a gift tile's top corner, this wide */
-  --season-cap-high: 1.5rem;        /* and this high, from where it rises above the tile */
-  --season-cap-rise: 0.375rem;      /* how far it heaps above the tile's top edge */
+  --gift-art: clamp(1.5rem, 7.8vw, 2rem);                /* Christmas: a gift tile's picture, 32px, down to 28 on a phone 360 wide and 24 at the least */
+  --gift-title: clamp(0.8125rem, 0.4rem + 2vw, 1rem);    /* its name: 16px from a phone 480 wide, 13.6 at 360, so "Loves opening" keeps to a line */
+  --gift-note: clamp(0.75rem, 0.35rem + 1.8vw, 0.875rem); /* its second line: 14px from a phone 440 wide, 12 at 360 */
   --season-drift-line: 0.5rem;      /* the drift of snow under a section's heading, this high at its deepest */
   --season-drift-under: 0.7em;      /* under a heading beside a raptor: this far below the middle of its words */
   --masthead-search: 2.5rem;        /* the header search box: compact, still a full finger wide */
@@ -658,6 +659,7 @@
     --ask-bubble-shadow: 0 0.25rem 0.625rem light-dark(rgb(31 36 48 / 0.22), rgb(0 0 0 / 0.5));
     --season-flake: light-dark(#c7d3e3, #5b6677);        /* snowflakes in the air, quiet on either page */
     --season-drift: light-dark(#eef3f9, #ffffff);        /* settled snow: bright white on the dark page */
+    --gift-band: light-dark(#fde6df, #3a1e24);           /* the gifts' heading band: the wine of the owner's picture, 3 Dec 2026 */
     --season-drift-shade: light-dark(#c4d0df, #c3cdd9);
   }
   /* --page-scheme is the page's own look as a value, for a part that sits inside a part with its own look (the

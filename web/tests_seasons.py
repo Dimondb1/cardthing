@@ -18,7 +18,7 @@ from django.urls import reverse
 
 from catalogue.models import SeasonalThemes
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
-from web import pagecache, seasons
+from web import gifts, pagecache, seasons
 from content.registry import OWNERS_SLOGAN
 
 SEASON_DIR = Path(settings.BASE_DIR) / "web" / "templates" / "web" / "includes" / "season"
@@ -265,7 +265,7 @@ class ChristmasTests(TestCase):
         self.assertIn('{% include "web/includes/theme_head.html" with season=None %}', check)
 
     def test_the_wrap_is_drawn_from_tokens_only_where_the_dark_colours_are_known(self):
-        block = CSS[CSS.index("/* The Christmas wrap."):CSS.index("/* Gifts by budget")]
+        block = CSS[CSS.index("/* The Christmas wrap."):CSS.index("/* Christmas gifts (a home page")]
         inside = block[block.index("@supports (color: light-dark(black, white)) {"):]
         # Outside the test for the dark colours: only the room for the hat. An older browser keeps its header.
         outside = block[:block.index("@supports")]
@@ -291,24 +291,30 @@ class ChristmasTests(TestCase):
         # Midnight blue and gold: no red or green is added beside the prices.
         self.assertNotRegex(block, r"--season-(red|pine)|--color-(price|more)")
 
-    def test_gifts_by_budget_opens_the_price_lists_that_have_something_in_stock(self):
+    # A tile: its list's address, its two lines, and its picture, decoration with an empty alt and its size set.
+    TILE = (r'<a class="gifts__tile" href="([^"]+)"><span class="gifts__band">([^<]+)</span>'
+            r'<span class="gifts__suits">([^<]+)</span><img class="gifts__art" src="[^"]+" alt="" width="32" '
+            r'height="32" decoding="async"></a>')
+    LISTS = [("under-10", "Under £10", "Stocking fillers"), ("50-to-100", "£50 to £100", "Big presents"),
+             ("opening-packs", "Loves opening packs", "Boosters and bundles"),
+             ("stocking-fillers", "Stocking fillers", "Small packs")]
+
+    def test_christmas_gifts_has_a_tile_for_each_list_with_something_in_stock(self):
+        """The owner's brief, 3 Dec 2026: "Replace the current Gifts by budget section with Christmas gifts in the
+        same position"."""
         html = self.home()
-        self.assertIn('<h2 id="gifts-title" class="section-head__title">Gifts by budget</h2>', html)
-        tiles = re.findall(r'<a class="gifts__tile" href="([^"]+)"><span class="gifts__band">([^<]+)</span>'
-                           r'<span class="gifts__suits">([^<]+)</span></a>', html)
-        # A pack at 4.25 and a box at 87.00: those two budgets, and no tile for a budget with nothing in stock.
-        # Each list puts the best value first (the Price check's fairest price).
-        self.assertEqual(tiles, [("/search/?price=0-10&amp;in_stock=on&amp;sort=fair", "Under £10", "Stocking fillers"),
-                                 ("/search/?price=50-100&amp;in_stock=on&amp;sort=fair", "£50 to £100", "Big presents")])
-        page = self.client.get("/search/?price=0-10&in_stock=on&sort=fair").content.decode()
+        self.assertIn('<h2 id="gifts-title" class="section-head__title">Christmas gifts</h2>', html)
+        self.assertNotIn("Gifts by budget", html)
+        # A pack at 4.25 and a box at 87.00: the lists those two are in, and no tile for a list with nothing in
+        # stock. Each list puts the best value first (the Price check's fairest price).
+        self.assertEqual(re.findall(self.TILE, html), [
+            (f"/search/?gift={key}&amp;in_stock=on&amp;sort=fair", title, note) for key, title, note in self.LISTS])
+        page = self.client.get("/search/?gift=under-10&in_stock=on&sort=fair").content.decode()
         self.assertIn(self.pack.name, page)
         self.assertNotIn(self.product.name, page)
-        # Before the budgets have been counted (a staff preview out of season), every tile is there.
+        # Before the lists have been counted (a staff preview out of season), every tile is there.
         cache.delete(seasons.GIFTS_KEY)
-        self.assertEqual(len(re.findall(r'class="gifts__tile"', self.client_home_as_is())), 4)
-        self.assertEqual([band for band, _ in seasons.GIFT_BANDS], ["0-10", "10-25", "25-50", "50-100"])
-        from web.views import PRICE_BANDS
-        self.assertLessEqual({band for band, _ in seasons.GIFT_BANDS}, set(dict(PRICE_BANDS)))
+        self.assertEqual(len(re.findall(r'class="gifts__tile"', self.client_home_as_is())), 12)
 
     def client_home_as_is(self):
         with on_day(date(2026, 12, 5)):
@@ -337,32 +343,35 @@ class ChristmasTests(TestCase):
             seasons.remember()
             return self.client.get(game.get_absolute_url(), params).content.decode()
 
-    def test_each_game_page_has_its_own_gifts_by_budget(self):
+    def test_each_game_page_has_its_own_christmas_gifts(self):
         """The owner, 1 Dec 2026: "could it add a Christmas gift search on each game page. Best value stocking
-        fillers, gifts by budget"."""
+        fillers, gifts by budget". The brief of 3 Dec: "Retain the current game when a shopper has already selected
+        one"."""
         other = make_game(name="Magic: The Gathering", slug="magic")
         card = make_product(make_set(other, name="Foundations", slug="foundations", code="FDN"),
                             name="Foundations Play Booster Pack", product_type="booster_pack")
         make_listing(card, make_retailer("Western Cards"), price="30.00")
         self.client.force_login(get_user_model().objects.create_user("owner", password="pw", is_staff=True))
-        tiles = r'<a class="gifts__tile" href="([^"]+)"><span class="gifts__band">([^<]+)</span>'
         for name in ("classic", "feed", "compact"):
             with self.subTest(look=name):
                 html = self.game_page(self.game, look=name)
                 self.assertEqual(html.count('id="gifts-title"'), 1)
-                self.assertIn(f'<h2 id="gifts-title" class="section-head__title">{self.game.display_short} gifts by '
-                              'budget</h2>', html)
-                # Only the game's own budgets, each its own list, best value first.
+                self.assertIn(f'<h2 id="gifts-title" class="section-head__title">{self.game.display_short} Christmas '
+                              'gifts</h2>', html)
+                # Only the lists the game has something in, each its own list, best value first.
                 slug = self.game.slug
-                self.assertEqual(re.findall(tiles, html), [
-                    (f"/search/?game={slug}&amp;price=0-10&amp;in_stock=on&amp;sort=fair", "Under £10"),
-                    (f"/search/?game={slug}&amp;price=50-100&amp;in_stock=on&amp;sort=fair", "£50 to £100")])
+                self.assertEqual(re.findall(self.TILE, html), [
+                    (f"/search/?game={slug}&amp;gift={key}&amp;in_stock=on&amp;sort=fair", title, note)
+                    for key, title, note in self.LISTS])
                 self.assertIn("Royal Mail", html)
                 magic = self.game_page(other, look=name)
-                self.assertEqual(re.findall(tiles, magic), [
-                    ("/search/?game=magic&amp;price=25-50&amp;in_stock=on&amp;sort=fair", "£25 to £50")])
-        # The list a tile opens holds only that game's products in the budget.
-        page = self.client.get(f"/search/?game={self.game.slug}&price=0-10&in_stock=on&sort=fair").content.decode()
+                self.assertEqual([url for url, _title, _note in re.findall(self.TILE, magic)], [
+                    "/search/?game=magic&amp;gift=25-to-50&amp;in_stock=on&amp;sort=fair",
+                    "/search/?game=magic&amp;gift=opening-packs&amp;in_stock=on&amp;sort=fair"])
+                # A tab with no tile is not there: Magic has nothing under Gift ideas.
+                self.assertEqual(re.findall(r'id="gifts-tab-(\w+)"', magic), ["budget", "who"])
+        # The list a tile opens holds only that game's products in the list.
+        page = self.client.get(f"/search/?game={self.game.slug}&gift=under-10&in_stock=on&sort=fair").content.decode()
         self.assertIn(self.pack.name, page)
         self.assertNotIn(self.product.name, page)
         self.assertNotIn(card.name, page)
@@ -370,34 +379,25 @@ class ChristmasTests(TestCase):
         with on_day(BETWEEN):
             self.assertNotIn("gifts", self.client.get(self.game.get_absolute_url()).content.decode())
 
-    def test_a_game_with_nothing_in_stock_in_any_budget_has_no_gifts(self):
+    def test_a_game_with_nothing_in_stock_in_any_list_has_no_gifts(self):
         empty = make_game(name="Lorcana", slug="lorcana")
         dear = make_product(make_set(empty, name="Archazia", slug="archazia", code="ARC"),
-                            name="Archazia Trove", product_type="booster_box")
+                            name="Archazia Playmat", product_type="other")
         make_listing(dear, make_retailer("Eastern Cards"), price="140.00")
         html = self.game_page(empty)
         self.assertNotIn("gifts", html)
         self.assertNotIn("Royal Mail", html)
 
-    def test_a_game_page_reads_its_budgets_from_the_cache_alone(self):
+    def test_a_game_page_reads_its_gift_lists_from_the_cache_alone(self):
         def count(day):
             with on_day(day), CaptureQueriesContext(connection) as queries:
                 self.client.get(self.game.get_absolute_url())
             return len(queries)
 
-        self.game_page(self.game)   # the switch and the budgets are kept, the cached parts built
+        self.game_page(self.game)   # the switch and the gift lists are kept, the cached parts built
         with override_settings(RIPRAPTOR_PAGE_CACHE_SECONDS=0):
             count(BETWEEN)
             self.assertEqual(count(date(2026, 12, 5)), count(BETWEEN))
-
-    def test_a_budget_holds_its_low_end_and_not_its_high_end(self):
-        from decimal import Decimal
-
-        cases = {Decimal("0.00"): "0-10", Decimal("9.99"): "0-10", Decimal("10.00"): "10-25", 49.99: "25-50",
-                 Decimal("99.99"): "50-100", Decimal("100.00"): None, None: None}
-        for price, band in cases.items():
-            with self.subTest(price=price):
-                self.assertEqual(seasons.band_of(price), band)
 
     def test_royal_mails_next_last_posting_day_and_then_none(self):
         said = {
@@ -421,29 +421,31 @@ class ChristmasTests(TestCase):
             self.assertEqual([day for _, day in days], sorted(day for _, day in days))
             self.assertTrue(all(day.year == year and day.month == 12 and day.day < 25 for _, day in days))
 
-    def test_the_home_page_reads_the_budgets_from_the_cache_alone(self):
+    def test_the_home_page_reads_the_gift_lists_from_the_cache_alone(self):
         def count(day):
             with on_day(day), CaptureQueriesContext(connection) as queries:
                 self.client.get(reverse("web:home"))
             return len(queries)
 
-        self.home()            # the switch and the budgets are kept, the cached lists built
+        self.home()            # the switch and the gift lists are kept, the cached lists built
         count(BETWEEN)
         self.assertEqual(count(date(2026, 12, 5)), count(BETWEEN))
-        # The budgets are counted with the switch, in one query, and only at Christmas.
+        # The lists are counted with the switch, in one query, and only at Christmas.
         with on_day(date(2026, 12, 5)), CaptureQueriesContext(connection) as queries:
             seasons.remember()
         self.assertEqual(len(queries), 2)
-        self.assertEqual(cache.get(seasons.GIFTS_KEY),
-                         {seasons.ALL_GAMES: ["0-10", "50-100"], self.game.pk: ["0-10", "50-100"]})
+        keys = [key for key, _title, _note in self.LISTS]
+        self.assertEqual(cache.get(seasons.GIFTS_KEY), {gifts.ALL_GAMES: keys, self.game.pk: keys})
         cache.delete(seasons.GIFTS_KEY)
         with on_day(BETWEEN), CaptureQueriesContext(connection) as queries:
             seasons.remember()
         self.assertEqual(len(queries), 1)
         self.assertIsNone(cache.get(seasons.GIFTS_KEY))
 
-    def test_snow_settles_on_the_gift_tiles_and_under_the_list_headings_and_nowhere_near_a_price(self):
-        """The owner, 1 Dec 2026: "Could we add snowy themes to the Christmas theme"."""
+    def test_snow_settles_under_the_list_headings_and_nowhere_near_a_price_or_the_gifts(self):
+        """The owner, 1 Dec 2026: "Could we add snowy themes to the Christmas theme". His brief of 3 Dec: "Remove
+        the decorative snow from the gift tiles and the heading. The pack and box illustrations provide the
+        decoration"."""
         block = CSS[CSS.index("/* Snow (Christmas;"):]
         block = block[:block.index("\n.s-red {")]
         # Only while Christmas is on, and never on the product page, a product or a price.
@@ -452,9 +454,11 @@ class ChristmasTests(TestCase):
         self.assertTrue(all(line.startswith('[data-season="christmas"]') for line in rules), rules)
         self.assertIn('.page:not(.page--product) :is(.section-head, .cx-section__head, .cx-strip__head) > '
                       ':is(.section-head__title, .cx-section__title, .cx-strip__title)::after', block)
-        self.assertIn('[data-season="christmas"] .gifts__tile::before', block)
-        self.assertIn('[data-season="christmas"] .gifts__row > li:nth-child(even) .gifts__tile::before { left: auto; '
-                      'right: calc(-1 * var(--border-width)); transform: scaleX(-1); }', block)
+        # Not on a gift tile, nor under the gifts' heading.
+        self.assertNotIn(".gifts__tile", block)
+        self.assertNotIn("--season-cap", CSS + TOKENS)
+        self.assertIn('[data-season="christmas"] .page:not(.page--product) .gifts > .section-head > '
+                      '.section-head__title::after { content: none; }', block)
         for part in ("crow", "card", "price", "product", "cx-deal"):
             self.assertNotRegex(block, rf"\.{part}\b")
         # Tokens only (a mask's shape aside), nothing falls or moves, and it takes no room.
@@ -462,14 +466,13 @@ class ChristmasTests(TestCase):
         self.assertNotRegex(plain, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|\d+px|\d+rem|\d+em\b")
         self.assertNotIn("animation", block)
         self.assertNotIn("transition", block)
-        self.assertEqual(block.count("position: absolute;"), 2)
-        for token in ("--season-drift", "--season-drift-shade", "--season-cap", "--season-cap-high",
-                      "--season-cap-rise", "--season-drift-line", "--season-drift-under"):
+        self.assertEqual(block.count("position: absolute;"), 1)
+        for token in ("--season-drift", "--season-drift-shade", "--season-drift-line", "--season-drift-under"):
             self.assertIn(f"  {token}:", TOKENS)
             self.assertIn(f"var({token})", block)
         # A cold white on the white page, bright white on the dark one.
         self.assertIn("--season-drift: light-dark(#eef3f9, #ffffff);", TOKENS)
-        # The tiles and headings it settles on are on the page; the snow is drawn by the stylesheet alone.
+        # The headings it settles under are on the page; the snow is drawn by the stylesheet alone.
         html = self.home()
         self.assertIn('class="gifts__tile"', html)
         self.assertIn('class="section-head__title"', html)

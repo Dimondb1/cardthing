@@ -96,6 +96,14 @@ PRODUCT_PARTS = {
 # owner, 2 Dec 2026, with a screenshot: "card images that can swiped through like a deck keep them small tap they
 # expand and tap gain it makes them small").
 CARD_PARTS = {"top-cards", "chase-deck"}
+# Shared parts that lead to lists of products rather than show one (the owner agreed each first): Christmas gifts on a
+# home page and each game's page, three tabs (By budget, Who's it for?, Gift ideas) over panels of four tiles that
+# swipe from one to the next, every tile a list of what is in stock (season/christmas_gifts.html, web/gifts.py; the
+# owner's brief of 3 Dec 2026, "Implement the approved Christmas gifts concept"). Its heading is the one heading on
+# the site drawn as a banner: a band of its own colour (--gift-band) with a present between two sparks at its right
+# (the owner, the same day, with a picture: "The Christmas gifts header looks sad, can you do this"). It is still a
+# section-head with a section-head__title; no other heading takes the band without the owner's say.
+LIST_PARTS = {"gifts"}
 # A product named in a sentence: a plain link in running text.
 PROSE = {"hub-about__text", "browse-head__intro", "cx-setintro", "hub-faq__a", "prose", "guide"}
 

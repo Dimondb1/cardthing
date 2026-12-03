@@ -46,7 +46,7 @@ from guides import state as guide_doors
 from guides.access import not_for_editors
 from ripraptor import csp
 
-from . import answers, askrip, compact, feed, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_help, rip_list, share, shopping
+from . import answers, askrip, compact, feed, gifts, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_help, rip_list, share, shopping
 from . import versions
 from . import find as find_steps
 from .pagecache import cached_page
@@ -106,6 +106,9 @@ class FilterForm(forms.Form):
     sport = forms.ChoiceField(label="Sport", choices=[("", "Sport")] + SPORT_KINDS, required=False)
     maker = forms.CharField(label="Maker", max_length=30, required=False)
     sold = forms.ChoiceField(label="Sold as", choices=[("", "Sold as")] + [(code, label) for code, label, _p in FORMATS],
+                             required=False)
+    # A Christmas gift list (web/gifts.py): the tiles' own filter, never shown as a choice on the page.
+    gift = forms.ChoiceField(label="Gift list", choices=[("", "Gift list")] + [(item.key, item.key) for item in gifts.GIFTS],
                              required=False)
 
     def __init__(self, *args, fixed_game=None, has_query=False, type_options=None, default_sort=None, **kwargs):
@@ -408,6 +411,10 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         products = products.filter(lowest_price__gte=low)
         if high:
             products = products.filter(lowest_price__lt=high)
+    # A Christmas gift list (web/gifts.py): its price range, its types and, where no type says it, its names.
+    gift = gifts.get(form.value("gift"))
+    if gift is not None:
+        products = gift.narrow(products)
     rip = bool(form.value("rip"))
     if rip:
         products = products.filter(CARDS_KNOWN)
@@ -466,7 +473,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
 
     filters_besides_type = bool(
         game or (form.value("in_stock") and not tabs) or form.value("compared") or band or languages or rip
-        or sort not in (form.default_sort, "soonest") or narrow is not None
+        or sort not in (form.default_sort, "soonest") or narrow is not None or gift is not None
     )
     filters_active = filters_besides_type or bool(product_type)
     # A set page's row of types (set_types) chooses and clears the type itself: Sort and filter leaves it out, and
@@ -563,6 +570,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "feed_chosen": [label for label in (dict(form.fields["price"].choices).get(band) if band else "",
                                             form.fields["compared"].label if form.value("compared") else "",
                                             form.fields["great"].label if form.value("great") else "") if label],
+        # The gift list in force, which the page's forms carry on (a hidden field each).
+        "gift_list": gift,
     }
     if context["no_matches"]:
         # A search that found nothing still leads somewhere: the products people are opening this week, with their
@@ -582,6 +591,11 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # The types as small tiles above the rows, then the switches: Best for ripping on every list, In stock where
         # the stock tabs do not do that job.
         context["compact_tiles"] = compact.list_tiles(request, fixed_game or game, product_type)
+        if gift is not None and (gift.types or gift.by_name):
+            # A gift list of some types offers those types alone, so no tile leads to an empty list; one kept by
+            # its names, or to one type, has no row of types.
+            kept = [tile for tile in context["compact_tiles"] if tile.code == feed.ALL or tile.code in gift.types]
+            context["compact_tiles"] = kept if len(kept) > 2 else []
         # A desktop screen's step two (compact_set_row.html): the game's sets, keeping the type in view.
         context["set_row"] = compact.set_row(fixed_game or game,
                                              kind=product_type or template_context.get("desk_kind", ""), sport=sport)
@@ -597,14 +611,15 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # different types of products line, and then ... say use one of these switches to tailor your search".
         context["list_hints"] = not (query or product_type or band or rip or asked or request.GET.get("set")
                                      or request.GET.get("sort") or form.value("in_stock") or form.value("great")
-                                     or form.value("compared") or form.value("lang") or sport or maker or sold)
+                                     or form.value("compared") or form.value("lang") or sport or maker or sold
+                                     or gift is not None)
         # What the switches' form carries on: every other choice in force.
         context["compact_keep"] = [
             ("q", query), ("game", game.slug if game is not None and fixed_game is None else ""),
             ("type", product_type), ("sort", request.GET.get("sort", "")), ("price", band),
             ("lang", form.value("lang") or ""), ("compared", "on" if form.value("compared") else ""),
             ("set", request.GET.get("set", "")), ("tab", asked), ("sport", sport or ""),
-            ("maker", maker or ""), ("sold", sold or ""),
+            ("maker", maker or ""), ("sold", sold or ""), (gifts.PARAM, gift.key if gift is not None else ""),
         ]
     context.update(template_context)
     if not (page.object_list or context.get("set_upcoming")):
@@ -1392,8 +1407,12 @@ def search(request):
     kind = request.GET.get("type", "")
     said = request.GET.get("said", "").strip()[:100]   # what the phone heard, when Rip read it
     asked = request.GET.get("asked", "").strip()[:300]   # what was typed to Rip's list builder
+    # A Christmas gift list (web/gifts.py): its tile's name, and under it what the list holds.
+    gift = gifts.get(request.GET.get(gifts.PARAM)) if not query else None
     if query:
         heading = text(request, "browse.results.title", query=query)
+    elif gift is not None:
+        heading = text(request, f"home.gifts.{gift.word}.title")
     elif kind in Product.Type.values and kind != Product.Type.OTHER:
         # A type on its own (a type tile on the new home page opens one): the page is that type, not "All products".
         heading = type_heading(kind)
@@ -1403,6 +1422,7 @@ def search(request):
         request,
         {
             "heading": heading, "meta_title": heading, "noindex": True, "is_search": True, "said": said, "asked": asked,
+            **({"intro": text(request, f"home.gifts.{gift.word}.holds")} if gift is not None else {}),
             # Where the products searched for live, game / set / type, as links (search_path).
             "search_path": search_path(query) if query else [],
             # The sort and filters fold under one button, as on a game's page, so the list is in reach on a phone.

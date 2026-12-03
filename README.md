@@ -5170,22 +5170,79 @@ site is wrapped as a foil booster pack:
   extra request. A browser too old for the dark colours keeps the usual
   header with the hat.
 
-While it is on, every home page layout also shows **Gifts by budget**
+While it is on, every home page layout also shows **Christmas gifts**
 (`includes/season/christmas_gifts.html`), and so does each game's own page,
-in every look, before its deals (the owner, 1 Dec 2026: "a Christmas gift
-search on each game page. Best value stocking fillers, gifts by budget"):
+in every look, before its deals. The owner, 1 Dec 2026: "a Christmas gift
+search on each game page. Best value stocking fillers, gifts by budget"; and
+his brief of 3 Dec 2026, with the artwork: "Replace the current Gifts by
+budget section with Christmas gifts in the same position".
 
-- Four tiles, Under £10, £10 to £25, £25 to £50 and £50 to £100, each
-  opening the price list the site already has for that band with only what is
-  in stock, best value first: the Price check's fairest prices, then the
-  rest, the cheaper first within each (`/search/?price=10-25&in_stock=on&sort=fair`).
-  On a game's page the heading names the game ("Pokémon gifts by budget",
+- The heading is a banner (the owner, 3 Dec 2026, of the plain heading: "The
+  Christmas gifts header looks sad, can you do this", with a picture): a band
+  the colour of mulled wine in the dark and a warm blush in the light
+  (`--gift-band`, the colour of his picture), a little wider than the tiles,
+  with the heading on the left and the wrapped present from the artwork
+  between two sparks on the right. The present and the sparks are decoration,
+  hidden from screen readers. No other heading on the site has a band.
+- Three tabs, **By budget**, **Who's it for?** and **Gift ideas**, each over
+  a panel of four tiles, two across a phone and four across from a tablet up.
+  A tile has its name, a second line and one of the owner's twelve outline
+  pictures (`web/static/img/gifts/`, the supplied PNGs saved pixel for pixel
+  in fewer bytes; decoration, so their alt text is empty, and their size is
+  set in the page so nothing shifts as they load).
+- The panels sit side by side and the browser's own scrolling moves between
+  them, snapping to one panel at a time and stopping at the first and last,
+  the way the stock tabs on a game's page do. So a swipe is as smooth as the
+  phone's own scrolling, up and down the page still scrolls from anywhere on
+  the tiles, and it all works without JavaScript, where each tab is a link to
+  its panel. `site.js` (`giftTabs`) makes the row a set of tabs: the one in
+  view is marked (the page's ink and the orange line under its words), a tap
+  brings its panel in (at once with reduced motion), the arrow keys, Home and
+  End move along the row and stop at its ends, and the panels out of view are
+  inert, so their tiles are out of the tab order. Nothing moves until the
+  shopper swipes, taps or keys. Every panel is as tall as the tallest, so the
+  page under them stays put from tab to tab.
+- A tile opens the search page with its list, only what is in stock, best
+  value first (the Price check's fairest prices, then the rest, the cheaper
+  first within each): `/search/?gift=new-to-cards&in_stock=on&sort=fair`. On
+  a game's page the heading names the game ("Pokémon Christmas gifts",
   `home.gifts.game_title`) and each tile opens that game's list
-  (`?game=pokemon&...`). No new page or address. A budget with nothing in
-  stock has no tile, and a game with nothing in stock in any budget shows no
-  section: the budgets, over every game and for each, are counted with the
-  switch every five minutes (`seasons.stocked_bands`, one query, only at
-  Christmas) and read from the cache, so no page gains a query.
+  (`?game=pokemon&gift=...`); from the home page a list is over every game.
+  The list page is headed by the tile's name with a line saying what it
+  holds, and stays that list while it is sorted, switched or paged. The
+  address works all year, so a link someone kept still opens.
+- A list with nothing in stock has no tile, a tab with no tile is not there,
+  and a game with nothing in any list shows no section: the lists, over
+  every game and for each, are counted with the switch every five minutes
+  (`gifts.stocked`, one query, only at Christmas) and read from the cache, so
+  no page gains a query.
+
+**What each of the twelve lists holds** is written once, in `web/gifts.py`,
+and both the list page and the count of which tiles to show read it. The
+catalogue has eleven product types and no tags, so where a type is what the
+tile means the list is that type, and where none is the list is a grouping
+chosen from the names products really have on the site (read from its own
+search pages on 3 Dec 2026):
+
+| Tile | Its list |
+|---|---|
+| Under £10 | Every product under £10 (£9.99 and below). |
+| £10 to £25 | From £10.00 to £24.99. |
+| £25 to £50 | From £25.00 to £49.99. |
+| £50 to £100 | From £50.00 to £100.00, £100 itself included. The list pages' own £50 to £100 filter stops at £99.99, so the tiles have a filter of their own. |
+| New to cards | Grouping. Decks, collection boxes, gift sets and bundles whose name says starter, start deck, trial deck, beginner, Battle Academy, trainer kit or intro pack; Pokémon's battle decks; Lorcana's Gateway. Never a shop's display of starter decks. |
+| Loves opening packs | Types: booster packs, collector booster packs and bundles. |
+| Plays with friends | Type: decks, every one of which is ready to play. |
+| Already collects | Types: collection boxes and collector booster boxes. |
+| Stocking fillers | Types with a price: booster packs and collector booster packs under £10. |
+| Ready to wrap | Grouping of types, as none is called a boxed set: gift sets, Elite Trainer Boxes and tins. |
+| For two players | Grouping. Names that say two player or 2 player, the known two-deck products (Battle Academy, trainer kit, duel deck, showdown deck, clash pack, Magic's starter kits), and decks named one against another ("Zed vs Shen"). |
+| For the big day | Grouping, as nothing is filed as premium: booster boxes, collector booster boxes, Elite Trainer Boxes, collection boxes and gift sets at £100 and over. |
+
+To change a list, change its line in `GIFTS` in `web/gifts.py`; the tests in
+`web/tests_gifts.py` hold each list to real product names and each budget to
+its exact pennies.
+
 - One line under them with Royal Mail's next last posting day, for example
   "Royal Mail's last posting day for 2nd Class is Fri 18 Dec. Shops need time
   to pack, so order sooner." The days are in `LAST_POST` in `web/seasons.py`,
@@ -5199,15 +5256,25 @@ search on each game page. Best value stocking fillers, gifts by budget"):
 The words are in Admin, Site text, under Home (`home.gifts.*`).
 
 **Snow** (the owner, 1 Dec 2026: "Could we add snowy themes to the Christmas
-theme"): while Christmas is on, snow settles on the top corner of each gift
-tile (the left corner of the left tiles, the right of the right) and lies in
-a drift under each section heading on the list pages ("Gifts by budget",
-"Today's best deals", a game's sets). Beside a raptor, the drift lies under
-the heading's words only. It is all CSS (`site.css`, "Snow"): shapes cut from
-two tokens, `--season-drift` and `--season-drift-shade`, a cold white with a
-shaded underside that shows on the white page and is bright on the dark one.
-Nothing falls or moves, it takes no room, so nothing shifts when the season
-starts or ends, and it never touches a product, a price or the product page.
+theme"): while Christmas is on, snow lies in a drift under each section
+heading on the list pages ("Today's best deals", a game's sets). Beside a
+raptor, the drift lies under the heading's words only. It is all CSS
+(`site.css`, "Snow"): a shape cut from two tokens, `--season-drift` and
+`--season-drift-shade`, a cold white with a shaded underside that shows on the
+white page and is bright on the dark one. Nothing falls or moves, it takes no
+room, so nothing shifts when the season starts or ends, and it never touches
+a product, a price or the product page. It first capped the gift tiles too;
+the brief of 3 Dec 2026 took it off them and off their heading ("The pack and
+box illustrations provide the decoration").
+
+**The foot of a phone** (the same brief: "Keep the search field and game tabs
+visually distinct within the bottom controls"): the search box is a raised
+panel (`--color-raised`, lighter than the page in the dark) and the games
+stand on a shelf of their own (`--color-shelf`) that runs to the bottom edge
+of the screen, under the phone's own bar (`env(safe-area-inset-bottom)`). Both
+are colours the theme already had, so light and dark follow by themselves.
+The box and its buttons sit a little closer, so "Search any product" shows
+whole on a phone 360 wide; narrower than that, the hint still runs past.
 
 The switch is read from the shared cache, so no page gains a query: it is put
 there when it is saved and by `warm_pages` every five minutes. Game and set

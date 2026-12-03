@@ -66,6 +66,23 @@ class TheTwelveListsTests(TestCase):
             self.assertRegex(gift.key, r"^[a-z0-9-]+$")
         self.assertEqual(REGISTRY["home.gifts.title"].default, "Christmas gifts")
 
+    @staticmethod
+    def line_of(picture):
+        """How thick a picture's lines are: the usual run of drawn pixels along its rows."""
+        from statistics import median
+
+        alpha = picture.getchannel("A").load()
+        runs = []
+        for y in range(0, picture.height, 4):
+            run = 0
+            for x in range(picture.width):
+                if alpha[x, y] > 128:
+                    run += 1
+                elif run:
+                    runs.append(run)
+                    run = 0
+        return median(runs)
+
     def test_each_picture_is_the_supplied_artwork_in_the_static_images(self):
         from PIL import Image
 
@@ -79,6 +96,10 @@ class TheTwelveListsTests(TestCase):
                     rgba = picture.convert("RGBA")
                     self.assertEqual({pixel[:3] for pixel in rgba.getdata() if pixel[3]}, {(255, 108, 54)})
                     self.assertEqual(rgba.getpixel((0, 0))[3], 0)
+                    # Its lines are the heavier ones the owner chose on 3 Dec 2026, of the artwork as supplied at
+                    # tile size ("The images are supposed to be orange outlined icons not like that"): about 15
+                    # of the 256 pixels across, where the supplied lines were 9 or 10 and came out a hair thick.
+                    self.assertGreaterEqual(self.line_of(rgba), 13)
 
     def test_each_budget_holds_exactly_its_range(self):
         """The brief: "Below £10", "£10 inclusive to £25 exclusive", "£25 inclusive to £50 exclusive", "£50 to £100
@@ -419,7 +440,7 @@ class TabsTests(TestCase):
         self.assertEqual([key for key, _body in panels], ["budget", "who", "ideas"])
         tile = (r'<li><a class="gifts__tile" href="/search/\?gift=([a-z0-9-]+)&amp;in_stock=on&amp;sort=fair">'
                 r'<span class="gifts__band">([^<]+)</span><span class="gifts__suits">([^<]+)</span>'
-                r'<img class="gifts__art" src="[^"]*img/gifts/([a-z0-9-]+\.png)" alt="" width="32" height="32" '
+                r'<img class="gifts__art" src="[^"]*img/gifts/([a-z0-9-]+\.png)" alt="" width="38" height="38" '
                 r'decoding="async"></a></li>')
         shown = [(key, title, note, art) for key, body in panels for _gift, title, note, art in re.findall(tile, body)]
         self.assertEqual(shown, BRIEF)
@@ -446,7 +467,7 @@ class TabsTests(TestCase):
         head = html[html.index('<section class="home-section gifts"'):html.index('<div class="gifts__swipe"')]
         self.assertRegex(head, r'<div class="section-head"><h2 id="gifts-title" class="section-head__title">Christmas '
                                r'gifts</h2><span class="gifts__cheer" aria-hidden="true"><img class="gifts__art" '
-                               r'src="[^"]*img/gifts/idea-ready-to-wrap\.png" alt="" width="32" height="32" '
+                               r'src="[^"]*img/gifts/idea-ready-to-wrap\.png" alt="" width="38" height="38" '
                                r'decoding="async"></span></div>')
         # Still the page's one heading for the section, and nothing in it for a screen reader but its words.
         self.assertEqual(html.count('id="gifts-title"'), 1)

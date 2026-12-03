@@ -5187,9 +5187,17 @@ budget section with Christmas gifts in the same position".
 - Three tabs, **By budget**, **Who's it for?** and **Gift ideas**, each over
   a panel of four tiles, two across a phone and four across from a tablet up.
   A tile has its name, a second line and one of the owner's twelve outline
-  pictures (`web/static/img/gifts/`, the supplied PNGs saved pixel for pixel
-  in fewer bytes; decoration, so their alt text is empty, and their size is
-  set in the page so nothing shifts as they load).
+  pictures (`web/static/img/gifts/`; decoration, so their alt text is empty,
+  and their size is set in the page so nothing shifts as they load). They
+  are his drawings with heavier lines, shown at 38px on most phones
+  (`--gift-art`, 33px on a phone 360 wide). As supplied the lines were 9 or
+  10 pixels of the 256 across, which at tile size is about one pixel: faint.
+  Shown three versions, he chose the heavier and larger one (3 Dec 2026:
+  "The images are supposed to be orange outlined icons not like that"). The
+  files are the supplied ones with each line grown by 3 pixels a side, the
+  colour and the drawing unchanged; the files as supplied are in commit
+  `a2c7857`. New artwork with lines that fine needs the same done, or it will
+  look faint again, and `web/tests_gifts.py` fails on lines under 13 pixels.
 - The panels sit side by side and the browser's own scrolling moves between
   them, snapping to one panel at a time and stopping at the first and last,
   the way the stock tabs on a game's page do. So a swipe is as smooth as the

@@ -294,7 +294,7 @@
   --season-crimp-tooth: 0.75rem;    /* one tooth of that edge, as wide as this */
   --season-crimp-ridge: 0.3125rem;  /* one pressed line of it and the gap to the next */
   --season-print: 10rem;            /* one repeat of the sparkle print on the foil: wide, so it scatters and no grid shows */
-  --gift-art: clamp(1.5rem, 7.8vw, 2rem);                /* Christmas: a gift tile's picture, 32px, down to 28 on a phone 360 wide and 24 at the least */
+  --gift-art: clamp(1.75rem, 9.3vw, 2.375rem);           /* Christmas: a gift tile's picture, 38px from a phone 409 wide, 33 at 360 and 28 at the least */
   --gift-title: clamp(0.8125rem, 0.4rem + 2vw, 1rem);    /* its name: 16px from a phone 480 wide, 13.6 at 360, so "Loves opening" keeps to a line */
   --gift-note: clamp(0.75rem, 0.35rem + 1.8vw, 0.875rem); /* its second line: 14px from a phone 440 wide, 12 at 360 */
   --season-drift-line: 0.5rem;      /* the drift of snow under a section's heading, this high at its deepest */

@@ -293,8 +293,8 @@ class ChristmasTests(TestCase):
 
     # A tile: its list's address, its two lines, and its picture, decoration with an empty alt and its size set.
     TILE = (r'<a class="gifts__tile" href="([^"]+)"><span class="gifts__band">([^<]+)</span>'
-            r'<span class="gifts__suits">([^<]+)</span><img class="gifts__art" src="[^"]+" alt="" width="32" '
-            r'height="32" decoding="async"></a>')
+            r'<span class="gifts__suits">([^<]+)</span><img class="gifts__art" src="[^"]+" alt="" width="38" '
+            r'height="38" decoding="async"></a>')
     LISTS = [("under-10", "Under £10", "Stocking fillers"), ("50-to-100", "£50 to £100", "Big presents"),
              ("opening-packs", "Loves opening packs", "Boosters and bundles"),
              ("stocking-fillers", "Stocking fillers", "Small packs")]

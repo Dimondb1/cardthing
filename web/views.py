@@ -3418,7 +3418,8 @@ def note_api(request):
 
 def top_cards_context(product=None, product_set=None):
     """A set's chase cards for a page (top_cards.html, chase_deck.html): {"top_cards": [{"name", "price", "picture"}],
-    "top_cards_day", "top_cards_note": which line goes under them}, from ``product`` (its own Cardmarket set, else its
+    "top_cards_day", "top_cards_note": which line goes under them, "deck_cards": the ones with a picture, for the
+    deck}, from ``product`` (its own Cardmarket set, else its
     set's English one; a Korean product the Japanese set's cards with no prices, cardmarket.chase_cards_for) or
     ``product_set``. Two or three queries."""
     from catalogue import cardmarket
@@ -3432,7 +3433,11 @@ def top_cards_context(product=None, product_set=None):
     note = ("product.top_cards.note_unpriced" if not priced else
             "product.top_cards.note_english" if any(card["english"] for card in cards) else "product.top_cards.note")
     return {"top_cards": cards, "top_cards_day": row.day if row is not None and cards else None,
-            "top_cards_priced": priced, "top_cards_note": note}
+            "top_cards_priced": priced, "top_cards_note": note,
+            # The deck beside a product's name holds only the cards with a picture, so a card never opens blank, and
+            # a set with none has no deck: its list in Details has every card (the owner, 3 Dec 2026, of a Digimon
+            # card opened as a name on a plain card, chose "Hide the deck, keep the list").
+            "deck_cards": [card for card in cards if card["picture"]]}
 
 
 def page_match(path):

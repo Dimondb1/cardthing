@@ -278,6 +278,25 @@ def has_picture(chase, folder):
     return bool(chase.get("picture")) and (folder / chase["picture"]).exists()
 
 
+def standing():
+    """How the chase cards' pictures stand in every game: [{"game": its name, "sets", "cards", "pictured", "blank"}]
+    over every list kept (CardmarketTopCards), the game with the most blank cards first. A card has its picture when
+    the file is there, as a page would show it. One query. The owner, 3 Dec 2026, of a Digimon card opened blank:
+    "Need to know how many blanks we have and then work out how can fill them"."""
+    folder = Path(settings.MEDIA_ROOT)
+    found = {}
+    for row in CardmarketTopCards.objects.select_related("game").only("cards", "game__name"):
+        cards = [chase for chase in row.cards or [] if chase.get("name")]
+        if not cards:
+            continue
+        game = found.setdefault(row.game_id, {"game": row.game.name, "sets": 0, "cards": 0, "pictured": 0})
+        game["sets"] += 1
+        game["cards"] += len(cards)
+        game["pictured"] += sum(1 for chase in cards if has_picture(chase, folder))
+    rows = [{**game, "blank": game["cards"] - game["pictured"]} for game in found.values()]
+    return sorted(rows, key=lambda row: (-row["blank"], row["game"]))
+
+
 def unplaced():
     """Whether Pokémon chase cards kept before each said which printing it is ("nth") are still there: the prices
     are then read afresh before the pictures are looked for (card_prices.run)."""

@@ -1039,7 +1039,7 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         (change_form.html), as a form cannot sit inside this one."""
         from django.utils.html import format_html_join
 
-        from . import card_prices
+        from . import card_pictures, card_prices
         from .insights import clock
         from .models import WorkerState
 
@@ -1071,6 +1071,15 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
             if pictures.get("error") and waiting:
                 line += f" It last said: {pictures['error']}"
             lines.append(line)
+        # Every game's chase cards, pictured and blank (the owner, 3 Dec 2026, of a Digimon card opened blank: "Need
+        # to know how many blanks we have"): only Pokémon has a source of pictures so far.
+        games = card_pictures.standing()
+        if games:
+            cards, blank = sum(row["cards"] for row in games), sum(row["blank"] for row in games)
+            lines.append(f"Every game: {cards:,} chase cards in {sum(row['sets'] for row in games):,} sets. "
+                         f"{cards - blank:,} have a picture and {blank:,} are blank.")
+            lines.append("Blank, by game: " + "; ".join(
+                f"{row['game']} {row['blank']:,} of {row['cards']:,}" for row in games) + ".")
         if obj.cards_asked_at and (started is None or obj.cards_asked_at > started) and not going:
             lines.append("Read card prices now was tapped: it starts within 5 minutes.")
         if obj.cards_stop_at and started is not None and obj.cards_stop_at >= started and not going:

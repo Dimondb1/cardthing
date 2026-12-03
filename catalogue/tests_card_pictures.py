@@ -562,6 +562,38 @@ class AdminTests(TestCase):
         self.assertContains(page, "23 have none at the source.")
         self.assertContains(page, "It last said: The Pokémon card list could not be read")
 
+    def test_how_many_chase_cards_are_blank_in_each_game(self):
+        """The owner, 3 Dec 2026, of a Digimon card opened blank: "Need to know how many blanks we have"."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        pokemon = make_game()
+        digimon = make_game(name="Digimon Card Game", slug="digimon")
+        magic = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
+        (Path(folder.name) / "cards").mkdir()
+        (Path(folder.name) / "cards" / "sv8pt5-161.webp").write_bytes(b"picture")
+        today = date(2026, 12, 3)
+        CardmarketTopCards.objects.create(expansion_id=1, game=pokemon, day=today, singles=180, cards=[
+            {"name": "Umbreon ex", "trend": "900.00", "picture": "cards/sv8pt5-161.webp"},
+            {"name": "Sylveon ex", "trend": "300.00", "picture": "cards/gone.webp"},   # kept, but its file is not there
+            {"name": "Eevee", "trend": "20.00"}])
+        CardmarketTopCards.objects.create(expansion_id=2, game=digimon, day=today, singles=120, cards=[
+            {"name": "Rubeusdramon (BT27-018)", "trend": "4.90"}, {"name": "Omnimon (BT27-086)", "trend": "30.00"}])
+        CardmarketTopCards.objects.create(expansion_id=3, game=digimon, day=today, singles=90, cards=[
+            {"name": "Gallantmon (BT26-015)", "trend": "9.00"}])
+        CardmarketTopCards.objects.create(expansion_id=4, game=magic, day=today, singles=300, cards=[])
+        with override_settings(MEDIA_ROOT=folder.name):
+            self.assertEqual(card_pictures.standing(), [
+                {"game": "Digimon Card Game", "sets": 2, "cards": 3, "pictured": 0, "blank": 3},
+                {"game": "Pokémon", "sets": 1, "cards": 3, "pictured": 1, "blank": 2}])
+            with self.assertNumQueries(1):
+                card_pictures.standing()
+            page = self.client.get(self.change)
+        self.assertContains(page, "Every game: 6 chase cards in 3 sets. 1 have a picture and 5 are blank.")
+        self.assertContains(page, "Blank, by game: Digimon Card Game 3 of 3; Pokémon 2 of 3.")
+        # With no chase cards kept yet, nothing is said of them.
+        CardmarketTopCards.objects.all().delete()
+        self.assertNotContains(self.client.get(self.change), "Every game:")
+
     def test_a_read_that_died_is_not_shown_as_reading(self):
         long_ago = timezone.now() - timedelta(hours=3)
         WorkerState.objects.create(pk=1, cards_since=long_ago, cards_started_at=long_ago)
@@ -594,15 +626,20 @@ class DeckTests(PictureCase):
         intro = html[html.index('<div class="product-intro product-intro--deck">'):html.index('class="product-media"')]
         self.assertLess(intro.index('class="product-title"'), intro.index('data-chase-deck'))
         # Without script, a link to the list in Product details; read out as what it opens.
-        self.assertIn('<a class="chase-deck__stack" href="#chase-cards" aria-label="See the 3 chase cards"', intro)
+        self.assertIn('<a class="chase-deck__stack" href="#chase-cards" aria-label="See the 2 chase cards"', intro)
         self.assertIn('<div id="chase-cards"><dt>Chase cards</dt>', html)
         # The small picture for the cards in front; the large one only when a card is opened.
         self.assertIn('src="/media/cards/sv8pt5-161-s.webp"', intro)
         self.assertIn('data-picture="/media/cards/sv8pt5-161.webp"', intro)
         self.assertIn('data-detail="No. 161 · Special Illustration Rare"', intro)
-        # A card with no picture is its name on a plain card, still with its price.
-        self.assertIn('<span class="chase-card chase-card--plain" data-chase-card data-pos="2" data-name="Eevee"', intro)
-        self.assertIn('<span class="chase-card__price num">£34.00</span>', intro)   # €40 at 0.85
+        # A card with no picture is not in the deck, so none opens as a name on a plain card (the owner, 3 Dec 2026,
+        # of a Digimon card opened that way, chose "Hide the deck, keep the list"); the list in Details has it.
+        self.assertEqual(intro.count("data-chase-card"), 2)
+        self.assertNotIn("chase-card--plain", intro)
+        self.assertNotIn('data-name="Eevee"', intro)
+        details = html[html.index('<div id="chase-cards">'):]
+        self.assertIn("Eevee", details[:details.index("</dd>")])
+        self.assertIn('<span class="chase-card__price num">£', intro)
         # The price is Cardmarket's for a single card: never green, never a price we compare.
         self.assertNotIn("price--best", intro)
         self.assertIn("No pack is sure to hold any of them.", intro)
@@ -621,6 +658,18 @@ class DeckTests(PictureCase):
         html = self.page()
         self.assertNotIn("data-chase-deck", html)
         self.assertIn('<div class="product-intro">', html)
+
+    def test_a_set_with_no_pictures_has_no_deck_and_keeps_its_list(self):
+        """Every game but Pokémon until its pictures are found: the cards and their prices are still in Details."""
+        CardmarketTopCards.objects.filter(pk=5000).update(cards=[
+            {"name": "Rubeusdramon (BT27-018)", "trend": "4.90"}, {"name": "Omnimon (BT27-086)", "trend": "30.00"}])
+        html = self.page()
+        self.assertNotIn("data-chase-deck", html)
+        self.assertIn('<div class="product-intro">', html)
+        details = html[html.index('<div id="chase-cards">'):]
+        details = details[:details.index("</dd>")]
+        self.assertIn("Rubeusdramon (BT27-018)", details)
+        self.assertIn("Rubeusdramon (BT27-018) £4.16", details)   # €4.90 at 0.85
 
     def test_the_script_swipes_by_transform_and_honours_less_motion(self):
         from django.contrib.staticfiles import finders

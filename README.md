@@ -6229,8 +6229,12 @@ they expand and tap gain it makes them small".
   free Pokémon TCG API project, which the owner chose from three sources.
   The API closes on 1 March 2027 (it points to Scrydex, paid, from $29 a
   month), so a paid source is to be decided before then; pictures already
-  saved keep working. Every other game shows the card's name on a plain
-  card.
+  saved keep working.
+- **Only cards with a picture are in the deck**, and a set with none has no
+  deck (the owner, 3 Dec 2026, of a Digimon card that opened as a name on a
+  plain card, chose "Hide the deck, keep the list"). The Chase cards row in
+  Product details still lists every card with its price, pictured or not.
+  How many cards are blank in each game is on Crawler settings, Card prices.
 - **The card lists come from the project's open data files**
   (github.com/PokemonTCG/pokemon-tcg-data: `sets/en.json` and a file of
   cards a set), not from the API. The API answered two requests in three
@@ -6244,7 +6248,7 @@ they expand and tap gain it makes them small".
   download card images and host them yourself. The first version took only
   the first host, so the newest sets, the ones people look at, would never
   have had a picture. If Scrydex objects or the links stop, those sets go
-  back to plain cards until a paid plan.
+  back to having no deck until a paid plan.
 - **Which set**: ours is matched to the data's by its code ("PRE"), else
   its name. **Which printing**: a name can be on four cards of a set
   (Surging Sparks' Pikachu ex: a Double Rare at £3, an Ultra Rare, a
@@ -6342,7 +6346,16 @@ Crawler settings shows whether it is reading, what the last read of the
 prices did ("10 games read, 9,120 sealed prices, chase cards for 214
 sets."), and how the pictures stand ("412 of 472 Pokémon chase cards have
 one. 37 are still to fetch, tried again each hour. 23 have none at the
-source.", with what the API last said).
+source.", with what the API last said). Under that it counts **every
+game's chase cards, pictured and blank** (the owner, 3 Dec 2026, of a
+Digimon card opened blank: "Need to know how many blanks we have"): "Every
+game: 3,410 chase cards in 341 sets. 1,020 have a picture and 2,390 are
+blank." and "Blank, by game: Yu-Gi-Oh! 980 of 980; Magic: The Gathering
+860 of 860; ...", the game with the most blanks first
+(`card_pictures.standing`, one query; a card counts as pictured when its
+file is on the server, as a page would show it). Only Pokémon has a source
+of pictures so far, so every other game's cards are blank until one is
+added.
 
 `python manage.py read_card_prices --now` reads everything at once.
 `import_cardmarket` is still there for a run by hand without the schedule.

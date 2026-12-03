@@ -7481,6 +7481,18 @@ app to three rules and counts a break of any as the app crashing:
   release, App integrity, App signing). Paste the fingerprint, or the whole
   JSON Play offers: every fingerprint in it is kept. A fingerprint is public,
   never a secret. Save it before opening the app for the first time.
+  **A pasted fingerprint is added to those saved, never put in their place**,
+  and each saved one is listed with its own Remove button, the one way it
+  goes (the message names it in full, so a slip is put right by adding it
+  again). Each copy of the app is signed with its own key: the one from Play
+  with Google's, a copy installed from a file (`RipRaptor-test.apk`) with
+  the upload key's, so both need saving while both are in use. The owner, 3
+  Dec 2026, after Google's was pasted over the test copy's: "the app that I
+  currently have is now not full screen anymore", and "whenever I jump in
+  and out of it now, it kind of like reloads itself". The site's file named
+  Google's alone, so Chrome put its bar on the test copy and, counting the
+  failed check as a crash, had it start afresh, launch screen and all, each
+  time he came back to it. Nothing on the site reloads a page on return.
 - A page must open offline. `/sw.js`, a service worker, keeps a copy of
   `/offline/` and shows it when the network fails.
 - No page may answer 404 or 5xx. The service worker hands a 404's own page on

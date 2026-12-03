@@ -18,6 +18,13 @@ of any as the app crashing (Play's vitals record it):
 The service worker is registered only when the site is opened as an app (install.js: from its home screen icon or
 the Play app), so a browser tab is exactly as it was. It answers page loads only, always from the network first,
 and keeps nothing but the offline page, so no price is ever a stale one from a cache.
+
+A pasted fingerprint is added to those saved, never put in their place, and one is taken away only by its own Remove
+button. The owner, 3 Dec 2026, of the copy of the app on his phone, after Google's fingerprint was pasted over that
+copy's: "the app that I currently have is now not full screen anymore", and "whenever I jump in and out of it now, it
+kind of like reloads itself". The site's file named Google's fingerprint alone, so Chrome put its bar on the copy
+and, by rule 1, told it to crash: it then started afresh, launch screen and all, each time he came back to it. Two
+copies of the app, each signed with its own key (one from a file, one from Play), need both fingerprints saved.
 """
 
 import re
@@ -125,25 +132,48 @@ def listing(store):
     return out
 
 
+def count(number):
+    return f"{number} fingerprint{'' if number == 1 else 's'}"
+
+
+def keep(row, fingerprints):
+    """Save these as the app's fingerprints, and have the site's file say so at once."""
+    row.fingerprints = "\n".join(fingerprints)
+    row.save(update_fields=["fingerprints", "updated_at"])
+    cache.delete(LINKS_KEY)
+
+
 @staff_member_required
 @not_for_editors
 def android_app_page(request):
-    """Admin, Android app: where the owner pastes the fingerprint Play Console shows, with what the site then tells
-    Android, the Play listing's words to copy, its pictures, and the steps in order."""
+    """Admin, Android app: where the owner adds the fingerprint Play Console shows to those saved and removes one
+    by its own button, with what the site then tells Android, the Play listing's words to copy, its pictures, and
+    the steps in order."""
     from catalogue.models import AndroidApp
 
     row = AndroidApp.load()
     if request.method == "POST":
-        found = found_fingerprints(request.POST.get("fingerprints", ""))
-        if found or not request.POST.get("fingerprints", "").strip():
-            row.fingerprints = "\n".join(found)
-            row.save(update_fields=["fingerprints", "updated_at"])
-            cache.delete(LINKS_KEY)
-            messages.success(request, f"Saved {len(found)} fingerprint{'' if len(found) == 1 else 's'}. The site tells "
-                             "Android now." if found else "Cleared. The site names no app now.")
-        else:
+        saved = found_fingerprints(row.fingerprints)
+        pasted = request.POST.get("fingerprints", "")
+        gone = [one for one in found_fingerprints(request.POST.get("remove", "")) if one in saved]
+        new = [one for one in found_fingerprints(pasted) if one not in saved]
+        if gone:
+            # Its own Remove button: the one way a saved fingerprint goes. Said in full, so it can be added again.
+            keep(row, [one for one in saved if one not in gone])
+            left = len(saved) - len(gone)
+            messages.success(request, f"Removed {', '.join(gone)}. " + (
+                f"{count(left)} still saved." if left else "The site names no app now.") + " Add it again to put it back.")
+        elif new:
+            keep(row, saved + new)
+            messages.success(request, f"Added {count(len(new))}. {count(len(saved) + len(new))} saved in all, and the "
+                             "site tells Android now.")
+        elif found_fingerprints(pasted):
+            messages.info(request, "That fingerprint is already saved. Nothing was changed.")
+        elif pasted.strip():
             messages.error(request, "No fingerprint found in that. It is 32 pairs of letters and digits with colons "
                            "between them, beside SHA-256 in Play Console. Nothing was changed.")
+        else:
+            messages.error(request, "Nothing was pasted. Nothing was changed.")
         return redirect("android_app")
     saved = found_fingerprints(row.fingerprints)
     site = settings.RIPRAPTOR_SITE_URL.rstrip("/")

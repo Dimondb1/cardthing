@@ -19,6 +19,9 @@
   .app input[type=submit], .app .button { min-height: 40px; }
   .app img { max-width: 100%; height: auto; border: 1px solid var(--hairline-color); border-radius: 6px; }
   .app img.icon { width: 96px; }
+  .app .prints { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+  .app .prints li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; padding: 8px 12px; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .app .prints code { flex: 1 1 16rem; }
 </style>{% endblock %}
 {% block content %}
 <div class="app">
@@ -28,13 +31,23 @@
   </section>
 
   <section aria-labelledby="app-key">
-    <h2 id="app-key">The app's fingerprint</h2>
-    <p>In Play Console open your app, then Test and release, App integrity, App signing. Copy the <b>SHA-256 certificate fingerprint</b> under App signing key certificate and paste it here. Pasting the whole Digital Asset Links JSON works too.</p>
+    <h2 id="app-key">The app's fingerprints</h2>
+    {% if fingerprints %}
+    <p>Saved now. Each copy of the app is signed with its own key: the one from Play with Google's, a copy installed from a file with its own. Every copy in use needs its fingerprint here, or it opens with a browser bar and starts afresh each time you come back to it.</p>
+    <ul class="prints">
+      {% for print in fingerprints %}
+      <li><code>{{ print }}</code>
+        <form method="post">{% csrf_token %}<input type="hidden" name="remove" value="{{ print }}"><input type="submit" value="Remove" aria-label="Remove the fingerprint beginning {{ print|slice:':8' }}"></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <p><b>Add a fingerprint.</b> In Play Console open your app, then Test and release, App integrity, App signing. Copy the <b>SHA-256 certificate fingerprint</b> under App signing key certificate and paste it here. Pasting the whole Digital Asset Links JSON works too.</p>
     <form method="post">{% csrf_token %}
-      <textarea name="fingerprints" rows="4" spellcheck="false" autocapitalize="characters" aria-label="The app's fingerprint">{{ fingerprints|join:"&#10;" }}</textarea>
-      <div class="row"><input type="submit" value="Save fingerprint"></div>
+      <textarea name="fingerprints" rows="3" spellcheck="false" autocapitalize="characters" aria-label="A fingerprint to add"></textarea>
+      <div class="row"><input type="submit" value="Add fingerprint"></div>
     </form>
-    <p class="note">A fingerprint is public, not a password. Saving it takes effect at once.</p>
+    <p class="note">Adding one never takes another away: a saved fingerprint goes only by its own Remove button. A fingerprint is public, not a password. A change takes effect at once.</p>
   </section>
 
   <section aria-labelledby="app-steps">
@@ -43,7 +56,7 @@
       <li>Open a Google Play developer account at play.google.com/console. Google charges $25 once and checks your identity, which can take a few days.</li>
       <li>Create app: name it with the app name below, choose App, Free, and English (United Kingdom).</li>
       <li>Test and release, Testing, Internal testing: create a release and upload the app file (the .aab). Let Google manage the signing key when it asks.</li>
-      <li>Copy the fingerprint as described above and save it on this page.</li>
+      <li>Copy the fingerprint as described above and add it on this page. Any already saved stay.</li>
       <li>Add your own Google address as a tester, open the test link on your phone and install. The app should open full screen with no browser bar.</li>
       <li>Fill in the store listing with the words and pictures below, and the forms under Policy and programmes, App content: the privacy policy address below, ads, content rating, target audience and data safety.</li>
       <li>A new personal account must run a closed test with at least 12 testers for 14 days before Google lets the app go public. Then apply for production.</li>

@@ -46,7 +46,7 @@ class AssetLinksTests(TestCase):
             "namespace": "android_app", "package_name": "com.ripraptor.app",
             "sha256_cert_fingerprints": [PRINT.lower()]}}])
         response = self.client.post(reverse("android_app"), {"fingerprints": pasted}, follow=True)
-        self.assertContains(response, "Saved 1 fingerprint.")
+        self.assertContains(response, "Added 1 fingerprint. 1 fingerprint saved in all, and the site tells Android now.")
         self.assertContains(response, "The site tells Android this app is its own.")
         self.assertEqual(AndroidApp.objects.get().fingerprints, PRINT)
         self.client.logout()
@@ -63,8 +63,46 @@ class AssetLinksTests(TestCase):
         response = self.client.post(reverse("android_app"), {"fingerprints": "the SHA-1 one by mistake 3A:6C:85"}, follow=True)
         self.assertContains(response, "No fingerprint found in that.")
         self.assertEqual(AndroidApp.objects.get().fingerprints, f"{PRINT}\n{OTHER}")
-        # Emptied on purpose, it is cleared.
-        self.client.post(reverse("android_app"), {"fingerprints": " "})
+        # An empty box changes nothing either: it is not a way to clear them.
+        response = self.client.post(reverse("android_app"), {"fingerprints": " "}, follow=True)
+        self.assertContains(response, "Nothing was pasted. Nothing was changed.")
+        self.assertEqual(AndroidApp.objects.get().fingerprints, f"{PRINT}\n{OTHER}")
+
+    def test_a_pasted_fingerprint_is_added_to_those_saved_never_put_in_their_place(self):
+        """The owner, 3 Dec 2026: Google's fingerprint pasted over the test copy's took the test copy's away, and
+        the app on his phone "is now not full screen anymore" and "kind of like reloads itself" on every return."""
+        self.owner()
+        self.client.post(reverse("android_app"), {"fingerprints": PRINT})       # the copy installed from a file
+        response = self.client.post(reverse("android_app"), {"fingerprints": OTHER}, follow=True)   # then Google's
+        self.assertContains(response, "Added 1 fingerprint. 2 fingerprints saved in all, and the site tells Android now.")
+        self.assertEqual(AndroidApp.objects.get().fingerprints, f"{PRINT}\n{OTHER}")
+        self.assertEqual(self.client.get(LINKS).json()[0]["target"]["sha256_cert_fingerprints"], [PRINT, OTHER])
+        # The box starts empty, so there is nothing in it to paste over, and each saved one is listed with its button.
+        page = response.content.decode()
+        self.assertIn('aria-label="A fingerprint to add"></textarea>', page)
+        self.assertEqual(page.count('<input type="submit" value="Remove"'), 2)
+        self.assertIn(f"<code>{PRINT}</code>", page)
+        self.assertIn(f'<input type="hidden" name="remove" value="{OTHER}">', page)
+        # One already saved, pasted again, in small letters.
+        response = self.client.post(reverse("android_app"), {"fingerprints": OTHER.lower()}, follow=True)
+        self.assertContains(response, "That fingerprint is already saved. Nothing was changed.")
+        self.assertEqual(AndroidApp.objects.get().fingerprints, f"{PRINT}\n{OTHER}")
+
+    def test_a_fingerprint_goes_only_by_its_own_remove_button(self):
+        self.owner()
+        self.client.post(reverse("android_app"), {"fingerprints": f"{PRINT}\n{OTHER}"})
+        self.client.get(LINKS)   # the file is kept a few minutes: a removal must not wait for that
+        response = self.client.post(reverse("android_app"), {"remove": PRINT}, follow=True)
+        # Said in full, so a slip is put right by adding it again.
+        self.assertContains(response, f"Removed {PRINT}. 1 fingerprint still saved. Add it again to put it back.")
+        self.assertEqual(AndroidApp.objects.get().fingerprints, OTHER)
+        self.assertEqual(self.client.get(LINKS).json()[0]["target"]["sha256_cert_fingerprints"], [OTHER])
+        # One that is not saved removes nothing; the last one leaves the site naming no app.
+        self.client.post(reverse("android_app"), {"remove": PRINT})
+        self.assertEqual(AndroidApp.objects.get().fingerprints, OTHER)
+        response = self.client.post(reverse("android_app"), {"remove": OTHER}, follow=True)
+        self.assertContains(response, "The site names no app now.")
+        self.assertContains(response, "No fingerprint saved yet.")
         self.assertEqual(self.client.get(LINKS).json(), [])
 
     def test_the_terms_say_how_to_have_data_deleted_where_play_links(self):

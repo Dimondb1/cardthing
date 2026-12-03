@@ -667,6 +667,78 @@ class CardFromAPackSetTests(TestCase):
         self.assertEqual(self.client.get(cards[0].get_absolute_url()).status_code, 410)
 
 
+class CardFromACollectionSetTests(TestCase):
+    """One card from a set whose own name says collection, which made each a collection box. The owner, 3 Dec 2026,
+    of "Pikachu RC29/RC32 Generations Radiant Collection Pokémon TCG English" at £92.90: "Cards are getting through
+    again". The site had ten such pages that day: two Radiant Collection cards and eight First Partners promos."""
+
+    CARDS = (
+        "Pikachu RC29/RC32 Generations Radiant Collection Pokémon TCG English",
+        "Generations Radiant Collection RC22 Diancie",
+        "Bulbasaur 2026 Pokemon Mega Evolution First Partners Collection Promo 37 Ungraded One Size",
+        "Rowlet 2026 Pokemon Mega Evolution First Partners Collection Promo 43 Ungraded One Size",
+        # The other galleries numbered the same way, and a gallery's number in small letters.
+        "Pokemon Charizard TG03/TG30 Brilliant Stars Trainer Gallery Collection",
+        "Pokemon Pikachu VMAX GG30/GG70 Crown Zenith Galarian Gallery Collection",
+        "Pokemon Charizard GX SV49/SV94 Hidden Fates Collection",
+        "Pokemon Pikachu rc29/rc32 Generations Collection",
+        "Pokemon Lost Origin Trainer Gallery Collection Pikachu",
+    )
+    SEALED = (
+        # Two starter decks or two sets sold together are no gallery card: the same letters, but too few cards.
+        ("One Piece Starter Deck Bundle ST12/ST13", "bundle"),
+        ("Pokemon Battle Partners SV9/SV10 Booster Bundle", "bundle"),
+        # A collection named after a card, a set's own code and a gallery set's own packs stay.
+        ("Pokemon GO Radiant Charizard Collection", "collection_box"),
+        ("Pokemon First Partner Illustration Collection Series 1", "collection_box"),
+        ("Pokemon Generations Elite Trainer Box", "elite_trainer_box"),
+        ("Pokemon Generations Radiant Collection Booster Pack", None),   # still sealed; its type is not this test's
+        ("Pokemon Charizard ex Premium Collection Shiny Vault", "collection_box"),
+    )
+
+    def test_a_card_is_never_read_as_the_collection_its_set_is_named_after(self):
+        for title in self.CARDS:
+            with self.subTest(title=title):
+                self.assertIsNone(classify(title, price=90), title)
+
+    def test_collections_and_bundles_still_are(self):
+        for title, kind in self.SEALED:
+            with self.subTest(title=title):
+                sealed = classify(title, price=40)
+                self.assertIsNotNone(sealed, title)
+                if kind:
+                    self.assertEqual(sealed.product_type, kind, title)
+
+    def test_an_ebay_title_with_a_gallery_number_or_ungraded_is_a_card_not_the_product(self):
+        from catalogue.classify import SINGLE_CARD
+
+        self.assertTrue(SINGLE_CARD.search("Pikachu RC29/RC32 Generations Radiant Collection Pokemon Card NM"))
+        self.assertTrue(SINGLE_CARD.search("Charizard Promo 38 Ungraded First Partners Collection"))
+        self.assertFalse(SINGLE_CARD.search("One Piece Starter Deck Bundle ST12/ST13"))
+
+    def test_the_hourly_tidy_takes_down_the_ones_already_on_the_site(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from catalogue.models import Product, RemovedProduct
+        from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
+
+        generations = make_set(make_game(), name="Generations", slug="generations")
+        shop = make_retailer("Harbour Games", slug="harbour-games")
+        cards = [make_product(generations, name=name, slug=f"card-{n}", product_type="collection_box")
+                 for n, name in enumerate(self.CARDS[:3])]
+        box = make_product(generations, name="Generations Elite Trainer Box", slug="generations-etb",
+                           product_type="elite_trainer_box")
+        for product in (*cards, box):
+            make_listing(product, shop, price="92.90", url=f"https://harbour.example/{product.slug}")
+        call_command("tidy_catalogue", stdout=StringIO())
+        self.assertEqual(list(Product.objects.values_list("slug", flat=True)), ["generations-etb"])
+        # Each card's address says the page is gone, so search engines drop it.
+        self.assertEqual(RemovedProduct.objects.count(), 3)
+        self.assertEqual(self.client.get(cards[0].get_absolute_url()).status_code, 410)
+
+
 class ClubMerchandiseTests(TestCase):
     """A football club's own merchandise, which a shop's Football category made sports cards. The owner, 30 Nov
     2026, of Arsenal and Celtic gift sets among the sports cards: "gift sets are making it on"."""

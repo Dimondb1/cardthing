@@ -1329,6 +1329,20 @@ answers 410 Gone, not 404, with the search box and links to its set and
 game when it had them, so Google drops it quickly and a visitor is not
 stranded (see "Sitemap and removed pages").
 
+A single card whose set's own name has a word for a sealed product is the
+hard case: the set's word gives the card a type. "Gem Pack" made cards
+booster packs (30 Nov 2026), and "Collection" made cards collection boxes
+(the owner, 3 Dec 2026, of "Pikachu RC29/RC32 Generations Radiant
+Collection" at £92.90: "Cards are getting through again"). Ten such
+pages were live that day: two Radiant Collection cards and eight First
+Partners Collection promos sold "Ungraded". The title rules now also
+refuse a gallery's card number with its letters (`classify.GALLERY_NUMBER`:
+RC29/RC32, TG05/TG30, GG44/GG70, SV49/SV94; the same letters both sides
+and 20 cards or more, so "Starter Deck Bundle ST12/ST13" stays), a
+Radiant Collection, Trainer Gallery or Galarian Gallery named with no word
+for anything sealed, and "ungraded". The hourly `tidy_catalogue` takes
+down the ones already on the site (410 Gone).
+
 Only Total Cards publishes barcodes, so most offers are matched by name.
 An offer links to an existing product automatically only when it is a
 sealed product of the same game and its title and our name agree both

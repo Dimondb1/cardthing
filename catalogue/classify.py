@@ -134,6 +134,12 @@ NOT_PRODUCT_PATTERN = (
 # A title with any of these is not a sealed product we list. A card number leads a single's title ("OP01-001",
 # "BT22-045", "LOB-001"); "Set 01", "OP 18" and "SV 151" lead a set's name, and a title that goes on to name a
 # box, pack or deck is the sealed product.
+# A card from a set's gallery, numbered within it: Radiant Collection "RC29/RC32", Trainer Gallery "TG05/TG30",
+# Galarian Gallery "GG44/GG70", Shiny Vault "SV49/SV94". The plain "29/32" rule misses it, the letters being part of
+# the number. The same letters both sides and a gallery of 20 cards or more, so two starter decks ("ST12/ST13") or two
+# sets ("SV9/SV10") sold together are no card.
+GALLERY_NUMBER = r"\b(?P<gallery>rc|tg|gg|sv)\d{1,3}\s*/\s*(?P=gallery)(?:[2-9]\d|\d{3})\b"
+
 NOT_SEALED = re.compile(
     r"(?<!\bwith )\bdon!* card\b|\bcards only\b|\bno box\b|^\s*(?:[A-Z]{1,4}\d{1,2}[- ]\d{3}|[A-Z]{2,4}-\d{3})\b(?!.*\b(?:booster|box|pack|deck|bundle|display|tin|collection)\b)|\b(?:super|ultra|secret|hyper|special|alternate|alt) ?(?:art )?rare\b|\brare foil\b|"
     r"\b(?:common|uncommon|rare)\s*:|\bpromo\s*:|\bfoil\s*:|"
@@ -174,6 +180,15 @@ NOT_SEALED = re.compile(
     # A Gem Pack card with none of those ("Glaceon V Gem Pack 2"): the set's name with a card's suffix and no word for
     # anything sealed. The set's own packs and boxes say booster, box or display, or name no card.
     r"^(?=.*\bgem pack\b)(?!.*\b(?:booster|box|display|bundle|case)\b).*\b(?:vmax|vstar|v-union|gx|ex|v)\b|"
+    # A card from a set whose name has "collection" in it, which made each one a collection box (the owner, 3 Dec
+    # 2026, of "Pikachu RC29/RC32 Generations Radiant Collection Pokémon TCG English" at £92.90: "Cards are getting
+    # through again"). Ten were pages that day. A gallery's card number (GALLERY_NUMBER); a gallery named with no word
+    # for anything sealed ("Generations Radiant Collection RC22 Diancie"), since no sealed product is named after
+    # one (not Shiny Vault, which is also a shop's name); and "ungraded", said only of a single card ("Bulbasaur 2026
+    # Pokemon Mega Evolution First Partners Collection Promo 37 Ungraded One Size", eight of them).
+    + GALLERY_NUMBER + "|"
+    r"^(?!.*\b(?:booster|box(?:es)?|tins?|packs?|bundles?|displays?|decks?|blisters?|elite trainer|etb)\b)"
+    r".*\b(?:radiant collection|trainer gallery|galarian gallery)\b|\bungraded\b|"
     r"\(near mint\)|\bnear mint\b|\blightly played\b|\bmoderately played\b|\(nm\)|\bpromo pack\b|\bpromotion pack\b|\bpower pack\b|"
     r"\bborderless\b|\bextended art\b|\(showcase\)|\bfoil etched\b|\bart card\b(?!.*tin)|"
     r"\b(?:x|×)\s?\d+\b|\b\d+\s?(?:x|×)\b|\bpack of \d+\b|\bbundle of \d+\b|"
@@ -226,7 +241,8 @@ SINGLE_CARD = re.compile(
     r"\b(?:super|ultra|secret|hyper|special|illustration|alternate|alt) ?(?:art )?rare\b|\brare foil\b|holofoil|"
     r"\bholo rare\b|\breverse holo\b|\bgraded\b|\bpsa\b|\bcgc\b|\bbgs\b|\bpromo cards?\b|\bnear mint\b|\(nm\)|"
     r"\blightly played\b|\bgem[\s-]*(?:mint|mt)\b|(?<!&)#\s?\d{1,4}\s*/\s*\d{1,4}\b|"
-    r"\b(?!(?:19|20)\d\d\s*/)\d{4}\s*/\s*\d{2,4}\b|\b(?:choose|pick|select)\s+(?:your|a|any)\s+(?:own\s+)?cards?\b",
+    r"\b(?!(?:19|20)\d\d\s*/)\d{4}\s*/\s*\d{2,4}\b|\b(?:choose|pick|select)\s+(?:your|a|any)\s+(?:own\s+)?cards?\b|"
+    + GALLERY_NUMBER + r"|\bungraded\b",
     re.I,
 )
 # "Booster Box (36x Packs)" says what is inside the box, not that it is a multi-buy, but NOT_SEALED's

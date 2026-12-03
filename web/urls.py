@@ -1,9 +1,10 @@
 from django.contrib.sitemaps.views import sitemap
-from django.urls import path
+from django.urls import path, re_path
 
 from guides import views as guides
 
-from . import android_app, black_friday, dashboard, price_list, push_views, refer_views, report, views, weekly_views
+from . import (android_app, black_friday, chatgpt_feed, dashboard, price_list, push_views, refer_views, report, views,
+               weekly_views)
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -114,6 +115,8 @@ urlpatterns = [
     path("alerts/push/on/", push_views.push_on, name="push_on"),
     path("alerts/push/off/", push_views.push_off, name="push_off"),
     path("offline/", android_app.offline, name="offline"),
+    # The product file for ChatGPT's merchant portal, in each form it may take (web/chatgpt_feed.py).
+    re_path(r"^feeds/chatgpt-products\.(?P<form>jsonl|csv)(?P<packed>\.gz)?$", chatgpt_feed.feed, name="feed_chatgpt"),
     path("feeds/deals.xml", DealsFeed(), name="feed_deals"),
     path("feeds/<slug:game_slug>.xml", DealsFeed(), name="feed_game"),
 ]

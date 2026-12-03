@@ -4493,6 +4493,29 @@ ENTRIES = [
           "That did not work just now. Your email alerts still work. Try again in a moment.",
           "Said in the box when notifications could not be turned on or off."),
     Entry(
+        "feeds.chatgpt.description", T, "ChatGPT product file: a product's description",
+        "{product} is a sealed {game} product. RipRaptor is a UK price comparison site and does not sell it. The "
+        "price given is the cheapest in stock at a UK shop we check: {price} at {retailer}, {delivery}, checked "
+        "{checked}. The page lists every shop's price with delivery and links to the shop to buy.",
+        "The description of each product in the file ChatGPT's merchant portal reads (/feeds/chatgpt-products.jsonl.gz), "
+        "for a product a UK shop has in stock. It says plainly that RipRaptor compares prices and does not sell, and "
+        "which shop the price is from. {delivery} is one of the two delivery wordings below.",
+        placeholders=("product", "game", "price", "retailer", "delivery", "checked"),
+    ),
+    Entry(
+        "feeds.chatgpt.description_preorder", T, "ChatGPT product file: a pre-order's description",
+        "{product} is a sealed {game} product. RipRaptor is a UK price comparison site and does not sell it. The "
+        "price given is the cheapest pre-order at a UK shop we check: {price} at {retailer}, {delivery}, checked "
+        "{checked}. The page lists every shop's price with delivery and links to the shop to buy.",
+        "The same for a product no UK shop has in stock yet, whose cheapest price is a pre-order.",
+        placeholders=("product", "game", "price", "retailer", "delivery", "checked"),
+    ),
+    Entry("feeds.chatgpt.delivery", T, "ChatGPT product file: delivery charged", "plus {cost} UK delivery",
+          "In a product's description in the ChatGPT product file, when the shop charges for delivery.",
+          placeholders=("cost",)),
+    Entry("feeds.chatgpt.delivery_free", T, "ChatGPT product file: free delivery", "with free UK delivery",
+          "In a product's description in the ChatGPT product file, when the shop delivers free."),
+    Entry(
         "feeds.deals.title", T, "Site feed title",
         "{site_name}: restocks and price drops",
         "Title of the site-wide RSS feed, shown in feed readers and Discord feed bots.",

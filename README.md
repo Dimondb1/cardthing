@@ -7840,6 +7840,42 @@ Entries link to the product page. Feeds are built with Django's own
 syndication module and cached like the home lists, so a restock recorded
 by a check appears on the next request.
 
+**The product file for ChatGPT** (`web/chatgpt_feed.py`):
+`/feeds/chatgpt-products.jsonl.gz`, and the same rows at `.jsonl`,
+`.csv.gz` and `.csv`. The owner, 3 Dec 2026, with the "Add products to
+ChatGPT" screen of ChatGPT's merchant portal: "I need help with this".
+OpenAI's own pages said that day that shopping in ChatGPT was live for US
+users only and that a standard upload targets the US whatever the file says;
+that a file is a seller's own offers, with the registered business named as
+the seller; and nothing on whether a price comparison site may list. Told
+so, he chose "Upload it now anyway". In the portal it is **Use a hosted
+URL**, with the first address; the portal asks for it again at least every
+14 days.
+
+The file says only what is true of a site that compares and does not sell:
+
+- A row is a product a UK shop has in stock, or on pre-order, at a delivered
+  price that is known and that nothing doubts: the cheapest such offer, in
+  stock first. Never eBay's or Amazon's prices. A product with no such
+  price or no picture is left out, and a sports product whose name gives no
+  maker (the format refuses a made-up brand).
+- `price` is that shop's item price and `shipping_price` its UK delivery, in
+  pounds ("139.00 GBP"); `seller_name` is the shop (OpenAI puts the
+  registered business's name in its place on a standard upload);
+  `target_countries` and `store_country` are GB; checkout in ChatGPT is
+  never asked for.
+- `description` says that RipRaptor is a price comparison site and does not
+  sell the product, which shop the price is from, its delivery and when it
+  was checked (Site wording, `feeds.chatgpt.*`).
+- The fields are OpenAI's format as read on 3 Dec 2026
+  (developers.openai.com/commerce/specs/file-upload/products): its eleven
+  required ones, then delivery, barcode (only one with a right check digit),
+  condition, category and the two eligibility switches. Its pages name no
+  file extensions, which is why there are four forms of the one file.
+- Built at most once an hour from two queries and kept in the cache. The
+  address is public and never behind the visitor check, since OpenAI
+  fetches it from abroad. To stop it, remove the feed in the portal.
+
 ## Merge two products by their addresses
 
 **Admin, Merge two products** (`/admin/merge/`, `web/merge_box.py`, also

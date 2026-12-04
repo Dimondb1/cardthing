@@ -21,11 +21,21 @@ as its own row on the product page, with when it was checked and Amazon's discla
 RIPRAPTOR_AMAZON_SHOW_HOURS (web.views.amazon_offer).
 
 Links keep Amazon's own tracked address (detailPageURL), so no affiliate link format is needed on the retailer.
+
+Which of our products an item is (which_product): the one asked about by its barcode or its name, or another of ours
+its title plainly names. Amazon's titles list what is inside after the name ("... Elite Trainer Box (9 Booster Packs,
+1 Full-Art Foil Promo Card & Premium Accessories)"), which the name rule read as another product, so that bracket is
+left out of the match (amazon_title). A product found is remembered by Amazon's id for it (Product.amazon_asin) whether
+or not Amazon itself sells it now: its Amazon button then opens the item's own page, not a search, and its price or
+Invite only shows at the first read Amazon gives one. The owner, 4 Dec 2026, of a mini tin Amazon listed "Available by
+invitation" that RipRaptor showed as "Price not tracked": "Why isn't the Amazon Creators API showing these products?
+Even though they're there." Admin, Amazon answers that for any product (explain).
 """
 
 import json
 import logging
 import os
+import re
 import tempfile
 import time
 import urllib.error
@@ -226,6 +236,68 @@ def items_of(answer, result):
     return []
 
 
+# What Amazon's title adds after a product's name: what is inside it, counted, in brackets. Two parts at least (a comma,
+# "&", "and" or a plus) with a count of packs, cards or the like: "(2 Booster Packs, 1 Sticker Sheet & 1 Art Card)".
+# Never a bracket that names the product or how many of it are sold: "(Riolu & Darumaka)", "(1 of 5 at random)",
+# "(Pack of 2)", "(36 Booster Packs)" (a box's own count, which the name rule reads already).
+BRACKET = re.compile(r"\s*[(\[]([^()\[\]]*)[)\]]")
+LISTS = re.compile(r",|&|\band\b|\+")
+COUNTED_INSIDE = re.compile(
+    r"\b\d{1,3}\s+(?:[\w'’-]+\s+){0,4}?(?:booster\s+packs?|boosters?|packs?|cards?|promos?|stickers?|sheets?|coins?|dice|"
+    r"sleeves|deck\s+box(?:es)?|play\s?mats?|pins?|figures?|posters?|codes?|dividers?|markers?)\b", re.I)
+SEVERAL_SOLD = re.compile(r"\b(?:pack|set|bundle|case|box|lot)s?\s+of\s+\d|\b\d+\s*x\b|\bx\s*\d+\b|×", re.I)
+
+
+def amazon_title(title):
+    """Amazon's title without the bracket that lists what is inside (BRACKET), for matching it to our names."""
+    def keep_or_drop(match):
+        inside = match.group(1)
+        listed = LISTS.search(inside) and COUNTED_INSIDE.search(inside) and not SEVERAL_SOLD.search(inside)
+        return " " if listed else match.group(0)
+    return " ".join(BRACKET.sub(keep_or_drop, title or "").split())
+
+
+def item_facts(item):
+    """What one item of Amazon's answer says, whoever sells it: {"asin", "title", "url", "uk": whether its link is to
+    Amazon's UK store, "ean", "offers": [{"seller", "condition", "price", "stock", "message"}]}."""
+    info = item.get("itemInfo") or {}
+    url = item.get("detailPageURL", "")
+    eans = ((info.get("externalIds") or {}).get("eans") or {}).get("displayValues") or []
+    offers = []
+    for row in (item.get("offersV2") or {}).get("listings") or []:
+        money = (row.get("price") or {}).get("money") or {}
+        stock = row.get("availability") or {}
+        offers.append({
+            "seller": ((row.get("merchantInfo") or {}).get("name") or "").strip(),
+            "condition": (row.get("condition") or {}).get("value") or "New",
+            "price": f"{money.get('amount', '')} {money.get('currency', '')}".strip(),
+            "stock": str(stock.get("type") or ""), "message": str(stock.get("message") or ""),
+        })
+    return {"asin": item.get("asin", ""), "title": (info.get("title") or {}).get("displayValue", ""), "url": url,
+            "uk": (urlsplit(url).hostname or "").lower() in UK_HOSTS, "ean": eans[0] if eans else "", "offers": offers}
+
+
+def which_product(item, product, catalogue):
+    """(pk, how, nearest) for the product of ours an item of Amazon's answer is: ``product`` by its barcode
+    ("barcode") or by its name ("name"), another of ours its title plainly names ("other"), else None with why not
+    ("not uk", "no title", "no match"). ``nearest`` is (the name of ours its title reads nearest to, the score out of
+    AUTO_LINK), for saying why a name did not match."""
+    from .importers import ean_key
+
+    facts = item_facts(item)
+    if not (facts["asin"] and facts["title"]):
+        return None, "no title", ("", 0)
+    if not facts["uk"]:
+        return None, "not uk", ("", 0)
+    if product.ean and facts["ean"] and ean_key(facts["ean"]) == ean_key(product.ean):
+        return product.pk, "barcode", (product.name, AUTO_LINK)
+    match, value = catalogue.best_match(amazon_title(facts["title"]), game=product.game.slug)
+    nearest = (match[1] if match else "", value)
+    if match and value >= AUTO_LINK:
+        return match[0], "name" if match[0] == product.pk else "other", nearest
+    return None, "no match", nearest
+
+
 def sold_by_amazon(listing):
     name = ((listing.get("merchantInfo") or {}).get("name") or "").strip().lower()
     return name.startswith("amazon")
@@ -355,7 +427,7 @@ def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE, asked=None):
     ``call_api(operation, payload)`` can replace the real call in tests.
     """
     from .finder import interest_first
-    from .importers import AMAZON_EVERY_HOURS, Catalogue, Offer, ean_key
+    from .importers import AMAZON_EVERY_HOURS, Catalogue, Offer
 
     credential_id, secret, tag = credentials()
     forget_other_stores(retailer)
@@ -364,6 +436,9 @@ def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE, asked=None):
     api = call_api or (lambda operation, payload: call(operation, payload, credential_id, secret))
     catalogue = Catalogue(Product.objects.filter(is_active=True).values_list("pk", "name", "game__slug"))
     products = Product.objects.filter(is_active=True).select_related("game")
+    # Each product's barcode and whether Amazon's id for it is known already: a search's results may name another
+    # product of ours than the one asked about.
+    held = {pk: (ean, asin) for pk, ean, asin in products.values_list("pk", "ean", "amazon_asin")}
     offers = []
     calls = 0
 
@@ -401,26 +476,59 @@ def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE, asked=None):
         keywords = product.ean or product.name
         answer = api("searchItems", search_payload(keywords, tag))
         checked.append(product.pk)
+        # Every product of ours the results name (which_product), each once: the item Amazon itself sells where
+        # there are two, else the first. Kept with no offer too, so the product is known on Amazon from now on.
+        picked = {}
         for item in items_of(answer, "searchResult"):
-            offer = item_offer(item, Offer)
-            if offer is None:
+            pk, _how, _nearest = which_product(item, product, catalogue)
+            if pk is None or pk in found or (held.get(pk) or ("", ""))[1]:
                 continue
-            if product.ean and ean_key(offer.ean) == ean_key(product.ean):
-                matched = True
-            else:
-                match, value = catalogue.best_match(offer.title, game=product.game.slug)
-                matched = bool(match) and match[0] == product.pk and value >= AUTO_LINK
-            if matched:
-                found[product.pk] = offer.tags[0]
-                offer.ean = product.ean or ""
-                offer.product_pk = product.pk
+            offer = item_offer(item, Offer)
+            if pk not in picked or (picked[pk][1] is None and offer is not None):
+                picked[pk] = (item.get("asin"), offer)
+        for pk, (asin, offer) in picked.items():
+            found[pk] = asin
+            if offer is not None:
+                offer.ean = (held.get(pk) or ("", ""))[0] or ""
+                offer.product_pk = pk
                 offers.append(offer)
-                break
         time.sleep(pause)
     now = timezone.now()
     Product.objects.filter(pk__in=checked).update(amazon_checked_at=now)
     for pk, asin in found.items():
         Product.objects.filter(pk=pk).update(amazon_asin=asin)
-    logger.info("Amazon: %d known products refreshed, %d looked up, %d offers, %d of them by invitation only",
-                len(known), len(checked), len(offers), sum(1 for offer in offers if offer.closed == Listing.Closed.INVITE))
+    logger.info("Amazon: %d known products refreshed, %d looked up and %d found, %d offers, %d of them by invitation "
+                "only", len(known), len(checked), len(found), len(offers),
+                sum(1 for offer in offers if offer.closed == Listing.Closed.INVITE))
     return offers
+
+
+def explain(product, call_api=None):
+    """What Amazon answers when asked about ``product`` as a read asks (one searchItems call), and what a read makes
+    of each result: {"keywords", "results": [{"asin", "title", "url", "offers": item_facts', "how": which_product's,
+    "is": the name of ours it is, "nearest", "score", "ours": whether Amazon itself sells it new, "invite"}],
+    "linked": Amazon's id for the product, now or already, or ""}. A result that is the product is remembered at
+    once, as a read would, so its Amazon button opens that page and the next read asks Amazon for its price. Raises
+    AmazonError. The owner, 4 Dec 2026: "Why isn't the Amazon Creators API showing these products?"."""
+    from .importers import Catalogue, Offer
+
+    credential_id, secret, tag = credentials()
+    api = call_api or (lambda operation, payload: call(operation, payload, credential_id, secret))
+    catalogue = Catalogue(Product.objects.filter(is_active=True).values_list("pk", "name", "game__slug"))
+    keywords = product.ean or product.name
+    answer = api("searchItems", search_payload(keywords, tag))
+    results, mine = [], None
+    for item in items_of(answer, "searchResult"):
+        facts = item_facts(item)
+        pk, how, (nearest, score) = which_product(item, product, catalogue)
+        offer = item_offer(item, Offer)
+        results.append({**facts, "how": how, "is": catalogue.names.get(pk, "") if pk else "", "nearest": nearest,
+                        "score": score, "ours": offer is not None,
+                        "invite": offer is not None and offer.closed == Listing.Closed.INVITE})
+        if pk == product.pk and (mine is None or (not mine[1] and offer is not None)):
+            mine = (facts["asin"], offer is not None)
+    linked = (product.amazon_asin or "").strip()
+    if not linked and mine is not None:
+        linked = mine[0]
+        Product.objects.filter(pk=product.pk, amazon_asin="").update(amazon_asin=linked, amazon_checked_at=timezone.now())
+    return {"keywords": keywords, "results": results, "linked": linked, "new": bool(mine) and not product.amazon_asin}

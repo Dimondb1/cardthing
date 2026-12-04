@@ -16,6 +16,9 @@
   .amazon-keys details[open] { padding-bottom: 16px; }
   .amazon-keys summary { cursor: pointer; padding: 12px 0; font-weight: 600; font-size: 1.05rem; }
   .amazon-keys summary span { font-weight: 400; color: var(--body-quiet-color); }
+  .amazon-keys .why { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .amazon-keys .why li { padding: 12px; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .amazon-keys .why p { margin: 0 0 4px; }
   .amazon-keys textarea.log { display: block; width: 100%; height: 22rem; box-sizing: border-box; margin: 0; padding: 8px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; }
 </style>{% endblock %}
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Amazon</div>{% endblock %}
@@ -55,6 +58,29 @@
       <input id="amazon-tag" type="text" name="tag" value="{{ tag }}" autocomplete="off" spellcheck="false" required>
       <div class="save"><input type="submit" class="default" value="Save and test"></div>
     </form>
+    {% endif %}
+  </section>
+  <section id="why">
+    <h2>Why is a product not on Amazon?</h2>
+    <p class="note">Paste a product page's link. The site asks Amazon about it once, as an hourly read does, and says what Amazon answered and what the site made of each result. If one is the product, it is linked there and then.</p>
+    <form method="post" action="#why">{% csrf_token %}
+      <label for="amazon-why">Product page</label>
+      <input id="amazon-why" type="text" name="why" value="{{ why.asked }}" autocomplete="off" spellcheck="false" required placeholder="https://ripraptor.com/products/...">
+      <div class="save"><input type="submit" value="Ask Amazon"></div>
+    </form>
+    {% if why %}
+      {% if why.problem %}<p class="warn">{{ why.problem }}</p>{% else %}
+      <p><strong>{{ why.product.name }}.</strong> {{ why.summary }}</p>
+      <ol class="why">
+        {% for row in why.rows %}
+        <li>
+          <p><strong>{{ row.title }}</strong> <span class="note">{{ row.asin }}</span></p>
+          <p>{{ row.match }}{% if row.kept %} {{ row.kept }}{% endif %}</p>
+          {% for offer in row.sells %}<p class="note">{{ offer }}</p>{% endfor %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% endif %}
     {% endif %}
   </section>
   <details id="log">

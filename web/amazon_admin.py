@@ -96,13 +96,84 @@ def log_text(now, found, keys_set, from_settings):
     return worklog.scrub("\n".join(out))
 
 
+HOW = {
+    "barcode": "This product, by its barcode.",
+    "name": "This product, by its name.",
+    "not uk": "Not on Amazon's UK store.",
+    "no title": "Amazon gave no title for it.",
+}
+
+
+def why_not(text):
+    """What the Amazon page shows for a product address the owner pasted: {"asked", "product", "problem", "summary",
+    "rows": [{"title", "asin", "match", "sells", "kept"}]}. One search of Amazon, as a read makes it
+    (amazon.explain); a result that is the product is remembered there and then. The owner, 4 Dec 2026, of a mini
+    tin Amazon listed by invitation and RipRaptor showed as "Price not tracked": "Why isn't the Amazon Creators API
+    showing these products? Even though they're there." """
+    from catalogue.addresses import find
+    from catalogue.matching import AUTO_LINK
+
+    found = {"asked": text.strip(), "product": None, "problem": "", "summary": "", "rows": []}
+    product = find(text)["product"] if text.strip() else None
+    if product is None or not product.is_active:
+        found["problem"] = "No product on the site is at that address. Paste a product page's link."
+        return found
+    found["product"] = product
+    held = (Listing.objects.filter(product=product, retailer__source_type=Retailer.Source.AMAZON)
+            .order_by("-last_checked").first())
+    try:
+        said = amazon.explain(product)
+    except amazon.AmazonError as exc:
+        found["problem"] = f"Amazon did not answer: {exc}"
+        return found
+    for result in said["results"]:
+        how = result["how"]
+        if how == "other":
+            match = f"Another of our products: {result['is']}."
+        elif how == "no match":
+            match = (f"The name does not match. The nearest of ours is {result['nearest']}, at {result['score']} of the "
+                     f"{AUTO_LINK} needed." if result["nearest"] else "The name matches none of our products.")
+        else:
+            match = HOW[how]
+        offers = [f"{offer['seller'] or 'A seller it does not name'}, {offer['condition'].lower()}, "
+                  f"{offer['price'] or 'no price'}, {offer['stock'] or 'no stock given'}"
+                  + (f" (\"{offer['message']}\")" if offer["message"] else "") for offer in result["offers"]]
+        if result["invite"]:
+            kept = "Amazon sells it by invitation only: shown as Invite only with its price."
+        elif result["ours"]:
+            kept = "Amazon itself sells it: its price is shown."
+        elif offers:
+            kept = "Amazon itself is not selling it now, so no price is shown: only another seller's offer."
+        else:
+            kept = "Amazon's answer holds no offer for it, so no price is shown."
+        found["rows"].append({"title": result["title"], "asin": result["asin"], "match": match,
+                              "sells": offers or ["No offer in Amazon's answer."],
+                              "kept": kept if how in ("barcode", "name") else ""})
+    searched = f"Amazon was searched for \"{said['keywords']}\" and gave {len(said['results'])} result"
+    searched += "." if len(said["results"]) == 1 else "s."
+    if said["new"]:
+        found["summary"] = (f"{searched} One of them is this product, so it is linked to Amazon now ({said['linked']}): "
+                            "its Amazon button opens that page, and the next hourly read asks Amazon for its price.")
+    elif said["linked"]:
+        price = (f" Its last answer was checked {timezone.localtime(held.last_checked):%d %b %H:%M}." if held else
+                 " Amazon has given no offer of its own for it yet.")
+        found["summary"] = f"{searched} This product is already linked to Amazon ({said['linked']}).{price}"
+    else:
+        found["summary"] = f"{searched} None of them is this product, so it is not linked to Amazon."
+    return found
+
+
 @staff_member_required
 @not_for_editors
 @require_http_methods(["GET", "POST"])
 def amazon_page(request):
     credential_id, secret, tag = amazon.keys()
     from_settings = bool(settings.RIPRAPTOR_AMAZON_CREDENTIAL_ID and settings.RIPRAPTOR_AMAZON_CREDENTIAL_SECRET)
-    if request.method == "POST":
+    why = None
+    if request.method == "POST" and "why" in request.POST:
+        # Why a product is not on Amazon: one search, as a read makes it, and what a read makes of each result.
+        why = why_not(request.POST.get("why", ""))
+    elif request.method == "POST":
         if from_settings:
             messages.warning(request, "The credential is set in the server's settings, which win, so nothing was saved.")
             return redirect(reverse("amazon_keys"))
@@ -146,6 +217,7 @@ def amazon_page(request):
         "show_hours": settings.RIPRAPTOR_AMAZON_SHOW_HOURS,
         "access_hours": Retailer.ACCESS_WAIT.seconds // 3600,
         "will_email": notify.can_email(),
+        "why": why,
         **found,
     })
     response["Cache-Control"] = "private, no-store"

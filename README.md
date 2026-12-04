@@ -1066,6 +1066,39 @@ owner is emailed at `RIPRAPTOR_INBOX_NOTIFY_EMAIL` ("Amazon now shares its price
 with RipRaptor", `notify.amazon_open`, at most once a day; the owner, 25 Nov 2026:
 "Can I be emailed when the amazon api finally accepts").
 
+**Why is a product not on Amazon?** (the owner, 4 Dec 2026, of a mini tin
+Amazon listed "Available by invitation" and RipRaptor showed as "Price not
+tracked": "Why isn't the Amazon Creators API showing these products? Even
+though they're there."). Three things had to hold for a product to show
+Amazon, and each could fail unseen: Amazon's title had to match our name,
+Amazon itself had to be selling it, and the product's turn to be searched
+had to have come. What changed (`catalogue/amazon.py`):
+
+- **Amazon's titles are read as Amazon writes them.** They list what is
+  inside after the name ("... Elite Trainer Box (9 Booster Packs, 1 Full-Art
+  Foil Promo Card & Premium Accessories)"), which the name rule read as
+  another product (59 of the 100 needed). That bracket is left out of the
+  match (`amazon_title`: two parts at least, with a count of packs, cards or
+  the like). A bracket that names the product or how many are sold stays:
+  "(Riolu & Darumaka)", "(1 of 5 at random)", "(Pack of 2)".
+- **A product found is remembered whether or not Amazon sells it now**
+  (`Product.amazon_asin`). Before, an item with no offer of Amazon's own (a
+  marketplace seller's, or one by invitation with only "See options") was
+  dropped before its name was even looked at. Now its Amazon button opens
+  the item's own page instead of a search, and its price, or Invite only,
+  shows at the first read Amazon gives one. Where two results are the
+  product, the one Amazon itself sells is kept.
+- **A search's other results count too.** A result that is plainly another
+  of our products (`which_product`: "other") is remembered for that
+  product, at no extra call, unless it is known on Amazon already.
+- **Admin, Amazon, "Why is a product not on Amazon?"**
+  (`amazon_admin.why_not`, `amazon.explain`): paste a product page's link
+  and the site asks Amazon once, as a read does, then lists each result
+  with its title, who sells it at what price, Amazon's stock word and
+  message, and what the site made of it: this product by barcode or name,
+  another of ours, or the nearest name and its score. A result that is the
+  product is linked there and then.
+
 The Amazon page ends with a **Log to copy** (`amazon_admin.log_text`; the owner,
 24 Nov 2026: "Need to ensure Amazon health area has a log"): whether the keys are
 set (never their values), Amazon's shop row, the prices shown and products found,
@@ -1136,8 +1169,8 @@ fetched anything (`importers.AMAZON_AGAIN`, a hand-run import) spends nothing. T
 now" tap; being new or on pre-order does not count here), then those never
 tried, then those tried longest ago. A wanted product searched in the last
 three days waits its normal turn, so the same one is not searched every
-day ahead of products never tried. A result is kept only when it matches the
-product asked about. Amazon's own tracked link is stored on each listing,
+day ahead of products never tried. A result is kept only when it matches one
+of our products (see "Why is a product not on Amazon?" above). Amazon's own tracked link is stored on each listing,
 so the shop needs no affiliate link format. Amazon removes API
 access from accounts with no sales in their first months; the import then
 reports the error in admin until access is restored.

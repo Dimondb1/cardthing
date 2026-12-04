@@ -225,6 +225,88 @@ class LookupTests(TestCase):
         self.assertEqual(len(offers), 1)
         self.assertEqual(offers[0].product_pk, self.box.pk)
 
+    def test_amazons_bracket_of_what_is_inside_is_left_out_of_the_name_match(self):
+        """The owner, 4 Dec 2026, of a tin Amazon listed and RipRaptor showed as "Price not tracked": "Why isn't the
+        Amazon Creators API showing these products? Even though they're there." Amazon's titles list what is inside
+        after the name, which the name rule read as another product."""
+        long = ("Pokémon TCG: Scarlet & Violet—Prismatic Evolutions Elite Trainer Box (9 Booster Packs, 1 Full-Art "
+                "Foil Promo Card & Premium Accessories)")
+        self.assertEqual(amazon.amazon_title(long), "Pokémon TCG: Scarlet & Violet—Prismatic Evolutions Elite Trainer Box")
+        self.assertEqual(amazon.amazon_title("Mini Tin: Riolu & Darumaka (2 Booster Packs, 1 Sticker Sheet & 1 Art Card)"),
+                         "Mini Tin: Riolu & Darumaka")
+        # A bracket that names the product, or how many of it are sold, stays.
+        for title in ("Ascended Heroes Mini Tin (Riolu & Darumaka)", "Ascended Heroes Mini Tin (1 of 5 at random)",
+                      "Prismatic Evolutions Elite Trainer Box (Pack of 2, 18 Booster Packs)",
+                      "Destined Rivals Booster Display Box (36 Booster Packs)", "Charizard ex Tin (Charizard & Pikachu Promo Cards)"):
+            with self.subTest(title=title):
+                self.assertEqual(amazon.amazon_title(title), title)
+        api = self.fake_api({"searchItems": {"searchResult": {"items": [api_item("B0LONG", long, ean="")]}}})
+        offers = amazon.amazon_offers(None, limit=1, call_api=api, pause=0)
+        self.etb.refresh_from_db()
+        self.assertEqual((self.etb.amazon_asin, [offer.product_pk for offer in offers]), ("B0LONG", [self.etb.pk]))
+        # Two of them sold as one is still not the product.
+        Product.objects.update(amazon_asin="", amazon_checked_at=None)
+        two = "Pokémon TCG: Prismatic Evolutions Elite Trainer Box (Pack of 2, 18 Booster Packs)"
+        api = self.fake_api({"searchItems": {"searchResult": {"items": [api_item("B0TWO", two, ean="")]}}})
+        self.assertEqual(amazon.amazon_offers(None, limit=1, call_api=api, pause=0), [])
+        self.etb.refresh_from_db()
+        self.assertEqual(self.etb.amazon_asin, "")
+
+    def test_a_product_found_is_remembered_though_amazon_itself_is_not_selling_it(self):
+        """So its Amazon button opens the item's own page, not a search, and its price shows at the first read
+        Amazon gives one."""
+        from web.views import amazon_search_url
+
+        other_seller = api_item("B0ETB12345", "Pokemon Prismatic Evolutions Elite Trainer Box", seller="Card Shop Ltd")
+        api = self.fake_api({"searchItems": {"searchResult": {"items": [other_seller]}}})
+        self.assertEqual(amazon.amazon_offers(None, limit=1, call_api=api, pause=0), [])   # no price of Amazon's own
+        self.etb.refresh_from_db()
+        self.assertEqual(self.etb.amazon_asin, "B0ETB12345")
+        self.assertEqual(amazon_search_url(self.etb, []), "https://www.amazon.co.uk/dp/B0ETB12345?tag=ripraptor-21")
+        # An answer with no offer at all (sold by invitation, with only "See options"): remembered the same.
+        Product.objects.update(amazon_asin="", amazon_checked_at=None)
+        bare = api_item("B0BARE", "Pokemon Prismatic Evolutions Elite Trainer Box")
+        bare["offersV2"] = {}
+        api = self.fake_api({"searchItems": {"searchResult": {"items": [bare]}}})
+        self.assertEqual(amazon.amazon_offers(None, limit=1, call_api=api, pause=0), [])
+        self.etb.refresh_from_db()
+        self.assertEqual(self.etb.amazon_asin, "B0BARE")
+        # The next read asks Amazon for it by that id, and its price shows once Amazon sells it.
+        api = self.fake_api({"getItems": {"itemsResult": {"items": [api_item("B0BARE", "Elite Trainer Box", price="49.99")]}},
+                             "searchItems": {}})
+        offers = amazon.amazon_offers(None, limit=2, call_api=api, pause=0)
+        self.assertEqual([(offer.product_pk, offer.price) for offer in offers], [(self.etb.pk, Decimal("49.99"))])
+
+    def test_amazons_own_offer_is_the_one_kept_where_two_results_are_the_product(self):
+        api = self.fake_api({"searchItems": {"searchResult": {"items": [
+            api_item("B0RESELL", "Pokemon Prismatic Evolutions Elite Trainer Box", seller="Card Shop Ltd", ean=""),
+            api_item("B0AMAZON", "Pokemon TCG: Prismatic Evolutions Elite Trainer Box", price="54.99", ean=""),
+        ]}}})
+        offers = amazon.amazon_offers(None, limit=1, call_api=api, pause=0)
+        self.etb.refresh_from_db()
+        self.assertEqual(self.etb.amazon_asin, "B0AMAZON")
+        self.assertEqual([(offer.product_pk, offer.price) for offer in offers], [(self.etb.pk, Decimal("54.99"))])
+
+    def test_a_result_that_is_another_of_our_products_is_kept_for_that_product(self):
+        """A search for one mini tin answers with its neighbours: each is a product found, at no extra call."""
+        bundle = api_item("B0BUNDLE", "Pokemon TCG: Prismatic Evolutions Booster Bundle (6 Booster Packs)", price="27.99",
+                          ean="")
+        api = self.fake_api({"searchItems": {"searchResult": {"items": [bundle]}}})
+        offers = amazon.amazon_offers(None, limit=1, call_api=api, pause=0)     # asked about the Elite Trainer Box
+        self.assertEqual(self.calls[0][1]["keywords"], "0820650853500")
+        self.box.refresh_from_db()
+        self.etb.refresh_from_db()
+        self.assertEqual((self.box.amazon_asin, self.etb.amazon_asin), ("B0BUNDLE", ""))
+        self.assertEqual([(offer.product_pk, offer.ean) for offer in offers], [(self.box.pk, "")])
+        # One already known on Amazon keeps the id it has.
+        Product.objects.filter(pk=self.box.pk).update(amazon_asin="B0FIRST")
+        Product.objects.update(amazon_checked_at=None)
+        again = api_item("B0SECOND", "Pokemon TCG: Prismatic Evolutions Booster Bundle", ean="")
+        api = self.fake_api({"getItems": {}, "searchItems": {"searchResult": {"items": [again]}}})
+        amazon.amazon_offers(None, limit=3, call_api=api, pause=0)
+        self.box.refresh_from_db()
+        self.assertEqual(self.box.amazon_asin, "B0FIRST")
+
     def test_nothing_found_is_remembered_and_tried_last_next_time(self):
         api = self.fake_api({"searchItems": {}})
         amazon.amazon_offers(None, limit=1, call_api=api, pause=0)
@@ -694,6 +776,49 @@ class KeysPageTests(TestCase):
         for secret in ("amzn1.secret-id-123456", "very-secret-value-99"):
             self.assertNotIn(secret, page)
         self.assertIn('data-copy-from="amazon-log"', page)
+
+    def test_the_page_says_why_a_product_is_not_on_amazon_and_links_one_it_finds(self):
+        """The owner, 4 Dec 2026: "Why isn't the Amazon Creators API showing these products? Even though they're
+        there." One search, as a read makes it, with what the site made of each result."""
+        pset = make_set(make_game(), name="Ascended Heroes", slug="ascended-heroes")
+        tin = make_product(pset, name="Mega Evolution Ascended Heroes Mini Tin Riolu & Darumaka", slug="ah-riolu",
+                           product_type=Product.Type.TIN)
+        make_product(pset, name="Mega Evolution Ascended Heroes Mini Tin Pikachu & Tepig", slug="ah-pikachu",
+                     product_type=Product.Type.TIN)
+        invited = api_item("B0RIOLU", "Pokémon TCG: Mega Evolution—Ascended Heroes Mini Tin: Riolu & Darumaka (2 Booster "
+                           "Packs, 1 Sticker Sheet & 1 Art Card)", price="11.36", ean="",
+                           message="Available by invitation")
+        neighbour = api_item("B0PIKA", "Pokémon TCG: Mega Evolution—Ascended Heroes Mini Tin: Pikachu & Tepig", ean="",
+                             seller="Card Shop Ltd", price="24.00")
+        stranger = api_item("B0BOOK", "Pokémon Ascended Heroes Sticker Book", ean="")
+        answer = {"searchResult": {"items": [invited, neighbour, stranger]}}
+        with mock.patch.object(amazon, "call", return_value=answer) as called:
+            page = self.client.post(self.url, {"why": f"https://ripraptor.com{tin.get_absolute_url()}"}).content.decode()
+        self.assertEqual(called.call_count, 1)                               # one search of Amazon
+        self.assertEqual(called.call_args[0][1]["keywords"], tin.name)       # as a read asks: by name, with no barcode
+        part = page[page.index('<section id="why">'):page.index('<details id="log">')]
+        self.assertIn("gave 3 results. One of them is this product, so it is linked to Amazon now (B0RIOLU)", part)
+        self.assertIn("This product, by its name. Amazon sells it by invitation only: shown as Invite only with its "
+                      "price.", part)
+        self.assertIn("Amazon.co.uk, new, 11.36 GBP, IN_STOCK (&quot;Available by invitation&quot;)", part)
+        self.assertIn("Another of our products: Mega Evolution Ascended Heroes Mini Tin Pikachu &amp; Tepig.", part)
+        self.assertIn("Card Shop Ltd, new, 24.0 GBP, IN_STOCK", part)
+        self.assertIn("The name does not match.", part)
+        tin.refresh_from_db()
+        self.assertEqual(tin.amazon_asin, "B0RIOLU")
+        # Asked again, it says the product is linked already and changes nothing.
+        with mock.patch.object(amazon, "call", return_value=answer):
+            page = self.client.post(self.url, {"why": tin.slug}).content.decode()
+        self.assertIn("This product is already linked to Amazon (B0RIOLU). Amazon has given no offer of its own for "
+                      "it yet.", page)
+        # No product at the address, and Amazon not answering, are said plainly; a GET shows the empty box.
+        page = self.client.post(self.url, {"why": "https://ripraptor.com/products/no-such-thing/"}).content.decode()
+        self.assertIn("No product on the site is at that address.", page)
+        Product.objects.filter(pk=tin.pk).update(amazon_asin="")
+        with mock.patch.object(amazon, "call", side_effect=amazon.AmazonError("Amazon API 429: TooManyRequests")):
+            page = self.client.post(self.url, {"why": tin.slug}).content.decode()
+        self.assertIn("Amazon did not answer: Amazon API 429: TooManyRequests", page)
+        self.assertIn('name="why" value=""', self.client.get(self.url).content.decode())
 
     def test_it_names_amazons_rule_on_price_tracking(self):
         self.assertContains(self.client.get(self.url), "must not have price tracking or price alerts")

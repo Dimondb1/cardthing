@@ -114,12 +114,64 @@ def names_our_kind(listing):
     return any(says_kind(words, ours) for words in (listing.title, address_words(listing.url)) if words)
 
 
+# Words a shop adds that name nothing: how many there are ("all 4"), and what they are put in ("set of").
+SAYS_NOTHING = {"all", "of", "set", "the", "and", "with", "sealed", "new", "uk", "english"}
+
+
+def page_words(url):
+    """The words of the last part of a shop page's address: ".../collections/x/products/glorious-victors-booster-box"
+    reads "glorious victors booster box", the page's own name and not the shop's folders."""
+    words = address_words(url).split()
+    try:
+        last = unquote(urlsplit(url or "").path).rstrip("/").rsplit("/", 1)[-1]
+    except ValueError:
+        return ""
+    return " ".join(last.replace("-", " ").replace("_", " ").split()) if words else ""
+
+
+def nothing_more(word, ours, game):
+    """Whether a word the shop added is ours in another form, or a word that names nothing (a kind of product, its
+    plural): "boxes" read as "boxe" is "box", which names no product of its own."""
+    from . import matching
+
+    forms = {word, word[:-1]} if len(word) > 3 and word.endswith(("e", "s")) else {word}
+    return any(form in ours or not matching.naming_words(form, game) for form in forms)
+
+
+def names_ours(listing):
+    """Whether the shop's own words name our product and nothing else: the shop's title (else its page's address)
+    names no thing our name does not, or names every word of ours (matching.score at AUTO_LINK, the mark a name
+    alone must reach to join a product). A shop adds its game's name, an edition or a count to ours ("YuGiOh ...
+    (1st Edition) Booster Box"), or leaves words of ours out ("(24 Count)", "Prismatic Evolutions"): both are ours.
+    A page for another thing names something ours does not: "Twin Suns Deck - Master and Apprentice", one deck, on
+    our "Twin Suns Deck Display (All 4 Decks)".
+
+    The owner, 4 Dec 2026, of that notice, the third that named another product: "One is a 4 pack one is 2. Why are
+    we still getting these". A barcode and a price that fell had each been taken as proof. Neither is: a shop puts
+    one barcode on a display and on each deck of it, and a link that moves from the display's page to a deck's
+    "falls" by three quarters. A real mistake on a page whose title names something more is missed here; it is
+    still doubted on the site and listed on Wrong links."""
+    from . import matching
+
+    name, game = listing.product.name, listing.product.game.slug
+    ours = matching.naming_words(name, game)
+    for words in (listing.title, page_words(listing.url)):
+        said = matching.shop_title(words) if words else ""
+        theirs = matching.naming_words(said, game) if said else set()
+        if not theirs:
+            continue
+        more = {word for word in theirs - ours if word not in SAYS_NOTHING and not nothing_more(word, ours, game)}
+        if not more or matching.score(name, said, game) >= matching.AUTO_LINK:
+            return True
+    return False
+
+
 def why_sure(listing):
-    """Why ``listing`` is the right product for sure ("barcode", "dropped"), or "" when nothing says so or the
-    shop's own words say it is another product (wrong_product)."""
+    """Why ``listing`` is the right product for sure ("barcode", "dropped"), or "" when nothing says so, the shop's
+    own words say it is another product (wrong_product) or are not our name (names_ours)."""
     from .importers import ean_key, valid_gtin
 
-    if wrong_product(listing):
+    if wrong_product(listing) or not names_ours(listing):
         return ""
     last = listing.last_ok_price
     if last and last > 0 and listing.price <= last * DROP:

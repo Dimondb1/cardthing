@@ -148,7 +148,8 @@ class ReviewTests(TellCase):
         from django.test.utils import CaptureQueriesContext
 
         from .models import Product
-        from .testing import make_listing, make_product
+        from .testing import make_product
+        from .tests_mistakes import make_listing
 
         with CaptureQueriesContext(connection) as one:
             self.assertEqual(len(mistakes.for_page()["rows"]), 1)

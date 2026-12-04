@@ -523,3 +523,55 @@ class OneBarcodeSeveralUnitsTests(TestCase):
                       url="https://www.harbour.example/products/yu-gi-oh-glorious-victors-booster-pack")
         apply_offers(self.shop, [offer], complete=False)
         self.assertFalse(Listing.objects.filter(product=box).exists())
+
+
+DISPLAY_OF_4 = "Twin Suns Deck Display (All 4 Decks)"
+ONE_DECK = "Star Wars: Unlimited - Twin Suns Deck - Master and Apprentice"
+
+
+class AllOfTheSetTests(TestCase):
+    """The owner, 4 Dec 2026, of one Twin Suns deck at £27.80 shown on our "Twin Suns Deck Display (All 4 Decks)":
+    "One is a 4 pack one is 2. Why are we still getting these". "Set of 4" was read as a set of four; "All 4 Decks"
+    was not, so a title for one deck was never asked whether it was the set."""
+
+    def test_all_n_is_a_set_of_n_and_one_item_is_not_it(self):
+        from .matching import set_of, unit_conflict
+
+        self.assertEqual([set_of(name) for name in (DISPLAY_OF_4, "Twin Suns Deck Display (All Four Decks)",
+                                                     "Lumiose City Mini Tins Set Of All 5 Artworks",
+                                                     "Scene Box Set of 4", "Base Set 2 Booster Box", "Catch them all")],
+                         [4, 4, 5, 4, None, None])
+        self.assertEqual(unit_conflict(DISPLAY_OF_4, ONE_DECK), "one item, not the set")
+        self.assertEqual(unit_conflict("Re Ment Pokemon Forest Playground Blind Box Box Set All 6 Designs",
+                                       "Re-Ment Pokemon Forest Playground Blind Box"), "one item, not the set")
+        # A title that says it is several is the set, in its own words.
+        for title in ("Star Wars: Unlimited - Twin Suns Deck Display", "Twin Suns Decks (All 4)",
+                      "Twin Suns Deck Display (All Four Decks)", "Twin Suns - both decks",
+                      "Re-Ment Pokemon Forest Playground Box of 6"):
+            with self.subTest(title=title):
+                self.assertEqual(unit_conflict(DISPLAY_OF_4 if "Twin" in title else
+                                               "Re Ment Pokemon Forest Playground Blind Box Box Set All 6 Designs",
+                                               title), "")
+        # "4 Booster Packs (All 4 Types)" against "4 Booster Packs": the same four packs, said once.
+        self.assertEqual(unit_conflict("Sword Shield Fusion Strike 4 Booster Packs All 4 Types",
+                                       "Fusion Strike 4 Booster Packs"), "")
+        self.assertEqual(unit_conflict("Sword Shield Fusion Strike 4 Booster Packs All 4 Types",
+                                       "Fusion Strike Booster Pack"), "one item, not the set")
+
+    def test_the_hourly_tidy_takes_the_one_deck_off_the_display(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        star_wars = make_game("Star Wars: Unlimited", "star-wars-unlimited")
+        display = make_product(make_set(star_wars, "Twin Suns", "twin-suns", code=""), DISPLAY_OF_4,
+                               slug="twin-suns-deck-display-all-4-decks", product_type="deck", ean="841333136727")
+        shop = make_retailer("Harbour Games")
+        wrong = make_listing(display, shop, price="24.90", title=ONE_DECK, shop_ean="841333136727",
+                             url="https://www.harbour.example/star-wars-unlimited-twin-suns-deck-master-and-apprentice")
+        right = make_listing(display, make_retailer("Northgate Cards"), price="99.90", shop_ean="841333136727",
+                             title="Star Wars Unlimited Twin Suns Deck Display",
+                             url="https://www.northgate-cards.example/products/twin-suns-deck-display")
+        call_command("tidy_listings", stdout=StringIO())
+        self.assertEqual(list(Listing.objects.values_list("pk", flat=True)), [right.pk])
+        self.assertFalse(Listing.objects.filter(pk=wrong.pk).exists())

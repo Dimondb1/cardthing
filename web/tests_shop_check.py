@@ -191,7 +191,7 @@ class PageTests(Base):
         ebay = make_retailer("eBay", source_type=Retailer.Source.EBAY)
         self.load([finding()])
         html = self.page()
-        self.assertIn("<li>Not looked up yet: 2</li>", html)
+        self.assertIn('<li><a href="#not-looked-up">Not looked up yet: 2</a></li>', html)
         self.assertIn("Not checked yet: Kestrel Cards, Moor Toys.", html)
         self.assertNotIn("eBay", html)
         self.client.post(URL, {"action": "confirm", "shop": ebay.pk, "label": "caution"})
@@ -363,6 +363,10 @@ class LookButtonTests(Base):
         self.assertIn('<input type="hidden" name="action" value="look"><p><button type="submit" class="button default">'
                       "Check shops not checked yet (3)</button>", html)
         self.assertIn("Trustpilot itself is not read", html)
+        # At the top, beside the counts, never under the list of shops confirmed (the owner, 4 Dec 2026: "I can't
+        # see the button", with 143 confirmed shops above it).
+        self.assertLess(html.index("Check shops not checked yet"), html.index("Load a findings file"))
+        self.assertEqual(html.count("Check shops not checked yet"), 1)
         with mock.patch("catalogue.shop_adding.public_get") as reader:
             response = self.client.post(URL, {"action": "look"})
             reader.assert_not_called()                     # the page only asks: the reader does the looking
@@ -393,7 +397,7 @@ class LookButtonTests(Base):
         # Not read: listed with why.
         self.assertIn("<h3>Could not be read</h3>", html)
         self.assertIn("Its website asks readers like ours to stay out. Nothing is worked round.", html)
-        self.assertIn("<li>Not looked up yet: 2</li>", html)
+        self.assertIn('<li><a href="#not-looked-up">Not looked up yet: 2</a></li>', html)
         # A shop with no link can still be given his label there, once he has looked for himself: New unless he says.
         kestrel = html[html.index('id="shop-%d"' % self.kestrel.pk):]
         kestrel = kestrel[:kestrel.index("</li>")]

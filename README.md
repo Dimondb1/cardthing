@@ -623,6 +623,9 @@ our own label per shop ... You confirm each one in Admin".
     Such a shop is read again only with Check these again.
   - The page asks and never reads: it shows how many shops are in line and
     does not reload itself, so a reason being typed is never lost.
+  - The button sits at the top, under the counts, and the Not looked up yet
+    list comes before Confirmed (the owner, 4 Dec 2026: "I can't see the
+    button", with 143 confirmed shops above it).
   Tests are `catalogue/tests_shop_lookup.py` and `LookButtonTests` in
   `web/tests_shop_check.py`.
 - **On the site** (the owner, 27 Nov 2026: "build it").
@@ -1561,6 +1564,20 @@ prices the ones that look like a shop's own slip and not a wrong match:
   Trainer Box or a bundle must be named as that by the shop
   (`mistakes.names_our_kind`). A link with a good price behind it needs no
   kind named: its own history says what it is.
+- and the shop's own words are our name (`mistakes.names_ours`): its title,
+  else the last part of its page's address, names nothing our product's
+  name does not, or names every word of ours. A shop may add its game's
+  name, an edition, a count or a plural ("YuGiOh Valiant Smashers (1st
+  Edition) Booster Box", "Scene Boxes (All 4)"), or leave words of ours out
+  ("(24 Count)"). The third wrong notice, 4 Dec 2026, was one deck ("Twin
+  Suns Deck - Master and Apprentice") at £27.80 on our "Twin Suns Deck
+  Display (All 4 Decks)", 77% under, with the display's barcode and a link
+  whose price "fell" from the display's when the shop changed the page. The
+  owner: "One is a 4 pack one is 2. Why are we still getting these". A
+  barcode and a fall are no proof on their own: each wrong notice had a
+  title that named something ours does not. A real mistake on a page whose
+  title names something more is now missed; it is still doubted on the
+  site and on Wrong links.
 
 Each row gives the price and shop (the link opens the shop's page), how far
 under it is, what the other shops charge delivered (their median, and how
@@ -3316,9 +3333,12 @@ check's verdict but are never shown as the usual price.
   ours is a set of several refuses a page whatever its barcode, in the read
   and in the hourly tidy, which takes off the ones already filed. The last is
   the one rule that reads what a title leaves out: for a product named "Set
-  of N" the title must say several in some way (a count, a plural, all four,
-  a bundle, a display, a case), since a set of N is the same item N times and
-  a title that says nothing of several is the single item's own. A page whose
+  of N", "All N" or "Set of all N" ("Twin Suns Deck Display (All 4 Decks)",
+  added 4 Dec 2026 after one deck was shown as that display's cheapest
+  price) the title must say several in some way (a count, a plural, all
+  four, a box of six, a bundle, a display, a case), since a set of N is the
+  same item N times and a title that says nothing of several is the single
+  item's own. A page whose
   barcode is set aside this way is matched as one with no barcode, by its
   link or its name, so it can reach the product its title names. The
   pricing mistakes list and the autopilot's Checked follow the same rule.

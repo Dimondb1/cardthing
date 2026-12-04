@@ -13,9 +13,17 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import mail, mistakes, notify, sanity
+from . import mail, mistakes, notify, sanity, testing
 from .models import Listing, Product, Retailer, WorkerState
-from .testing import make_game, make_listing, make_product, make_retailer, make_set
+from .testing import make_game, make_product, make_retailer, make_set
+
+
+def make_listing(product, retailer, **fields):
+    """A shop's page as the reader keeps it, with the shop's own title: our name unless the test gives another, as
+    a right match has. A notice needs the title to be our name (mistakes.names_ours)."""
+    fields.setdefault("title", product.name)
+    return testing.make_listing(product, retailer, **fields)
+
 
 NOTIFY = {"RIPRAPTOR_ZEPTOMAIL_TOKEN": "tok", "RIPRAPTOR_MAIL_FROM": "alerts@ripraptor.com",
           "RIPRAPTOR_SITE_URL": "https://ripraptor.com", "RIPRAPTOR_INBOX_NOTIFY_EMAIL": "owner@example.com",
@@ -123,6 +131,33 @@ class FindingTests(MistakeCase):
         self.assertEqual(mistakes.found(), [])
         Listing.objects.filter(pk=one.pk).update(title="MTG Final Fantasy Scene Boxes (All 4)")
         self.assertEqual([row.sure for row in mistakes.found()], ["barcode"])
+
+    def test_a_title_that_names_another_thing_is_never_one(self):
+        """The owner, 4 Dec 2026, of one deck at £27.80 on our display of all four decks, the same barcode on both
+        and a link whose price fell from the display's: "One is a 4 pack one is 2. Why are we still getting these".
+        Neither the barcode nor the fall is proof when the shop's own title names something ours does not."""
+        star_wars = make_game(name="Star Wars: Unlimited", slug="star-wars-unlimited")
+        display = make_product(make_set(star_wars, name="Twin Suns", slug="twin-suns", code=""),
+                               name="Twin Suns Deck Display (All 4 Decks)", slug="twin-suns-display",
+                               product_type=Product.Type.DECK, ean=EAN)
+        make_listing(display, self.harbour, price="109.90")
+        make_listing(display, self.north, price="104.00")
+        deck = make_listing(display, self.kestrel, price="109.90", shop_ean=EAN,
+                            title="Star Wars: Unlimited - Twin Suns Deck Display")
+        sanity.judge_product(display.pk)
+        # The shop's page now holds one deck, its old address kept.
+        deck = self.reprice(deck, "24.90", title="Star Wars: Unlimited - Twin Suns Deck - Master and Apprentice",
+                            url="https://www.kestrel.example/star-wars-unlimited-twin-suns-deck-master-and-apprentice")
+        self.assertEqual(deck.last_ok_price, Decimal("109.90"))
+        self.assertEqual(mistakes.found(), [])
+        # Named as ours, it is one: in its own words, with the game's name and a plural.
+        for title in ("Star Wars: Unlimited - Twin Suns Deck Display", "Star Wars Unlimited Twin Suns Decks (All 4)"):
+            with self.subTest(title=title):
+                Listing.objects.filter(pk=deck.pk).update(title=title)
+                self.assertEqual([row.pk for row in mistakes.found()], [deck.pk])
+        # A title that names a character more is not ours, though every word of the set's is in it but one.
+        Listing.objects.filter(pk=deck.pk).update(title="Twin Suns Deck Display Count Dooku")
+        self.assertEqual(mistakes.found(), [])
 
     def test_a_link_that_fell_is_not_one_once_the_shop_says_it_is_another_product(self):
         self.reprice(self.offer, "60.00")

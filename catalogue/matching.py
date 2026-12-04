@@ -848,30 +848,40 @@ def units(text):
 
 
 # A set of several of one product sold as one: "Scene Box Set of 4", "Commander Deck Set of 2", "Scene Box Set
-# (2 Count)". Never a set's own number ("Set 4", "Base Set 2"). Read on expand()ed text.
-SET_OF = re.compile(r"\bset of (\d{1,2})\b|\bset (\d{1,2}) count\b")
+# (2 Count)", "Deck Display (All 4 Decks)", "Mini Tins Set Of All 5 Artworks". Never a set's own number ("Set 4",
+# "Base Set 2"). Read on expand()ed text.
+SET_COUNTS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "eight": 8, "nine": 9, "ten": 10}
+SET_OF = re.compile(r"\bset of (?:all )?(\d{1,2})\b|\bset (\d{1,2}) count\b"
+                    r"|\ball (\d{1,2}|two|three|four|five|six|eight|nine|ten)\b")
 # What a title says when it sells several of a thing as one: a count, a plural, a bundle, a display, a case.
 SEVERAL = re.compile(
     r"\bset of \d{1,2}\b|\b\d{1,2} ?(?:count|ct|pcs?|pieces?|decks|tins|boxes|sets)\b|\b(?:x ?\d{1,2}|\d{1,2} ?x)\b"
     r"|\bbundles?\b|\bdisplay\b|\bcases?\b|\ball (?:\d{1,2}|two|three|four|five|six|eight|nine|ten)\b"
+    r"|\b(?:box|pack|lot) of \d{1,2}\b"
     r"|\b(?:complete|full|whole) set\b|\bboth\b|\bpair\b|\b(?:decks|tins|boxes)\b|\b(?:decks?|tins?|box|collection) set\b")
 
 
 def set_of(text):
-    """How many of one product a "set of N" is, when the text says so; else None."""
+    """How many of one product a set is, when the text says so ("set of 4", "all 4 decks"); else None."""
     found = SET_OF.search(expand(text))
-    return int(found.group(1) or found.group(2)) if found else None
+    if not found:
+        return None
+    said = next(group for group in found.groups() if group)
+    count = SET_COUNTS.get(said) or int(said)
+    return count if count > 1 else None
 
 
 def unit_conflict(name, title):
     """Why a shop's ``title`` is sold as another unit than our product ``name``, or "": another unit of sale (a
     case, a box, a pack), another number of packs ("3-Pack Blister" on our 1 Pack Blister), another number in a set
-    ("Set of 2" on our Set of 4), or one item where ours is a set of several.
+    ("Set of 2" on our Set of 4), or one item where ours is a set of several ("Set of 4", "All 4 Decks").
 
     The part of contradiction a matching barcode cannot settle. A barcode names a product line, not always the
     unit: a shop puts the box's barcode on the pack cut from it, and one barcode covers a set of four scene boxes
     and each box of it (the owner, 4 Dec 2026, of a single box at £64.95 shown as the cheapest "Set of 4": "why
-    doesn't it know that's a set of 4"). So every way a page joins a product asks this, the barcode's too.
+    doesn't it know that's a set of 4"; and the same day of one Twin Suns deck at £27.80 on our "Deck Display (All 4
+    Decks)", which a shop sold under the display's barcode: "One is a 4 pack one is 2"). So every way a page joins a
+    product asks this, the barcode's too.
 
     The last rule is the one place a title is judged on what it leaves out. A set of N is the same item N times,
     so a title that says nothing of several (no count, no plural, no bundle, display or case) is the single
@@ -887,7 +897,9 @@ def unit_conflict(name, title):
     ours_set, their_set = set_of(name), set_of(title)
     if ours_set and their_set and ours_set != their_set:
         return "another number in the set"
-    if ours_set and not their_set and not SEVERAL.search(expand(title)):
+    # Both saying the same number of packs is the title saying several ("4 Booster Packs (All 4 Types)").
+    same_packs = ours_count is not None and ours_count == their_count
+    if ours_set and not their_set and not same_packs and not SEVERAL.search(expand(title)):
         return "one item, not the set"
     return ""
 

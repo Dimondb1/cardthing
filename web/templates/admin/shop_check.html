@@ -36,9 +36,12 @@
     <ul class="tags">
       <li>Waiting for you: {{ waiting|length }}</li>
       {% for label, n in counts.items %}<li>{{ label }}: {{ n }}</li>{% endfor %}
-      <li>Not looked up yet: {{ bare|length }}</li>
+      <li>{% if bare %}<a href="#not-looked-up">Not looked up yet: {{ bare|length }}</a>{% else %}Not looked up yet: 0{% endif %}</li>
     </ul>
     <p class="note">A label is a statement about a business. Keep each reason to what the links show. The scores a review site gives are shown here for you alone and are never put on the site.</p>
+    {% if fresh %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="look"><p><button type="submit" class="button default">Check shops not checked yet ({{ fresh|length }})</button></p></form>
+    <p class="note">This opens each shop's own home page and looks for a link to its Trustpilot page. Trustpilot itself is not read, so no score is fetched. A shop with a link moves to Waiting for you, with the link to open and read, for you to accept or not. Nothing is labelled for you.</p>
+    {% elif looking %}<p><strong>Looking at {{ looking|length }} shop{{ looking|length|pluralize }} now.</strong> <a href="#not-looked-up">See what it has found</a>.</p>{% endif %}
   </section>
 
   <section>
@@ -85,40 +88,12 @@
   </section>
   {% endif %}
 
-  {% if confirmed %}
-  <section>
-    <h2>Confirmed</h2>
-    <ul class="checks">
-      {% for shop in confirmed %}
-      <li id="shop-{{ shop.pk }}">
-        <h3>{{ shop.name }} <a href="{{ shop.website }}" target="_blank" rel="noopener noreferrer">{{ shop.host }}</a></h3>
-        <p><span class="label label--{{ shop.trust }}">{{ shop.get_trust_display }}</span> <span class="muted">confirmed {{ shop.trust_on|date:"j M Y" }}</span>{% if not shop.is_active %} <span class="muted">· switched off</span>{% endif %}</p>
-        {% if shop.trust_note %}<p>{{ shop.trust_note }}</p>{% endif %}
-        {% if shop.reviews_url %}<p class="muted"><a href="{{ shop.reviews_url }}" target="_blank" rel="noopener noreferrer nofollow">Its public reviews</a></p>{% endif %}
-        <details>
-          <summary>Change</summary>
-          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="confirm"><input type="hidden" name="shop" value="{{ shop.pk }}">
-            <label>Label<select name="label">{% for value, name in labels %}<option value="{{ value }}"{% if value == shop.trust %} selected{% endif %}>{{ name }}</option>{% endfor %}<option value="">No label</option></select></label>
-            <label>The reason, in words a shopper could read<input type="text" name="note" value="{{ shop.trust_note }}" maxlength="200"></label>
-            <label>Link to its public reviews<input type="url" name="reviews_url" value="{{ shop.reviews_url }}" maxlength="300"></label>
-            {% if shop.is_active %}<label class="tick"><input type="checkbox" name="hide" value="1"> Also switch this shop off now: its prices leave the site</label>{% endif %}
-            <p><button type="submit" class="button">Save</button></p>
-          </form>
-        </details>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endif %}
-
   {% if bare %}
   <section id="not-looked-up">
     <h2>Not looked up yet</h2>
     <p class="note">Shops with no finding and no label.</p>
     {% if looking %}<p><strong>Looking at {{ looking|length }} shop{{ looking|length|pluralize }} now.</strong> The reader opens each shop's own home page, a few a minute. <a href="{% url 'shop_check' %}#not-looked-up">See what it has found</a>.</p>{% endif %}
     {% if fresh %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="look"><p><button type="submit" class="button default">Check shops not checked yet ({{ fresh|length }})</button></p></form>
-    <p class="note">This opens each shop's own home page and looks for a link to its Trustpilot page. Trustpilot itself is not read, so no score is fetched. A shop with a link moves to Waiting for you, with the link to open and read, for you to accept or not. Nothing is labelled for you.</p>
     <p class="note">Not checked yet: {% for shop in fresh %}{{ shop.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
     {% endif %}
     {% if no_link %}
@@ -166,5 +141,32 @@
     {% if off %}<p class="note">Switched off, so not read: {% for shop in off %}{{ shop.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
   </section>
   {% endif %}
+
+  {% if confirmed %}
+  <section>
+    <h2>Confirmed</h2>
+    <ul class="checks">
+      {% for shop in confirmed %}
+      <li id="shop-{{ shop.pk }}">
+        <h3>{{ shop.name }} <a href="{{ shop.website }}" target="_blank" rel="noopener noreferrer">{{ shop.host }}</a></h3>
+        <p><span class="label label--{{ shop.trust }}">{{ shop.get_trust_display }}</span> <span class="muted">confirmed {{ shop.trust_on|date:"j M Y" }}</span>{% if not shop.is_active %} <span class="muted">· switched off</span>{% endif %}</p>
+        {% if shop.trust_note %}<p>{{ shop.trust_note }}</p>{% endif %}
+        {% if shop.reviews_url %}<p class="muted"><a href="{{ shop.reviews_url }}" target="_blank" rel="noopener noreferrer nofollow">Its public reviews</a></p>{% endif %}
+        <details>
+          <summary>Change</summary>
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="confirm"><input type="hidden" name="shop" value="{{ shop.pk }}">
+            <label>Label<select name="label">{% for value, name in labels %}<option value="{{ value }}"{% if value == shop.trust %} selected{% endif %}>{{ name }}</option>{% endfor %}<option value="">No label</option></select></label>
+            <label>The reason, in words a shopper could read<input type="text" name="note" value="{{ shop.trust_note }}" maxlength="200"></label>
+            <label>Link to its public reviews<input type="url" name="reviews_url" value="{{ shop.reviews_url }}" maxlength="300"></label>
+            {% if shop.is_active %}<label class="tick"><input type="checkbox" name="hide" value="1"> Also switch this shop off now: its prices leave the site</label>{% endif %}
+            <p><button type="submit" class="button">Save</button></p>
+          </form>
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
 </div>
 {% endblock %}

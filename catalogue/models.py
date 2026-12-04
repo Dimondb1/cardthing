@@ -3583,3 +3583,43 @@ class WeeklyWrap(models.Model):
 
     def get_absolute_url(self):
         return reverse("web:weekly_wrap", args=[self.published_on.isoformat()])
+
+
+class PricingMistake(models.Model):
+    """One possible pricing mistake at a UK shop, from when the site spotted it to how it ended
+    (catalogue/mistakes.py keep_record). The owner, 4 Dec 2026, with a booster box at £5.99 that had been £59.99,
+    35 in stock: "we could offer a service where people sign up ... if RipRaptor spots any price problems". He chose
+    to prove it free first: this is the record that says how many are spotted, how many shops were told and how
+    fast each put its price right. Only what the site read from the shop's public page and the times are kept."""
+
+    class Ended(models.TextChoices):
+        CORRECTED = "corrected", "The shop put the price up"
+        SOLD_OUT = "sold_out", "Sold out at that price"
+        TRUSTED = "trusted", "You said the price is right"
+        HIDDEN = "hidden", "You hid it"
+        GONE = "gone", "No longer listed"
+
+    listing = models.ForeignKey(Listing, null=True, blank=True, on_delete=models.SET_NULL,
+                                related_name="pricing_mistakes")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="+")
+    retailer = models.ForeignKey(Retailer, on_delete=models.CASCADE, related_name="pricing_mistakes",
+                                 verbose_name="shop")
+    price = models.DecimalField(max_digits=8, decimal_places=2, help_text="The shop's price when it was spotted.")
+    usual = models.DecimalField(max_digits=9, decimal_places=2, null=True, blank=True,
+                                help_text="What it was measured against: the other shops' price, else its own last one.")
+    spotted_at = models.DateTimeField(default=timezone.now, db_index=True)
+    told_at = models.DateTimeField("shop told", null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended = models.CharField(max_length=10, choices=Ended.choices, blank=True)
+
+    class Meta:
+        ordering = ["-spotted_at", "-pk"]
+        verbose_name = "pricing mistake"
+
+    def __str__(self):
+        return f"{self.product} at {self.retailer}: £{self.price}"
+
+    @property
+    def took(self):
+        """How long it stood, from spotted to ended, or None while it stands."""
+        return self.ended_at - self.spotted_at if self.ended_at else None

@@ -41,6 +41,9 @@ UPDATE = "update"
 # The email asking a shop to link to RipRaptor, sent to every shop not yet asked with one press (inbox/link_asks.py).
 LINK = "link"
 KINDS = {kind for kind, _ in DRAFTS}
+# The heads-up about a possible pricing mistake (catalogue/mistakes.py): written for one price, read by the owner
+# before it goes, so it is no draft of this page. Recorded as an email to the shop like the others.
+MISTAKE = "mistake"
 
 
 @dataclass
@@ -300,7 +303,7 @@ def mark_sent(contact, kind, subject, now=None):
     unless one is already set for later. Refused (ValueError) for a shop marked Do not email."""
     if not can_email(contact):
         raise ValueError(f"{contact} asked not to be emailed.")
-    if kind not in KINDS:
+    if kind not in KINDS and kind != MISTAKE:
         raise ValueError(f"No {kind} email.")
     now = now or timezone.now()
     OutreachEmail.objects.create(contact=contact, kind=kind, subject=subject[:200], sent_at=now)

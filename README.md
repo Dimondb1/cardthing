@@ -1547,6 +1547,36 @@ earlier good price they have fallen under, or a barcode on both sides): the
 rest, most of them wrong matches, are never loaded. At most the 500 newest
 verdicts are looked at (`mistakes.CANDIDATES`).
 
+**Tell the shop** (the owner, 4 Dec 2026, with a booster box at £5.99 that
+had been £59.99, 35 in stock: "we could offer a service where people sign up
+for X amount of money per month, and if RipRaptor spots any price problems
+... we could let them know". Asked whether to build a paid sign-up now, he
+chose a free heads-up first, to prove it: "But I want to review any at first
+before they are sent"). Each row has **Tell the shop**, which opens the email
+drafted for that price: the shop's own title, its price now, its earlier
+price and what other shops charge when we hold them, and its page. Nothing is
+sent until you press **Send this email to the shop**; you can change the
+subject and the message first, and the sign-off and the line on how to ask
+for no more are added after it. It goes as every shop email goes
+(`inbox/outreach.py`, the Sending page): from your address, to the business
+address saved for the shop on Shop outreach, never to a shop marked Do not
+email, within the day's limit, and it is listed with the shop's other emails.
+A shop is told once about a price. With no address saved the row links to
+Shop outreach to add one; with sending from RipRaptor switched off it gives
+the email to open in your mail app and **I have sent this myself** to write
+it down. The wording is in Site wording (`outreach.mistake.*`).
+
+**The record** (`catalogue.PricingMistake`, `mistakes.keep_record`): the
+reader writes down each mistake when it first spots it and, when it leaves
+the list, how it ended: the shop put the price up, it sold out at that price,
+you said the price is right, you hid it, or it is no longer listed. Under the
+list the page gives the figures since the first one (spotted, shops told, put
+right by the shop and how many of those after you told it, sold out at that
+price) and **Earlier ones**, the last 30 with their times. These are the
+numbers to price and sell a paid alert with, and nothing is charged or
+promised to a shop until you decide. Only what the site read from the shop's
+public page and the times are kept: no new personal data.
+
 The reader looks every 10 minutes and tells you of the ones it has not told
 you about at that price: one notice for all that are new, at most 4 in any
 24 hours, through the same phone app and email address as crawl problems.

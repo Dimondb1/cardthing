@@ -5195,6 +5195,25 @@ def checks_page(request):
             merge_sure(request)
         elif action.startswith("claude_"):
             claude_tap(request, action)
+        elif action == "tell_shop":
+            # The heads-up about a possible pricing mistake, as the owner read and left it. Only for a price still
+            # on the list, at the price he looked at.
+            from inbox import sending
+
+            pk = request.POST.get("listing", "")
+            row = next((row for row in mistakes.found(limit=None) if str(row.pk) == pk), None)
+            if row is None or posted_price_moved(request, row):
+                messages.warning(request, CHANGED.format("price"))
+            else:
+                myself = request.POST.get("how") == "myself"
+                try:
+                    to = mistakes.tell_shop(row, request.POST.get("subject", ""), request.POST.get("body", ""),
+                                            myself=myself, store=copy.for_request(request))
+                except sending.SendError as exc:
+                    messages.warning(request, str(exc))
+                else:
+                    messages.success(request, f"Written down as told: {row.retailer.name}, at {to}." if myself else
+                                     f"Sent to {row.retailer.name} at {to}. Their reply comes to your inbox.")
         elif action == "find_duplicates":
             pairs = sum(len(others) for _keep, others in checks.duplicates())
             messages.success(request, f"Looked again just now: {pairs} possible duplicate pair{'s' if pairs != 1 else ''}.")
@@ -5234,6 +5253,7 @@ def checks_page(request):
     release_rows = checks.release_candidates(now)
     set_counts = judge.attach_set_answers(release_rows, may_act=bool(state and state.may_act))
     found_count = checks.found_waiting().count()
+    mistake_page = mistakes.for_page(copy.for_request(request))
     context = {
         **admin.site.each_context(request), "title": "Things to check",
         "answers": checks.listed_answers(answers), "answers_count": len(answers), "answers_days": checks.ANSWERS_DAYS,
@@ -5252,8 +5272,10 @@ def checks_page(request):
                                    release_rows),
         "new_pages": new_pages.for_owner(),
         "not_products": not_products.for_owner(),
-        # Shop prices that look like a mistake on the right product (catalogue/mistakes.py), the newest first.
-        "mistakes": mistakes.found(),
+        # Shop prices that look like a mistake on the right product (catalogue/mistakes.py), the newest first, each
+        # with the email to its shop drafted for the owner to read; then the record of them.
+        "mistakes": mistake_page["rows"], "mistake_tally": mistake_page["tally"],
+        "mistakes_earlier": mistake_page["earlier"], "mistake_sending": mistake_page["sending"],
         "releases": release_rows, "disagreements": checks.release_disagreements(now),
         "stale_sources": checks.stale_release_sources(now),
     }

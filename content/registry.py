@@ -7174,6 +7174,33 @@ ENTRIES = [
           "In the last 3 months we've sent you {count} shoppers.",
           "In the badge offer when two or more people clicked through to the shop in 3 months. Left out when none did.",
           placeholders=("count",)),
+    # The heads-up to a shop about a possible pricing mistake (catalogue/mistakes.py). The owner reads and edits each
+    # one on Things to check before it is sent: "I want to review any at first before they are sent" (4 Dec 2026).
+    Entry("outreach.mistake.subject", T, "Pricing mistake heads-up: subject",
+          "Possible pricing mistake on your site: {product}",
+          "Subject of the email telling a shop one of its prices looks like a mistake. You can change it for each "
+          "email before sending.", placeholders=("shop", "product", "price")),
+    Entry("outreach.mistake.body", P, "Pricing mistake heads-up: email",
+          "Hi all at {shop},\n\n"
+          "Ben here from RipRaptor ({site_url}), the UK price comparison site for sealed trading card products. We "
+          "check your prices alongside other UK shops, and one on your site looks like it might be a mistake:\n\n"
+          "{product}\n{price} on your site now{was}.{others}\n{url}\n\n"
+          "If it's a sale, ignore me. If it's a mistake, you may want to put it right before more orders come "
+          "in.\n\n"
+          "Would a note like this be useful whenever we spot one? Just reply and let me know.",
+          "The email telling a shop one of its prices looks like a mistake, from Tell the shop on Things to check. "
+          "You read and can change each one before it is sent. {product} is the shop's own title, {price} its price "
+          "now, {was} its earlier price when we hold one, {others} what other shops charge when we know, {url} its "
+          "page. The sign-off and the line about not emailing again are added after it.",
+          placeholders=("shop", "site_url", "product", "price", "was", "others", "url")),
+    Entry("outreach.mistake.was", T, "Pricing mistake heads-up: its earlier price",
+          ", down from {last}",
+          "Fills {was} in the pricing mistake email when we read an earlier, normal price at the same page.",
+          placeholders=("last",)),
+    Entry("outreach.mistake.others", T, "Pricing mistake heads-up: what others charge",
+          "Other UK shops we check charge about {usual} delivered.",
+          "Fills {others} in the pricing mistake email when other shops sell the product. A space is put before it.",
+          placeholders=("usual",)),
     Entry("outreach.signoff", P, "Sign-off",
           "Thanks,\nBen Dimond\nRipRaptor, {site_url}",
           "Added to the end of every outreach email, before the line about not emailing again.",

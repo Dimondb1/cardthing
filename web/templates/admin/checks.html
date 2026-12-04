@@ -16,6 +16,15 @@
   .chk .none { color: var(--body-quiet-color); }
   .chk input[type=submit] { min-height: 40px; }
   .chk summary { cursor: pointer; }
+  .chk .tell { margin-top: 10px; }
+  .chk .tell form { display: grid; gap: 10px; margin-top: 8px; max-width: 40rem; }
+  .chk .tell label { display: grid; gap: 4px; }
+  .chk .tell input[type=text], .chk .tell textarea { width: 100%; box-sizing: border-box; min-height: 40px; font: inherit; }
+  .chk .tell pre { margin: 0; white-space: pre-wrap; font: inherit; color: var(--body-quiet-color); }
+  .chk .tell p.note { margin: 0; }
+  .chk .tell textarea { min-height: 24rem; }
+  .chk .tell button { min-height: 40px; padding: 0 14px; justify-self: start; }
+  .chk ul + p.note { margin-top: 12px; }
   .chk summary h2 { display: inline; }
   .chk details > p.note { margin-top: 4px; }
   .chk .addset { display: grid; gap: 8px; margin-top: 8px; max-width: 24rem; }
@@ -150,9 +159,34 @@
           <form method="post">{% csrf_token %}<input type="hidden" name="action" value="trust"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="This price is right"></form>
           <form method="post">{% csrf_token %}<input type="hidden" name="action" value="hide"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="Hide this one"></form>
         </div>
+        {% with tell=listing.tell %}{% if tell.state == "told" %}<span class="why">You told the shop {{ listing.record.told_at|timesince }} ago.</span>
+        {% elif tell.state == "no" %}<span class="why">{{ listing.retailer.name }} asked not to be emailed, so there is nothing to send.</span>
+        {% elif tell.state == "address" %}<span class="why">No email address is saved for {{ listing.retailer.name }}. <a href="{{ tell.contact_url }}">Add one on Shop outreach</a>, then tell them from here.</span>
+        {% else %}<details class="tell">
+          <summary>Tell the shop</summary>
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="tell_shop"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}">
+            <p class="note">Nothing is sent until you press the button. Read it, change what you like, then send. It goes to {{ tell.to }}.</p>
+            <label>Subject <input type="text" name="subject" value="{{ tell.subject }}" maxlength="200" required></label>
+            <label>Message <textarea name="body" rows="14" maxlength="5000" required>{{ tell.body }}</textarea></label>
+            <p class="note">Added after your message:</p>
+            <pre>{{ tell.ending }}</pre>
+            {% if mistake_sending %}<p class="note">{{ mistake_sending }} <a href="{% url 'email_sending' %}">Open the Sending page</a> to send from here, or <a href="{{ tell.mailto }}">open this email in your mail app</a>, send it there, then press the button.</p>
+            <button type="submit" class="button" name="how" value="myself">I have sent this myself</button>
+            {% else %}<button type="submit" class="button" name="how" value="send">Send this email to the shop</button>{% endif %}
+          </form>
+        </details>{% endif %}{% endwith %}
       </li>
       {% endfor %}
     </ul>{% else %}<p class="none">None now.</p>{% endif %}
+    {% if mistake_tally %}<p class="note">Since {{ mistake_tally.since|date:"j M Y" }}: {{ mistake_tally.spotted }} spotted, {{ mistake_tally.told }} shop{{ mistake_tally.told|pluralize }} told, {{ mistake_tally.corrected }} put right by the shop ({{ mistake_tally.told_corrected }} of them after you told it), {{ mistake_tally.sold_out }} sold out at that price.</p>{% endif %}
+    {% if mistakes_earlier %}<details>
+      <summary>Earlier ones ({{ mistakes_earlier|length }})</summary>
+      <ul>{% for record in mistakes_earlier %}
+        <li class="item"><b>{{ record.product.name }}</b>
+          <span class="why">£{{ record.price }} at {{ record.retailer.name }}{% if record.usual %}, against about £{{ record.usual }}{% endif %}. Spotted {{ record.spotted_at|date:"j M, H:i" }}. {% if record.told_at %}You told the shop {{ record.told_at|date:"j M, H:i" }}. {% else %}The shop was not told. {% endif %}{{ record.get_ended_display }}, {{ record.spotted_at|timesince:record.ended_at }} after it was spotted.</span>
+        </li>{% endfor %}
+      </ul>
+    </details>{% endif %}
   </section>
 
   <section id="new-pages">

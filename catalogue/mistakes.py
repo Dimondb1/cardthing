@@ -47,7 +47,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from . import notify
-from .models import Listing, WorkerState
+from .models import Listing, PricingMistake, WorkerState
 from .pricing import MARKETPLACES
 
 logger = logging.getLogger(__name__)
@@ -163,6 +163,177 @@ def found(limit=ROWS):
     return rows[:limit] if limit else rows
 
 
+def how_ended(record, listing):
+    """Why a mistake is no longer on the list, from the listing as it is now: the owner hid it, the shop put the
+    price up, it sold out at that price, the owner said the price is right, or it is simply gone (no longer read,
+    off the site, or the shop's words now say another product)."""
+    Ended = PricingMistake.Ended
+    if listing is None:
+        return Ended.GONE
+    if not listing.is_active:
+        return Ended.HIDDEN
+    if listing.price > record.price:
+        return Ended.CORRECTED
+    if listing.availability not in Listing.BUYABLE:
+        return Ended.SOLD_OUT
+    if listing.trusted_price is not None and listing.trusted_price == listing.price:
+        return Ended.TRUSTED
+    return Ended.GONE
+
+
+def keep_record(rows, now):
+    """Write down each mistake in ``rows`` (found, all of them) not yet on record, and end the record of each one
+    no longer among them, saying how (how_ended). One open record a listing. Three queries at most beside the
+    writes, and none for a list that has not changed since the last look."""
+    standing = {record.listing_id: record for record in PricingMistake.objects.filter(ended_at__isnull=True)}
+    listed = {row.pk for row in rows}
+    new = [PricingMistake(listing=row, product_id=row.product_id, retailer_id=row.retailer_id, price=row.price,
+                          usual=row.usual, spotted_at=now)
+           for row in rows if row.pk not in standing]
+    if new:
+        PricingMistake.objects.bulk_create(new)
+    over = [record for listing_id, record in standing.items() if listing_id not in listed]
+    if over:
+        listings = {listing.pk: listing for listing in
+                    Listing.objects.filter(pk__in=[record.listing_id for record in over if record.listing_id])}
+        for record in over:
+            record.ended, record.ended_at = how_ended(record, listings.get(record.listing_id)), now
+        PricingMistake.objects.bulk_update(over, ["ended", "ended_at"])
+    return len(new), len(over)
+
+
+def tally():
+    """The record in figures: how many were spotted and since when, how many shops were told, and how each ended.
+    None before the first. One query."""
+    from django.db.models import Count, Min, Q
+
+    Ended = PricingMistake.Ended
+    found = PricingMistake.objects.aggregate(
+        spotted=Count("pk"), since=Min("spotted_at"), told=Count("pk", filter=Q(told_at__isnull=False)),
+        corrected=Count("pk", filter=Q(ended=Ended.CORRECTED)), sold_out=Count("pk", filter=Q(ended=Ended.SOLD_OUT)),
+        told_corrected=Count("pk", filter=Q(ended=Ended.CORRECTED, told_at__isnull=False)),
+    )
+    return found if found["spotted"] else None
+
+
+def earlier(limit=30):
+    """The mistakes that have ended, the latest first, each with its product and shop. One query."""
+    return list(PricingMistake.objects.filter(ended_at__isnull=False).select_related("product", "retailer")
+                .order_by("-ended_at", "-pk")[:limit])
+
+
+# Telling the shop -------------------------------------------------------------------------------------------------
+# Free, and never without the owner: each email is drafted for him to read and change on Things to check, and goes
+# only when he presses send (the owner, 4 Dec 2026: "I want to review any at first before they are sent"). It goes the
+# way every shop email goes (inbox/outreach.py): from his address, to the shop's business address he saved, never to a
+# shop marked Do not email, within the day's limit, ending with the line on how to ask for no more.
+
+SUBJECT_MOST, BODY_MOST = 200, 5000
+
+
+def pounds(amount):
+    return f"£{amount:,.2f}"
+
+
+def shop_draft(row, store=None):
+    """(subject, message, ending) of the heads-up for ``row`` (a row of found): the wording filled in with the
+    shop's own title and price, and the sign-off and opt-out line that are added after the message."""
+    from content import service as copy
+
+    values = {
+        "shop": row.retailer.name, "site_url": settings.RIPRAPTOR_SITE_URL, "url": row.url,
+        "product": " ".join((row.title or row.product.name).split()), "price": pounds(row.price),
+        "was": (copy.get("outreach.mistake.was", store=store, last=pounds(row.last_ok_price))
+                if row.last_ok_price and row.last_ok_price > row.price else ""),
+        # get() trims, and the sentence follows another on the same line.
+        "others": (" " + copy.get("outreach.mistake.others", store=store, usual=pounds(row.others))
+                   if row.others else ""),
+    }
+    ending = "\n\n".join(part for part in (copy.get("outreach.signoff", store=store, **values),
+                                           copy.get("outreach.optout", store=store)) if part)
+    return (copy.get("outreach.mistake.subject", store=store, **values)[:SUBJECT_MOST],
+            copy.get("outreach.mistake.body", store=store, **values), ending)
+
+
+def for_page(store=None):
+    """What Things to check shows: {"rows", "tally", "earlier", "sending"}. Each row of found() carries ``record``
+    (its PricingMistake, or None before the reader has looked) and ``tell``: {"state"} of "told", "no" (the shop
+    asked not to be emailed), "address" (none saved, with ``contact_url`` to add one) or "ready" with the draft
+    (``to``, ``subject``, ``body``, ``ending``, ``mailto``). ``sending`` is why the site cannot send it itself, or
+    "". The same few queries however many rows."""
+    from django.urls import reverse
+
+    from content import service as copy
+    from inbox import outreach, sending
+    from inbox.models import ShopContact
+
+    rows = found()
+    store = copy.load_all() if store is None and rows else store   # read once, not for every sentence of every draft
+    records = {record.listing_id: record for record in
+               PricingMistake.objects.filter(ended_at__isnull=True, listing_id__in=[row.pk for row in rows])} if rows else {}
+    contacts = {contact.retailer_id: contact for contact in
+                ShopContact.objects.filter(retailer_id__in={row.retailer_id for row in rows})} if rows else {}
+    for row in rows:
+        row.record, contact = records.get(row.pk), contacts.get(row.retailer_id)
+        if row.record is not None and row.record.told_at:
+            row.tell = {"state": "told"}
+        elif contact is not None and not outreach.can_email(contact):
+            row.tell = {"state": "no"}
+        elif contact is None or not contact.email:
+            row.tell = {"state": "address", "contact_url": (
+                reverse("admin:inbox_shopcontact_change", args=[contact.pk]) if contact is not None
+                else reverse("admin:inbox_shopcontact_changelist"))}
+        else:
+            subject, body, ending = shop_draft(row, store)
+            row.tell = {"state": "ready", "to": contact.email, "subject": subject, "body": body, "ending": ending,
+                        "mailto": outreach.mailto(contact.email, subject, f"{body}\n\n{ending}")}
+    return {"rows": rows, "tally": tally(), "earlier": earlier(), "sending": sending.why_not() if rows else ""}
+
+
+def tell_shop(row, subject, body, now=None, myself=False, store=None):
+    """Send the heads-up the owner read, as he left it, to the shop of ``row`` (a row of found), and write it down:
+    an email to the shop (OutreachEmail) and ``told_at`` on the mistake's record. With ``myself`` nothing is sent:
+    he sent it from his own mail app and it is only written down. Returns the address. Raises sending.SendError,
+    worded for the owner, when nothing was sent and nothing is written down."""
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    from inbox import outreach, sending
+    from inbox.models import ShopContact
+
+    now = now or timezone.now()
+    subject, body = " ".join((subject or "").split())[:SUBJECT_MOST], (body or "").strip()[:BODY_MOST]
+    if not subject or not body:
+        raise sending.SendError("The email needs a subject and a message, so nothing was sent.")
+    contact, _made = ShopContact.objects.get_or_create(retailer=row.retailer)
+    if not outreach.can_email(contact):
+        raise sending.SendError(f"{contact} asked not to be emailed, so nothing was sent.")
+    try:
+        validate_email(contact.email)
+    except ValidationError:
+        raise sending.SendError(f"{contact} has no email address saved, so nothing was sent.") from None
+    record = PricingMistake.objects.filter(listing=row, ended_at__isnull=True).first()
+    if record is not None and record.told_at:
+        raise sending.SendError(f"{contact} was told about this one already, so nothing was sent.")
+    if not myself:
+        why = sending.why_not()
+        if why:
+            raise sending.SendError(why)
+        if not sending.room_today(now=now):
+            raise sending.SendError("Today's limit is reached, so nothing was sent. It is on the Sending page, and "
+                                    "tomorrow starts again.")
+        _subject, _body, ending = shop_draft(row, store)
+        sending.send(contact.email, subject, f"{body}\n\n{ending}")
+    with transaction.atomic():
+        outreach.mark_sent(contact, outreach.MISTAKE, subject, now)
+        if record is None:
+            record = PricingMistake(listing=row, product_id=row.product_id, retailer_id=row.retailer_id,
+                                    price=row.price, usual=row.usual, spotted_at=now)
+        record.told_at = now
+        record.save()
+    return contact.email
+
+
 def line(row):
     """One mistake in words, for the email: the product, the price and shop, what it is measured against, links."""
     parts = [f"{row.product.name}: £{row.shown_price} at {row.retailer.name}"]
@@ -176,13 +347,15 @@ def line(row):
 
 
 def tell(now=None, opener=None):
-    """Tell the owner of the possible pricing mistakes not told about yet: one notice for all that are new, at most
+    """The reader's look: the record is brought up to date (keep_record), whatever the notices' switch says, then the
+    owner is told of the possible pricing mistakes not told about yet: one notice for all that are new, at most
     MOST_A_DAY in 24 hours. Returns how many it told of (0 when there is none new, the day's notices are spent, the
     reader's notices are switched off or nothing can be sent: they are then told of at the next notice). What was told is remembered by listing and
     price, and forgotten once the listing is no longer on the list."""
     now = now or timezone.now()
     rows = found(limit=None)
     with transaction.atomic():
+        keep_record(rows, now)
         state = WorkerState.load()
         notices = dict(state.notices or {})
         kept = notices.get(KEY) if isinstance(notices.get(KEY), dict) else {}

@@ -584,7 +584,8 @@ class SeoAndEdgeCaseTests(PageTestCase):
 
         html = self.client.get(self.etb.get_absolute_url()).content.decode()
         start = html.index('<script type="application/ld+json">') + len('<script type="application/ld+json">')
-        data, crumbs, page = json.loads(html[start:html.index("</script>", start)])
+        # The Product, its breadcrumbs and the page, then the questions the page asks (web/product_words.py).
+        data, crumbs, page = json.loads(html[start:html.index("</script>", start)])[:3]
         self.assertEqual(data["@type"], "Product")
         self.assertEqual(page["@type"], "ItemPage")
         self.assertEqual(crumbs["@type"], "BreadcrumbList")
@@ -1109,7 +1110,9 @@ class WatchlistTests(PageTestCase):
 
     def test_save_links_work_without_the_script_and_carry_what_it_needs(self):
         page = self.client.get(self.etb.get_absolute_url()).content.decode()
-        self.assertIn(f'href="/watchlist/?p={self.etb.slug}" data-watch="{self.etb.slug}" data-watch-id="{self.etb.pk}"', page)
+        # nofollow: an address for every product is no page for a search engine.
+        self.assertIn(f'href="/watchlist/?p={self.etb.slug}" rel="nofollow" data-watch="{self.etb.slug}" '
+                      f'data-watch-id="{self.etb.pk}"', page)
         self.assertIn('data-watch-price="54.99"', page)
         sold = self.client.get(self.sold_out.get_absolute_url()).content.decode()
         self.assertIn(f'data-watch="{self.sold_out.slug}"', sold)

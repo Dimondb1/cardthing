@@ -47,7 +47,7 @@ from guides.access import not_for_editors
 from ripraptor import csp
 
 from . import answers, askrip, compact, feed, gifts, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_help, rip_list, share, shopping
-from . import versions
+from . import product_words, versions
 from . import find as find_steps
 from .pagecache import cached_page
 from .charts import price_chart
@@ -2121,6 +2121,11 @@ def switched_off(slug):
     return None if waiting else product
 
 
+# Products of the same set under a product page: other pages reach them through it, and a search engine reads the
+# links as what the page is about (the owner's comparison of 4 Dec 2026: a competitor shows 12, we showed 6).
+RELATED_MOST = 12
+
+
 @require_GET
 def product_detail(request, slug):
     product = (Product.objects.active().select_related("game", "product_set").with_pack_band().filter(slug=slug)
@@ -2202,7 +2207,7 @@ def product_detail(request, slug):
             Product.objects.for_lists()
             .filter(product_set_id=product.product_set_id)
             .exclude(pk=product.pk)
-            .order_by("name")[:6]
+            .order_by("name")[:RELATED_MOST]
         )
     else:
         # Filed under no set (a Japanese box whose set the site has only in English): its nearest relatives, so the
@@ -2260,6 +2265,10 @@ def product_detail(request, slug):
     # And the game, when the name does not say it: "Premium Booster Pack" could be any game's.
     game_word = hubs.game_word(product)
     described_name = hubs.with_game(search_name, game_word)
+    # The product's name with its game, as the heading and the Product data give it: "Mega Evolution Delta Reign
+    # Booster Bundle" alone does not say Pokémon, which the search for it does.
+    heading_name = hubs.with_game(product.name, game_word)
+    structured["name"] = heading_name
     release = product.effective_release_date
     release_shown = short_date(release) if release and release > today else ""
     if cheapest and cheapest.delivery_known:
@@ -2309,6 +2318,13 @@ def product_detail(request, slug):
             meta_description = hubs.fit_description(text(request, "meta.product.description", product=described_name))
     if product_json:
         structured["description"] = meta_description
+    # The page's own paragraph and questions, from the facts in hand (web/product_words.py): no query.
+    rrp = fair_price.rrp_line(product, cheapest.price if cheapest else None)
+    about = product_words.about(words, product, today, rrp=rrp.rrp if rrp else None, fair=fair)
+    faq = product_words.faq(words, product, today, current=current, cheapest=cheapest, in_stock_count=in_stock_count,
+                            listed=shops_listing, last_known=last_known, rrp_line=rrp)
+    faq_json = [answers.faq_json(page_url, faq)] if faq else []
+    from web import type_pages
     breadcrumbs = breadcrumbs_json(request, crumbs, page_url=page_url)
     list_slugs = shopping.read(request)
     # The page itself: a page about one item, whose main entity is the Product above (when there is one).
@@ -2329,7 +2345,12 @@ def product_detail(request, slug):
         {
             "product": product,
             # A product with no prices at all carries no Product block: Product data without offers is invalid.
-            "structured_json": ld_json(product_json + [breadcrumbs, item_page]),
+            "structured_json": ld_json(product_json + [breadcrumbs, item_page] + faq_json),
+            "heading_name": heading_name,
+            "about": about,
+            "faq": faq,
+            # The page of this kind of product for its game ("Pokémon booster bundles"), linked from its Type.
+            "type_url": type_pages.url_for(product.game, product.product_type),
             "meta_type": "product",
             "meta_image": (request.build_absolute_uri(images.sized_image_url(product.image_src, images.SHARE_WIDTH))
                            if product.image_src else ""),
@@ -4625,8 +4646,32 @@ def robots_txt(request):
     # Named so a crawler that only honours its own section still gets the same answer.
     for agent in AI_CRAWLERS:
         lines += [f"User-agent: {agent}", "Allow: /", *private, ""]
-    lines += ["Sitemap: " + request.build_absolute_uri("/sitemap.xml")]
+    # The parts by kind of page first (sitemap_index), then the whole list: the same addresses either way.
+    lines += ["Sitemap: " + request.build_absolute_uri(reverse("web:sitemap_index")),
+              "Sitemap: " + request.build_absolute_uri("/sitemap.xml")]
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain")
+
+
+@require_GET
+def sitemap_index(request):
+    """The sitemap as an index of its parts, one for each kind of page (products, games, sets, types, guides, weekly
+    wraps and so on, web/sitemaps.py), each at /sitemap-<kind>.xml. The owner's comparison of 4 Dec 2026 advised
+    splitting the one flat list by type: nothing ranks for it, but Search Console then reports how many product pages
+    are indexed apart from the rest, which is how the changes of that day are measured. A kind with nothing in it
+    (Black Friday out of season, guides before one is published) is left out, so no part is ever empty. Each kind's
+    addresses are read once, as /sitemap.xml reads them."""
+    from django.contrib.sitemaps.views import index
+
+    from .sitemaps import SITEMAPS
+
+    live = {}
+    for name, site in SITEMAPS.items():
+        site = site()
+        found = list(site.items())
+        if found:
+            site.items = lambda found=found: found   # read once: the index asks again for the count and the date
+            live[name] = site
+    return index(request, live, sitemap_url_name="web:sitemap_section")
 
 
 @require_GET

@@ -430,7 +430,7 @@ class ProductStructuredDataTests(PageTestCase):
     def test_item_page_points_at_the_product_and_breadcrumbs(self):
         html = self.client.get(self.etb.get_absolute_url()).content.decode()
         blocks = by_type(html)
-        self.assertEqual(set(blocks), {"Product", "BreadcrumbList", "ItemPage"})
+        self.assertEqual(set(blocks), {"Product", "BreadcrumbList", "ItemPage", "FAQPage"})
         page_url = "http://testserver" + self.etb.get_absolute_url()
         product, crumbs, page = blocks["Product"], blocks["BreadcrumbList"], blocks["ItemPage"]
         self.assertEqual(product["@id"], page_url + "#product")

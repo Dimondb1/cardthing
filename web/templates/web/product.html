@@ -11,9 +11,9 @@
   </ol>
 </nav>
 
-<div class="product-head{% if product.name|length > 60 %} product-head--long{% endif %}{% if cheapest and not cheapest.delivery_known %} product-head--note{% endif %}{% if ask.open and ask.left %} product-head--rip{% endif %}" data-viewed-slug="{{ product.slug }}" data-viewed-name="{{ product.name }}" data-viewed-game="{{ product.game.slug }}">
+<div class="product-head{% if heading_name|length > 60 %} product-head--long{% endif %}{% if cheapest and not cheapest.delivery_known %} product-head--note{% endif %}{% if ask.open and ask.left %} product-head--rip{% endif %}" data-viewed-slug="{{ product.slug }}" data-viewed-name="{{ product.name }}" data-viewed-game="{{ product.game.slug }}">
   <div class="product-intro{% if deck_cards %} product-intro--deck{% endif %}">
-    <h1 class="product-title">{{ product.name }}</h1>
+    <h1 class="product-title">{{ heading_name }}</h1>
     {% if deck_cards %}{% include "web/includes/chase_deck.html" %}{% endif %}
     <p class="product-facts">{{ product.type_name }}{% info "type" product.product_type product.type_name %}{% if product.packs_inside and product.packs_inside > 1 and not per_pack %} · {% copy "product.facts.packs" packs=product.packs_inside %}{% endif %} · {{ product.language_name|default:"English" }}{% if product.language %}{% info "lang" product.language product.language_name game=product.game.slug %}{% endif %}</p>
     {% if other_languages %}<p class="product-versions">{% copy "product.versions.label" %} {% for version in other_languages %}<a href="{{ version.url }}">{{ version.language }}<span class="visually-hidden">: {{ version.name }}</span></a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
@@ -197,11 +197,13 @@
   <section class="details" aria-labelledby="details-title">
     <h2 id="details-title" class="section-title" tabindex="-1">{% copy "product.details.title" %}</h2>
     {# The page's facts as plain sentences, which search engines and AI answers quote: only what the page already shows. #}
+    {# What the product is, in sentences built from its own facts (web/product_words.py): a sentence with no fact behind it is left out. #}
+    {% if about %}<p class="details__summary">{{ about }}</p>{% endif %}
     {% if cheapest %}<p class="details__summary">{% if cheapest.delivery_known %}{% copy "product.summary.cheapest" name=product.name price=cheapest.shown_price|gbp retailer=cheapest.retailer.name %}{% else %}{% copy "product.summary.cheapest_basket" name=product.name price=cheapest.shown_price|gbp retailer=cheapest.retailer.name %}{% endif %}{% if in_stock_count %} {% copy_count "product.summary.stock" in_stock_count %}{% endif %}{% if per_pack %} {% copy "product.summary.packs" packs=product.packs_inside each=per_pack|gbp %}{% endif %}</p>{% endif %}
     <dl class="details__list">
       <div><dt>{% copy "product.details.game" %}</dt><dd><a href="{{ product.game.get_absolute_url }}">{{ product.game.name }}</a></dd></div>
       {% if product.product_set %}<div><dt>{% copy "product.details.set" %}</dt><dd><a href="{{ product.product_set.get_absolute_url }}">{{ product.product_set.name }}</a>{% if product.product_set.code %} <span class="muted">({{ product.product_set.code }})</span>{% endif %}</dd></div>{% endif %}
-      <div><dt>{% copy "product.details.type" %}</dt><dd>{{ product.type_name }}</dd></div>
+      <div><dt>{% copy "product.details.type" %}</dt><dd>{% if type_url %}<a href="{{ type_url }}">{{ product.type_name }}</a>{% else %}{{ product.type_name }}{% endif %}</dd></div>
       {% if product.packs_inside or product.cards_inside %}<div><dt>{% copy "product.details.inside" %}</dt><dd>{% include "web/includes/inside.html" %}{% if product.contents_from_shops %} <span class="muted">{% copy "product.details.inside_source" %}</span>{% endif %}</dd></div>{% endif %}
       {% if top_cards %}<div id="chase-cards"><dt>{% copy "product.details.top_cards" %}</dt><dd>{% include "web/includes/top_cards.html" with brief=True %}</dd></div>{% endif %}
       <div><dt>{% copy "product.details.language" %}</dt><dd>{{ product.language_name|default:"English" }}</dd></div>
@@ -213,9 +215,20 @@
 
 {% include "web/includes/promise.html" with block=True title_class="section-title" %}
 
+{% if faq %}
+{# The questions people type about the product, answered from its own facts (web/product_words.py) and given again as FAQPage data, word for word. The part a game's page uses. #}
+<section class="block hub-faq" aria-labelledby="product-faq-title">
+  <h2 id="product-faq-title" class="section-title hub-faq__title" tabindex="-1">{% copy "product.faq.title" %}</h2>
+  {% for question, answer in faq %}<details class="hub-faq__item" open data-fold><summary class="hub-faq__summary"><h3 class="hub-faq__q">{{ question }}</h3></summary><p class="hub-faq__a">{{ answer }}</p></details>{% endfor %}
+</section>
+{% endif %}
+
 {% if related %}
 <section class="block related" aria-labelledby="related-title">
-  <h2 id="related-title" class="section-title" tabindex="-1">{% if product.product_set %}{% copy "product.related.title" set=product.product_set.name %}{% else %}{% copy "product.related.title_game" game=product.game.display_short %}{% endif %}</h2>
+  <div class="section-head section-head--tight">
+    <h2 id="related-title" class="section-title" tabindex="-1">{% if product.product_set %}{% copy "product.related.title" set=product.product_set.name %}{% else %}{% copy "product.related.title_game" game=product.game.display_short %}{% endif %}</h2>
+    {% if product.product_set %}<a class="section-head__all" href="{{ product.product_set.get_absolute_url }}">{% copy "site.see_all" %} <span aria-hidden="true">›</span><span class="visually-hidden"> {{ product.product_set.name }}</span></a>{% endif %}
+  </div>
   <ul class="results results--compact">
     {% for product in related %}
       {% include "web/includes/product_row.html" with heading_tag="h3" image_size="compact" %}

@@ -105,6 +105,10 @@ urlpatterns = [
     path("api/products/<slug:slug>/prices/", views.product_prices_api, name="product_prices_api"),
     path("robots.txt", views.robots_txt, name="robots"),
     path("sitemap.xml", sitemap, {"sitemaps": SITEMAPS}, name="sitemap"),
+    # The same addresses split by kind of page, and the index that lists the parts (views.sitemap_index), so Search
+    # Console reports each kind's indexing by itself. The whole list above stays for everything that reads it.
+    path("sitemap-index.xml", views.sitemap_index, name="sitemap_index"),
+    path("sitemap-<slug:section>.xml", sitemap, {"sitemaps": SITEMAPS}, name="sitemap_section"),
     path("llms.txt", views.llms_txt, name="llms"),
     # The IndexNow key file (catalogue/indexnow.py), after every other .txt address.
     path("<str:key>.txt", views.indexnow_key, name="indexnow_key"),

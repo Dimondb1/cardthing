@@ -8551,6 +8551,69 @@ title runs past 70 characters and Bing may note it as long; that is a hint,
 not a penalty. A page every shop has sold out of says what it last cost and
 when (`meta.product.description_last_price`), as the page itself does under
 its heading, so thousands of sold-out pages no longer share one sentence.
+**The competitor comparison of 4 Dec 2026** (the owner, with a report on why
+a rival's product pages surface for product searches and ours do not:
+"ensure we are taking on all advice and 100% actioning these issues. And
+measuring if this makes a difference"). Each claim was checked against the
+code, the live site and Search Console before anything was changed. What was
+built:
+
+- **A paragraph and questions on every product page**
+  (`web/product_words.py`). The report's biggest gap: the rival's pages
+  carry two paragraphs and three questions each, ours a spec list. Under
+  Product details the page now says what the product is (its game, kind,
+  language and set), when it came out or is due, what that kind of product
+  is (the wording of its ⓘ), what it holds, its RRP and its recorded
+  lowest. Then Questions and answers, in the part a game's page uses
+  (`hub-faq`): how much it is in the UK (the price, the shop and the date
+  and time it was checked), when it was released, what is in it, whether it
+  is under its RRP (the shop's item price, since an RRP never includes
+  delivery) and which UK shops have it in stock (up to five named, cheapest
+  first). The same strings are given as schema.org FAQPage. Nothing is
+  written by hand: each sentence is built from the catalogue and left out
+  when its fact is missing, a product with one sentence to say gets no
+  paragraph, and fewer than two questions get no section. No query is
+  added. Wording is `product.about.*` and `product.faq.*`.
+- **The game in the heading and the Product data.** The page's heading and
+  its JSON-LD `name` were the product's name alone ("Mega Evolution Delta
+  Reign Booster Bundle"); both now carry the game as the title already did
+  (`hubs.with_game`), unless the name says it.
+- **More links between products.** Twelve products of the same set under
+  the page, not six (`views.RELATED_MOST`), with See all to the set, and
+  the Type in Product details links to that kind's page for the game.
+- **Save links are nofollow** (`includes/save_link.html`). Every product row
+  links to `/watchlist/?p=<product>`, an address for each product. Google
+  does not have them (URL inspection, 4 Dec 2026: "URL is unknown to
+  Google"); the report's search index listed them for the site's name.
+  `/watchlist/` stays disallowed, so Google never spends a visit on one.
+- **The sitemap by kind of page.** `/sitemap-index.xml` lists a part for
+  each kind (`/sitemap-products.xml`, `-games`, `-sets`, `-types`, `-pages`,
+  `-prices`, `-guides`, `-weekly`, `-black-friday`), leaving out a kind
+  with nothing in it; robots.txt names it before `/sitemap.xml`, which
+  stays whole for everything that reads it. Nothing ranks for this: it lets
+  Search Console report product pages apart from the rest.
+
+What the report got wrong, so nothing was changed: the cheapest prices are
+not hidden (the fold holds shops that are out of stock, members only, invite
+only or not checked for weeks, none of which can be bought from now);
+pre-orders sit after in-stock prices by design; the Guides page exists at
+`/guides/` with two guides and the weekly wraps at `/weekly/`; Google has
+the product pages (623 shown in results in the 28 days to 1 Dec, average
+position 29). Its test searches were run on another search index, not
+Google.
+
+What is not code: links from other sites, a community and shop
+partnerships. Left for the owner to decide: moving products to a longer
+address (the report's advice; every address would change), and the price
+in the title, which the owner asked for on 17 Nov and 1 Dec.
+
+How it is measured: the baseline (28 days to 1 Dec 2026: 102 clicks, 1,916
+impressions, position 34.5; product pages 32 clicks, 1,057 impressions,
+position 28.7) is kept as a dated note in the search reporting tool, with
+19 searches and 10 pages tracked, and compared two and four weeks on.
+Google had last read the tested page on 12 Nov, so a page's numbers can
+only move once Google reads it again. Tests are `web/tests_product_words.py`.
+
 Product titles take the longest wording that fits in about 60
 characters, from "{product} price UK: cheapest {price} delivered" through
 "{product} price UK: cheapest {price}" and "{product} price UK from

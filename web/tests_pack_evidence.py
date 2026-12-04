@@ -118,7 +118,9 @@ class ProductPageTests(EvidenceCase):
         html = self.html(self.carton.get_absolute_url())
         self.assertNotIn("buybox__packs", html)
         self.assertNotIn("£0.60", html)
-        self.assertNotIn("6p", html)
+        # On its own, as a price is written: the page's random form token and script nonce can hold "6p" by chance,
+        # which failed a full run on 4 Dec 2026.
+        self.assertNotRegex(html, r"(?<![A-Za-z0-9_-])6p(?![A-Za-z0-9_-])")
         # What the shops say is inside is still given, with where it comes from.
         self.assertIn("<dt>Inside</dt><dd>12 packs of 10 cards", html)
         html = self.html(self.box.get_absolute_url())

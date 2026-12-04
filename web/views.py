@@ -4556,6 +4556,11 @@ def indexnow_key(request, key):
     return HttpResponse(key, content_type="text/plain; charset=utf-8")
 
 
+# How an assistant should repeat one of our prices, in the order llms.txt gives them (Site wording, meta.llms.quote.*).
+LLMS_QUOTE_RULES = ("meta.llms.quote.checked", "meta.llms.quote.link", "meta.llms.quote.changes",
+                    "meta.llms.quote.shop", "meta.llms.quote.unknown")
+
+
 @require_GET
 def llms_txt(request):
     """A plain description of the site for AI crawlers, with the pages worth reading."""
@@ -4571,13 +4576,19 @@ def llms_txt(request):
     lines = [
         f"# {settings.RIPRAPTOR_SITE_NAME}",
         "",
-        f"> {text(request, 'meta.default.description')}",
+        f"> {text(request, 'meta.llms.summary')}",
         "",
         text(request, 'about.introduction'),
         "",
         f"Prices are in pounds, include UK delivery, and come from {shops} UK shops. "
         "Each product page lists every shop's price with stock and the time it was checked, "
         "and links to the shop to buy. Nothing is sold here.",
+        "",
+        # Straight after what the prices are: a price repeated without its time, shop and link is how a stale one
+        # gets passed on as ours.
+        f"## {text(request, 'meta.llms.quote.title')}",
+        "",
+        *[f"- {text(request, key)}" for key in LLMS_QUOTE_RULES],
         "",
         f"## {text(request, 'about.why.title')}",
         "",

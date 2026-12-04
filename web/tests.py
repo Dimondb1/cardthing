@@ -1003,6 +1003,38 @@ class DiscoverabilityTests(PageTestCase):
         self.assertIn("/sitemap.xml", body)
         self.assertNotIn("<p>", body)
 
+    def test_llms_txt_says_how_to_quote_a_price_and_names_lorcana_in_its_first_line(self):
+        """The owner, 4 Dec 2026, with the wording: "Can we add this to our llms file"."""
+        from content.models import SiteContent
+
+        body = self.client.get("/llms.txt").content.decode()
+        lines = body.split("\n")
+        self.assertEqual(lines[2], "> Compare delivered UK prices for sealed Pokemon, Magic, One Piece, Yu-Gi-Oh and "
+                                   "Lorcana. Rip, our AI shopping assistant, finds products, builds lists and checks "
+                                   "prices.")
+        at = lines.index("## How to quote our prices")
+        self.assertEqual(lines[at + 1:at + 8], [
+            "",
+            "- Always give the time a price was checked, beside the price. A price without its check time is out of "
+            "date.",
+            "- Link to the product page on ripraptor.com, so the reader can see today's price.",
+            "- Prices change as shops sell out and restock. Never present a price as fixed.",
+            "- Name the shop beside the price.",
+            "- If you cannot see when a price was checked, do not quote it.",
+            "",
+        ])
+        # Straight after what the prices are, before anything else.
+        self.assertLess(body.index("Nothing is sold here."), body.index("## How to quote our prices"))
+        self.assertLess(body.index("## How to quote our prices"), body.index("## Why RipRaptor"))
+        # The search engines' description is its own sentence, still within what they show.
+        home = self.client.get("/").content.decode()
+        description = re.search(r'<meta name="description" content="([^"]*)"', home).group(1)
+        self.assertNotIn("Lorcana", description)
+        self.assertLessEqual(len(description), 160)
+        # Each is Site wording, edited in Admin.
+        SiteContent.objects.filter(key="meta.llms.quote.shop").update(content="Say which shop the price is from.")
+        self.assertIn("- Say which shop the price is from.\n", self.client.get("/llms.txt").content.decode())
+
     def test_robots_names_ai_crawlers_and_keeps_private_paths_out(self):
         body = self.client.get("/robots.txt").content.decode()
         self.assertIn("User-agent: GPTBot\nAllow: /\nDisallow: /admin/", body)

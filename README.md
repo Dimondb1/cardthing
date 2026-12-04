@@ -1911,9 +1911,12 @@ we need to."
   looks:
   - The home page's title (`meta.home.title`, "compare UK TCG prices with
     an AI shopping assistant") and the site's description
-    (`meta.default.description`), which is also the first line of
-    llms.txt, the app manifest's description and the `description` of the
-    site's WebSite and Organization structured data (`site_json`).
+    (`meta.default.description`), which is also the app manifest's
+    description and the `description` of the site's WebSite and
+    Organization structured data (`site_json`). llms.txt opens with its
+    own line (`meta.llms.summary`), which says the same and names Lorcana
+    too: at 167 characters it is past the 160 a search engine shows, so
+    the description was left as it is.
   - The Ask Rip page leads with How Rip helps you shop
     (`views.ask_rip_helps`, `askrip.shop.*`): finding products from a
     sentence, speaking or a photo, the cheapest way to buy a list, and
@@ -8381,7 +8384,12 @@ filters went live, the website answered about two requests a second all
 day with three people on at most, a third of the server: most likely a
 crawler walking the filters (Server health's Who asked the website says
 which). `/llms.txt` describes the site in plain Markdown with links to the
-games, the how it works page and the sitemap. Its shop count is the home
+games, the how it works page and the sitemap. Straight after saying what
+the prices are it has **How to quote our prices** (the owner's wording,
+4 Dec 2026; `meta.llms.quote.*` in Site wording, in the order
+`views.LLMS_QUOTE_RULES`): give the time a price was checked beside it,
+link to the product page, never present a price as fixed, name the shop,
+and quote nothing whose check time cannot be seen. Its shop count is the home
 page's (`pricing.shops_compared`: UK shops with a current price, never eBay
 or Amazon), since AI answers repeat it. Search, swipe and the
 click redirect stay out of the index.

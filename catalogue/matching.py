@@ -847,6 +847,56 @@ def units(text):
     return frozenset(name for name, pattern in UNITS if pattern.search(expanded))
 
 
+# A set of several of one product sold as one: "Scene Box Set of 4", "Commander Deck Set of 2", "Scene Box Set
+# (2 Count)". Never a set's own number ("Set 4", "Base Set 2"). Read on expand()ed text.
+SET_OF = re.compile(r"\bset of (\d{1,2})\b|\bset (\d{1,2}) count\b")
+# What a title says when it sells several of a thing as one: a count, a plural, a bundle, a display, a case.
+SEVERAL = re.compile(
+    r"\bset of \d{1,2}\b|\b\d{1,2} ?(?:count|ct|pcs?|pieces?|decks|tins|boxes|sets)\b|\b(?:x ?\d{1,2}|\d{1,2} ?x)\b"
+    r"|\bbundles?\b|\bdisplay\b|\bcases?\b|\ball (?:\d{1,2}|two|three|four|five|six|eight|nine|ten)\b"
+    r"|\b(?:complete|full|whole) set\b|\bboth\b|\bpair\b|\b(?:decks|tins|boxes)\b|\b(?:decks?|tins?|box|collection) set\b")
+
+
+def set_of(text):
+    """How many of one product a "set of N" is, when the text says so; else None."""
+    found = SET_OF.search(expand(text))
+    return int(found.group(1) or found.group(2)) if found else None
+
+
+def unit_conflict(name, title):
+    """Why a shop's ``title`` is sold as another unit than our product ``name``, or "": another unit of sale (a
+    case, a box, a pack), another number of packs ("3-Pack Blister" on our 1 Pack Blister), another number in a set
+    ("Set of 2" on our Set of 4), or one item where ours is a set of several.
+
+    The part of contradiction a matching barcode cannot settle. A barcode names a product line, not always the
+    unit: a shop puts the box's barcode on the pack cut from it, and one barcode covers a set of four scene boxes
+    and each box of it (the owner, 4 Dec 2026, of a single box at £64.95 shown as the cheapest "Set of 4": "why
+    doesn't it know that's a set of 4"). So every way a page joins a product asks this, the barcode's too.
+
+    The last rule is the one place a title is judged on what it leaves out. A set of N is the same item N times,
+    so a title that says nothing of several (no count, no plural, no bundle, display or case) is the single
+    item's own title, and its price a quarter of the set's."""
+    mine, theirs = units(name), units(title)
+    if ("case" in mine) != ("case" in theirs):
+        return "another unit of sale"
+    if mine and theirs and not mine & theirs:
+        return "another unit of sale"
+    ours_count, their_count = pack_count(name), pack_count(title)
+    if ours_count is not None and their_count is not None and ours_count != their_count:
+        return "another number of packs"
+    ours_set, their_set = set_of(name), set_of(title)
+    if ours_set and their_set and ours_set != their_set:
+        return "another number in the set"
+    if ours_set and not their_set and not SEVERAL.search(expand(title)):
+        return "one item, not the set"
+    return ""
+
+
+def sold_as_another_unit(name, title):
+    """unit_conflict for a shop's title as it was read, its own name and notes still on it."""
+    return unit_conflict(name, shop_title(title)) if title and name else ""
+
+
 def pack_count(text):
     """How many packs a pack product holds, when it says so and is not a box, case or bundle; else None."""
     expanded = expand(text)
@@ -880,7 +930,8 @@ def contradiction(name, title, game="", language=None):
     Only what the title says outright counts, never what it leaves out: another game, another set code
     ("OP15" on our OP18 box, "SV4M" on our SV1S), another language, a Pokémon Center edition against the
     shops' edition, a damaged, opened or unwrapped item against the sealed one, another unit of sale (a
-    case, a box, a pack) or another number of packs ("3-Pack Blister" on our 1 Pack Blister). ``language``
+    case, a box, a pack), another number of packs ("3-Pack Blister" on our 1 Pack Blister) or one item where
+    ours is a set of several (unit_conflict, the one rule that reads what a title leaves out). ``language``
     is our product's language when known ("" for English). The same rules as same_product, read for a shop's
     title against our name: every way a page joins a product (link, name, barcode not ours, eBay's search,
     the stockist finder) and the hourly tidy ask it.
@@ -907,12 +958,4 @@ def contradiction(name, title, game="", language=None):
         return "Pokémon Center against the shops' edition"
     if conditions(clean) != conditions(name):
         return "another condition"
-    mine, theirs_units = units(name), units(clean)
-    if ("case" in mine) != ("case" in theirs_units):
-        return "another unit of sale"
-    if mine and theirs_units and not mine & theirs_units:
-        return "another unit of sale"
-    ours_count, their_count = pack_count(name), pack_count(clean)
-    if ours_count is not None and their_count is not None and ours_count != their_count:
-        return "another number of packs"
-    return ""
+    return unit_conflict(name, clean)

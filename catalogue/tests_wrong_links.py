@@ -200,8 +200,29 @@ class ContradictionTests(TestCase):
         ("Pokemon Perfect Order 3-Pack Blister", "Perfect Order 1 Pack Blister", "pokemon", "", "packs"),
         ("Pokémon Scarlet & Violet Obsidian Flames blister 2 packs", "Scarlet & Violet Obsidian Flames 3 Pack Blister",
          "pokemon", "", "packs"),
+        # One of a set where ours is the set of several, and another number in the set (4 Dec 2026).
+        ("Magic: The Gathering - FINAL FANTASY Holiday Scene Box - Garland at the Chaos Shrine",
+         "FINAL FANTASY Holiday Scene Box Set of 4", "magic-the-gathering", "", "one item, not the set"),
+        ("Magic The Gathering FINAL FANTASY Holiday Scene Box", "FINAL FANTASY Holiday Scene Box Set of 4",
+         "magic-the-gathering", "", "one item, not the set"),
+        ("Final Fantasy Commander Deck - Revival Trance", "Final Fantasy Commander Deck Set of 4", "magic-the-gathering",
+         "", "one item, not the set"),
+        ("Pokemon Mega Heroes Mini Tin (Riolu)", "Mega Heroes Mini Tin Set of 5", "pokemon", "", "one item, not the set"),
+        ("Star Trek Scene Box - Enterprise Q", "Star Trek Scene Box Set (2 Count)", "magic-the-gathering", "",
+         "one item, not the set"),
+        ("Final Fantasy Scene Box Set of 2", "FINAL FANTASY Holiday Scene Box Set of 4", "magic-the-gathering", "",
+         "another number in the set"),
     ]
     RIGHT = [
+        # A set of several named in other words: a count, a plural, a display, a bundle, all of them.
+        ("MTG Final Fantasy Scene Boxes (All 4)", "FINAL FANTASY Holiday Scene Box Set of 4", "magic-the-gathering", ""),
+        ("Final Fantasy Scene Box Display", "FINAL FANTASY Holiday Scene Box Set of 4", "magic-the-gathering", ""),
+        ("Final Fantasy Scene Box (4 Count)", "FINAL FANTASY Holiday Scene Box Set of 4", "magic-the-gathering", ""),
+        ("Final Fantasy Commander Decks x4", "Final Fantasy Commander Deck Set of 4", "magic-the-gathering", ""),
+        ("Pokemon Mega Heroes Mini Tins Display (10 Tins)", "Mega Heroes Mini Tin Set of 5", "pokemon", ""),
+        # A set's own number is no set of several.
+        ("Disney Lorcana: Ursula's Return - Set 4 Booster Box", "Ursula's Return Booster Box", "lorcana", ""),
+        ("Pokemon Base Set 2 Booster Box", "Base Set 2 Booster Box", "pokemon", ""),
         ("One Piece (OP15) Adventure on Kami's Island Booster Pack", "Adventure on Kami's Island OP 15 EB 04 English Booster Pack",
          "one-piece", ""),
         ("One Piece Starter Decks ST31-ST36 (Blue Kuzan (ST-33))", "Starter Decks ST31 ST36 (Blue Kuzan)", "one-piece", ""),
@@ -421,3 +442,84 @@ class MergeRuleTests(TestCase):
             self.assertTrue(why_not_merge(product(1, keep, game), product(2, other, game)), other)
         self.assertEqual(why_not_merge(product(1, "Surging Sparks Booster Box"),
                                        product(2, "Surging Sparks Booster Display Box")), "")
+
+
+SCENE_BARCODE = "195166271194"
+SET_OF_4 = "FINAL FANTASY Holiday Scene Box Set of 4"
+GARLAND = "Magic: The Gathering - FINAL FANTASY Holiday Scene Box - Garland at the Chaos Shrine"
+GARLAND_URL = "https://www.harbour.example/products/final-fantasy-scene-box-garland-at-the-chaos-shrine"
+
+
+@override_settings(RIPRAPTOR_AUTO_CATALOGUE=False)
+class OneBarcodeSeveralUnitsTests(TestCase):
+    """One barcode covers a set of four scene boxes and each box of it, and a shop puts a box's barcode on the pack
+    cut from it. The owner, 4 Dec 2026, of a single scene box at £64.95 shown as the cheapest price of our "Set of 4"
+    (the real sets were £150 and £180): "it's highlighting a single box versus a product that says 4. So why doesn't
+    it know that's a set of 4?" A matching barcode had settled every doubt, the shop's title unread."""
+
+    def setUp(self):
+        magic = make_game("Magic: The Gathering", "magic-the-gathering")
+        final = make_set(magic, "FINAL FANTASY", "final-fantasy", code="FIN")
+        self.set4 = make_product(final, SET_OF_4, slug="ff-scene-set-of-4", product_type="collection_box",
+                                 ean=SCENE_BARCODE)
+        self.one = make_product(final, "Final Fantasy Scene Box (Garland at the Chaos Shrine)", slug="ff-scene-garland",
+                                product_type="collection_box")
+        self.shop = make_retailer("Harbour Games", source_type=Retailer.Source.SHOPIFY,
+                                  source_url="https://www.harbour.example")
+
+    def test_one_box_with_the_sets_barcode_never_prices_the_set(self):
+        offer = Offer(title=GARLAND, url=GARLAND_URL, price=Decimal("64.95"), ean=SCENE_BARCODE)
+        found, updated, unmatched = apply_offers(self.shop, [offer], complete=False)
+        # With its barcode set aside the page is matched on its name, as a page with no barcode is: here our own
+        # page for the one box is offered, for the owner or Claude to confirm.
+        self.assertEqual((updated, Listing.objects.count()), (0, 0))
+        self.assertEqual(unmatched, [f"{GARLAND} -> maybe Final Fantasy Scene Box (Garland at the Chaos Shrine) (60%)"])
+
+    @override_settings(RIPRAPTOR_AUTO_CATALOGUE=True)
+    def test_on_the_live_site_the_one_box_gets_a_page_of_its_own(self):
+        offer = Offer(title=GARLAND, url=GARLAND_URL, price=Decimal("64.95"), ean=SCENE_BARCODE)
+        apply_offers(self.shop, [offer], complete=False)
+        listing = Listing.objects.get()
+        self.assertNotEqual(listing.product, self.set4)
+        self.assertIn("Garland at the Chaos Shrine", listing.product.name)
+        self.assertEqual(listing.price, Decimal("64.95"))
+
+    def test_the_set_itself_is_still_priced_by_its_barcode(self):
+        offer = Offer(title="MTG Final Fantasy Scene Boxes (All 4)", url="https://www.harbour.example/products/ff-scene-all",
+                      price=Decimal("179.95"), ean=SCENE_BARCODE)
+        apply_offers(self.shop, [offer], complete=False)
+        self.assertEqual(Listing.objects.get().product, self.set4)
+
+    def test_a_page_already_on_the_set_stops_pricing_it(self):
+        make_listing(self.set4, self.shop, url=GARLAND_URL, price="64.95", title=GARLAND, shop_ean=SCENE_BARCODE)
+        type(self.one).objects.filter(pk=self.one.pk).update(is_active=False)   # no page of its own to go to
+        offer = Offer(title=GARLAND, url=GARLAND_URL, price=Decimal("59.95"), ean=SCENE_BARCODE)
+        found, updated, unmatched = apply_offers(self.shop, [offer], complete=True)
+        self.assertEqual(updated, 0)
+        self.assertTrue(any(f"one item, not the set, not {SET_OF_4}" in line for line in unmatched), unmatched)
+        self.assertFalse(Listing.objects.exclude(availability=Listing.Availability.OUT_OF_STOCK).exists())
+
+    def test_the_hourly_tidy_takes_the_one_box_off_the_set_and_keeps_the_set(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        wrong = make_listing(self.set4, self.shop, url=GARLAND_URL, price="64.95", title=GARLAND, shop_ean=SCENE_BARCODE)
+        right = make_listing(self.set4, make_retailer("Northgate Cards"), price="179.95", shop_ean=SCENE_BARCODE,
+                             title="Final Fantasy Scene Box Set of 4",
+                             url="https://www.northgate-cards.example/products/final-fantasy-scene-box-set-of-4")
+        out = StringIO()
+        call_command("tidy_listings", stdout=out)
+        self.assertEqual(list(Listing.objects.values_list("pk", flat=True)), [right.pk])
+        self.assertIn(f"{SET_OF_4} <- Harbour Games", out.getvalue())
+        self.assertFalse(Listing.objects.filter(pk=wrong.pk).exists())
+
+    def test_a_pack_with_its_boxs_barcode_is_never_priced_as_the_box(self):
+        yugioh = make_game("Yu-Gi-Oh!", "yugioh")
+        box = make_product(make_set(yugioh, "Glorious Victors", "glorious-victors", code=""),
+                           "Glorious Victors Booster Box (24 Count)", slug="gv-box", product_type="booster_box",
+                           ean="4012927170304")
+        offer = Offer(title="Yu-Gi-Oh! Glorious Victors Booster Pack", price=Decimal("5.90"), ean="4012927170304",
+                      url="https://www.harbour.example/products/yu-gi-oh-glorious-victors-booster-pack")
+        apply_offers(self.shop, [offer], complete=False)
+        self.assertFalse(Listing.objects.filter(product=box).exists())

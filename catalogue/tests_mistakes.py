@@ -106,6 +106,24 @@ class FindingTests(MistakeCase):
             title="Glorious Victors", url="https://www.tollgate-tcg.example/products/glorious-victors-booster-box")
         self.assertEqual([row.sure for row in mistakes.found()], ["barcode"])
 
+    def test_one_item_filed_under_a_set_of_several_is_a_wrong_match_whatever_its_barcode(self):
+        """One barcode covers a set of four scene boxes and each box of it (matching.unit_conflict)."""
+        magic = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
+        four = make_product(make_set(magic, name="FINAL FANTASY", slug="final-fantasy", code="FIN"),
+                            name="FINAL FANTASY Holiday Scene Box Set of 4", slug="ff-scene-set-of-4",
+                            product_type=Product.Type.COLLECTION_BOX, ean=EAN)
+        make_listing(four, self.harbour, price="150.00")
+        make_listing(four, self.north, price="179.95")
+        one = make_listing(four, self.kestrel, price="44.95", shop_ean=EAN,
+                           title="Magic: The Gathering - FINAL FANTASY Holiday Scene Box - Garland at the Chaos Shrine")
+        sanity.judge_product(four.pk)
+        one.refresh_from_db()
+        self.assertEqual(one.sanity, Listing.Sanity.EXCLUDED)
+        self.assertEqual(mistakes.wrong_product(one), "one item, not the set")
+        self.assertEqual(mistakes.found(), [])
+        Listing.objects.filter(pk=one.pk).update(title="MTG Final Fantasy Scene Boxes (All 4)")
+        self.assertEqual([row.sure for row in mistakes.found()], ["barcode"])
+
     def test_a_link_that_fell_is_not_one_once_the_shop_says_it_is_another_product(self):
         self.reprice(self.offer, "60.00")
         self.assertEqual(len(mistakes.found()), 1)

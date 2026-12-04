@@ -91,13 +91,14 @@ def wrong_product(listing):
     """Why the shop's page is plainly not our product, in words, or "": its title or its address names another kind
     of product (a booster pack against our booster box), only another set's code, or another language
     (autopilot.contradiction, the rule that hides a wrong match)."""
-    from . import autopilot
+    from . import autopilot, matching
 
     for words in (listing.title, address_words(listing.url)):
         why = autopilot.contradiction(listing.product, words)
         if why:
             return why
-    return ""
+    # Sold as another unit than ours: one box where ours is the set of four (matching.unit_conflict).
+    return matching.sold_as_another_unit(listing.product.name, listing.title)
 
 
 def names_our_kind(listing):

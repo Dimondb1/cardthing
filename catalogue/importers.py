@@ -44,7 +44,7 @@ from . import languages, pricing, sale_days, sports
 from .classify import GAMES, classify, find_game, game_word, variant_differs
 from .matching import (
     AUTO_LINK, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key, names_something,
-    naming_words, own_name_off, same_product, score, set_codes, shop_title, squash_key,
+    naming_words, own_name_off, same_product, score, set_codes, shop_title, sold_as_another_unit, squash_key,
 )
 from .models import (
     Game, ImportRun, Listing, Product, ProductAlias, Retailer, RetailerCollection, ShopPage, ShopProduct, ebay_stale_cutoff,
@@ -2169,13 +2169,15 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
 
     def wrong_product(product_pk, offer, marketplace):
         """Why the offer's title plainly names another product than ``product_pk``, or "". A shop's own barcode
-        that is ours and valid settles it; a marketplace's barcode is our own, copied in, so it never does."""
+        that is ours and valid settles it, all but the unit it is sold as (matching.unit_conflict: one barcode
+        covers a box and the pack cut from it, a set of four and each of the four); a marketplace's barcode is
+        our own, copied in, so it never does."""
         name, game, language, ean = identities.get(product_pk)
         if name is None:
             return ""
         if (not marketplace and offer.ean and ean_key(offer.ean) == ean_key(ean) and valid_gtin(ean)
                 and products_by_ean.get(ean_key(ean)) == product_pk):
-            return ""
+            return sold_as_another_unit(name, offer.title)
         return contradiction(name, offer.title, game or "", language)
 
     to_stamp = []
@@ -2342,6 +2344,11 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
             product_pk = offer.product_pk
             if product_pk is None:
                 product_pk = products_by_ean.get(ean_key(offer.ean)) if offer.ean else None
+                # A barcode whose product is sold as another unit than this page (the set of four's barcode on
+                # one box of it) says nothing: the page is matched as one with no barcode, so it can reach the
+                # product its title names.
+                if product_pk is not None and sold_as_another_unit(identities.name(product_pk), offer.title):
+                    product_pk = None
             if product_pk is None:
                 product_pk = links.get(offer.url, offer.title, offer.variant)
             answer = None

@@ -36,6 +36,7 @@ from catalogue.importers import (
 )
 from catalogue.matching import (
     AUTO_LINK, DIFFERENT, LANGUAGE_DIFFERENT, contradiction, expand, key_words, match_key, score, shop_title,
+    sold_as_another_unit,
 )
 from catalogue.models import DailyLowestPrice, Game, Listing, Product, shown_change
 from catalogue.pricing import correct_daily_lowest
@@ -72,12 +73,13 @@ def clear_owned_barcodes():
 
 def title_misfit(title, name, game, language="", shop_ean="", ean="", marketplace=False):
     """Why the shop's own title plainly names another product than ours (matching.contradiction, the rule
-    every read applies), or "". A shop barcode that is ours and a valid GTIN settles it the other way; a
-    marketplace's barcode is our own, copied in, so it never does."""
+    every read applies), or "". A shop barcode that is ours and a valid GTIN settles it the other way, all but
+    the unit it is sold as (matching.unit_conflict); a marketplace's barcode is our own, copied in, so it never
+    does."""
     if not title:
         return ""
     if not marketplace and shop_ean and ean_key(shop_ean) == ean_key(ean) and valid_gtin(ean):
-        return ""
+        return sold_as_another_unit(name, title)
     return contradiction(name, title, game, language)
 
 

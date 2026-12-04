@@ -3245,7 +3245,24 @@ check's verdict but are never shown as the usual price.
   against the sealed one, another unit of sale (a case, a box, a pack, an
   Elite Trainer Box) or another number of packs ("3-Pack Blister" on a 1 Pack
   Blister). Only the shop's own barcode settles it the other way, when it is
-  ours and a valid GTIN. A barcode two products shown on the site carry names
+  ours and a valid GTIN, and never on the unit a page is sold as
+  (`matching.unit_conflict`). A barcode names a product line, not always the
+  unit: a shop puts the box's barcode on the pack cut from it, and one barcode
+  covers a set of four scene boxes and each box of it. The owner, 4 Dec 2026,
+  of a single box at £64.95 shown as the cheapest price of our "Set of 4"
+  (whose real prices were £150 and £180, both out of stock): "why doesn't it
+  know that's a set of 4". So another unit of sale, another number of packs,
+  another number in a set ("Set of 2" on our Set of 4) or one item where
+  ours is a set of several refuses a page whatever its barcode, in the read
+  and in the hourly tidy, which takes off the ones already filed. The last is
+  the one rule that reads what a title leaves out: for a product named "Set
+  of N" the title must say several in some way (a count, a plural, all four,
+  a bundle, a display, a case), since a set of N is the same item N times and
+  a title that says nothing of several is the single item's own. A page whose
+  barcode is set aside this way is matched as one with no barcode, by its
+  link or its name, so it can reach the product its title names. The
+  pricing mistakes list and the autopilot's Checked follow the same rule.
+  A barcode two products shown on the site carry names
   neither of them: a read matches such a page by its link or name instead. The rule is `matching.contradiction`; such offers are
   in the run's unmatched list with the reason. One eBay listing is only ever
   on one product.

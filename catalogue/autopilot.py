@@ -40,7 +40,7 @@ from django.utils import timezone
 
 from . import checks, languages, sanity
 from .classify import MULTI_PACK, PACK_WORDS, box_contents, find_type, says_kind
-from .matching import AUTO_LINK
+from .matching import AUTO_LINK, sold_as_another_unit
 from .models import CheckAnswer, Listing, Product, ProductSet, Release, ShopProduct
 from .types import type_label
 
@@ -262,6 +262,9 @@ def check_bars(listing, marketplace_ok=False):
         return "the shop's title says deposit, so the price may not be the whole price"
     if contradiction(listing.product, listing.title):
         return "the shop's title names another kind of product"
+    if sold_as_another_unit(listing.product.name, listing.title):
+        # One barcode covers a set of four and each box of it: the barcode never proves the unit.
+        return "the shop's title is sold as another unit than ours, so only you can say"
     # eBay's and Amazon's barcode is our own, never recorded from the seller: there is none to wait for. Until 29 Nov
     # 2026 a marketplace price Claude was sure of waited for one for ever (133 eBay prices that day).
     barcode = barcode_check(listing.product, listing.shop_ean, marketplace(listing))

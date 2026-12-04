@@ -42,7 +42,7 @@ class SiteCase(TestCase):
 class ClickCheckTests(SiteCase):
     def go(self, agent=PHONE, address="203.0.113.9"):
         return self.client.get(self.listing.get_outbound_url(), HTTP_USER_AGENT=agent, REMOTE_ADDR=address,
-                               HTTP_REFERER="http://testserver/products/delta-etb/")
+                               HTTP_REFERER="http://testserver/games/pokemon/elite-trainer-boxes/delta-etb/")
 
     def test_a_click_from_a_browser_that_never_ran_our_page_is_a_direct_hit(self):
         # A script fetches our page and follows its link with our page as the Referer, never running the page.
@@ -72,12 +72,12 @@ class LiveTests(SiteCase):
         self.open_page(report=False)
         row = LiveVisitor.objects.get()
         self.assertEqual((row.ip, row.page, row.path, row.browser, row.device),
-                         ("203.0.113.9", "product:delta-etb", "/products/delta-etb/", False, "mobile"))
-        self.client.get(reverse("web:note_api"), {"what": "here", "path": "/products/delta-etb/?utm_source=x"},
+                         ("203.0.113.9", "product:delta-etb", "/games/pokemon/elite-trainer-boxes/delta-etb/", False, "mobile"))
+        self.client.get(reverse("web:note_api"), {"what": "here", "path": "/games/pokemon/elite-trainer-boxes/delta-etb/?utm_source=x"},
                         HTTP_USER_AGENT=PHONE, REMOTE_ADDR="203.0.113.9")
         row.refresh_from_db()
         self.assertTrue(row.browser)
-        self.assertEqual(row.path, "/products/delta-etb/")   # never the query
+        self.assertEqual(row.path, "/games/pokemon/elite-trainer-boxes/delta-etb/")   # never the query
         # The next page keeps them a browser and moves them on.
         self.client.get(reverse("web:home"), HTTP_USER_AGENT=PHONE, REMOTE_ADDR="203.0.113.9")
         row.refresh_from_db()
@@ -89,7 +89,7 @@ class LiveTests(SiteCase):
         # A page counted from its report (rendered ahead of a tap), and a page the counts do not name (the dashboard).
         self.client.get(reverse("web:note_api"), {"what": "view", "path": self.product.get_absolute_url()},
                         HTTP_USER_AGENT=PHONE, REMOTE_ADDR="203.0.113.9")
-        self.assertEqual(LiveVisitor.objects.get().path, "/products/delta-etb/")
+        self.assertEqual(LiveVisitor.objects.get().path, "/games/pokemon/elite-trainer-boxes/delta-etb/")
         LiveVisitor.objects.all().delete()
         self.client.get(reverse("web:note_api"), {"what": "here", "path": "/dashboard/"},
                         HTTP_USER_AGENT=PHONE, REMOTE_ADDR="203.0.113.9")
@@ -160,7 +160,7 @@ class PageTests(SiteCase):
         self.assertIn("One of a flood from abroad", html)
         self.assertIn("Chrome on Windows", html)
         self.assertIn("Safari on iPhone", html)
-        self.assertIn('<a href="/products/delta-etb/">/products/delta-etb/</a>', html)
+        self.assertIn('<a href="/games/pokemon/elite-trainer-boxes/delta-etb/">/games/pokemon/elite-trainer-boxes/delta-etb/</a>', html)
         self.assertIn("Most at once: <strong>48</strong>", html)
         self.assertIn('<meta http-equiv="refresh" content="30">', html)
         self.assertIn("for 30 minutes after their last page, then deleted", html)

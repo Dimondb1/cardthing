@@ -177,7 +177,7 @@ class SitemapTests(TestCase):
             make_listing(product, self.other_shop, availability=OUT)
         with self.assertNumQueries(12):
             response = self.client.get("/sitemap.xml")
-        self.assertContains(response, "/products/extra-14/")
+        self.assertContains(response, "/games/pokemon/elite-trainer-boxes/extra-14/</loc>")
 
 
 class HiddenShopTests(TestCase):
@@ -279,7 +279,16 @@ class PageEditTests(TestCase):
         url = product.get_absolute_url()
         self.assertEqual(self.freeze(product)[url], day(self.old))
         self.assertEqual(refresh_types(), 1)
-        self.assertEqual(sitemap_entries(self.client)[url], day(timezone.now()))
+        # Its kind is in its address (catalogue/product_urls.py), so the page moves and the old address follows it.
+        product.refresh_from_db()
+        moved = product.get_absolute_url()
+        self.assertEqual((url, moved), ("/games/pokemon/elite-trainer-boxes/pe-bundle/",
+                                        "/games/pokemon/booster-bundles/pe-bundle/"))
+        entries = sitemap_entries(self.client)
+        self.assertEqual(entries[moved], day(timezone.now()))
+        self.assertNotIn(url, entries)
+        response = self.client.get(url)
+        self.assertEqual((response.status_code, response["Location"]), (301, moved))
 
     def test_filing_a_product_under_a_set_moves_both_lastmods(self):
         from catalogue.releases import attach_sets
@@ -560,7 +569,7 @@ class RemovedProductTests(TestCase):
         RemovedProduct.objects.create(slug="merged-away", name="Merged Box", game=self.game)
         back = make_product(self.set, name="Back Again Box", slug="back-again")
         ProductAlias.objects.create(slug="merged-away", product=back)
-        self.assertEqual(self.client.get("/products/back-again/").status_code, 200)
+        self.assertEqual(self.client.get(back.get_absolute_url()).status_code, 200)
         response = self.client.get("/products/merged-away/")
         self.assertEqual((response.status_code, response["Location"]), (301, back.get_absolute_url()))
         # Housekeeping forgets both: the address answers for itself again.
@@ -618,8 +627,8 @@ class RemovedProductTests(TestCase):
         # Renamed in place: the address stays.
         collector.refresh_from_db()
         self.assertEqual((collector.name, collector.slug), ("Beta Booster Box", "beta-1"))
-        self.assertEqual(self.client.get("/products/beta-1/").status_code, 200)
-        self.assertEqual(self.client.get("/products/gamma-1/").status_code, 200)
+        self.assertEqual(self.client.get("/products/beta-1/", follow=True).status_code, 200)
+        self.assertEqual(self.client.get("/products/gamma-1/", follow=True).status_code, 200)
 
     def test_changing_an_address_in_admin_keeps_the_old_one(self):
         from django.contrib.admin.sites import site
@@ -629,12 +638,13 @@ class RemovedProductTests(TestCase):
         site._registry[Product].save_model(None, product, SimpleNamespace(initial={"slug": "delta"}, changed_data=["slug"]),
                                            True)
         response = self.client.get("/products/delta/")
-        self.assertEqual((response.status_code, response["Location"]), (301, "/products/delta-booster-box/"))
+        self.assertEqual((response.status_code, response["Location"]), (301, product.get_absolute_url()))
+        self.assertTrue(product.get_absolute_url().endswith("/delta-booster-box/"))
         # And back again: the address in use is never also an old address.
         product.slug = "delta"
         site._registry[Product].save_model(
             None, product, SimpleNamespace(initial={"slug": "delta-booster-box"}, changed_data=["slug"]), True)
-        self.assertEqual(self.client.get("/products/delta/").status_code, 200)
+        self.assertEqual(self.client.get("/products/delta/", follow=True).status_code, 200)
         self.assertEqual(list(ProductAlias.objects.values_list("slug", flat=True)), ["delta-booster-box"])
 
 

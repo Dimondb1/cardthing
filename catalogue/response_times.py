@@ -88,7 +88,9 @@ def kind_of(request_path, query=""):
         return "go"
     if request_path.endswith(PICTURES):
         return "picture"
-    if request_path.startswith("/products/") and request_path.count("/") == 3:
+    # A product's page: /games/<game>/<kind>/<product>/, or the address it had before 4 Dec 2026, which sends on.
+    if (request_path.startswith("/games/") and request_path.count("/") == 5) or (
+            request_path.startswith("/products/") and request_path.count("/") == 3):
         return "product_query" if query else "product"
     if request_path.startswith("/games/") and request_path != "/games/":
         return "game_query" if query else "game"

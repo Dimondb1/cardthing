@@ -58,17 +58,17 @@ class InsteadTests(TestCase):
         html = self.client.get(self.wanted.get_absolute_url()).content.decode()
         self.assertIn('<h2 id="instead-title" class="section-head__title">In stock instead</h2>', html)
         self.assertIn("Nobody has this in stock. These are the closest products that are.", html)
-        self.assertIn('href="/products/ascended-heroes-booster-box/" data-compare="instead"', html)
+        self.assertIn('href="/games/pokemon/booster-boxes/ascended-heroes-booster-box/" data-compare="instead"', html)
         self.assertLess(html.index('class="buybox'), html.index("instead-title"))
         # A product a shop can sell has no row.
-        html = self.client.get("/products/ascended-heroes-booster-box/").content.decode()
+        html = self.client.get("/games/pokemon/booster-boxes/ascended-heroes-booster-box/").content.decode()
         self.assertNotIn("instead-title", html)
 
     def test_a_sold_out_set_page_shows_the_row_and_one_with_stock_or_pre_orders_does_not(self):
         self.item(self.newer, "Ascended Heroes Booster Box", BOX)
         html = self.client.get(self.celebration.get_absolute_url()).content.decode()
         self.assertIn("Nothing from this set is in stock. These are the closest products that are.", html)
-        self.assertIn('href="/products/ascended-heroes-booster-box/" data-compare="instead"', html)
+        self.assertIn('href="/games/pokemon/booster-boxes/ascended-heroes-booster-box/" data-compare="instead"', html)
         self.assertNotIn("instead-title", self.client.get(self.newer.get_absolute_url()).content.decode())
         cache.clear()
         self.item(self.celebration, "30th Celebration Tin", Product.Type.TIN,

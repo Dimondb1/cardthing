@@ -368,10 +368,10 @@ def fitted(candidates, limit=TITLE_LIMIT):
 
 
 PRODUCT_TITLES = {
-    False: ("meta.product.title_priced", "meta.product.title_priced_uk", "meta.product.title_priced_short",
-            "meta.product.title_priced_shortest"),
-    True: ("meta.product.title_preorder", "meta.product.title_preorder_uk", "meta.product.title_preorder_short",
-           "meta.product.title_preorder_shortest"),
+    False: ("meta.product.title_compare", "meta.product.title_compare_uk", "meta.product.title_compare_short",
+            "meta.product.title_compare_shortest"),
+    True: ("meta.product.title_preorder_compare", "meta.product.title_preorder_compare_uk",
+           "meta.product.title_preorder_compare_short", "meta.product.title_preorder_compare_shortest"),
 }
 
 
@@ -380,22 +380,25 @@ def with_game(name, game):
     return f"{game} {name}" if game else name
 
 
-def product_title(words, name, price, preorder, game="", cheapest=True, **values):
-    """A product page's title quoting ``price``: the longest wording that fits, keeping "price UK" and "cheapest"
-    (what searchers type: a brief from the owner, 1 Dec 2026, "put the product name plus 'price UK' and 'cheapest'
-    in them") and then "delivered" as long as they fit, and "pre-order" when the price quoted is a pre-order.
-    ``name`` keeps its set code even when the title then runs long: the code is what searchers type, and the name is
-    never cut.
+def product_title(words, name, preorder, game="", cheapest=True, **values):
+    """The title of a product page that has a price: the longest wording that fits, keeping "price UK" and
+    "cheapest" (what searchers type: a brief from the owner, 1 Dec 2026, "put the product name plus 'price UK' and
+    'cheapest' in them"), and "pre-order" when the price is a pre-order. ``name`` keeps its set code even when the
+    title then runs long: the code is what searchers type, and the name is never cut.
+
+    No price in it. From 17 Nov 2026 the title quoted the cheapest price; a search engine shows a title for weeks
+    after it last read the page (Google had last read one on 12 Nov when looked at on 4 Dec 2026), so the figure
+    was soon an old one with nothing to say when it was checked. The owner, 4 Dec 2026, asked which he wanted:
+    "Take price out". The description carries the price, with the day it was checked.
 
     ``game`` (game_word) goes in front of the name. As the title runs long its parts go in this order:
-    "delivered", then "cheapest", then "UK", then the site's name after it (with_site_name). The game, the name and the price are
-    never dropped, so a long name's title runs past TITLE_LIMIT: the owner approved that order on 17 Nov 2026
-    ("Approve all": the game in titles, the price kept)."""
+    "delivered", then "compared", then "cheapest", then the site's name after it (with_site_name). The game, the
+    name and "price UK" are never dropped, so a long name's title runs past TITLE_LIMIT."""
     keys = PRODUCT_TITLES[bool(preorder)]
     if not cheapest:
-        # The price quoted is not the cheapest on the page (a pre-order is cheaper): no wording that says it is.
-        keys = keys[2:]
-    titles = [words(key, product=with_game(name, game), price=price, **values) for key in keys]
+        # The price the page leads with is not the cheapest on it (a pre-order is cheaper): no wording that says so.
+        keys = keys[3:]
+    titles = [words(key, product=with_game(name, game), **values) for key in keys]
     return fitted(titles) or titles[-1]
 
 

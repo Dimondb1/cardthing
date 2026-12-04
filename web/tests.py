@@ -909,9 +909,10 @@ class DiscoverabilityTests(PageTestCase):
     def test_product_page_has_price_led_title_description_and_sharing_tags(self):
         response = self.client.get(self.etb.get_absolute_url())
         # The game in front, then the longest wording that fits in about 60 characters before the site name
-        # (web/hubs.py): here "UK" gives way to the game, and the price stays.
-        self.assertContains(response, "<title>Pokémon Prismatic Evolutions Elite Trainer Box UK price £54.99</title>")
-        self.assertContains(response, 'content="Cheapest Pokémon Prismatic Evolutions Elite Trainer Box today is £54.99 delivered at Harbour Games. Compare 2 UK')
+        # (web/hubs.py), with no price: a search engine shows a title for weeks. The description has the price,
+        # with the day it was checked.
+        self.assertContains(response, "<title>Pokémon Prismatic Evolutions Elite Trainer Box price UK | RipRaptor</title>")
+        self.assertContains(response, 'content="Cheapest Pokémon Prismatic Evolutions Elite Trainer Box was £54.99 delivered at Harbour Games on ')
         self.assertContains(response, '<meta property="og:type" content="product">')
         self.assertContains(response, '<meta property="og:url" content="http://testserver' + self.etb.get_absolute_url() + '">')
         self.assertContains(response, '"@type": "BreadcrumbList"')
@@ -1112,7 +1113,7 @@ class WatchlistTests(PageTestCase):
         page = self.client.get(self.etb.get_absolute_url()).content.decode()
         # nofollow: an address for every product is no page for a search engine.
         self.assertIn(f'href="/watchlist/?p={self.etb.slug}" rel="nofollow" data-watch="{self.etb.slug}" '
-                      f'data-watch-id="{self.etb.pk}"', page)
+                      f'data-watch-url="{self.etb.get_absolute_url()}" data-watch-id="{self.etb.pk}"', page)
         self.assertIn('data-watch-price="54.99"', page)
         sold = self.client.get(self.sold_out.get_absolute_url()).content.decode()
         self.assertIn(f'data-watch="{self.sold_out.slug}"', sold)

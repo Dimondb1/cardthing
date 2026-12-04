@@ -358,7 +358,7 @@ class MatcherTests(AlertData):
         self.assertEqual(subject, "In stock: English Pokémon booster packs up to £5.00 delivered")
         self.assertIn("Ascended Heroes Booster Pack", text)
         self.assertIn("from £4.50 delivered", text)   # the cheaper of the two shops
-        self.assertIn("See prices: https://ripraptor.com/products/", text)
+        self.assertIn("See prices: https://ripraptor.com/games/pokemon/booster-packs/", text)
         for name in ("Sleeved", "Japanese", "Elite Trainer", "Lorwyn", "Sold Out", "Pre-order", "Stale", "Hidden",
                      "Closed Shop", "Ebay Only", "Amazon Only", "Kept Out", "Unknown Delivery", "Retired"):
             with self.subTest(name=name):

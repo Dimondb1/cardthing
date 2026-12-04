@@ -303,14 +303,24 @@ def price_count(context, key, count, price, known, href=None, **values):
     return price_sentence(context, f"{key}.{suffix}", price, known, href, count=count, **values)
 
 
+@register.filter
+def one_stop(text):
+    """One full stop where a name ending in one ("Marlow Card Co.") meets the full stop after it (hubs.tidy_stops),
+    for a sentence a template puts together."""
+    from web import hubs
+
+    return hubs.tidy_stops(str(text))
+
+
 @register.simple_tag(takes_context=True)
 def preorders_from(context, product_set):
     """'Pre-orders from £x at n shops' for a set still to come, the price linked to the product it is for.
     The row's own button goes to the shop through /go/."""
-    from django.urls import reverse
+    from catalogue import product_urls
 
     return price_count(context, "new.coming_soon.preorders_from", product_set.preorder_count, product_set.best_price,
-                       product_set.best_known, reverse("web:product", args=[product_set.best_slug]))
+                       product_set.best_known,
+                       product_urls.path(product_set.game.slug, product_set.best_type, product_set.best_slug))
 
 
 @register.filter

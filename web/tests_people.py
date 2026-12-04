@@ -135,7 +135,7 @@ class DashboardTests(TestCase):
         self.assertIn('<span class="kpi__value">3</span>', kpi)
         self.assertIn("Opened a page in the last 5 minutes.", kpi)
         card = html[html.index('id="now"'):html.index("</section>", html.index('id="now"'))]
-        self.assertIn(f'<a href="{self.product.get_absolute_url()}">Surging Sparks Booster Box</a></span><span class="dash-rows__count">2</span>', card)
+        self.assertIn(f'<a href="{reverse("web:product_old", args=[self.product.slug])}">Surging Sparks Booster Box</a></span><span class="dash-rows__count">2</span>', card)
         self.assertIn('<span class="dash-rows__name">Home</span><span class="dash-rows__count">1</span>', card)
 
     def test_nobody_on_says_so(self):

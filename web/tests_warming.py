@@ -22,7 +22,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogue import signals, worker
+from catalogue import product_urls, signals, worker
 from catalogue.models import Listing, Product, Retailer
 from catalogue.testing import cache_lists, make_game, make_listing, make_product, make_retailer, make_set
 from web import listcache, views, warming
@@ -160,6 +160,7 @@ class FlatQueryCountTests(TestCase):
 
     def cold(self, url):
         cache.clear()
+        product_urls.forget_games()   # a cold page reads the games' slugs once, for its products' addresses
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get(url)
         self.assertEqual(response.status_code, 200, url)

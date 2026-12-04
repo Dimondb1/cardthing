@@ -72,7 +72,10 @@ urlpatterns = [
     path("games/", views.games, name="games"),
     path("games/<slug:game_slug>/", views.game_detail, name="game"),
     path("games/<slug:game_slug>/<slug:set_slug>/", views.set_detail, name="set"),
-    path("products/<slug:slug>/", views.product_detail, name="product"),
+    # A product's page, under its game and its kind (catalogue/product_urls.py): each step of the address is a page.
+    path("games/<slug:game>/<slug:kind>/<slug:slug>/", views.product_detail, name="product"),
+    # Where product pages were until 4 Dec 2026: sent on to the page for good.
+    path("products/<slug:slug>/", views.product_detail, name="product_old"),
     # The Report link's form on a product page posts here; it sends the visitor back to the product.
     path("products/<slug:slug>/report/", views.report_listing, name="report_listing"),
     path("products/<slug:slug>/ask/", views.ask_rip, name="ask_rip"),

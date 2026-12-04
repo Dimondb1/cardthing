@@ -5523,82 +5523,86 @@ ENTRIES = [
         "cost. {product} carries the game's name when the product's name does not.",
         placeholders=("product", "price", "date"),
     ),
+    # A product's title while it has a price. No figure in it: a search engine shows a title for weeks after it read
+    # the page (Google had last read one on 12 Nov when looked at on 4 Dec 2026), so a price there is soon an old
+    # one with nothing to say when it was checked. The owner, 4 Dec 2026, asked which he wanted: "Take price out".
+    # The words people search stay ("price UK", "cheapest": his brief of 1 Dec 2026).
     Entry(
-        "meta.product.title_priced", T, "Product page title with a price",
-        "{product} price UK: cheapest {price} delivered",
+        "meta.product.title_compare", T, "Product page title, in stock",
+        "{product} price UK: cheapest delivered prices compared",
         "Browser tab title for product pages whose cheapest price is in stock. {product} carries the game's "
         "name and the set's code when the name does not. When it runs past about 60 characters the next shorter "
-        "form is used. The site name is added after it.",
-        placeholders=("product", "price", "retailer", "count"),
+        "form is used. The site name is added after it. No price: a search engine shows a title for weeks.",
+        placeholders=("product", "retailer", "count"),
     ),
     Entry(
-        "meta.product.title_priced_uk", T, "Product page title with a price, shorter",
-        "{product} price UK: cheapest {price}",
-        "Used instead of the product page title with a price when that would run past about 60 characters.",
-        placeholders=("product", "price"),
+        "meta.product.title_compare_uk", T, "Product page title, in stock, shorter",
+        "{product} price UK: cheapest prices compared",
+        "Used instead of the product page title when that would run past about 60 characters.",
+        placeholders=("product",),
     ),
     Entry(
-        "meta.product.title_priced_short", T, "Product page title with a price, shorter still",
-        "{product} price UK from {price}",
-        "Used when the shorter product page title with a price would still run past about 60 characters.",
-        placeholders=("product", "price"),
+        "meta.product.title_compare_short", T, "Product page title, in stock, shorter still",
+        "{product}: cheapest price UK",
+        "Used when the shorter product page title would still run past about 60 characters.",
+        placeholders=("product",),
     ),
     Entry(
-        "meta.product.title_priced_shortest", T, "Product page title with a price, shortest",
-        "{product} UK price {price}",
-        "Used for long product names, when every other form would run past about 60 characters.",
-        placeholders=("product", "price"),
+        "meta.product.title_compare_shortest", T, "Product page title, in stock, shortest",
+        "{product} price UK",
+        "Used for long product names, when every other form would run past about 60 characters, and when a "
+        "pre-order on the page is cheaper than the in-stock price, so the title never says cheapest.",
+        placeholders=("product",),
     ),
     Entry(
-        "meta.product.title_preorder", T, "Product page title with a pre-order price",
-        "{product} pre-order price UK: cheapest {price} delivered",
+        "meta.product.title_preorder_compare", T, "Product page title, pre-order",
+        "{product} pre-order price UK: cheapest delivered prices compared",
         "Browser tab title for product pages whose cheapest price is a pre-order. When it runs past about 60 "
         "characters the next shorter form is used. The site name is added after it.",
-        placeholders=("product", "price"),
+        placeholders=("product",),
     ),
     Entry(
-        "meta.product.title_preorder_uk", T, "Product page title with a pre-order price, shorter",
-        "{product} pre-order price UK: cheapest {price}",
-        "Used instead of the product page title with a pre-order price when that would run past about 60 "
-        "characters.",
-        placeholders=("product", "price"),
+        "meta.product.title_preorder_compare_uk", T, "Product page title, pre-order, shorter",
+        "{product} pre-order price UK: cheapest prices compared",
+        "Used instead of the pre-order product page title when that would run past about 60 characters.",
+        placeholders=("product",),
     ),
     Entry(
-        "meta.product.title_preorder_short", T, "Product page title with a pre-order price, shorter still",
-        "{product} pre-order UK from {price}",
-        "Used when the shorter product page title with a pre-order price would still run past about 60 "
-        "characters.",
-        placeholders=("product", "price"),
+        "meta.product.title_preorder_compare_short", T, "Product page title, pre-order, shorter still",
+        "{product}: cheapest pre-order price UK",
+        "Used when the shorter pre-order product page title would still run past about 60 characters.",
+        placeholders=("product",),
     ),
     Entry(
-        "meta.product.title_preorder_shortest", T, "Product page title with a pre-order price, shortest",
-        "{product} pre-order from {price}",
+        "meta.product.title_preorder_compare_shortest", T, "Product page title, pre-order, shortest",
+        "{product} pre-order price UK",
         "Used for long product names, when every other pre-order form would run past about 60 characters.",
-        placeholders=("product", "price"),
+        placeholders=("product",),
     ),
+    # The description gives the price with the day it was checked, so it is true whenever it is read.
     Entry(
-        "meta.product.description_priced", T, "Product page description with a price",
-        "Cheapest {product} today is {price} delivered at {retailer}. Compare {shops} with stock, delivery "
+        "meta.product.description_checked", T, "Product page description with a price",
+        "Cheapest {product} was {price} delivered at {retailer} on {checked}. Compare {shops} with stock, delivery "
         "and when each price was checked.",
         "Search engine description for product pages whose cheapest price is in stock. Cut to 160 characters "
-        "at a whole sentence or word.",
-        placeholders=("product", "price", "retailer", "count", "shops"),
+        "at a whole sentence or word. {checked} is the day the price was checked.",
+        placeholders=("product", "price", "retailer", "count", "shops", "checked"),
     ),
     Entry(
-        "meta.product.description_preorder", T, "Product page description with a pre-order price",
-        "{product} is on pre-order from {price} delivered at {retailer}. Compare {shops} with delivery and "
-        "when each price was checked.",
+        "meta.product.description_preorder_checked", T, "Product page description with a pre-order price",
+        "{product} was on pre-order from {price} delivered at {retailer} on {checked}. Compare {shops} with "
+        "delivery and when each price was checked.",
         "Search engine description for product pages that shops only take pre-orders for, so it never says "
         "in stock. Cut to 160 characters at a whole sentence or word.",
-        placeholders=("product", "price", "retailer", "count", "shops"),
+        placeholders=("product", "price", "retailer", "count", "shops", "checked"),
     ),
     Entry(
-        "meta.product.description_preorder_dated", T, "Product page description with a pre-order price and date",
-        "{product} is due out on {date}, on pre-order from {price} delivered at {retailer}. Compare {shops} "
-        "with delivery and when each price was checked.",
+        "meta.product.description_preorder_dated_checked", T, "Product page description with a pre-order price and date",
+        "{product} is due out on {date}. Pre-orders were from {price} delivered at {retailer} on {checked}. "
+        "Compare {shops} with delivery and when each price was checked.",
         "Search engine description for product pages that shops only take pre-orders for, when its release "
         "date is still to come. Cut to 160 characters at a whole sentence or word.",
-        placeholders=("product", "price", "retailer", "count", "shops", "date"),
+        placeholders=("product", "price", "retailer", "count", "shops", "date", "checked"),
     ),
     Entry(
         "meta.product.description_dated", T, "Product page description before release, no price",
@@ -5615,12 +5619,13 @@ ENTRIES = [
         placeholders=("product", "date"),
     ),
     Entry(
-        "meta.product.description_stock_preorder", T, "Product page description with a cheaper pre-order",
-        "Cheapest {product} in stock is {price} delivered at {retailer}, or on pre-order from {preorder_price} at "
-        "{preorder_retailer}. Compare {shops} with stock, delivery and when each price was checked.",
+        "meta.product.description_stock_preorder_checked", T, "Product page description with a cheaper pre-order",
+        "Cheapest {product} in stock: {price} delivered at {retailer}, pre-orders from {preorder_price} at "
+        "{preorder_retailer} ({checked}). Compare {shops} with stock, delivery and when each price was checked.",
         "Search engine description for product pages that lead with a shop's in-stock price while another shop "
         "takes pre-orders for less. Cut to 160 characters at a whole sentence or word.",
-        placeholders=("product", "price", "retailer", "count", "shops", "preorder_price", "preorder_retailer"),
+        placeholders=("product", "price", "retailer", "count", "shops", "preorder_price", "preorder_retailer",
+                      "checked"),
     ),
     Entry("meta.shopping_list.title", T, "Shopping list page title", "Your shopping list",
           "Browser tab title for the shopping list page. The site name is added after it."),

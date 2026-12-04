@@ -8546,9 +8546,10 @@ they now read "One Piece EB-05 Heroines Edition Vol.2 Booster Box from
 £119.95" and "One Piece Premium Booster Pack: UK prices". Sports cards get
 none: their product lines (Topps, Panini) are in the names. As a title runs
 long its parts go in this order: "delivered", then "UK", then the site's
-name. The game, the name and the price are never dropped, so a long name's
-title runs past 70 characters and Bing may note it as long; that is a hint,
-not a penalty. A page every shop has sold out of says what it last cost and
+name. The game and the name are never dropped (nor, until 4 Dec 2026, the
+price, which titles no longer carry: see the competitor comparison below),
+so a long name's title runs past 70 characters and Bing may note it as
+long; that is a hint, not a penalty. A page every shop has sold out of says what it last cost and
 when (`meta.product.description_last_price`), as the page itself does under
 its heading, so thousands of sold-out pages no longer share one sentence.
 **The competitor comparison of 4 Dec 2026** (the owner, with a report on why
@@ -8603,9 +8604,41 @@ position 29). Its test searches were run on another search index, not
 Google.
 
 What is not code: links from other sites, a community and shop
-partnerships. Left for the owner to decide: moving products to a longer
-address (the report's advice; every address would change), and the price
-in the title, which the owner asked for on 17 Nov and 1 Dec.
+partnerships.
+
+Two of the report's points were the owner's to decide, and he was asked
+(4 Dec 2026):
+
+- **Product pages moved to `/games/<game>/<kind>/<product>/`**
+  (`catalogue/product_urls.py`), such as
+  `/games/pokemon/booster-bundles/mega-evolution-delta-reign-booster-bundle/`.
+  They were at `/products/<product>/`. The project's rule is to ask before
+  changing the address structure; told it means Google learning about
+  8,900 pages again, with a likely dip for some weeks and little to gain
+  from words in an address, he chose "Move them". The address sits under
+  pages that already exist, so each step of it is a page: the game's, and
+  the kind's for that game (`web/type_pages.py`); a product filed under no
+  kind has `other` there. The old address answers for good with a
+  permanent redirect, what follows the "?" kept, and so does a new address
+  whose game or kind is no longer the product's: a product the hourly tidy
+  retypes moves, and its last address follows it. Old names of a product
+  (`ProductAlias`) and pages taken down lead where they did, from either
+  shape. The share pictures, the report form and Ask Rip's form stay under
+  `/products/<product>/`: they are not pages. An address is built with no
+  query: from the game loaded with the product, else from the games'
+  slugs kept in memory for five minutes and forgotten when a game is
+  saved; the sitemap names each product's game in its own query. The
+  owner's own tools (the dashboard, Merge two products, the workbook)
+  link the old address, which sends on. Everything that recognises a
+  product page by its address knows both shapes: response times, the
+  refer card, addresses pasted in Admin, where a click came from. Tests
+  are `web/tests_product_address.py`.
+- **No price in a product's title** (`hubs.product_title`). From 17 Nov
+  the title quoted the cheapest price, which he had asked for; a search
+  engine shows a title for weeks after it last read the page, so the figure
+  was soon an old one. He chose "Take price out". The description gives
+  the price with the day it was checked ("was £29.64 delivered at eBay on
+  4 Dec 2026"), so it is true whenever it is read.
 
 How it is measured: the baseline (28 days to 1 Dec 2026: 102 clicks, 1,916
 impressions, position 34.5; product pages 32 clicks, 1,057 impressions,
@@ -8615,14 +8648,14 @@ Google had last read the tested page on 12 Nov, so a page's numbers can
 only move once Google reads it again. Tests are `web/tests_product_words.py`.
 
 Product titles take the longest wording that fits in about 60
-characters, from "{product} price UK: cheapest {price} delivered" through
-"{product} price UK: cheapest {price}" and "{product} price UK from
-{price}" to "{product} UK price {price}"; the name is never cut. They lead
-with the words people search for ("price UK", "cheapest": the SEO brief,
-1 Dec 2026). When a pre-order on the page is cheaper than the in-stock
-price the title quotes, the two forms that say "cheapest" are skipped, so
-the title never calls a price the cheapest when it is not. They say
-"pre-order from" only when the price quoted is a pre-order, no shop has
+characters, from "{product} price UK: cheapest delivered prices compared"
+through "{product} price UK: cheapest prices compared" and "{product}:
+cheapest price UK" to "{product} price UK"; the name is never cut and no
+title carries a price (above). They lead with the words people search for
+("price UK", "cheapest": the SEO brief, 1 Dec 2026). When a pre-order on
+the page is cheaper than the in-stock price the page leads with, only the
+last form is used, so the title never says cheapest when it is not. They
+say "pre-order" only when the price is a pre-order, no shop has
 it in stock and its release date is unknown or still to come, so a shop's
 stale pre-order flag on a product already out does not tell searchers it
 is not out yet. A pre-order's description gives the release date while it

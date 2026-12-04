@@ -77,6 +77,7 @@ def page_of(request):
             name = resolve(urlsplit(request.headers.get("Referer", "")).path).url_name
         except (Resolver404, ValueError):
             name = None
+        name = {"product_old": "product"}.get(name, name)   # the address product pages had before 4 Dec 2026
         if name in PAGES:
             return PAGES[name]
     named = request.GET.get("from", "")

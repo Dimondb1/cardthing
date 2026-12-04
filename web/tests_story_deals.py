@@ -110,7 +110,7 @@ class ListTests(Base):
         card = self.page().context["cards"][0]
         picture = reverse("story_deal_image", args=["ebay-deal"])
         self.assertEqual((card["picture"], card["shown"], card["file"]), (picture, picture, "ebay-deal-story.png"))
-        self.assertEqual(card["link"], "http://testserver/products/ebay-deal/"
+        self.assertEqual(card["link"], "http://testserver/games/pokemon/booster-boxes/ebay-deal/"
                                        "?utm_source=instagram_story&utm_medium=social&utm_campaign=story_deals")
         html = self.page().content.decode()
         self.assertIn(f'<a class="deal__share" href="{picture}" download="ebay-deal-story.png" data-deal-share', html)

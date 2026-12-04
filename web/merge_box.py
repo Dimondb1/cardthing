@@ -102,7 +102,8 @@ def judge_pair(keep, other):
 
 
 def address(slug):
-    return reverse("web:product", args=[slug])
+    """The product's address as the owner's tools give it: the old one, which sends on to the page."""
+    return reverse("web:product_old", args=[slug])
 
 
 def do_merge(request, keep, other):

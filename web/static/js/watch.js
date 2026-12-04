@@ -74,7 +74,7 @@
       }
     } else {
       saved.push({
-        id: Number(a.dataset.watchId) || 0, slug, name: a.dataset.watchName, url: `/products/${slug}/`,
+        id: Number(a.dataset.watchId) || 0, slug, name: a.dataset.watchName, url: a.dataset.watchUrl || `/products/${slug}/`,
         price: a.dataset.watchPrice ? `£${a.dataset.watchPrice}` : "", savedAt: new Date().toISOString().slice(0, 10),
       });
     }

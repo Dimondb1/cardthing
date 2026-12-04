@@ -13,7 +13,9 @@ PRIVATE_LINK = re.compile(r"^/(?:contact/c|alerts/(?:confirm|stop|manage)|refer/
 # Pages the refer a friend card never interrupts: the offer's own pages, the swipe page, forms someone is filling in
 # and admin. Error pages leave it off in their templates.
 # Product pages too: on a phone the card would sit over the buy box, and the buy box comes first.
-NO_REFER_CARD = re.compile(r"^/(?:refer|r|products|swipe|admin|alerts|drops/remind|contact|list-your-shop|dashboard)/")
+# A product's page is /games/<game>/<kind>/<product>/ (catalogue/product_urls.py), and was /products/<product>/.
+NO_REFER_CARD = re.compile(r"^/(?:refer|r|products|games/[^/]+/[^/]+/[^/]+|swipe|admin|alerts|drops/remind|contact|"
+                           r"list-your-shop|dashboard)/")
 
 GUIDE_PAGES = ("guides", "guide", "guide_compare", "guide_checklist", "fair_price")
 

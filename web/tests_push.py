@@ -265,7 +265,7 @@ class AlertPushTests(TestCase):
         to, title, url, body = pushed.call_args.args
         self.assertEqual((to, title), ("ben@example.com", email["subject"]))
         self.assertEqual(title, "Back in stock: 30th Celebration Booster Bundle")
-        self.assertEqual(url, "https://ripraptor.com/products/30th-bundle/")
+        self.assertEqual(url, "https://ripraptor.com/games/pokemon/booster-bundles/30th-bundle/")
         self.assertIn("at Harbour Games, checked just now.", body)
 
     def test_no_email_no_push(self):

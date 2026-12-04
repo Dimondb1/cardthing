@@ -438,7 +438,7 @@ class FigureTests(DashboardCase):
         ])
         html = self.page().content.decode()
         self.assertIn("28 clicks to shops, 12 views", html)
-        self.assertIn(reverse("web:product", args=[self.tin.slug]), html)
+        self.assertIn(reverse("web:product_old", args=[self.tin.slug]), html)   # which sends on to its page
 
     def test_games_clicked_most_and_least_at_each_shop(self):
         other = make_game("Lorcana", "lorcana")

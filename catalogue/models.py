@@ -437,7 +437,10 @@ class Product(models.Model):
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):
-        return reverse("web:product", args=[self.slug])
+        """/games/<game>/<kind>/<product>/ (catalogue/product_urls.py), built with no query."""
+        from .product_urls import product_path
+
+        return product_path(self)
 
     @property
     def type_name(self):

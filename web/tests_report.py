@@ -5,6 +5,7 @@ check. No name or email is asked for, and one report never hides a shop's price.
 from unittest import mock
 
 from django.core.cache import cache
+from django.urls import reverse
 from django.test import TestCase
 
 from catalogue.models import Listing
@@ -24,7 +25,7 @@ class ReportTests(TestCase):
         self.url = self.box.get_absolute_url()
 
     def post(self, **data):
-        return self.client.post(f"{self.url}report/", {"listing": self.cheap.pk, **data})
+        return self.client.post(reverse("web:report_listing", args=[self.box.slug]), {"listing": self.cheap.pk, **data})
 
     def test_every_offer_has_a_report_link_and_the_form_names_the_shop(self, notify):
         html = self.client.get(self.url).content.decode()
@@ -80,10 +81,11 @@ class ReportTests(TestCase):
         self.assertFalse(Message.objects.exists())
         with mock.patch.object(inbox, "REPORTS_PER_HOUR", 1):
             self.post(reason="price")
-            response = self.client.post(f"{self.url}report/", {"listing": self.dear.pk, "reason": "price"})
+            response = self.client.post(reverse("web:report_listing", args=[self.box.slug]),
+                                        {"listing": self.dear.pk, "reason": "price"})
         self.assertEqual(response["Location"], f"{self.url}?report_state=busy#report")
         self.assertEqual(Message.objects.count(), 1)
-        self.assertEqual(self.client.get(f"{self.url}report/").status_code, 405)
+        self.assertEqual(self.client.get(reverse("web:report_listing", args=[self.box.slug])).status_code, 405)
 
     def test_the_buy_links_keep_their_tracking(self, notify):
         html = self.client.get(self.url).content.decode()

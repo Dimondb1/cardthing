@@ -29,6 +29,8 @@ from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 
+from . import product_urls
+
 ENDPOINT = "https://api.indexnow.org/indexnow"
 MOST_URLS = 10_000                # the most one submission may carry
 LAST_KEY = "indexnow:last-run"    # when the last submission went, in the shared cache
@@ -56,8 +58,9 @@ def changed_urls(since, now=None):
 
     changed = indexable_products(now).filter(
         Q(listing_changed__gte=since) | Q(updated_at__gte=since) | Q(set_changed__gte=since)
-    ).order_by("-pk").values_list("slug", flat=True)[:MOST_URLS]
-    return [settings.RIPRAPTOR_SITE_URL + reverse("web:product", args=[slug]) for slug in changed]
+    ).order_by("-pk").values_list("slug", "game_slug", "product_type")[:MOST_URLS]
+    return [settings.RIPRAPTOR_SITE_URL + product_urls.path(game, product_type, slug)
+            for slug, game, product_type in changed]
 
 
 def page_urls(since, now=None):

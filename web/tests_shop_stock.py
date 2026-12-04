@@ -224,6 +224,10 @@ class ShopPageTests(StockCase):
             self.assertEqual(self.names(self.page(page=2)), ["Surging Sparks Blister"])
 
     def test_the_queries_do_not_grow_with_the_rows(self):
+        from catalogue import product_urls
+
+        product_urls.forget_games()   # the games' slugs, for the products' addresses: read once, then kept
+        self.page()
         with CaptureQueriesContext(connection) as few:
             self.page()
         product_set = self.box.product_set

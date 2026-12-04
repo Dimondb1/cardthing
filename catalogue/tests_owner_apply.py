@@ -295,7 +295,7 @@ class MergeTests(Base):
         self.assertEqual(ask.owner_answer, "same")
         self.assertFalse(Product.objects.get(pk=self.display.pk).is_active)
         self.assertEqual(Listing.objects.get(pk=self.display_page.pk).product_id, self.box.pk)
-        response = self.client.get(reverse("web:product", args=[self.display.slug]))
+        response = self.client.get(reverse("web:product_old", args=[self.display.slug]))
         self.assertEqual((response.status_code, response["Location"]), (301, self.box.get_absolute_url()))
         self.tidy()
         self.assertFalse(Product.objects.get(pk=self.display.pk).is_active)

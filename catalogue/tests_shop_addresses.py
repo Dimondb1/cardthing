@@ -97,5 +97,5 @@ class AddressTests(TestCase):
         self.assertEqual(box.slug, "spirit-warriors-booster-box")
         # The sitemap offers the clean address only.
         sitemap = self.client.get(reverse("web:sitemap")).content.decode()
-        self.assertIn("/products/spirit-warriors-booster-box/", sitemap)
+        self.assertIn("/games/one-piece/booster-boxes/spirit-warriors-booster-box/</loc>", sitemap)
         self.assertNotIn("tcgshopukcouk", sitemap)

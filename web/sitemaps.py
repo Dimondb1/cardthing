@@ -57,8 +57,9 @@ def indexable_products(now=None):
         .annotate(
             listing_changed=last_listing_change(Listing.objects.filter(product=OuterRef("pk")), "product"),
             set_changed=F("product_set__updated_at"),
+            game_slug=F("game__slug"),   # with its type, the rest of its address (catalogue/product_urls.py)
         )
-        .only("slug", "updated_at")
+        .only("slug", "updated_at", "product_type")
         .order_by("pk")
     )
 

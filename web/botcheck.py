@@ -83,7 +83,8 @@ DRIVEN = re.compile(r"headlesschrome|phantomjs|puppeteer|playwright|selenium|web
 
 # Never checked: the files a page loads, the files crawlers and feed readers read, the admin (its own sign-in) and the
 # check's own address.
-OPEN_PREFIXES = ("/static/", "/media/", "/admin/", "/dashboard/", "/feeds/", "/.well-known/", PATH)
+# "/sitemap-": the sitemap's parts by kind of page and their index (views.sitemap_index), open as /sitemap.xml is.
+OPEN_PREFIXES = ("/static/", "/media/", "/admin/", "/dashboard/", "/feeds/", "/.well-known/", "/sitemap-", PATH)
 # /sw.js and /offline/ are the app's own files (web/android_app.py): a service worker that kept the check's page as
 # its offline page would show it to someone with no connection.
 OPEN_PATHS = ("/robots.txt", "/sitemap.xml", "/llms.txt", "/favicon.ico", "/manifest.webmanifest", "/sw.js",

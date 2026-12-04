@@ -1103,6 +1103,7 @@ def coming_soon_queryset(game=None):
             best_price=Subquery(best.values("shown")[:1]),
             best_known=Subquery(best.values("delivery_known")[:1]),
             best_slug=Subquery(best.values("product__slug")[:1]),
+            best_type=Subquery(best.values("product__product_type")[:1]),   # for the product's address
             best_product=Subquery(best.values("product__name")[:1]),
             best_shop=Subquery(best.values("retailer__name")[:1]),
             best_checked=Subquery(best.values("last_checked")[:1]),
@@ -2127,9 +2128,15 @@ RELATED_MOST = 12
 
 
 @require_GET
-def product_detail(request, slug):
+def product_detail(request, slug, game=None, kind=None):
+    """A product's page, at /games/<game>/<kind>/<product>/ (catalogue/product_urls.py). The address it had until
+    4 Dec 2026, /products/<product>/, and one whose game or kind is no longer the product's (a product retyped) are
+    sent on to it for good, what follows the "?" kept."""
     product = (Product.objects.active().select_related("game", "product_set").with_pack_band().filter(slug=slug)
                .first())
+    if product is not None and request.path != product.get_absolute_url():
+        query = request.META.get("QUERY_STRING", "")
+        return HttpResponsePermanentRedirect(product.get_absolute_url() + (f"?{query}" if query else ""))
     if product is None:
         alias = ProductAlias.objects.filter(slug=slug, product__is_active=True).select_related("product").first()
         if alias is not None:
@@ -2278,28 +2285,30 @@ def product_detail(request, slug):
             "retailer": cheapest.retailer.name,
             "count": shop_count,
             "shops": words.count("meta.shops", shop_count),
+            # The day the price was checked: a description is read long after the page was (hubs.product_title).
+            "checked": short_date(cheapest.last_checked),
         }
         # "Pre-order" in the title only while the product is not out: the quoted price is a pre-order, no shop
         # has it in stock and the release date is unknown or still to come. A shop's stale pre-order flag on a
         # product already out would otherwise tell searchers it is not out yet.
         preorder = (cheapest.availability == Listing.Availability.PREORDER and not in_stock_count
                     and (release is None or release > today))
-        meta_title = hubs.product_title(words, search_name, meta_values["price"], preorder, game=game_word,
+        meta_title = hubs.product_title(words, search_name, preorder, game=game_word,
                                         cheapest=cheaper_preorder is None,
                                         retailer=meta_values["retailer"], count=shop_count)
         # "Cheapest today" only when the price quoted is in stock and nothing is cheaper. With a cheaper
         # pre-order under it, the description names both; when only pre-orders are left, it says so.
         if cheapest.availability == Listing.Availability.IN_STOCK and cheaper_preorder is not None:
-            key = "meta.product.description_stock_preorder"
+            key = "meta.product.description_stock_preorder_checked"
             meta_values.update(preorder_price=gbp(cheaper_preorder.delivered_price),
                                preorder_retailer=cheaper_preorder.retailer.name)
         elif cheapest.availability == Listing.Availability.IN_STOCK:
-            key = "meta.product.description_priced"
+            key = "meta.product.description_checked"
         elif release_shown:
-            key = "meta.product.description_preorder_dated"
+            key = "meta.product.description_preorder_dated_checked"
             meta_values["date"] = release_shown
         else:
-            key = "meta.product.description_preorder"
+            key = "meta.product.description_preorder_checked"
         meta_description = hubs.fit_description(hubs.tidy_stops(text(request, key, **meta_values)))
     else:
         meta_title = hubs.unpriced_title(words, search_name, game_word)

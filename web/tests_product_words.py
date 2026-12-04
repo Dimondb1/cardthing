@@ -215,7 +215,7 @@ class SitemapPartsTests(TestCase):
         split = [loc for part in self.locs("/sitemap-index.xml") for loc in self.locs(part)]
         self.assertEqual(sorted(split), sorted(whole))
         self.assertEqual(len(self.locs("/sitemap-products.xml")), 4)
-        self.assertTrue(all(loc.startswith("/products/") for loc in self.locs("/sitemap-products.xml")))
+        self.assertTrue(all(loc.startswith("/games/pokemon/tins/") for loc in self.locs("/sitemap-products.xml")))
         self.assertEqual(self.client.get("/sitemap-nonsense.xml").status_code, 404)
 
     def test_robots_names_the_index_and_the_whole_list(self):

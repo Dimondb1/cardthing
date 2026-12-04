@@ -317,7 +317,7 @@ class NoticeTests(MistakeCase):
         self.assertIn("Prismatic Evolutions Booster Box: £60.00 at Kestrel Cards, other shops about £149.00, was £149.00 "
                       "at this shop, 59% under.", text)
         self.assertIn(self.offer.url, text)
-        self.assertIn("https://ripraptor.com/products/pe-box/", text)
+        self.assertIn("https://ripraptor.com/games/pokemon/booster-boxes/pe-box/", text)
         self.assertIn("Shops often cancel orders at a mistaken price.", text)
         # Told once: the next look says nothing, until the shop changes the price again.
         self.assertEqual(mistakes.tell(), 0)

@@ -43,7 +43,7 @@ class ShareTests(TestCase):
 
     def test_whatsapp_opens_with_the_product_its_price_and_the_link(self):
         # The owner, 30 Nov 2026, trying the Android app: "I want a WhatsApp share button".
-        link = ("http://testserver/products/30th-pack/?utm_source=whatsapp&utm_medium=social"
+        link = ("http://testserver/games/pokemon/booster-packs/30th-pack/?utm_source=whatsapp&utm_medium=social"
                 "&utm_campaign=product_share")
         self.assertEqual(self.whatsapp_text(),
                          f"30th Celebration Booster Pack: £7.98 delivered, the cheapest UK price right now. {link}")
@@ -70,7 +70,7 @@ class ShareTests(TestCase):
         self.assertContains(page, 'id="share"')
         # Without script: Reddit is a plain link and the address is in a box to copy.
         self.assertContains(page, '<input id="share-link" class="alert-box__input share-box__link" type="text" '
-                                  'value="http://testserver/products/30th-pack/" readonly data-share-link>')
+                                  'value="http://testserver/games/pokemon/booster-packs/30th-pack/" readonly data-share-link>')
         # Shown whether or not alert emails are set up.
         with self.settings(RIPRAPTOR_ZEPTOMAIL_TOKEN=""):
             self.assertContains(self.client.get(self.product.get_absolute_url()), 'href="#share"')
@@ -85,7 +85,7 @@ class ShareTests(TestCase):
                              (share["tiktok"], "tiktok"), (share["copy"], "copy_link"), (share["native"], "share_sheet")):
             with self.subTest(source=source):
                 parts = urlsplit(link)
-                self.assertEqual(parts.path, "/products/30th-pack/")
+                self.assertEqual(parts.path, "/games/pokemon/booster-packs/30th-pack/")
                 self.assertEqual(parse_qs(parts.query), {"utm_source": [source], "utm_medium": ["social"],
                                                          "utm_campaign": ["product_share"]})
         page = self.client.get(self.product.get_absolute_url())
@@ -98,7 +98,7 @@ class ShareTests(TestCase):
         self.assertContains(page, "Paste it into a story&#x27;s link sticker")
         # A shared link is the same page: it keeps its plain canonical address.
         tagged = self.client.get(share["instagram"].replace("http://testserver", ""))
-        self.assertContains(tagged, '<link rel="canonical" href="http://testserver/products/30th-pack/">')
+        self.assertContains(tagged, '<link rel="canonical" href="http://testserver/games/pokemon/booster-packs/30th-pack/">')
 
 
 class CardShareTests(TestCase):
@@ -115,7 +115,7 @@ class CardShareTests(TestCase):
         for url in (self.set.get_absolute_url(), self.set.game.get_absolute_url(), "/search/?q=celebration"):
             with self.subTest(url=url):
                 page = self.client.get(url)
-                self.assertContains(page, 'class="button button--quiet button--icon card__share" href="/products/30th-pack/#share" '
+                self.assertContains(page, 'class="button button--quiet button--icon card__share" href="/games/pokemon/booster-packs/30th-pack/#share" '
                                           'data-card-share="30th Celebration Booster Pack"')
                 self.assertContains(page, '<span class="visually-hidden">Share 30th Celebration Booster Pack</span>')
                 # One sheet for the page, filled by share.js for the card tapped.
@@ -131,7 +131,7 @@ class CardShareTests(TestCase):
                     "shop's price with delivery included.") + '"')
 
     def test_without_script_the_icon_opens_the_product_page_share_panel(self):
-        page = self.client.get("/products/30th-pack/")
+        page = self.client.get("/games/pokemon/booster-packs/30th-pack/")
         self.assertContains(page, '<div class="buybox-panel share-box" id="share" data-share')
 
 
@@ -295,7 +295,7 @@ class PostTests(TestCase):
         cache.clear()
         self.addCleanup(cache.clear)
         url = share.post_url(self.product)
-        self.assertEqual(url, f"https://ripraptor.com/products/{self.product.slug}/?utm_source=instagram.com")
+        self.assertEqual(url, f"https://ripraptor.com{self.product.get_absolute_url()}?utm_source=instagram.com")
         parts = urlsplit(url)
         self.assertEqual(insights.source_of(RequestFactory().get(f"{parts.path}?{parts.query}")), "instagram.com")
         with mock.patch("catalogue.importers.fetch", side_effect=OSError("down")):
@@ -570,7 +570,7 @@ class StoryTests(TestCase):
 
     def test_the_share_panel_offers_story_which_saves_the_picture_without_script(self):
         html = self.client.get(self.product.get_absolute_url()).content.decode()
-        link = escape(f"http://testserver/products/{self.product.slug}/?utm_source=instagram_story&utm_medium=social"
+        link = escape(f"http://testserver{self.product.get_absolute_url()}?utm_source=instagram_story&utm_medium=social"
                       "&utm_campaign=product_share")
         self.assertIn(
             '<li data-share-story data-share-making="Making the picture." data-share-shared="Link copied. Choose Instagram '

@@ -184,7 +184,7 @@ def now_section(now, store):
     for page, n in shown:
         kind, _, key = page.partition(":")
         name = names.get((kind, key)) or (kinds.get(kind) if kind and kind != "other" else say(store, "dashboard.now.other"))
-        url = reverse("web:product", args=[key]) if kind == "product" and (kind, key) in names else ""
+        url = reverse("web:product_old", args=[key]) if kind == "product" and (kind, key) in names else ""
         pages.append({"name": name, "kind": kinds.get(kind, "") if (kind, key) in names else "", "url": url,
                       "people": n})
     return {"people": people, "pages": pages, "more": len(rows) > NOW_PAGES, "minutes": NOW_MINUTES,
@@ -618,7 +618,7 @@ def products_section(now, store):
     clicks_of = dict(clicks.filter(product__slug__in=viewed_slugs).values_list("product__slug").annotate(n=Count("id")))
 
     def row(slug, name, clicks_n, views_n):
-        return {"name": name, "url": reverse("web:product", args=[slug]), "clicks": clicks_n, "views": views_n}
+        return {"name": name, "url": reverse("web:product_old", args=[slug]), "clicks": clicks_n, "views": views_n}
 
     return {
         "clicked": [row(slug, name, n, views_of.get(slug, 0)) for slug, name, n in clicked],

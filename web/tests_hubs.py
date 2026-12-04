@@ -171,7 +171,9 @@ class GameHubTests(PageTestCase):
         self.assertIn("£40.00 delivered · , Marlow Card Co.", visible(html))
         self.assertNotIn("Co..", html)
         product_html = self.client.get(self.etb.get_absolute_url()).content.decode()
-        self.assertIn("£40.00 delivered at Marlow Card Co. Compare", description_of(product_html))
+        # The shop's name is followed by the day the price was checked, and its own full stop is kept once.
+        self.assertIn("£40.00 delivered at Marlow Card Co. on ", description_of(product_html))
+        self.assertNotIn("Co..", product_html)
 
     def test_a_long_game_name_falls_back_to_the_short_title(self):
         game = make_game(name="Flesh and Blood", slug="flesh-and-blood")
@@ -283,9 +285,10 @@ class ProductMetaTests(PageTestCase):
         Product.objects.filter(pk=self.etb.pk).update(name=name)
         description = description_of(self.client.get(self.etb.get_absolute_url()).content.decode())
         self.assertLessEqual(len(description), 160)
-        self.assertTrue(description.startswith(f"Cheapest {name} today is £54.99 delivered at Harbour Games."))
-        words = set(f"Cheapest {name} today is £54.99 delivered at Harbour Games. Compare 2 UK shops with stock, "
-                    "delivery and when each price was checked.".split())
+        self.assertTrue(description.startswith(f"Cheapest {name} was £54.99 delivered at Harbour Games"))
+        checked = short_date(Listing.objects.filter(product=self.etb).order_by("price").first().last_checked)
+        words = set(f"Cheapest {name} was £54.99 delivered at Harbour Games on {checked}. Compare 2 UK shops with "
+                    "stock, delivery and when each price was checked.".split())
         for word in description.rstrip("…").split():
             self.assertIn(word, words)
 
@@ -293,7 +296,7 @@ class ProductMetaTests(PageTestCase):
         Listing.objects.filter(product=self.etb).update(availability=Listing.Availability.PREORDER)
         html = self.client.get(self.etb.get_absolute_url()).content.decode()
         description = description_of(html)
-        self.assertTrue(description.startswith(f"Pokémon {self.etb.name} is on pre-order from £54.99 delivered at Harbour Games."))
+        self.assertTrue(description.startswith(f"Pokémon {self.etb.name} was on pre-order from £54.99 delivered at Harbour Games on "))
         self.assertNotIn("today", description)
         self.assertNotIn("Cheapest", description)
 
@@ -307,14 +310,14 @@ class ProductMetaTests(PageTestCase):
         html = self.client.get(self.etb.get_absolute_url()).content.decode()
         description = description_of(html)
         self.assertTrue(description.startswith(
-            f"Cheapest Pokémon {self.etb.name} in stock is £54.99 delivered at Harbour Games, or on pre-order from "
-            "£40.00 at Total Cards."
+            f"Cheapest Pokémon {self.etb.name} in stock: £54.99 delivered at Harbour Games, pre-orders from "
+            "£40.00 at Total Cards ("
         ), description)
         self.assertNotIn("today", description)
         self.assertLessEqual(len(description), 160)
-        # The title quotes the price the page leads with. It does not say pre-order: a shop has it in stock. Nor
-        # cheapest: the pre-order is cheaper.
-        self.assertTrue(title_of(html).startswith(f"Pokémon {self.etb.name} UK price £54.99"), title_of(html))
+        # The title carries no price. It does not say pre-order: a shop has it in stock. Nor cheapest: the
+        # pre-order is cheaper.
+        self.assertTrue(title_of(html).startswith(f"Pokémon {self.etb.name} price UK"), title_of(html))
         self.assertNotIn("pre-order", title_of(html))
         self.assertNotIn("cheapest", title_of(html))
 

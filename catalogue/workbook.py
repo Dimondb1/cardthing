@@ -347,7 +347,7 @@ def product_rows():
     kept (the rule tidy_catalogue uses). By game, set (none last), type and name."""
     typed = types.owner_typed()
     apart = kept_apart_by_product()
-    address = address_maker("web:product", "slug")
+    address = address_maker("web:product_old", "slug")   # sends on to the page, wherever its kind puts it
     rows = list(
         Product.objects.with_prices()
         .exclude(is_active=False, slug__in=ProductAlias.objects.values("slug"))

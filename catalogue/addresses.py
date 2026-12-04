@@ -25,6 +25,8 @@ def slug_of(text):
     parts = [part for part in path.split("/") if part]
     if "products" in parts:
         parts = parts[parts.index("products") + 1:]
+    elif len(parts) >= 4 and "games" in parts[:-3]:
+        parts = parts[-1:]   # /games/<game>/<kind>/<product>/, a product's address since 4 Dec 2026
     slug = parts[0] if parts else ""
     return slug.lower() if SLUG.match(slug) else ""
 

@@ -250,7 +250,7 @@ class SwitchedOffTests(TestCase):
         # Switched on again, its address is its own.
         self.twin.refresh_from_db()
         self.form(self.twin, is_active="on")
-        self.assertEqual(self.client.get("/products/prismatic-evolutions-etb/").status_code, 200)
+        self.assertEqual(self.client.get("/products/prismatic-evolutions-etb/", follow=True).status_code, 200)
         self.assertFalse(ProductAlias.objects.filter(slug="prismatic-evolutions-etb").exists())
 
     def test_the_address_to_send_to_must_be_a_live_page_and_only_when_switching_off(self):

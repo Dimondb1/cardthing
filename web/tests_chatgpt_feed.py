@@ -44,7 +44,7 @@ class ChatGptFeedTests(TestCase):
             "item_id": str(self.box.pk),
             "title": "Pokémon Prismatic Evolutions Booster Box",
             "description": record["description"],
-            "url": "https://ripraptor.com/products/pe-box/",
+            "url": "https://ripraptor.com/games/pokemon/booster-boxes/pe-box/",
             "brand": "Pokémon",
             "seller_name": "Northgate Cards",
             "image_url": PICTURE,

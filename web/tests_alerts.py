@@ -112,7 +112,7 @@ class StockAlertTests(TestCase):
         self.assertIn("£32.99 delivered at Harbour Games", message["text"])
         self.assertIn(">Unsubscribe</a>", message["html"])
         self.assertTrue(message["unsubscribe"].startswith("https://ripraptor.com/alerts/stop/"))
-        self.assertIn("https://ripraptor.com/products/30th-bundle/", message["text"])
+        self.assertIn("https://ripraptor.com/games/pokemon/booster-bundles/30th-bundle/", message["text"])
         self.assertFalse(StockAlert.objects.exists())
         self.assertEqual(alerts.send_due(), (0, 0))
         events = dict(DailyPageView.objects.filter(kind="alerts").values_list("key", "hits"))
@@ -246,7 +246,7 @@ class PreorderAlertTests(TestCase):
         self.assertIn(">Unsubscribe</a>", message["html"])
         self.assertIn('/static/img/logo.png" width="180" alt="RipRaptor"', message["html"])
         self.assertIn("Cheapest pre-order now: £52.99 delivered at Harbour Games", message["text"])
-        self.assertIn("https://ripraptor.com/products/ascended-etb/", message["text"])
+        self.assertIn("https://ripraptor.com/games/pokemon/elite-trainer-boxes/ascended-etb/", message["text"])
         import re
 
         for body in (message["text"], re.sub(r"<[^>]*>", " ", message["html"])):
@@ -558,7 +558,7 @@ class TrackPriceTests(TestCase):
         message = self.outbox.sent[0]
         self.assertEqual(message["subject"], "Under your price: 30th Celebration Booster Pack, £6.49 delivered")
         self.assertIn("at or under your £6.50", message["text"])
-        self.assertIn("https://ripraptor.com/products/30th-pack/", message["text"])
+        self.assertIn("https://ripraptor.com/games/pokemon/booster-packs/30th-pack/", message["text"])
         for part in ("text", "html", "subject"):
             self.assertNotIn("Harbour Games", message[part])
         self.assertFalse(StockAlert.objects.filter(pk=alert.pk).exists())

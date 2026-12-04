@@ -146,7 +146,8 @@ class TypePageTests(TestCase):
     def test_the_sitemap_lists_each_kind_with_enough_products(self):
         xml = self.client.get("/sitemap.xml").content.decode()
         self.assertIn("/games/pokemon/booster-boxes/</loc>", xml)
-        self.assertNotIn("/games/pokemon/elite-trainer-boxes/", xml)   # one ETB: its page is not offered
+        # One ETB: its kind's page is not offered. (The ETB's own page, under that kind's address, is.)
+        self.assertNotIn("/games/pokemon/elite-trainer-boxes/</loc>", xml)
 
     def test_no_em_dashes_or_exclamation_marks(self):
         html = self.page()

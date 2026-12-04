@@ -1,0 +1,159 @@
+"""
+Possible pricing mistakes: a UK shop's price that is far too low on what is very likely the right product.
+
+The owner, 4 Dec 2026: "Is there a way to find a product that is probably so accidentally discounted that it was a
+mistake and put that in the admin". Offered the list alone or with a notice, he chose "List, plus tell my phone".
+
+The site already doubts a price far under the other shops, under the shop's own last good price or under the usual
+range of its kind (catalogue/sanity.py), and lists it on Things to check. That list mixes a shop's own mistake with a
+wrong match (a single pack filed as a box), and reads as a chore. This picks the first kind out of what is held
+already, with no read of any shop:
+
+* a UK shop we read (never eBay or Amazon, whose prices come from a search), a current price, in stock or on
+  pre-order, on a product that is on the site;
+* doubted or kept out for being low (its sanity_ratio, the price over what it was measured against, is under 1);
+* the right product for sure: the shop gives our barcode for it, or the same link had a good price before
+  (Listing.last_ok_price) and is now at most DROP of it. A link that was always this cheap is a wrong match, and a
+  new link with no barcode proves nothing.
+
+It can only say probably: a real clearance looks the same, and a shop often cancels an order placed at a mistaken
+price. Nothing here shows on the site. The owner's This price is right (sanity.trust) makes it count, and it then
+shows as the deal it is; Hide takes the listing off. Either takes it off this list, as the shop putting the price
+right does.
+
+The notice (tell): the reader looks every LOOK_EVERY and tells the owner of the ones not told about yet, at most
+MOST_A_DAY times in a day, each notice covering all that are new. The push says only how many, as every push does
+(catalogue/notify.py: anyone who guesses the topic can read it); the email names each with its prices and links.
+What was told is kept in WorkerState.notices, by listing and price, so a listing is told of again only at a new
+price. RIPRAPTOR_CRAWL_PUSHES=0, the switch for the reader's other notices, turns this one off too; the list stays.
+"""
+
+import logging
+from datetime import datetime, timedelta
+from decimal import Decimal
+from statistics import median
+
+from django.conf import settings
+from django.db import transaction
+from django.utils import timezone
+
+from . import notify
+from .models import Listing, WorkerState
+from .pricing import MARKETPLACES
+
+logger = logging.getLogger(__name__)
+
+DROP = Decimal("0.70")          # "dropped": now at most this share of the link's last good price
+ROWS = 50                       # the page lists this many, the newest first
+SALE_ROWS = 5                   # this many at one shop at once reads as a sale, and the row says so
+LOOK_EVERY = timedelta(minutes=10)
+MOST_A_DAY = 4                  # notices in any 24 hours
+KEY = "pricing-mistakes"        # in WorkerState.notices: {"sent": [when], "told": {listing: price}}
+SUBJECT = "Possible pricing mistake"
+PATH = notify.CHECKS_PATH + "#pricing-mistakes"
+
+
+def doubted_low():
+    """Shop prices the site doubts or keeps out for being low, on products that are on the site."""
+    return (Listing.objects.current()
+            .filter(availability__in=Listing.BUYABLE, product__is_active=True, product__game__is_active=True,
+                    sanity__in=(Listing.Sanity.DOUBTFUL, Listing.Sanity.EXCLUDED), sanity_ratio__lt=1, price__gt=0)
+            .exclude(retailer__source_type__in=MARKETPLACES))
+
+
+def why_sure(listing):
+    """Why ``listing`` is the right product for sure ("barcode", "dropped"), or "" when nothing says so."""
+    from .importers import ean_key, valid_gtin
+
+    ours, theirs = listing.product.ean, listing.shop_ean or ""
+    if ours and theirs and valid_gtin(theirs) and ean_key(ours) == ean_key(theirs):
+        return "barcode"
+    last = listing.last_ok_price
+    if last and last > 0 and listing.price <= last * DROP:
+        return "dropped"
+    return ""
+
+
+def found(limit=ROWS):
+    """The possible pricing mistakes now, the newest verdict first: listings (each with its product and shop), each
+    given ``sure`` (why_sure), ``others`` (what the other UK shops charge delivered, their median, or None),
+    ``others_count``, ``usual`` (that, else the link's last good price), ``under`` (how far under it, a whole
+    percent) and ``sale`` (SALE_ROWS or more at its shop at once). Two queries."""
+    rows = [row for row in doubted_low().select_related("product", "retailer").order_by("-sanity_at", "-pk")
+            if why_sure(row)]
+    if not rows:
+        return []
+    peers = {}
+    others = (Listing.objects.buyable()
+              .filter(product_id__in={row.product_id for row in rows}, sanity=Listing.Sanity.OK, delivery_known=True)
+              .exclude(retailer__source_type__in=MARKETPLACES).order_by()
+              .values_list("product_id", "retailer_id", "delivered_price"))
+    for product_id, retailer_id, delivered in others:
+        peers.setdefault(product_id, []).append((retailer_id, delivered))
+    at_shop = {}
+    for row in rows:
+        at_shop[row.retailer_id] = at_shop.get(row.retailer_id, 0) + 1
+    for row in rows:
+        row.sure = why_sure(row)
+        prices = [price for retailer_id, price in peers.get(row.product_id, ()) if retailer_id != row.retailer_id]
+        row.others = Decimal(median(prices)).quantize(Decimal("0.01")) if prices else None
+        row.others_count = len(prices)
+        # Like against like: the other shops' delivered prices against this one's, else its own item prices.
+        now, row.usual = (row.shown_price, row.others) if row.others else (row.price, row.last_ok_price)
+        row.under = int((1 - now / row.usual) * 100) if row.usual and row.usual > 0 else None
+        row.sale = at_shop[row.retailer_id] >= SALE_ROWS
+    return rows[:limit] if limit else rows
+
+
+def line(row):
+    """One mistake in words, for the email: the product, the price and shop, what it is measured against, links."""
+    parts = [f"{row.product.name}: £{row.shown_price} at {row.retailer.name}"]
+    if row.others:
+        parts.append(f"other shops about £{row.others}")
+    if row.last_ok_price:
+        parts.append(f"was £{row.last_ok_price} at this shop")
+    if row.under is not None:
+        parts.append(f"{row.under}% under")
+    return f"{', '.join(parts)}.\n{row.url}\n{notify.link_for(row.product.get_absolute_url())}"
+
+
+def tell(now=None, opener=None):
+    """Tell the owner of the possible pricing mistakes not told about yet: one notice for all that are new, at most
+    MOST_A_DAY in 24 hours. Returns how many it told of (0 when there is none new, the day's notices are spent, the
+    reader's notices are switched off or nothing can be sent: they are then told of at the next notice). What was told is remembered by listing and
+    price, and forgotten once the listing is no longer on the list."""
+    now = now or timezone.now()
+    rows = found(limit=None)
+    with transaction.atomic():
+        state = WorkerState.load()
+        notices = dict(state.notices or {})
+        kept = notices.get(KEY) if isinstance(notices.get(KEY), dict) else {}
+        told = {key: price for key, price in (kept.get("told") or {}).items()
+                if key in {str(row.pk) for row in rows}}
+        sent = []
+        for when in kept.get("sent") or []:
+            try:
+                if now - datetime.fromisoformat(when) < notify.ONCE_EVERY:
+                    sent.append(when)
+            except (TypeError, ValueError):
+                continue
+        new = [row for row in rows if told.get(str(row.pk)) != str(row.price)]
+        can = (bool(new) and len(sent) < MOST_A_DAY and settings.RIPRAPTOR_CRAWL_PUSHES
+               and (notify.can_push() or notify.can_email()))
+        if can:
+            told.update({str(row.pk): str(row.price) for row in new})
+            sent.append(now.isoformat())
+        # Written only when it changes: a reader with nothing to tell leaves the row as it was.
+        if (sent, told) != (kept.get("sent") or [], kept.get("told") or {}):
+            notices[KEY] = {"sent": sent, "told": told}
+            WorkerState.objects.filter(pk=state.pk).update(notices=notices)
+    if not can:
+        return 0
+    title = SUBJECT if len(new) == 1 else f"{len(new)} possible pricing mistakes"
+    detail = ("A UK shop's price is far below the other shops or its own last price, on what is very likely the right "
+              "product. It may be a mistake, or a real clearance. Shops often cancel orders at a mistaken price.\n\n"
+              + "\n\n".join(line(row) for row in new[:ROWS]))
+    notify.owner(title, title, PATH, detail, now=now, once_a_day=False, link_label="Open Things to check",
+                 tags="moneybag", opener=opener)
+    logger.info("Told the owner of %d possible pricing mistake%s", len(new), "" if len(new) == 1 else "s")
+    return len(new)

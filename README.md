@@ -1507,6 +1507,37 @@ found at another shop with "Yes, link it" and "No, not this" (see
 "Stockist finder" below), the ones visitors want most first, and the shops
 whose delivery charge is not known with a link to fill it in.
 
+**Possible pricing mistakes** leads the page (`catalogue/mistakes.py`; the
+owner, 4 Dec 2026: "find a product that is probably so accidentally
+discounted that it was a mistake"). It picks out of the doubtful and excluded
+prices the ones that look like a shop's own slip and not a wrong match:
+
+- a UK shop the site reads (never eBay or Amazon), in stock or on pre-order,
+  on a product that is on the site;
+- doubted or kept out for being too low;
+- the right product for sure: the shop gives our barcode for it, or the same
+  link had a good price before and is now at most 70% of it
+  (`mistakes.DROP`). A link that was always this cheap is a wrong match and
+  is left to the other lists.
+
+Each row gives the price and shop (the link opens the shop's page), how far
+under it is, what the other shops charge delivered (their median, and how
+many), what this shop charged before, why it is taken as the right product
+and when it was seen. Five or more at one shop at once are marked as more
+likely a sale. It can only say probably: a real clearance looks the same,
+and shops often cancel orders placed at a mistaken price. None of them
+counts on the site until you tap **This price is right**; **Hide this one**
+takes the listing off. The row also leaves when the shop puts the price
+right. The list reads only what the site already holds, in two queries.
+
+The reader looks every 10 minutes and tells you of the ones it has not told
+you about at that price: one notice for all that are new, at most 4 in any
+24 hours, through the same phone app and email address as crawl problems.
+The push says only "Possible pricing mistake" (or how many) and links to the
+list; the email names each with its prices, the shop's link and our page.
+Never while Pause all is on, and `RIPRAPTOR_CRAWL_PUSHES=0` turns it off
+with the reader's other notices.
+
 Only rows that change what a visitor sees are listed. A doubtful price is
 listed only while it is the product's cheapest buyable price: one that is
 dearer than another shop, or out of stock, never shows as the cheapest and
@@ -3804,6 +3835,9 @@ at most once a day, noted on the background reader row. The push is only a
 title and a link to Crawl health or Things to check; the email names the
 shops and their errors. `RIPRAPTOR_CRAWL_PUSHES=0` in `.env` turns them
 off. Insights also lists "N doubtful prices waiting" while any wait.
+"Possible pricing mistake" goes the same way but up to 4 times a day, since
+a shop puts one right within hours (see "Possible pricing mistakes" under
+Things to check).
 
 What cron still does: if the reader stops or never starts, the hourly
 `import_prices --due --if-worker-dead 30` and the ten-minute
@@ -4398,7 +4432,7 @@ index.
 | `RIPRAPTOR_CLAUDE_KEY_FILE`    | `claude-key` beside the database | Where a key saved from the page is kept, readable only by the site's user. Never in the database or its backups: save the key again after restoring onto a new server. |
 | `RIPRAPTOR_CLAUDE_MAX_MONTHLY_USD` | `100` | The highest monthly limit the page accepts, in US dollars. |
 | `RIPRAPTOR_CLAUDE_PAGES`       | on      | Before Claude is asked about a row, read the shop page(s) it is about for evidence (see "The shop's own page"). `0` sends only what the site holds. |
-| `RIPRAPTOR_CRAWL_PUSHES`       | on      | Tell you about crawl problems by push and email: the background reader stopped, a shop has failed every read for a day, or more than 10 doubtful prices are waiting as the cheapest price of their product. Each at most once a day. `RIPRAPTOR_CRAWL_PUSHES=0` turns them off; new messages are still sent. |
+| `RIPRAPTOR_CRAWL_PUSHES`       | on      | Tell you about crawl problems by push and email: the background reader stopped, a shop has failed every read for a day, or more than 10 doubtful prices are waiting as the cheapest price of their product. Each at most once a day. Also a possible pricing mistake at a shop, at most 4 times a day. `RIPRAPTOR_CRAWL_PUSHES=0` turns them off; new messages are still sent. |
 | `RIPRAPTOR_ADSENSE_CLIENT`     |         | Google AdSense publisher id (`ca-pub-...`). Empty means no adverts and no Google script. Pages marked noindex never carry it. |
 | `RIPRAPTOR_TWO_STEP`           | on on the server; off with `DJANGO_DEBUG` on | Admin and the dashboard take an authenticator app's code as well as the password (see "Admin sign-in security"). `0` switches it off. |
 | `RIPRAPTOR_GOOGLE_VERIFICATION` |       | The content of Google Search Console's HTML tag. Empty means no tag. |

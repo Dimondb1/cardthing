@@ -82,7 +82,8 @@ from django.db import OperationalError, connections
 from django.db.models import Q
 from django.utils import timezone
 
-from . import checks, crawl, crawl_gate, finder, heat, importers, notify, probe, releases, response_times, server_health, worklog
+from . import (checks, crawl, crawl_gate, finder, heat, importers, mistakes, notify, probe, releases, response_times,
+               server_health, worklog)
 from .models import CrawlerSettings, ImportRun, Listing, ReadPriority, Retailer, WorkerState
 
 logger = logging.getLogger(__name__)
@@ -921,6 +922,12 @@ class Worker:
         doubtful = checks.doubtful_count()
         if doubtful > DOUBTFUL_PILE:
             notify.prices_to_check(doubtful, now=now)
+        # A shop's price that looks like a mistake (catalogue/mistakes.py): looked for every few minutes, since a
+        # shop puts one right within hours.
+        last = getattr(self, "last_mistakes", None)
+        if last is None or now - last >= mistakes.LOOK_EVERY:
+            self.last_mistakes = now
+            mistakes.tell(now)
 
     # Dispatch ---------------------------------------------------------------------------------
 

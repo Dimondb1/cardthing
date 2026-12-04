@@ -138,6 +138,23 @@
     </details>{% else %}<p class="none">Nothing yet.</p>{% endif %}
   </section>
 
+  <section id="pricing-mistakes">
+    <h2>Possible pricing mistakes ({{ mistakes|length }})</h2>
+    <p class="note">A UK shop's price far below the other shops or its own last price, on what is very likely the right product: the shop gives our barcode, or the same link sold at a normal price before. It may be a mistake or a real clearance, and shops often cancel orders at a mistaken price. None of these counts on the site until you tap This price is right. Each is also listed further down, under Doubtful prices or Excluded automatically.</p>
+    {% if mistakes %}<ul>
+      {% for listing in mistakes %}
+      <li class="item"><b><a href="{{ listing.product.get_absolute_url }}" target="_blank" rel="noopener">{{ listing.product.name }}</a></b>
+        <a href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">£{{ listing.shown_price }} at {{ listing.retailer.name }}</a>{% if listing.under is not None %}, {{ listing.under }}% under{% endif %}{% if listing.availability == "preorder" %}, a pre-order{% endif %}.
+        <span class="why">{% if listing.others %}Other shops: about £{{ listing.others }} ({{ listing.others_count }} shop{{ listing.others_count|pluralize }}). {% endif %}{% if listing.last_ok_price %}Was £{{ listing.last_ok_price }} at this shop. {% endif %}{% if listing.sure == "barcode" %}The shop gives our barcode for it. {% else %}The same link sold at that price before. {% endif %}{% if listing.sanity_at %}Seen {{ listing.sanity_at|timesince }} ago. {% endif %}{% if listing.sale %}Several at this shop at once: more likely a sale than a mistake.{% endif %}</span>
+        <div class="row">
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="trust"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="This price is right"></form>
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="hide"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="Hide this one"></form>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>{% else %}<p class="none">None now.</p>{% endif %}
+  </section>
+
   <section id="new-pages">
     <h2>New pages to check ({{ new_pages|length }})</h2>
     <p class="note">New pages Claude could not settle. Each is off the site until you choose. Open the shop's page and look at its photo: if it is one sealed product, put it on the site; if it is single cards, a used item or anything else, keep it off.</p>

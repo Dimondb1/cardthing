@@ -5080,7 +5080,7 @@ def checks_page(request):
     from django.contrib import messages
     from django.db import transaction
 
-    from catalogue import autopilot, checks, judge, new_pages, not_products
+    from catalogue import autopilot, checks, judge, mistakes, new_pages, not_products
     from catalogue.management.commands.merge_duplicates import merge_with_undo
     from catalogue.models import CheckAnswer
     from catalogue.signals import clear_list_caches
@@ -5223,6 +5223,8 @@ def checks_page(request):
                                    release_rows),
         "new_pages": new_pages.for_owner(),
         "not_products": not_products.for_owner(),
+        # Shop prices that look like a mistake on the right product (catalogue/mistakes.py), the newest first.
+        "mistakes": mistakes.found(),
         "releases": release_rows, "disagreements": checks.release_disagreements(now),
         "stale_sources": checks.stale_release_sources(now),
     }

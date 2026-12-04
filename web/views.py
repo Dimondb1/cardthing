@@ -136,6 +136,8 @@ class FilterForm(forms.Form):
 
 
 FILTER_MAKERS = 12   # makers offered on the Sports list, the most products first
+# ?type=all: every type, chosen on a search whose words name one, so the type is not read from the words again.
+ANY_TYPE = "all"
 
 
 def sports_filter(request, game, chosen=None, base=""):
@@ -341,12 +343,22 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     if spoken is not None and spoken.language and not request.GET.get("lang"):
         data = request.GET.copy()
         data["lang"] = spoken.language
-    form = FilterForm(
-        data or None, fixed_game=fixed_game, has_query=has_query, type_options=types_for(chosen_game, scope),
-        default_sort=default_sort or ("card" if request.GET.get("rip") else None) or (spoken.sort if spoken else None)
-        or ("price" if (spoken is not None and spoken.max_price) or request.GET.get("max") else None),
-    )
-    form.is_valid()
+    if request.GET.get("type") == ANY_TYPE:
+        # Every type, chosen on a search whose words name one (below): no type to the form.
+        data = data.copy()
+        data["type"] = ""
+    type_options = types_for(chosen_game, scope)
+
+    def filter_form(data):
+        made = FilterForm(
+            data or None, fixed_game=fixed_game, has_query=has_query, type_options=type_options,
+            default_sort=default_sort or ("card" if request.GET.get("rip") else None) or (spoken.sort if spoken else None)
+            or ("price" if (spoken is not None and spoken.max_price) or request.GET.get("max") else None),
+        )
+        made.is_valid()
+        return made
+
+    form = filter_form(data)
 
     query = (form.value("q") or "").strip()
     words = spoken.words if spoken else query
@@ -392,6 +404,24 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         products = products.filter(game=game)
     pool = products   # a search's results before the filters below, for its quick filters
     product_type = form.value("type")
+    # A type the words name ("delta reign booster box") is the type filter, as a language they name is the language
+    # filter: the search already read it for the trail above the heading (search_path) and still listed every product
+    # with those words, a bundle built round the box first (the owner, 4 Dec 2026: "if it knows that it's matched
+    # Booster Box ... should it just filter to Booster Box there?"). Only while a product of that type matches, so
+    # it never empties a list, and never over a choice made: a type chosen, or All (?type=all), which every link that
+    # clears the type on such a search carries (``any_type``) so the list does not snap back.
+    named_type = ""
+    if is_search and words:
+        named = understand(searched_for or words)["type"]
+        if named and pool.filter(product_type=named).exists():
+            named_type = named
+    any_type = ANY_TYPE if named_type else ""
+    read_type = bool(named_type) and "type" not in request.GET
+    if read_type:
+        product_type = named_type
+        data = data.copy()
+        data["type"] = named_type
+        form = filter_form(data)   # the Type menu shows it chosen
     if product_type:
         products = products.filter(product_type=product_type)
     sport, maker, sold = form.value("sport"), form.value("maker"), form.value("sold")
@@ -510,9 +540,9 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
             "sort": sort if sort not in (form.default_sort, "soonest", "best") else ""}
     kept = {name: value for name, value in kept.items() if value}
     # Clear filters keeps the search words, and the tab only when the address named it.
-    clear = {key: value for key, value in (("q", query), ("tab", asked)) if value}
+    clear = {key: value for key, value in (("q", query), ("tab", asked), ("type", any_type)) if value}
     stock_tabs = stock_tab_links(request, tab_counts, opening) if tabs else []
-    quick = quick_filters(request, pool, form, game) if query and not tabs else []
+    quick = quick_filters(request, pool, form, game, any_type=any_type) if query and not tabs else []
     # Only the tabs with something in them, and the one in view; one list left needs no tab row.
     shown_tabs = [item for item in stock_tabs if item["count"] or item["key"] == tab]
     context = {
@@ -545,6 +575,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
             text(request, "browse.understood.over", price=gbp_text(max_price)) if over_limit else
             text(request, "browse.understood.under", price=gbp_text(max_price)) if max_price is not None else "",
             text(request, "browse.understood.in_stock") if spoken is not None and spoken.in_stock else "",
+            text(request, "browse.understood.type", type=type_heading(named_type)) if read_type else "",
         ) if line],
         "exact_url": "?" + urlencode({**{key: value for key, value in request.GET.items() if key != "page"},
                                       "exact": "1"}) if searched_for else "",
@@ -590,7 +621,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         context["numbers"] = compact.numbers()
         # The types as small tiles above the rows, then the switches: Best for ripping on every list, In stock where
         # the stock tabs do not do that job.
-        context["compact_tiles"] = compact.list_tiles(request, fixed_game or game, product_type)
+        context["compact_tiles"] = compact.list_tiles(request, fixed_game or game, product_type, any_type=any_type)
         if gift is not None and (gift.types or gift.by_name):
             # A gift list of some types offers those types alone, so no tile leads to an empty list; one kept by
             # its names, or to one type, has no row of types.
@@ -616,7 +647,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # What the switches' form carries on: every other choice in force.
         context["compact_keep"] = [
             ("q", query), ("game", game.slug if game is not None and fixed_game is None else ""),
-            ("type", product_type), ("sort", request.GET.get("sort", "")), ("price", band),
+            ("type", product_type or (any_type if request.GET.get("type") == ANY_TYPE else "")),
+            ("sort", request.GET.get("sort", "")), ("price", band),
             ("lang", form.value("lang") or ""), ("compared", "on" if form.value("compared") else ""),
             ("set", request.GET.get("set", "")), ("tab", asked), ("sport", sport or ""),
             ("maker", maker or ""), ("sold", sold or ""), (gifts.PARAM, gift.key if gift is not None else ""),
@@ -638,7 +670,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
 QUICK_TYPES = 3   # product types a search's quick filters offer: the commonest in its results
 
 
-def quick_filters(request, pool, form, chosen_game=None):
+def quick_filters(request, pool, form, chosen_game=None, any_type=""):
     """The quick filters above a search's results: English, In stock and the commonest product types, each a
     plain link that turns its filter on or, when on, off, keeping the search and the rest of the choices. Only
     choices that change the list: English while the results hold other languages too, In stock while some are
@@ -683,8 +715,10 @@ def quick_filters(request, pool, form, chosen_game=None):
     for code in shown:
         words = plural_words(game_slug, [code])
         label = words[0] if words else type_label(game_slug, code)
+        # Unchoosing the type on a search whose words name one says every type (any_type), or it would be read from
+        # the words again.
         chips.append({"label": label[:1].upper() + label[1:], "active": kind == code,
-                      "url": link("type", "" if kind == code else code)})
+                      "url": link("type", any_type if kind == code else code)})
     return chips
 
 

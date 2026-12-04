@@ -117,7 +117,8 @@ class SpokenTests(TestCase):
         self.assertIn("Mega Evolution Delta Reign Booster Pack", html)
         self.assertNotIn("Mega Evolution Delta Reign Booster Box", html)   # a box is not a pack
         self.assertIn('<h1 class="browse-head__title">Results for ‘delta booster packs’</h1>', html)
-        self.assertIn('<p class="browse-head__fix">Cheapest first.</p>', html)
+        # The order said, and the type the words name, now the type filter (web/tests_search_type.py).
+        self.assertIn('<p class="browse-head__fix">Cheapest first. Booster packs only.</p>', html)
         self.assertIn('<option value="price" selected>', html)
 
     def test_plurals_match_the_singular_product(self):
@@ -227,7 +228,8 @@ class LanguageWordTests(TestCase):
         html = self.page("black bolt booster box")
         for name in ("Black Bolt Booster Box (BLK)", "Black Bolt Japanese Booster Box"):
             self.assertIn(name, html)
-        self.assertNotIn("only.</p>", html)
+        # No language is read from these words: only the type they name is said.
+        self.assertIn('<p class="browse-head__fix">Booster boxes only.</p>', html)
 
     def test_as_you_type_too(self):
         found = self.client.get(reverse("web:search_api"), {"q": "korean black bolt"}).json()

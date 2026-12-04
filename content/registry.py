@@ -1198,6 +1198,10 @@ ENTRIES = [
           "Under the results heading when Rip or the search box read a language from what was said or typed (cheap "
           "Korean booster boxes, Korean black bolt), so the shopper sees it understood. {language} is the filter's own name: Korean, Japanese, Chinese, "
           "English or Other languages.", placeholders=("language",)),
+    Entry("browse.understood.type", T, "Search: a product type was named", "{type} only.",
+          "Under the results heading when the search box read a product type from the words (delta reign booster "
+          "box), so the shopper sees why the list is narrowed. The All tile shows everything again. {type} is the "
+          "type's own heading: Booster boxes, ETBs.", placeholders=("type",)),
     Entry("browse.understood.in_stock", T, "Search: in stock was said", "In stock only.",
           "Under the results heading when the search said in stock."),
     Entry("browse.rip.asked", T, "Search: what was asked of Rip", "Rip found these for ‘{asked}’.",

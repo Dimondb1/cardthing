@@ -9147,6 +9147,22 @@ has a `browse` part as well as the named products (`rip_list.BROWSE`):
   languages named pick none, and "Japan" alone is not read (shops write it
   in names that are not about the language). Search as you type keeps to
   the language too.
+- A product type the words name is the type filter too (the owner, 4 Dec
+  2026, of "Delta reign booster box", which listed six products, a bundle
+  built round the box first: "if it knows that it's matched Booster Box ...
+  should it just filter to Booster Box there?"). The search already read the
+  type for the trail above the heading (`search.understand`); the list now
+  opens with that type chosen and says "Booster boxes only."
+  (`browse.understood.type`). Only while a product of that type matches the
+  words, so it never empties a list, and never over a choice made: a type
+  chosen by hand, or All. On such a search every link that clears the type
+  (the All tile, the chosen tile, the quick filter, Clear filters) says
+  `?type=all` (`views.ANY_TYPE`), and the switches carry it on, so the list
+  does not snap back to the type read from the words. The chosen tile is
+  brought into view when it sits past the edge of a phone (feed.js). "bb" is
+  not read as a type: it is said of booster boxes and of booster bundles.
+  The risk taken: a product filed under the wrong type is not in the
+  narrowed list, though All still shows it.
 - Opening or ripping ("packs to rip", "best for opening") turns Best for
   ripping on (`rip=on`; the owner, 15 Nov 2026): only products to open,
   the cheapest a card first unless another order was asked for ("cheapest

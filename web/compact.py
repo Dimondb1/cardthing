@@ -286,11 +286,12 @@ def short_name(product):
     return name
 
 
-def type_tiles(request, rows, chosen, all_label, base=""):
+def type_tiles(request, rows, chosen, all_label, base="", any_type=""):
     """The product types above a list as the feed's small tiles (feed.Tile): All first, then each type in ``rows``
     ([(type, product pk, count)], feed.tile_picks' or feed.set_tile_rows') pictured by that product, each a link to
     this page with the type chosen (the chosen one, marked, leads back to All), keeping the other choices. One query
-    for the products."""
+    for the products. ``any_type``: what All's address says for the type, on a search whose words name one
+    (views._browse), so All is every type and not the one read from the words again."""
     rows = [row for row in rows if row[0] in feed.TYPE_LABELS][:feed.TILES_SHOWN]
     products = Product.objects.active().in_bulk([pk for _kind, pk, _n in rows]) if rows else {}
 
@@ -298,8 +299,8 @@ def type_tiles(request, rows, chosen, all_label, base=""):
         params = request.GET.copy()
         for name in ("page", "pane", "tab", "type"):
             params.pop(name, None)
-        if kind:
-            params["type"] = kind
+        if kind or any_type:
+            params["type"] = kind or any_type
         return "?" + params.urlencode() if params else (base or request.path)
 
     tiles = [feed.Tile(feed.ALL, all_label, None, link(""), not chosen)]
@@ -318,11 +319,12 @@ def in_game_order(game, rows):
     return sorted(rows, key=lambda row: order.index(row[0]) if row[0] in order else len(order))
 
 
-def list_tiles(request, game, chosen):
+def list_tiles(request, game, chosen, any_type=""):
     """type_tiles for a list page (views._browse): the types of ``game``, or of every game."""
     picks = feed.tile_picks()
     rows = picks["games"].get(game.pk, []) if game is not None else picks["all"]
-    return type_tiles(request, rows, chosen, copy.get("compact.types.all", store=copy.for_request(request)))
+    return type_tiles(request, rows, chosen, copy.get("compact.types.all", store=copy.for_request(request)),
+                      any_type=any_type)
 
 
 def in_stock_asked(request):

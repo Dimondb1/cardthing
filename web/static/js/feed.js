@@ -32,8 +32,24 @@
     });
   };
   arrows(document);
+
+  // The row of types never opens with the chosen type out of view. A search whose words name a type ("delta reign
+  // booster box") opens with it chosen, and its tile may sit past the edge of a phone. A tile tapped is in view
+  // already, so the row is left where the shopper had it.
+  var chosenType = function (scope) {
+    Array.prototype.forEach.call(scope.querySelectorAll(".feed__tiles"), function (row) {
+      var link = row.querySelector(".feed-tile__link[aria-current]");
+      if (!link || row.scrollWidth <= row.clientWidth) return;
+      var edge = row.getBoundingClientRect();
+      var tile = link.getBoundingClientRect();
+      if (tile.left < edge.left || tile.right > edge.right) {
+        row.scrollLeft += (tile.left + tile.width / 2) - (edge.left + edge.width / 2);
+      }
+    });
+  };
+  chosenType(document);
   document.addEventListener("ripraptor:content", function (event) {
-    if (event.detail && event.detail.querySelectorAll) arrows(event.detail);
+    if (event.detail && event.detail.querySelectorAll) { arrows(event.detail); chosenType(event.detail); }
   });
 
   // A type tile or a set chip tapped: while browse.js fetches the list, the tile takes its ring (a chip its own,

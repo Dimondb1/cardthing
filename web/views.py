@@ -35,7 +35,7 @@ from catalogue.models import (
     Retailer, StockAlert, amazon_shown_cutoff, stale_cutoff,
 )
 from catalogue.models import fresh as fresh_listing
-from catalogue.search import apply_search, nearest, read_query, suggest_sets, understand
+from catalogue.search import apply_search, nearest, read_query, suggest_sets, suggestions, understand
 from catalogue.sports import FORMATS, SPORT_KINDS
 from catalogue.types import DEFAULT as DEFAULT_TYPES, GAME_TYPES, plural_words, type_choices, type_label
 from content import service as copy
@@ -604,6 +604,13 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # The gift list in force, which the page's forms carry on (a hidden field each).
         "gift_list": gift,
     }
+    if query and paginator.count == 0:
+        # A search that found nothing never ends there: the closest searches that do find something, each with how
+        # many products it finds (near_searches). The owner, 4 Dec 2026: "I don't want it to come up with nothing. I
+        # want it to match that to something and make a suggestion". On the No luck card, and where a game or a filter
+        # is what emptied the list ("egg" from the box on Pokemon's page, which keeps the game). No script, no Rip.
+        context["meant_label"], context["did_you_mean"] = near_searches(
+            request, searched_for or words or query, narrowed=filters_active or not is_search)
     if context["no_matches"]:
         # A search that found nothing still leads somewhere: the products people are opening this week, with their
         # delivered prices (the Deals page's Trending, from the cache the home page's lists share).
@@ -3606,6 +3613,34 @@ def search_help(request):
     response["Cache-Control"] = "no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response
+
+
+def near_searches(request, words, narrowed):
+    """What a search that found nothing offers instead, as (label, links): each link a search of the whole site that
+    does find something, with how many products it will show.
+
+    ``narrowed``: a game, a filter or the page itself (a game's or a set's) held the search to part of the site. Then
+    the same words across the whole site come first, on their own where they find anything: "egg" typed on Pokemon's
+    page finds nothing there and thirteen products elsewhere. Otherwise, and where the whole site has nothing for
+    the words either, the closest searches that do (catalogue.search.suggestions). One count where the words are on
+    the site, at most SUGGEST_TRIES more where they are not, and only ever on a search that found nothing."""
+    store = copy.for_request(request)
+    everything = Product.objects.for_lists()
+
+    def link(near, count):
+        # The number the search will show: words that name a type it holds open on that type alone (_browse).
+        named = understand(near)["type"]
+        if named:
+            count = apply_search(everything, near)[0].filter(product_type=named).count() or count
+        return {"words": near, "url": f"{reverse('web:search')}?{urlencode({'q': near})}",
+                "count": copy.get("browse.count." + ("one" if count == 1 else "other"), store, count=count)}
+
+    if narrowed:
+        count = apply_search(everything, words)[0].count()
+        if count:
+            return copy.get("browse.no_results.wider", store), [link(" ".join(words.split()), count)]
+    return (copy.get("browse.no_results.meant", store),
+            [link(near, count) for near, count in suggestions(words, everything)])
 
 
 def plain_finds(words, game=""):

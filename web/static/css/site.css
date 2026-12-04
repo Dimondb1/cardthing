@@ -1457,6 +1457,8 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .page-head + .empty, .page-head + [data-watchlist] > .empty { padding-top: 0; }   /* under a title, the title's own gap is enough */
 .empty__title { font-size: var(--text-xl); margin-bottom: var(--space-3); overflow-wrap: anywhere; }
 .empty p { color: var(--color-ink-muted); }
+/* The searches offered where a game or a filter emptied a search (did_you_mean.html): from the left, as the title is. */
+.empty .game-links { justify-content: flex-start; margin: 0 0 var(--space-3); }
 /* Empty states: the raptor looked and found nothing. Ink, above the heading, the same on every page. Where something
    went wrong (no results, page not found) an orange question mark stands beside it; where nothing is wrong (empty
    watchlist, end of the deck) the head is on its own. Added as an element, so the mid-page filtered-out state is untouched. */

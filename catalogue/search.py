@@ -525,6 +525,57 @@ def relaxed(query, queryset):
     return ""
 
 
+SUGGESTIONS = 3            # searches offered under Did you mean, the closest first
+SUGGEST_TRIES = 14         # searches tried to find them, each one count: only ever on a search that found nothing
+SUGGEST_GUESSES = 2        # spellings tried for each word
+
+
+def suggestions(query, queryset, limit=SUGGESTIONS):
+    """[(words, how many products they find)] for a search that found nothing even after nearest: the closest
+    searches that do find something, the closest first, so the page can say Did you mean and never end on nothing
+    (the owner, 4 Dec 2026: "I don't want it to come up with nothing. I want it to match that to something and make a
+    suggestion"). [] when nothing near finds anything.
+
+    First one word respelt, a word of some product included (corrected only swaps a word no product has, so "one
+    peace" kept its "peace"): when a respelling finds something, only respellings are offered, since they keep
+    every word asked for. Otherwise one word left out, then each naming word on its own, the searches that keep
+    most words first and, among those, the ones that find fewest products: the most particular. Unlike nearest, a
+    naming word may be left out, because these are offered and never shown as the answer. At most SUGGEST_TRIES
+    counts, a few hundredths of a second, and only ever on a search that found nothing."""
+    terms = terms_for(query)
+    if not terms:
+        return []
+    words, alike = vocabulary()
+    generic = GENERIC_WORDS | EDITION_WORDS
+    seen = {" ".join(terms)}
+
+    def finding(candidates):
+        found = []
+        for candidate in candidates:
+            text = " ".join(candidate)
+            if text in seen or len(seen) > SUGGEST_TRIES:
+                continue
+            seen.add(text)
+            count = apply_search(queryset, text)[0].count()
+            if count:
+                found.append((text, count))
+        return found
+
+    respelt = finding(terms[:n] + [guess] + terms[n + 1:] for n, term in enumerate(terms)
+                      if len(term) >= FIX_MIN_LETTERS and singular(term) not in generic
+                      for guess in guesses(term, words, alike)[:SUGGEST_GUESSES])
+    if respelt:
+        return respelt[:limit]
+    fewer = []
+    if len(terms) > 1:
+        # The kind of product is left out before a name, later words before earlier ones.
+        order = sorted(range(len(terms)), key=lambda n: (singular(terms[n]) not in generic, -n))
+        fewer += [terms[:n] + terms[n + 1:] for n in order]
+    if len(terms) > 2:
+        fewer += [[term] for term in terms if len(term) >= 3 and singular(term) not in generic]
+    return sorted(finding(fewer), key=lambda item: (-len(item[0].split()), item[1]))[:limit]
+
+
 def nearest(query, queryset):
     """The nearest search that finds something when ``query`` finds nothing (the owner, 14 Nov 2026: "Never end on
     No luck when there's an obvious near match"): the words it most likely meant (corrected), then those with the

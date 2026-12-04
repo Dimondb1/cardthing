@@ -2942,6 +2942,37 @@ name). The search page and results as you type both read it this way:
   results for", so "rain of jafar booster box english sealed" is Reign of
   Jafar's box, not No luck.
 
+**A search never ends on nothing** (`catalogue/search.py` `suggestions`,
+`web/views.py` `near_searches`; the owner, 4 Dec 2026: "I don't want it to
+come up with nothing. I want it to match that to something and make a
+suggestion"). Where a search with words still lists no product, the page
+offers searches that do find something, each a link with how many products
+it shows, on the page at once with no script and before Rip:
+
+- **Across the whole site.** The search box at the foot of a game's page
+  keeps that game (`feed_dock.html`), so "egg" typed on Pokemon's page found
+  nothing there and ended on "Nothing matches these filters", though the
+  whole site has products for it. Where a game, a filter or the page itself
+  held the search to part of the site and the same words find products
+  elsewhere, that one link is offered: "Across the whole site: egg (13
+  products)". One count.
+- **Did you mean.** Where the whole site has nothing for the words either:
+  first a word respelt as a product's word, including a real word that was
+  the wrong one ("dawn peace booster" is "dawn piece booster"); else a word
+  left out, the kind of product before a name, then single words, the most
+  particular first. Up to three (`SUGGESTIONS`), found with at most 14
+  counts (`SUGGEST_TRIES`), and only ever on a search that found nothing.
+
+The number beside a link is the number its search shows: words that name a
+type open on that type alone, so the link counts that type. It shows on the
+No luck card and under "Nothing matches these filters" on a list
+(`includes/did_you_mean.html`). A list with filters and no words offers
+nothing, as there are no words to match. Wording is
+`browse.no_results.meant` and `browse.no_results.wider`. Not done: the box
+on a game's page still searches that game first and offers the link, rather
+than jumping to the whole site's results unasked. Tests are
+`web/tests_did_you_mean.py`.
+
 **Quick filters** above the results: English, In stock and the three
 commonest product types in the game's own words (Booster bundles, ETBs),
 each a plain link that turns its filter on or off, keeping the search and

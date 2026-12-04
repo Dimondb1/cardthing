@@ -1298,6 +1298,12 @@ ENTRIES = [
         "Under ‘No luck. Yet.’ when a search finds nothing, and the message in the quick results as you type.",
         placeholders=("query",),
     ),
+    Entry("browse.no_results.meant", T, "No results: did you mean", "Did you mean",
+          "Where a search found nothing, before the closest searches that do find something, each a link with how "
+          "many products it shows. Shown at once, with no script, whenever a search near the words finds anything."),
+    Entry("browse.no_results.wider", T, "No results here: the whole site", "Across the whole site",
+          "Where a search found nothing in one game or with the filters chosen, but the same words find products "
+          "elsewhere: before a link to them, with how many products it shows."),
     Entry("browse.no_results.raptor", T, "No results: the raptor's line", "Not a scrap on my shelves by that name.",
           "Beside the raptor head on the no results card, in its own words. Empty hides it.", optional=True),
     Entry(

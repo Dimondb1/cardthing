@@ -127,7 +127,7 @@ def warm(path):
     request = RequestFactory(HTTP_HOST=host).get(path, secure=scheme == "https")
     request.user = AnonymousUser()
     request.csp_nonce = csp.nonce()
-    request.resolver_match = match = resolve(urlsplit(path).path)
+    request.resolver_match = match = resolve(urlsplit(path).path)   # its query is read by the view (request.GET)
     response = match.func(request, *match.args, **match.kwargs)
     return response.status_code == 200 and response.get(HEADER) != "cached"
 
@@ -147,6 +147,19 @@ def event_paths():
     return [reverse("web:black_friday")] if on() and black_friday.season().showing else []
 
 
+def gift_paths():
+    """The Christmas gift lists the home page's tiles open (web/gifts.py), while the Christmas theme shows: kept warm
+    like a game's page, so a tap on a tile never waits for every product on the site to be sorted. Only the home
+    page's, the lists over every game: a game's own tiles narrow to one game and are kept once a visitor opens one.
+    None while off or out of season."""
+    from . import gifts
+
+    theme = seasons.current()
+    if not on() or theme is None or theme.key != "christmas":
+        return []
+    return [gifts.url(gift) for _tab, listed in seasons.gift_tabs() for gift in listed]
+
+
 def warm_paths(games):
     """Every page kept warm (web.warming)."""
-    return game_paths(games) + event_paths()
+    return game_paths(games) + event_paths() + gift_paths()

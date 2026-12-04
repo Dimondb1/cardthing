@@ -167,9 +167,6 @@ def season_gifts(context):
     day, from the cache and the clock alone. ``label``, ``title`` and ``note`` are wording keys. Each tile opens its
     list (web/gifts.py) of what is in stock, best value first; a game's page (``gift_game`` in the context) has the
     lists with something of its own in stock, each opening that game's list. None at any other time."""
-    from urllib.parse import urlencode
-
-    from django.urls import reverse
     from django.utils.formats import date_format
 
     from web import gifts, seasons
@@ -179,17 +176,11 @@ def season_gifts(context):
         return None
     game = context.get("gift_game")
     post = seasons.last_post()
-    search = reverse("web:search")
-
-    def url(gift):
-        query = ({"game": game.slug} if game is not None else {}) | {gifts.PARAM: gift.key, "in_stock": "on",
-                                                                     "sort": gifts.SORT}
-        return f"{search}?{urlencode(query)}"
-
     return {
         "tabs": [{"key": tab, "label": f"home.gifts.tab.{tab}",
                   "tiles": [{"key": gift.key, "title": f"home.gifts.{gift.word}.title",
-                             "note": f"home.gifts.{gift.word}.note", "art": f"img/gifts/{gift.art}", "url": url(gift)}
+                             "note": f"home.gifts.{gift.word}.note", "art": f"img/gifts/{gift.art}",
+                             "url": gifts.url(gift, game)}
                             for gift in listed]}
                  for tab, listed in seasons.gift_tabs(game)],
         # The day is written here, its words held together so "Fri 18 Dec" is never broken over two lines.

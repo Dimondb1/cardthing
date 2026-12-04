@@ -5400,6 +5400,18 @@ budget section with Christmas gifts in the same position".
   The list page is headed by the tile's name with a line saying what it
   holds, and stays that list while it is sorted, switched or paged. The
   address works all year, so a link someone kept still opens.
+- A gift list is served whole from the page cache like a game's page
+  (`gifts.is_list`, `views.search_gift`), and the reader builds the home
+  page's tiles' lists before anyone taps (`pagecache.gift_paths`, while the
+  Christmas theme shows). The owner, 4 Dec 2026, with a video of a tap on
+  Under £10 that took three and a half seconds to answer: each tap sorted
+  every product on the site best value first for 24 rows, about a second on
+  a fast machine at the live site's size and longer on the server. From the
+  cache it answers in milliseconds; a tap to the list took under half a
+  second in a browser on a copy at live size. Building the twelve takes
+  about seven seconds of the reader's time every ten minutes. A game's own
+  tiles are kept once someone opens one. Words searched, or what Rip heard
+  or was asked, are never kept.
 - A list with nothing in stock has no tile, a tab with no tile is not there,
   and a game with nothing in any list shows no section: the lists, over
   every game and for each, are counted with the switch every five minutes
@@ -5960,13 +5972,23 @@ address. Prices on a list can be that many seconds behind the shops; the
 product page is never cached, and an edit of the owner's (a hard clear of
 the lists, `web.listcache.mark_stale`) forgets every kept page at once.
 `warm_pages` builds each game's own page before anyone asks (the tap from
-the home page) and `--due` builds any whose copy has gone, so the first
+the home page), and at Christmas the gift lists the home page's tiles open,
+and `--due` builds any whose copy has gone, so the first
 visitor never pays either; a page served from the cache says
 `X-RipRaptor-Page: cached`. A page's own links (canonical, share, breadcrumbs) carry the address it was asked
 at, so a page is kept per host and only when asked at one of `DJANGO_ALLOWED_HOSTS` as named, or the host pages
 are warmed for (`pagecache.keepable`): asked at another port, it is built for that visitor alone. The tests run with the cache off
 (`RIPRAPTOR_PAGE_CACHE_SECONDS` is 0 under `manage.py test`) and its own
 tests turn it on.
+
+A button kept for phones without script (each switch's Show results, and
+the filters' Apply: `data-autosubmit-hide`) is never drawn where script runs:
+`theme_head.html` puts `has-js` on the page before its first paint and the
+stylesheet hides them there. site.js hid them only once it had run, and in
+the compact look each switch and its button share the row, so for that
+moment the switches' labels were drawn over the buttons (the owner's video,
+4 Dec 2026: "the switches go funny"). Without script each switch's form is
+one part of the row, its Show results button under it.
 
 In Chrome, a link touched or hovered is rendered in the background before
 it is tapped (speculation rules in `base.html`, `eagerness: moderate`), so

@@ -172,6 +172,24 @@ def get(key):
     return BY_KEY.get(key or "")
 
 
+def url(gift, game=None):
+    """The address a tile opens: the list page with the gift's key, in stock, best value first, and ``game``'s slug
+    on a game's page. The page cache keeps a list under this address (web.pagecache.gift_paths)."""
+    from urllib.parse import urlencode
+
+    from django.urls import reverse
+
+    query = ({"game": game.slug} if game is not None else {}) | {PARAM: gift.key, "in_stock": "on", "sort": SORT}
+    return f"{reverse('web:search')}?{urlencode(query)}"
+
+
+def is_list(request):
+    """Whether this request is for a gift list and nothing personal: a gift named, no words searched, nothing Rip
+    heard or was asked. Such a page is the same for everyone and is served from the page cache like a game's page."""
+    return (request.method == "GET" and get(request.GET.get(PARAM)) is not None
+            and not any(request.GET.get(name, "").strip() for name in ("q", "said", "asked")))
+
+
 def stocked():
     """{game's pk: [the keys of the GIFTS with at least one of its products in stock]}, and under ALL_GAMES the same
     over every game: one query, a game, a price, a type and a name for each product in stock."""

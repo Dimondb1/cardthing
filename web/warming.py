@@ -144,7 +144,7 @@ def warm_pages(fresh=False, only=None, patient=False, progress=None):
         compare.examples(fresh=True)
         took["guide examples"] = time.monotonic() - started
     events = pagecache.event_paths()
-    for path in pagecache.game_paths(games) + events:
+    for path in pagecache.game_paths(games) + events + pagecache.gift_paths():
         if (only is not None and f"page:{path}" not in only) or (not fresh and pagecache.has(path)):
             continue
         started = time.monotonic()

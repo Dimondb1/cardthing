@@ -1403,6 +1403,16 @@ def search_path(query):
 
 @require_GET
 def search(request):
+    """The list page: words searched, a type on its own, or a Christmas gift list. A gift list is the same for
+    everyone, so it is served whole from the page cache like a game's page, and the reader builds the home page's
+    ahead of a tap (web.pagecache.gift_paths). The owner, 4 Dec 2026, with a video of a tap on Under £10 that took
+    three and a half seconds to answer: each tap sorted every product on the site, best value first, for 24 rows."""
+    if gifts.is_list(request):
+        return search_gift(request)
+    return search_page(request)
+
+
+def search_page(request):
     query = request.GET.get("q", "").strip()
     kind = request.GET.get("type", "")
     said = request.GET.get("said", "").strip()[:100]   # what the phone heard, when Rip read it
@@ -1434,6 +1444,10 @@ def search(request):
         },
         base_queryset=Product.objects.for_lists(),
     )
+
+
+# A gift list's page, kept whole by its address (web.pagecache) as a game's page is. Words searched never come here.
+search_gift = cached_page(search_page)
 
 
 def type_heading(kind):

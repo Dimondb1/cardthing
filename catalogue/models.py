@@ -1860,6 +1860,32 @@ class ShopCheck(models.Model):
         return f"{self.retailer.name}: {self.get_label_display()}"
 
 
+class ShopLookup(models.Model):
+    """A look at a shop's own website for a link to its page on a review site (catalogue/shop_lookup.py), asked for
+    with the button on the Shop check page and done by the background reader. Only the shop's own home page is read:
+    the review site is never read by a program. A link found becomes the shop's ShopCheck for the owner to open,
+    read and label; nothing here sets a label or is shown to visitors."""
+
+    class Status(models.TextChoices):
+        WAITING = "waiting", "Waiting to be looked at"
+        FOUND = "found", "Link found"
+        NONE = "none", "No link found"
+        UNREAD = "unread", "Could not be read"
+
+    retailer = models.OneToOneField(Retailer, on_delete=models.CASCADE, related_name="shop_lookup")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.WAITING)
+    link = models.URLField(max_length=300, blank=True, help_text="The review page the shop's own website links to.")
+    note = models.CharField(max_length=200, blank=True)
+    asked_at = models.DateTimeField(default=timezone.now)
+    looked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["retailer__name"]
+
+    def __str__(self):
+        return f"{self.retailer.name}: {self.get_status_display()}"
+
+
 class RemovedShop(models.Model):
     """A shop the owner deleted in Admin, so the shop list in setup_shops (run by every update) does not add it
     back. Adding a shop with the same slug or address again, in Admin or with discover_shops, forgets it."""

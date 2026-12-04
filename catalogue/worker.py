@@ -478,13 +478,18 @@ class InlineExecutor:
 
 
 def check_shops():
-    """The Add shops checks, in their own thread, which closes its database connection when done."""
-    from . import shop_adding
+    """The Add shops checks, then the shops the Shop check page asked to be looked at for a link to their reviews
+    (catalogue/shop_lookup.py), in their own thread, which closes its database connection when done."""
+    from . import shop_adding, shop_lookup
 
     try:
         shop_adding.check_waiting()
     except Exception:  # noqa: BLE001 - the shops wait for the next turn
         logger.exception("Could not check the shops to add")
+    try:
+        shop_lookup.look_waiting()
+    except Exception:  # noqa: BLE001 - the shops wait for the next turn
+        logger.exception("Could not look at the shops to check")
     finally:
         connections.close_all()
 
@@ -1532,16 +1537,18 @@ class Worker:
 
     def keep_shops_checked(self, now):
         """Every SHOPS_EVERY: shops pasted on the Add shops page are checked and the good ones added
-        (catalogue/shop_adding.py), in a thread of their own so a slow shop never holds up the main loop."""
+        (catalogue/shop_adding.py), and shops asked about on the Shop check page are looked at for a link to their
+        reviews (catalogue/shop_lookup.py), in a thread of their own so a slow shop never holds up the main loop."""
         if not self.warm or (self.last_shops is not None and now - self.last_shops < SHOPS_EVERY):
             return
         self.last_shops = now
         if self.shop_thread is not None and self.shop_thread.is_alive():
             return
+        from . import shop_lookup
         from .models import ShopToAdd
 
         try:
-            waiting = ShopToAdd.objects.filter(status=ShopToAdd.Status.WAITING).exists()
+            waiting = ShopToAdd.objects.filter(status=ShopToAdd.Status.WAITING).exists() or shop_lookup.waiting()
         except Exception:  # noqa: BLE001 - looked at again on the next turn
             logger.exception("Could not look for shops to add")
             return

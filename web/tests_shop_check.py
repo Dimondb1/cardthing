@@ -4,6 +4,7 @@ confirm each one in Admin". Nothing is set by a program, and nothing here reache
 
 import json
 import re
+from unittest import mock
 from pathlib import Path
 
 from django.conf import settings
@@ -18,10 +19,11 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from catalogue import shop_check
-from catalogue.models import Retailer, ShopCheck
+from catalogue import shop_check, shop_lookup
+from catalogue.models import Retailer, ShopCheck, ShopLookup
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from catalogue.tests_shop_check import finding
+from catalogue.tests_shop_lookup import site
 
 URL = "/admin/shop-check/"
 
@@ -190,7 +192,7 @@ class PageTests(Base):
         self.load([finding()])
         html = self.page()
         self.assertIn("<li>Not looked up yet: 2</li>", html)
-        self.assertIn("Shops with no finding loaded and no label: Kestrel Cards, Moor Toys.", html)
+        self.assertIn("Not checked yet: Kestrel Cards, Moor Toys.", html)
         self.assertNotIn("eBay", html)
         self.client.post(URL, {"action": "confirm", "shop": ebay.pk, "label": "caution"})
         self.assertEqual(self.trust(ebay), "")
@@ -345,3 +347,91 @@ class ConfirmTests(Base):
         # Never what the search showed of a review site's own scores, nor the complaints he read.
         for words in ("orders never arrived", "from 14 reviews", "Trustpilot"):
             self.assertNotIn(words, after)
+
+
+class LookButtonTests(Base):
+    """The owner, 4 Dec 2026: "a button that says check shops that haven't been checked yet, and then it can go onto
+    each of those shops and check if it can find the Trustpilot review or not. And if it can, then I'll manually
+    accept or not"."""
+
+    PAGES = {"https://harbourgames.example/": '<a href="https://uk.trustpilot.com/review/harbourgames.example">Trustpilot</a>',
+             "https://www.kestrel.example/": "<p>Sealed cards.</p>",
+             "https://moortoys.example/robots.txt": "User-agent: *\nDisallow: /\n"}
+
+    def test_the_button_puts_the_unchecked_shops_in_line_and_reads_nothing_itself(self):
+        html = self.page()
+        self.assertIn('<input type="hidden" name="action" value="look"><p><button type="submit" class="button default">'
+                      "Check shops not checked yet (3)</button>", html)
+        self.assertIn("Trustpilot itself is not read", html)
+        with mock.patch("catalogue.shop_adding.public_get") as reader:
+            response = self.client.post(URL, {"action": "look"})
+            reader.assert_not_called()                     # the page only asks: the reader does the looking
+        self.assertEqual(response["Location"], URL + "#not-looked-up")
+        self.assertEqual(ShopLookup.objects.filter(status=ShopLookup.Status.WAITING).count(), 3)
+        html = self.page()
+        self.assertIn("<strong>Looking at 3 shops now.</strong>", html)
+        self.assertNotIn("Check shops not checked yet", html)   # nothing left to ask for
+        self.assertNotIn('http-equiv="refresh"', html)          # never reloads over a reason he is typing
+
+    def test_what_the_reader_found_is_his_to_accept_or_not(self):
+        self.client.post(URL, {"action": "look"})
+        shop_lookup.look_waiting(get=site(self.PAGES))
+        html = self.page()
+        # A link found: among those waiting, proposed New, with the link to open. No label is set.
+        card = html[html.index('id="shop-%d"' % self.harbour.pk):]
+        card = card[:card.index("</form>")]
+        self.assertIn("Proposed: New, not yet checked", card)
+        self.assertIn('<a href="https://uk.trustpilot.com/review/harbourgames.example" target="_blank" '
+                      'rel="noopener noreferrer nofollow">', card)
+        self.assertIn("Its reviews have not been read", card)
+        self.assertIn('name="reviews_url" value="https://uk.trustpilot.com/review/harbourgames.example"', card)
+        self.assertEqual(self.trust(self.harbour), "")
+        # No link: listed with where its page would be, for him to open himself.
+        self.assertIn("<h3>No Trustpilot link on its home page</h3>", html)
+        self.assertIn('<a href="https://uk.trustpilot.com/review/kestrel.example" target="_blank" '
+                      'rel="noopener noreferrer nofollow">Open where its Trustpilot page would be</a>', html)
+        # Not read: listed with why.
+        self.assertIn("<h3>Could not be read</h3>", html)
+        self.assertIn("Its website asks readers like ours to stay out. Nothing is worked round.", html)
+        self.assertIn("<li>Not looked up yet: 2</li>", html)
+        # A shop with no link can still be given his label there, once he has looked for himself: New unless he says.
+        kestrel = html[html.index('id="shop-%d"' % self.kestrel.pk):]
+        kestrel = kestrel[:kestrel.index("</li>")]
+        self.assertIn("<summary>Label this shop</summary>", kestrel)
+        self.assertIn('<option value="new" selected>New, not yet checked</option>', kestrel)
+        self.assertIn('name="reviews_url" maxlength="300">', kestrel)     # never filled in with a guess
+        self.client.post(URL, {"action": "confirm", "shop": self.kestrel.pk, "label": "checked",
+                               "note": "Mostly positive public reviews.", "reviews_url": ""})
+        self.assertEqual(self.trust(self.kestrel), "checked")
+        # He accepts the one found, after reading it.
+        self.client.post(URL, {"action": "confirm", "shop": self.harbour.pk, "label": "checked",
+                               "note": "Mostly positive public reviews.",
+                               "reviews_url": "https://uk.trustpilot.com/review/harbourgames.example"})
+        self.assertEqual(self.trust(self.harbour), "checked")
+
+    def test_the_shops_with_no_link_are_only_read_again_when_he_asks(self):
+        self.client.post(URL, {"action": "look"})
+        shop_lookup.look_waiting(get=site(self.PAGES))
+        self.client.post(URL, {"action": "look"})
+        self.assertFalse(ShopLookup.objects.filter(status=ShopLookup.Status.WAITING).exists())
+        self.assertIn('<input type="hidden" name="action" value="look_again"><p><button type="submit" class="button">'
+                      "Check these 2 again</button>", self.page())
+        self.client.post(URL, {"action": "look_again"})
+        self.assertEqual(set(ShopLookup.objects.filter(status=ShopLookup.Status.WAITING).values_list("retailer", flat=True)),
+                         {self.kestrel.pk, self.moor.pk})
+
+    def test_a_shop_switched_off_is_named_and_never_put_in_line(self):
+        Retailer.objects.filter(pk=self.moor.pk).update(is_active=False)
+        self.assertIn("Check shops not checked yet (2)", self.page())
+        self.assertIn("Switched off, so not read: Moor Toys.", self.page())
+        self.client.post(URL, {"action": "look"})
+        self.assertFalse(ShopLookup.objects.filter(retailer=self.moor).exists())
+
+    def test_the_page_costs_the_same_queries_with_looks_kept(self):
+        with CaptureQueriesContext(connection) as before:
+            self.page()
+        self.client.post(URL, {"action": "look"})
+        shop_lookup.look_waiting(get=site(self.PAGES))
+        with CaptureQueriesContext(connection) as after:
+            self.page()
+        self.assertEqual(len(after), len(before))

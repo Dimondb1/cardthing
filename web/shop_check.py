@@ -16,6 +16,13 @@ A shop is looked up more than once. When a finding loaded after he labelled a sh
 shop goes back among those waiting, saying what he chose and when, so a second look is never hidden behind his
 first answer. His label stays until he changes it, and such a shop is never swept up by a confirm-together.
 
+Shops with no finding can be looked at by a button (the owner, 4 Dec 2026: "a button that says check shops that
+haven't been checked yet, and then it can go onto each of those shops and check if it can find the Trustpilot review
+or not. And if it can, then I'll manually accept or not"). The reader opens each such shop's own home page and looks
+for a link to its Trustpilot page (catalogue/shop_lookup.py); Trustpilot itself is never read. A shop with a link
+joins those waiting, proposed New, with the link for him to open and read; one without is listed with where its page
+would be, to try by hand, and is not read again unless he asks.
+
 Staff only, never for editors, never cached or indexed. Two queries for the page.
 """
 
@@ -25,8 +32,8 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from catalogue import shop_check
-from catalogue.models import RemovedShop, Retailer, ShopCheck
+from catalogue import shop_check, shop_lookup
+from catalogue.models import RemovedShop, Retailer, ShopCheck, ShopLookup
 from catalogue.pricing import MARKETPLACES
 from guides.access import not_for_editors
 
@@ -43,15 +50,46 @@ def proposal_of(shop):
         return None
 
 
+def lookup_of(shop):
+    """The look at the shop's own website for a link to its reviews, or None."""
+    try:
+        return shop.shop_lookup
+    except ShopLookup.DoesNotExist:
+        return None
+
+
 def shops():
     """Every shop that is not a marketplace (their sellers have their own standing), each with its finding, as
-    ``shop.proposal`` and ``shop.host``. One query."""
-    found = list(Retailer.objects.exclude(source_type__in=MARKETPLACES).select_related("shop_check").order_by("name"))
+    ``shop.proposal``, the look at its website as ``shop.lookup``, and ``shop.host``. One query."""
+    found = list(Retailer.objects.exclude(source_type__in=MARKETPLACES).select_related("shop_check", "shop_lookup")
+                 .order_by("name"))
     for shop in found:
         shop.proposal = proposal_of(shop)
+        shop.lookup = lookup_of(shop)
         shop.host = RemovedShop.host_of(shop.website)
         shop.differs = shop_check.differs(shop, shop.proposal)
     return found
+
+
+# Where a shop with no finding stands with the button: not looked at yet, in line for the reader, looked at with no
+# link found, not readable, or switched off (never read: it may be off because it asked not to be).
+FRESH, LOOKING, NO_LINK, UNREAD, OFF = "fresh", "looking", "no_link", "unread", "off"
+LOOKED = {ShopLookup.Status.WAITING: LOOKING, ShopLookup.Status.NONE: NO_LINK, ShopLookup.Status.UNREAD: UNREAD}
+
+
+def standing(shop):
+    looked = LOOKED.get(shop.lookup.status) if shop.lookup is not None else None
+    return looked or (FRESH if shop.is_active else OFF)
+
+
+def look(request, again=False):
+    """The button: put the shops not checked yet (or, ``again``, those with no link found) in line for the reader."""
+    asked = shop_lookup.ask(again=again)
+    if not asked:
+        messages.info(request, "No shop is left to check.")
+        return
+    messages.success(request, f"{asked} shop{'s' if asked != 1 else ''} in line. The reader opens each shop's own home "
+                              "page over the next few minutes. Open this page again to see what it found.")
 
 
 def take_file(request):
@@ -129,6 +167,9 @@ def shop_check_page(request):
             anchor = confirm_one(request)
         elif action == "together":
             confirm_together(request)
+        elif action in ("look", "look_again"):
+            look(request, again=action == "look_again")
+            anchor = "#not-looked-up"
         return redirect(reverse("shop_check") + anchor)
     every = shops()
     # Waiting: a finding he has not answered, the shops whose newer finding disagrees with his label first.
@@ -137,12 +178,18 @@ def shop_check_page(request):
     confirmed = sorted((shop for shop in every if shop.trust and not shop.differs),
                        key=lambda shop: (ORDER.get(shop.trust, 9), shop.name.lower()))
     bare = [shop for shop in every if not shop.trust and shop.proposal is None]
+    stand = {key: [shop for shop in bare if standing(shop) == key] for key in (FRESH, LOOKING, NO_LINK, UNREAD, OFF)}
+    for shop in stand[NO_LINK]:
+        # Where its page would be, for him to open himself: the address is Trustpilot's own pattern, never read here.
+        shop.would_be = f"https://uk.trustpilot.com/review/{shop.host}" if shop.host else ""
     together = [(label, Retailer.Trust(label).label,
                  sum(1 for shop in waiting if not shop.trust and shop.proposal.label == label)) for label in TOGETHER]
     response = render(request, "admin/shop_check.html", {
         **admin.site.each_context(request),
         "title": "Shop check",
         "waiting": waiting, "confirmed": confirmed, "bare": bare, "labels": Retailer.Trust.choices,
+        "fresh": stand[FRESH], "looking": stand[LOOKING], "no_link": stand[NO_LINK], "unread": stand[UNREAD],
+        "off": stand[OFF], "again": len(stand[NO_LINK]) + len(stand[UNREAD]),
         "together": [row for row in together if row[2]],
         "cautions": sum(1 for shop in waiting if shop.proposal.label == Retailer.Trust.CAUTION),
         "differing": sum(1 for shop in waiting if shop.differs),

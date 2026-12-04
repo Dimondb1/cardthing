@@ -596,6 +596,35 @@ our own label per shop ... You confirm each one in Admin".
   changes it, such a shop is never confirmed together with others, and a
   proposal he has already read and chosen against is not raised again
   (`ShopCheck.answered`).
+- **Check shops not checked yet** (`catalogue/shop_lookup.py`; the owner,
+  4 Dec 2026: "a button that says check shops that haven't been checked
+  yet, and then it can go onto each of those shops and check if it can find
+  the Trustpilot review or not. And if it can, then I'll manually accept or
+  not"). The button under Not looked up yet puts every shop that is switched
+  on, with no label and no finding, in line (`ShopLookup`). The background
+  reader then opens each shop's own home page, in the thread that checks
+  shops to add (`worker.check_shops`, up to 30 a turn, 15 seconds a shop),
+  and looks for a link to its Trustpilot page (`REVIEW_LINK`: a review or
+  "review us" link, in a widget, a footer or the page's data).
+  - **Only the shop's own website is read**, after its robots.txt allows
+    it, and only to addresses on the public internet. A shop that asks
+    readers like ours to stay out, or turns the reader away, is listed under
+    Could not be read and nothing is worked round. A shop switched off is
+    never read: it may be off because it asked not to be. Trustpilot is
+    never read by a program, so no score is fetched and nothing knows the
+    page exists, only that the shop links to it.
+  - **A link found** becomes the shop's finding, proposed New, with the
+    link to open: it joins Waiting for you, where he reads the page and
+    accepts it with his own label, or not. A link for another address (a
+    supplier's badge) is kept too and said to be someone else's. A finding
+    or label the shop already has is never written over.
+  - **No link** is listed with a link to where the shop's Trustpilot page
+    would be, for him to open himself, and a fold to label the shop there.
+    Such a shop is read again only with Check these again.
+  - The page asks and never reads: it shows how many shops are in line and
+    does not reload itself, so a reason being typed is never lost.
+  Tests are `catalogue/tests_shop_lookup.py` and `LookButtonTests` in
+  `web/tests_shop_check.py`.
 - **On the site** (the owner, 27 Nov 2026: "build it").
   `web/includes/shop_trust.html` shows a confirmed label beside the shop's
   price on a product page, and under Buy now when it is the cheapest,

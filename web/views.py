@@ -4758,6 +4758,11 @@ def merge_pair_tap(keep, other):
         judge.note_owner(judge.pair_key(keep, other), "same")
 
 
+def pks_in(values):
+    """The product ids in posted values such as "12" and "12:34", for checks.duplicates(among)."""
+    return sorted({int(part) for value in values for part in str(value).split(":") if part.isdigit()})
+
+
 def ticked_tap(request):
     """One tap for every ticked row of a list: hide them, count them, link them, say no to them or keep
     pairs apart. Each row is answered as its own button would, and only while it is as the page showed
@@ -4771,7 +4776,9 @@ def ticked_tap(request):
     if do not in ("trust", "hide", "link_found", "not_found", "apart", "merge") or not picks:
         messages.warning(request, "Tick at least one row first, then tap what to do with them.")
         return []
-    pairs = {f"{keep.pk}:{other.pk}": (keep, other) for keep, others in checks.duplicates() for other in others} \
+    # Only the ticked products are looked at: each pair is offered, or not, on its own two products.
+    pairs = {f"{keep.pk}:{other.pk}": (keep, other)
+             for keep, others in checks.duplicates(among=pks_in(picks)) for other in others} \
         if do in ("apart", "merge") else {}
     done, changed = [], 0
     for pick in dict.fromkeys(picks):
@@ -5122,7 +5129,7 @@ def checks_page(request):
         elif action == "merge":
             # Only a group the page offered, exactly as it stands now, is merged.
             wanted = request.POST.get("keep", ""), sorted(request.POST.getlist("other"))
-            for keep, others in checks.duplicates():
+            for keep, others in checks.duplicates(among=pks_in([wanted[0], *wanted[1]])):
                 if (str(keep.pk), sorted(str(o.pk) for o in others)) == wanted:
                     # Each pair can be undone on its own, under Sorted for you.
                     with transaction.atomic():
@@ -5139,7 +5146,7 @@ def checks_page(request):
         elif action == "apart":
             # Only a pair the page offered is kept apart.
             wanted = request.POST.get("keep", ""), request.POST.get("other", "")
-            pair = next(((keep, other) for keep, others in checks.duplicates() for other in others
+            pair = next(((keep, other) for keep, others in checks.duplicates(among=pks_in(wanted)) for other in others
                          if (str(keep.pk), str(other.pk)) == wanted), None)
             if pair is None:
                 messages.warning(request, CHANGED.format("group"))
@@ -5188,6 +5195,9 @@ def checks_page(request):
             merge_sure(request)
         elif action.startswith("claude_"):
             claude_tap(request, action)
+        elif action == "find_duplicates":
+            pairs = sum(len(others) for _keep, others in checks.duplicates())
+            messages.success(request, f"Looked again just now: {pairs} possible duplicate pair{'s' if pairs != 1 else ''}.")
         elif action == "autopilot_now":
             done = autopilot.run()
             if done:
@@ -5206,9 +5216,16 @@ def checks_page(request):
     checked_count = checks.checked_count()
     answers = checks.recent_answers(now)
     tally = Counter(answer.kind for answer in answers if answer.undone_at is None)
-    doubtful, wrong, duplicates = checks.doubtful_prices(now), checks.wrong_matches(), checks.duplicates()
-    # The dashboard reads these counts rather than reading the whole catalogue again.
-    checks.note_duplicate_counts(duplicates, now)
+    doubtful, wrong = checks.doubtful_prices(now), checks.wrong_matches()
+    # The duplicates as they were last found (the hourly tidy, the reader, a tap), not found again while the page
+    # waits: that read every product on the site, most of the time the page took to open.
+    duplicates, duplicates_at = checks.kept_duplicates(now, wait=True)
+    duplicates_wait = duplicates is None   # no copy yet and the reader is finding them: the page says so
+    if duplicates_wait:
+        duplicates = []
+    else:
+        # The dashboard reads these counts rather than reading the whole catalogue again.
+        checks.note_duplicate_counts(duplicates, duplicates_at)
     found = checks.found_stockists(now)
     # Claude's latest answer for each row on the page, while the row is still as Claude saw it.
     claude = judge.page_status(now)
@@ -5224,7 +5241,8 @@ def checks_page(request):
         "doubtful": doubtful, "doubtful_count": doubtful_count,
         "doubtful_left": max(0, counts["doubtful"] - doubtful_count - checked_count), "checked_count": checked_count,
         "excluded": checks.excluded_prices(), "counts": counts,
-        "wrong": wrong, "duplicates": duplicates, "sure_pairs": judge.sure_pairs(duplicates),
+        "wrong": wrong, "duplicates": duplicates, "duplicates_at": duplicates_at, "duplicates_wait": duplicates_wait,
+        "sure_pairs": judge.sure_pairs(duplicates),
         "duplicate_sections": duplicate_sections(duplicates),
         "shops": checks.unknown_delivery_shops(),
         "max_percent": offers.MAX_REAL_PERCENT,
@@ -5257,7 +5275,7 @@ def merge_sure(request):
 
     wanted = set(request.POST.getlist("pair"))
     merged = 0
-    for keep, other, ask in judge.sure_pairs(checks.duplicates()):
+    for keep, other, ask in judge.sure_pairs(checks.duplicates(among=pks_in(wanted))):
         if f"{keep.pk}:{other.pk}" not in wanted or CheckAnswer.objects.filter(ask=ask).exists():
             continue
         with transaction.atomic():

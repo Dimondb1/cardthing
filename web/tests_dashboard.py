@@ -314,6 +314,7 @@ class FigureTests(DashboardCase):
         self.assertNotIn("products", data)
 
     def test_things_to_correct_match_things_to_check(self):
+        checks.keep_duplicates([], NOW)
         checks.note_duplicate_counts([], NOW)
         context = self.page().context
         waiting = checks.waiting_counts(NOW)
@@ -335,6 +336,8 @@ class FigureTests(DashboardCase):
 
         keep, other, third = self.etb, self.box, self.tin
         other.certainty, third.certainty = CERTAIN, LIKELY
+        # The count and the duplicates it counts are kept together (checks.duplicate_counts): the hourly tidy's.
+        checks.keep_duplicates([(keep, [other, third])], NOW - timedelta(minutes=30))
         checks.note_duplicate_counts([(keep, [other, third])], NOW - timedelta(minutes=30))
         with mock.patch("catalogue.checks.duplicates", side_effect=AssertionError("read the catalogue")):
             response = self.page()
@@ -349,8 +352,14 @@ class FigureTests(DashboardCase):
     def test_things_to_check_keeps_the_duplicate_count_for_the_dashboard(self):
         self.staff.is_superuser = True
         self.staff.save()
+        # The reader is running and nothing is kept yet: the page leaves the search to it, and counts nothing.
         self.assertEqual(self.client.get(reverse("checks")).status_code, 200)
-        self.assertEqual(cache.get(checks.DUPLICATE_COUNTS_KEY)["counted_at"], NOW)
+        self.assertIsNone(cache.get(checks.DUPLICATE_COUNTS_KEY))
+        # Once they are found, the page counts what it shows, with the time they were found.
+        found_at = NOW - timedelta(minutes=20)
+        checks.keep_duplicates(checks.duplicates(), found_at)
+        self.assertEqual(self.client.get(reverse("checks")).status_code, 200)
+        self.assertEqual(cache.get(checks.DUPLICATE_COUNTS_KEY)["counted_at"], found_at)
 
     def test_shops_health(self):
         shops = self.page().context["shops"]
@@ -575,6 +584,7 @@ class CacheTests(DashboardCase):
     def setUp(self):
         super().setUp()
         build_fixtures(self)
+        checks.keep_duplicates([], NOW)
         checks.note_duplicate_counts([], NOW)
 
     def test_each_part_is_kept_for_a_minute_and_read_again_on_refresh(self):
@@ -591,6 +601,7 @@ class CacheTests(DashboardCase):
         with CaptureQueriesContext(connection) as few:
             self.page()
         cache.clear()
+        checks.keep_duplicates([], NOW)
         checks.note_duplicate_counts([], NOW)
         # Many more people, clicks, shops, products and searches.
         more = [make_retailer(f"Shop {n}", source_type=Retailer.Source.SHOPIFY, last_ok_at=NOW) for n in range(6)]

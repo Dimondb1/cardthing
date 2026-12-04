@@ -1518,7 +1518,20 @@ prices the ones that look like a shop's own slip and not a wrong match:
 - the right product for sure: the shop gives our barcode for it, or the same
   link had a good price before and is now at most 70% of it
   (`mistakes.DROP`). A link that was always this cheap is a wrong match and
-  is left to the other lists.
+  is left to the other lists;
+- and the shop's own words do not say otherwise (`mistakes.wrong_product`).
+  The first notice, 4 Dec 2026, named two shop pages for a single booster
+  pack filed under our booster boxes, 87% and 89% under; the owner: "Ones a
+  booster box ones a booster pack quite clearly". Both carried our barcode:
+  a shop puts the box's barcode on the pack cut from it, and the barcode is
+  how the page was filed under the box. So a page whose title or address
+  plainly names another kind of product, another set's code or another
+  language is never listed (`autopilot.contradiction`, the rule that hides
+  a wrong match; the address is read too, since a shop that renames a page
+  often leaves its address), and on a barcode alone a box, a pack, an Elite
+  Trainer Box or a bundle must be named as that by the shop
+  (`mistakes.names_our_kind`). A link with a good price behind it needs no
+  kind named: its own history says what it is.
 
 Each row gives the price and shop (the link opens the shop's page), how far
 under it is, what the other shops charge delivered (their median, and how
@@ -1528,7 +1541,11 @@ likely a sale. It can only say probably: a real clearance looks the same,
 and shops often cancel orders placed at a mistaken price. None of them
 counts on the site until you tap **This price is right**; **Hide this one**
 takes the listing off. The row also leaves when the shop puts the price
-right. The list reads only what the site already holds, in two queries.
+right. The list reads only what the site already holds, in two queries,
+and asks the database only for the low prices that could qualify (an
+earlier good price they have fallen under, or a barcode on both sides): the
+rest, most of them wrong matches, are never loaded. At most the 500 newest
+verdicts are looked at (`mistakes.CANDIDATES`).
 
 The reader looks every 10 minutes and tells you of the ones it has not told
 you about at that price: one notice for all that are new, at most 4 in any
@@ -1547,6 +1564,37 @@ never suggested as duplicates. A set showing its publisher's date is not
 listed because a community source says otherwise.
 
 ### Possible duplicates
+
+**The page opens from the duplicates as they were last found**
+(`checks.kept_duplicates`; the owner, 4 Dec 2026: "Things to check in admin
+is never loading"). Finding them reads every product on the site and works
+out each one's name keys. On a made-up copy at the live site's size (the
+live product names with invented shops and prices: 8,900 products, 56,000
+prices, 775 groups) that was 3 of the 4 seconds the page took on a fast
+machine, on every open, and the server ends any page at 60 seconds. It could
+not be made to hang there, so this removes the largest cost without proof
+that it was the cause. Now:
+
+- `checks.duplicates()` keeps what it finds, as product ids, in the shared
+  cache. The hourly tidy (`tidy_all`) finds them every hour. The background
+  reader finds them when no usable copy is kept: it asks for the dashboard's
+  counts every few minutes, and `checks.duplicate_counts` finds, keeps and
+  counts them when the copy is missing (an update empties the cache) or over
+  2 hours old (`DUPLICATES_OLD`: the hourly job has not run).
+- The page reads the copy: the products as they are now, in two queries, less
+  any pair kept apart since. A pair merged since has lost a product and is
+  dropped, so a tap shows at once. The page took 1.5 seconds on the same copy.
+- The section says when the site last looked, with **Look for duplicates
+  again now**. A duplicate new since the last look shows after the next one.
+- With no copy and the reader running, the page says the site is looking in
+  the background and does not look itself. If no copy has come 10 minutes
+  after it first said so (`DUPLICATES_WAIT`), or the reader is not running,
+  the page finds them as it did before.
+- A tap (Merge these, Not the same, the ticked pairs, Merge the pairs Claude
+  is sure of) checks its own products as they stand now
+  (`checks.duplicates(among)`), never the whole catalogue: milliseconds, and
+  the same answer, since a pair is offered, kept apart or turned round on its
+  own two products alone. Nothing stale is merged.
 
 Each pair is labelled with how sure the rules are, from the names alone:
 - **Certain:** the same strict name, numbers and language, or the same name with a space or a hyphen in
@@ -3836,7 +3884,9 @@ doubtful prices are waiting on Things to check. The reader looks for the
 last two on each planning pass, except while Pause all is on. Each is sent
 at most once a day, noted on the background reader row. The push is only a
 title and a link to Crawl health or Things to check; the email names the
-shops and their errors. `RIPRAPTOR_CRAWL_PUSHES=0` in `.env` turns them
+shops and their errors, each line break written as one (`<br>`: the owner's
+mail app ignored the style that kept the text's own, and ran two pricing
+mistakes together). `RIPRAPTOR_CRAWL_PUSHES=0` in `.env` turns them
 off. Insights also lists "N doubtful prices waiting" while any wait.
 "Possible pricing mistake" goes the same way but up to 4 times a day, since
 a shop puts one right within hours (see "Possible pricing mistakes" under

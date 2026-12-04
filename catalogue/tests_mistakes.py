@@ -62,16 +62,80 @@ class FindingTests(MistakeCase):
 
     def test_the_shops_own_barcode_is_proof_without_an_earlier_price(self):
         tollgate = make_retailer("Tollgate TCG")
-        new = make_listing(self.box, tollgate, price="55.00", shop_ean=EAN)
+        new = make_listing(self.box, tollgate, price="55.00", shop_ean=EAN,
+                           title="Pokemon Prismatic Evolutions Booster Box")
         sanity.judge_product(self.box.pk)
         new.refresh_from_db()
         self.assertEqual((new.sanity, new.last_ok_price), (Listing.Sanity.DOUBTFUL, None))
         row, = mistakes.found()
         self.assertEqual((row.pk, row.sure), (new.pk, "barcode"))
         # With no barcode, or another product's, a new link this cheap proves nothing: more likely a wrong match.
-        for theirs in ("", "5012345678900"):
+        for theirs in ("", None, "5012345678900"):
             Listing.objects.filter(pk=new.pk).update(shop_ean=theirs)
             self.assertEqual(mistakes.found(), [])
+
+    def test_a_pack_page_filed_under_a_box_is_a_wrong_match_whatever_its_barcode(self):
+        """The owner, 4 Dec 2026, of the first notice: "Ones a booster box ones a booster pack quite clearly". It
+        named two shop pages for a single booster pack, each filed under our booster box and carrying its barcode,
+        87% and 89% under the other shops."""
+        tollgate = make_retailer("Tollgate TCG")
+        game = make_game(name="Yu-Gi-Oh!", slug="yugioh")
+        box = make_product(make_set(game, name="Glorious Victors", slug="glorious-victors", code=""),
+                           name="Glorious Victors Booster Box (24 Count)", slug="glorious-victors-booster-box-24-count",
+                           product_type=Product.Type.BOOSTER_BOX, ean=EAN)
+        make_listing(box, self.harbour, price="57.00")
+        make_listing(box, self.north, price="57.90")
+        pack = make_listing(box, tollgate, price="5.90", shop_ean=EAN, title="Yu-Gi-Oh! Glorious Victors Booster Pack",
+                            url="https://www.tollgate-tcg.example/products/yu-gi-oh-glorious-victors-booster-pack")
+        sanity.judge_product(box.pk)
+        pack.refresh_from_db()
+        self.assertEqual(pack.sanity, Listing.Sanity.EXCLUDED)
+        self.assertEqual(mistakes.wrong_product(pack), "the shop's title says booster pack, not booster box")
+        self.assertEqual(mistakes.found(), [])
+        # The address alone says so, when the shop's title was changed and its address left.
+        Listing.objects.filter(pk=pack.pk).update(title="Glorious Victors Booster Box (24 Count)")
+        self.assertEqual(mistakes.found(), [])
+        # A title that names no kind is no proof on a barcode alone: a shop puts the box's barcode on its packs.
+        Listing.objects.filter(pk=pack.pk).update(title="Yu-Gi-Oh! Glorious Victors Booster",
+                                                  url="https://www.tollgate-tcg.example/products/glorious-victors")
+        self.assertEqual(mistakes.found(), [])
+        # Named as the box it is, by the title or by the address, it is listed.
+        Listing.objects.filter(pk=pack.pk).update(title="Yu-Gi-Oh! Glorious Victors Booster Box")
+        self.assertEqual([row.sure for row in mistakes.found()], ["barcode"])
+        Listing.objects.filter(pk=pack.pk).update(
+            title="Glorious Victors", url="https://www.tollgate-tcg.example/products/glorious-victors-booster-box")
+        self.assertEqual([row.sure for row in mistakes.found()], ["barcode"])
+
+    def test_a_link_that_fell_is_not_one_once_the_shop_says_it_is_another_product(self):
+        self.reprice(self.offer, "60.00")
+        self.assertEqual(len(mistakes.found()), 1)
+        for title in ("Prismatic Evolutions Booster Pack",                # another kind
+                      "Prismatic Evolutions Booster Box Japanese"):       # another language
+            with self.subTest(title=title):
+                Listing.objects.filter(pk=self.offer.pk).update(title=title)
+                self.assertEqual(mistakes.found(), [])
+        # A link with a good price behind it needs no kind named: its own history says what it is.
+        Listing.objects.filter(pk=self.offer.pk).update(title="Prismatic Evolutions")
+        self.assertEqual([row.sure for row in mistakes.found()], ["dropped"])
+
+    def test_a_kind_shops_name_loosely_is_taken_on_its_barcode(self):
+        tin = make_product(self.set, name="Prismatic Evolutions Mini Tin", slug="pe-mini-tin",
+                           product_type=Product.Type.TIN, ean="5012345678900")
+        make_listing(tin, self.harbour, price="12.00")
+        make_listing(tin, self.north, price="12.50")
+        cheap = make_listing(tin, self.kestrel, price="5.00", shop_ean="5012345678900", title="Prismatic Evolutions")
+        sanity.judge_product(tin.pk)
+        self.assertEqual([(row.pk, row.sure) for row in mistakes.found()], [(cheap.pk, "barcode")])
+
+    def test_only_rows_that_could_qualify_are_read_from_the_database(self):
+        # Most low prices kept out are wrong matches with no earlier good price and no barcode: never loaded.
+        tollgate = make_retailer("Tollgate TCG")
+        make_listing(self.box, tollgate, price="4.00", title="Prismatic Evolutions Booster Pack")
+        sanity.judge_product(self.box.pk)
+        self.assertEqual(Listing.objects.filter(sanity=Listing.Sanity.EXCLUDED).count(), 1)
+        self.assertEqual(mistakes.doubted_low().count(), 0)
+        self.reprice(self.offer, "60.00")
+        self.assertEqual([row.pk for row in mistakes.doubted_low()], [self.offer.pk])
 
     def test_what_is_never_one(self):
         self.reprice(self.offer, "60.00")

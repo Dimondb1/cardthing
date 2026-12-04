@@ -702,6 +702,7 @@ class PageTests(Base):
                                effort="low", outcome=Ask.Outcome.ANSWERED, verdict="same", confidence="high", reason="Match.")
 
         said(rows[0])
+        self.client.get(self.url)   # the first open finds the duplicates and keeps them; both counts read that copy
         with CaptureQueriesContext(connection) as one:
             self.client.get(self.url)
         for row in rows[1:]:
@@ -1303,6 +1304,7 @@ class FeedbackTests(Base):
             Ask.objects.create(kind="found", row_key=f"found:{n}", fingerprint="x", model_asked="m", effort="low",
                                outcome=Ask.Outcome.ANSWERED, verdict="same", confidence="high", reason="Match.",
                                evidence={"ours": {"name": BOX}, "shop": "Shop", "shop_title": "Box"})
+        self.client.get(self.url)   # the first open finds the duplicates and keeps them; both counts read that copy
         with CaptureQueriesContext(connection) as few:
             self.client.get(self.url)
         for n in range(3, 30):
@@ -1494,6 +1496,7 @@ class EarlierAnswerTests(Base):
                                confidence="medium", reason="Match.", action=Ask.Action.SUGGESTED)
 
         said(rows[0])
+        self.client.get(self.url)   # the first open finds the duplicates and keeps them; both counts read that copy
         with CaptureQueriesContext(connection) as one:
             self.client.get(self.url)
         for row in rows[1:]:

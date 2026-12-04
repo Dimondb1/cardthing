@@ -83,7 +83,9 @@ def email(subject, detail, link, link_label="Open admin", to=""):
     if not can_email(to):
         return False
     text = f"{detail}\n\n{link_label}: {link}\n" if detail else f"{link_label}: {link}\n"
-    paragraph = f"<p style=\"white-space:pre-wrap\">{escape(detail)}</p>" if detail else ""
+    # A line break is written as one: the owner's mail app ignored the style that kept the text's own (4 Dec 2026,
+    # two pricing mistakes run together in one paragraph).
+    paragraph = "<p>{}</p>".format(escape(detail).replace("\n", "<br>")) if detail else ""
     html = f"{paragraph}<p><a href=\"{escape(link)}\">{escape(link_label)}</a></p>"
     try:
         mail.send(to or settings.RIPRAPTOR_INBOX_NOTIFY_EMAIL, subject, text, html)

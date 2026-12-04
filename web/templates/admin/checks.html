@@ -247,9 +247,10 @@
   </section>
 
   <section id="duplicates">
-    <h2>Possible duplicates ({{ duplicates|length }})</h2>
+    <h2>Possible duplicates{% if not duplicates_wait %} ({{ duplicates|length }}){% endif %}</h2>
     {% if sure_pairs %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="merge_sure">{% for keep, other, ask in sure_pairs %}<input type="hidden" name="pair" value="{{ keep.pk }}:{{ other.pk }}">{% endfor %}<input type="submit" value="Merge the {{ sure_pairs|length }} pair{{ sure_pairs|pluralize }} Claude is sure are the same"></form>{% endif %}
     <p class="note">Merge only when they are the same product. Tap Not the same if not.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="find_duplicates"><p class="note">{% if duplicates_wait %}The site is looking for duplicates now, in the background. Open this page again in a minute or two.{% else %}The site looks for duplicates every hour. Last looked {{ duplicates_at|timesince }} ago.{% endif %} <input type="submit" value="Look for duplicates again now"></p></form>
     <p class="note">Spotted a duplicate that is not listed here? <a href="{% url 'merge_products' %}">Merge two products by their addresses</a>.</p>
     {% if duplicate_sections %}<form method="post" id="ticked-pairs" class="ticked">{% csrf_token %}<input type="hidden" name="action" value="ticked">
       <label class="pick" hidden><input type="checkbox" data-all="ticked-pairs"> Tick all</label>

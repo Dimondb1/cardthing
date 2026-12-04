@@ -442,6 +442,7 @@ class PageTests(Base):
                                            listing=self.shop(100 + i), product=self.product)
 
         answers(1)
+        self.client.get(self.url)   # the first open finds the duplicates and keeps them; both counts read that copy
         with CaptureQueriesContext(connection) as one:
             self.client.get(self.url)
         answers(5)

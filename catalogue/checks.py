@@ -245,7 +245,7 @@ def shops_in_the_way(keep, other):
     return ""
 
 
-def duplicates():
+def duplicates(among=None, now=None):
     """[(keep, [others])] of products that may be one product, from the pairs merge_duplicates.duplicate_pairs
     finds: each other is paired with its keep on its own, never through a third product. Strict duplicates
     are merged every hour already; what is left here is for the owner or Claude. Three queries.
@@ -255,14 +255,28 @@ def duplicates():
     hidden listing). When a shop shows one and has hidden its listing on the other, the one it shows is
     kept, so its price stays on the site. Two others one shop shows side by side go under their keep
     separately, so Merge these never joins them.
-    """
-    from .management.commands.merge_duplicates import certainty, duplicate_pairs
 
-    pairs = duplicate_pairs()
-    if not pairs:
-        return []
+    It reads every product on the site and works out each one's name keys: seconds of processor time at the live
+    site's size. So what it finds is kept (keep_duplicates) for the page to open from (kept_duplicates), and a tap
+    on the page checks its own pair or group with ``among``, those products' ids: the same answer for them, since
+    a pair is offered, kept apart or turned round on its own two products alone, in a fraction of the time.
+    ``now`` is the time the copy is kept as found at.
+    """
+    from .management.commands.merge_duplicates import certainty, duplicate_pairs, shown_products
+
+    if among is None:
+        pairs = duplicate_pairs()
+        found = grouped(pairs, shop_listings(), certainty) if pairs else []
+        keep_duplicates(found, now)
+        return found
+    among = list(among)
+    pairs = duplicate_pairs(shown_products().filter(pk__in=among))
+    return grouped(pairs, shop_listings(among), certainty) if pairs else []
+
+
+def grouped(pairs, shops, certainty):
+    """duplicates() for these pairs and these shop_listings."""
     apart = kept_apart() | held_apart()
-    shops = shop_listings()
     by_keep = {}
     for keep, other in pairs:
         if frozenset((keep.pk, other.pk)) in apart:
@@ -290,6 +304,97 @@ def duplicates():
             members.append(member)
         found += [(keep, members) for _, members in groups]
     return found
+
+
+DUPLICATES_KEY = "checks:duplicates:v1"
+# A kept copy older than this is not used. The hourly tidy finds them again every hour, so an older copy means that
+# job is not running: the reader finds them on its next turn (duplicate_counts), or the page does.
+DUPLICATES_OLD = timedelta(hours=2)
+# With no copy and the reader running, the page says the duplicates are being looked for and does not find them
+# itself. If no copy has come this long after it first said so, it finds them as it did before.
+DUPLICATES_ASKED_KEY = "checks:duplicates:asked"
+DUPLICATES_WAIT = timedelta(minutes=10)
+
+
+def keep_duplicates(groups, now=None):
+    """Keep what duplicates() found, and when, in the shared cache: each group as its products' ids, with each
+    pair's certainty. The products themselves are read again when the page opens, so a name, a type or a price
+    changed since is shown as it is now."""
+    from django.core.cache import cache
+
+    cache.set(DUPLICATES_KEY, {
+        "found_at": now or timezone.now(),
+        "groups": [(keep.pk, [(other.pk, other.certainty) for other in others]) for keep, others in groups],
+    }, DUPLICATE_COUNTS_SECONDS)
+    cache.delete(DUPLICATES_ASKED_KEY)
+
+
+def usable(kept, now):
+    """Whether a kept copy of the duplicates is there and young enough to show."""
+    return bool(kept) and now - kept["found_at"] <= DUPLICATES_OLD
+
+
+def reader_finds_them(now):
+    """Whether the background reader is running. It builds the dashboard's parts every few minutes, and the one
+    that counts Things to check finds the duplicates again when no usable copy is kept (duplicate_counts)."""
+    from .models import WorkerState
+
+    state = WorkerState.current()
+    return state is not None and state.alive(now)
+
+
+def kept_duplicates(now=None, fresh=False, wait=False):
+    """(groups, found_at): duplicates() as it was last found, for the Things to check page to open from. Until
+    4 Dec 2026 the page found them again each time it opened, two thirds of its time on a copy of the site at live
+    size, and the owner that day: "Things to check in admin is never loading".
+
+    The copy is the hourly tidy's (tidy_all), or the reader's when it builds the dashboard's counts after the
+    cache is emptied, or the last tap's that found them all. Read from it: every product still on the site, in
+    two queries, less the pairs the owner or Claude has kept apart since (two more). A pair merged since has lost a
+    product and is dropped, so a tap shows at once. What a kept copy cannot know until the next find: a duplicate
+    new since, a pair a rename or a shop's new page has since told apart. A tap checks its own pair as it stands
+    (duplicates(among)), so nothing stale is ever merged.
+
+    With no copy, one older than DUPLICATES_OLD, or ``fresh``, they are found now and kept. With ``wait`` (the page)
+    they are left to the reader while it is running, and (None, None) says they are being looked for: after an
+    update empties the cache it has them within a minute or two. Should no copy come within DUPLICATES_WAIT of the
+    first such answer (the reader held, or its dashboard upkeep switched off), they are found now after all."""
+    from django.core.cache import cache
+
+    from .management.commands.merge_duplicates import shown_products
+
+    now = now or timezone.now()
+    kept = None if fresh else cache.get(DUPLICATES_KEY)
+    if not usable(kept, now):
+        if wait and not fresh and reader_finds_them(now):
+            asked = cache.get(DUPLICATES_ASKED_KEY)
+            if asked is None:
+                cache.set(DUPLICATES_ASKED_KEY, now, 3600)
+            if asked is None or now - asked < DUPLICATES_WAIT:
+                return None, None
+        return duplicates(now=now), now
+    wanted = sorted({pk for keep, others in kept["groups"] for pk in (keep, *(other for other, _ in others))})
+    products = {}
+    for start in range(0, len(wanted), 500):
+        products.update({product.pk: product for product in shown_products().filter(pk__in=wanted[start:start + 500])})
+    apart = (kept_apart() | held_apart()) if products else set()
+    found = []
+    for keep_pk, others in kept["groups"]:
+        keep = products.get(keep_pk)
+        if keep is None:
+            continue
+        members = []
+        for other_pk, level in others:
+            other = products.get(other_pk)
+            if other is None or frozenset((keep_pk, other_pk)) in apart:
+                continue
+            # Its own copy for each pair, as duplicates() gives: the page hangs Claude's answer on it.
+            member = copy(other)
+            member.certainty = level
+            members.append(member)
+        if members:
+            found.append((keep, members))
+    return found, kept["found_at"]
 
 
 def still_offered(keep, other):
@@ -510,10 +615,17 @@ def note_duplicate_counts(groups, now=None):
 
 
 def duplicate_counts(now=None):
-    """The counts note_duplicate_counts kept, or counted now when there are none (an emptied cache)."""
+    """The counts note_duplicate_counts kept, while the duplicates they count are kept too (the page opens from
+    them, kept_duplicates). With either missing (an emptied cache) or the copy too old to show, the duplicates are
+    found, kept and counted now. The reader asks every few minutes for the dashboard, which is what finds them in
+    the background after an update or when the hourly tidy has not run."""
     from django.core.cache import cache
 
-    return cache.get(DUPLICATE_COUNTS_KEY) or note_duplicate_counts(duplicates(), now)
+    now = now or timezone.now()
+    counts = cache.get(DUPLICATE_COUNTS_KEY)
+    if counts and usable(cache.get(DUPLICATES_KEY), now):
+        return counts
+    return note_duplicate_counts(duplicates(now=now), now)
 
 
 def waiting_counts(now=None):

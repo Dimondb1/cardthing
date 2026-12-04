@@ -173,6 +173,7 @@ class QueryTests(ReportCase):
     def test_the_report_adds_a_fixed_number_of_queries_to_the_dashboards_whatever_the_rows(self):
         """The dashboard's own sections are bounded (web/tests_dashboard.py); the report builds them fresh, reads
         Insights' 28 days and a few counts of its own, and adds the same number of queries however many rows."""
+        checks.keep_duplicates([], NOW)
         checks.note_duplicate_counts([], NOW)
         counts = []
         for size, mark in ((1, "a"), (2, "b")):

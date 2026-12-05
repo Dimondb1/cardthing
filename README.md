@@ -8428,6 +8428,16 @@ wording under "Visitor check" (`botcheck.*`).
 
 ## Search engines and AI crawlers
 
+**Proving the site is ours.** Google and Bing read a meta tag
+(`RIPRAPTOR_GOOGLE_VERIFICATION`, `RIPRAPTOR_BING_VERIFICATION`). Yandex
+Webmaster reads a file at the top of the site,
+`/yandex_1f5dec984aba9d65.html`, served word for word as Yandex gave it
+(`web/site_verification.py`, the owner, 5 Dec 2026). The site has no
+folder of files at its top level, as Caddy hands every address to Django,
+so the file is a fixed address in `web/urls.py`. The visitor check never
+stops it (`botcheck.OPEN_PATHS`), since Yandex reads it from abroad. The
+code is not a secret: anyone can read it at that address.
+
 Every page carries a canonical link, Open Graph and Twitter sharing tags,
 and structured data: WebSite with site search and Organization on the
 home page; on product pages Product with its offers (AggregateOffer:

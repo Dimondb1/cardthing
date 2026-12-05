@@ -58,6 +58,8 @@ from django.views.decorators.http import require_GET
 from catalogue import geo
 from catalogue.insights import client_ip
 
+from .site_verification import YANDEX_PATH
+
 COOKIE = "rr_ok"
 PASS_SALT = "web.botcheck.pass"
 TASK_SALT = "web.botcheck.task"
@@ -87,8 +89,9 @@ DRIVEN = re.compile(r"headlesschrome|phantomjs|puppeteer|playwright|selenium|web
 OPEN_PREFIXES = ("/static/", "/media/", "/admin/", "/dashboard/", "/feeds/", "/.well-known/", "/sitemap-", PATH)
 # /sw.js and /offline/ are the app's own files (web/android_app.py): a service worker that kept the check's page as
 # its offline page would show it to someone with no connection.
+# Yandex's proof the site is ours (web/site_verification.py) is read from Yandex's own servers, abroad.
 OPEN_PATHS = ("/robots.txt", "/sitemap.xml", "/llms.txt", "/favicon.ico", "/manifest.webmanifest", "/sw.js",
-              "/offline/")
+              "/offline/", YANDEX_PATH)
 
 # Search engines whose addresses prove who they are: a reverse lookup ends in one of their own names, and that name
 # looks up back to the same address. Google's crawlers come from googlebot.com and google.com; a plain Google Cloud

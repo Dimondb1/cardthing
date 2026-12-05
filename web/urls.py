@@ -3,8 +3,8 @@ from django.urls import path, re_path
 
 from guides import views as guides
 
-from . import (android_app, black_friday, chatgpt_feed, dashboard, price_list, push_views, refer_views, report, views,
-               weekly_views)
+from . import (android_app, black_friday, chatgpt_feed, dashboard, price_list, push_views, refer_views, report,
+               site_verification, views, weekly_views)
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -113,6 +113,8 @@ urlpatterns = [
     path("sitemap-index.xml", views.sitemap_index, name="sitemap_index"),
     path("sitemap-<slug:section>.xml", sitemap, {"sitemaps": SITEMAPS}, name="sitemap_section"),
     path("llms.txt", views.llms_txt, name="llms"),
+    # Yandex Webmaster's proof the site is ours (web/site_verification.py).
+    path(site_verification.YANDEX_FILE, site_verification.yandex, name="yandex_verification"),
     # The IndexNow key file (catalogue/indexnow.py), after every other .txt address.
     path("<str:key>.txt", views.indexnow_key, name="indexnow_key"),
     path("manifest.webmanifest", views.manifest, name="manifest"),

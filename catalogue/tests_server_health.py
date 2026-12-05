@@ -348,8 +348,72 @@ class PageTests(TestCase):
                                  disk_used_percent=40, programs={})
         saved = health.save(reading, self.now, pages={"pages": 3, "average": 100, "slowest": 200, "slow": 0,
                                                       "who": {"Google": [3, 300]}, "what": {"product": [3, 300]}})
-        self.assertEqual(saved.requests, {"who": {"Google": [3, 300]}, "what": {"product": [3, 300]}})
+        self.assertEqual(saved.requests, {"who": {"Google": [3, 300]}, "what": {"product": [3, 300]}, "by": {},
+                                          "other": {}})
+        finer = health.save(reading, self.now, pages={
+            "pages": 3, "average": 100, "slowest": 200, "slow": 0, "who": {"Google": [3, 300]},
+            "what": {"product": [2, 250], "other": [1, 50]}, "by": {"Google|product": [2, 250], "Google|other": [1, 50]},
+            "other": {"/deals/": [1, 50]}})
+        self.assertEqual(finer.requests["by"], {"Google|product": [2, 250], "Google|other": [1, 50]})
+        self.assertEqual(finer.requests["other"], {"/deals/": [1, 50]})
         self.assertEqual(health.save(reading, self.now, pages={"pages": 0}).requests, {})
+
+    def test_who_asked_for_what_and_what_everything_else_was(self):
+        """The owner, 5 Dec 2026, told the log could not say which crawler fetched the share pictures, nor what
+        "Everything else" was: "Why don't you add it then"."""
+        from catalogue import response_times
+
+        browser = response_times.BROWSER
+        for i in range(10):
+            row = sample(self.now - timedelta(minutes=i), 95)
+            row.requests = {
+                "who": {"OpenAI": [140, 70000], "Anthropic": [50, 25000], browser: [10, 5000]},
+                "what": {"picture": [20, 41000], "product": [80, 36000], "other": [100, 23000]},
+                "by": {"OpenAI|picture": [16, 33000], "OpenAI|product": [50, 22000], "OpenAI|other": [74, 15000],
+                       "Anthropic|picture": [4, 8000], "Anthropic|product": [26, 12000], "Anthropic|other": [20, 5000],
+                       f"{browser}|product": [4, 2000], f"{browser}|other": [6, 3000]},
+                "other": {"/products/<slug>/post/": [80, 16000], "/search/": [6, 3000], "/": [10, 3000],
+                          response_times.NO_ADDRESS: [4, 1000]}}
+            row.save()
+        # Samples from before these were counted carry who and what only: they are left out of the finer two.
+        for i in range(10, 14):
+            row = sample(self.now - timedelta(minutes=i), 95)
+            row.requests = {"who": {"OpenAI": [200, 100000]}, "what": {"picture": [200, 100000]}}
+            row.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, "Who asked for what, the 15 that took the most of the website's time")
+        self.assertContains(response, "OpenAI: Share pictures: 16.0 a minute, 2062 ms each")
+        self.assertContains(response, "/products/&lt;slug&gt;/post/: 80.0 a minute, 200 ms each")
+        log = response.context["log"]
+        self.assertIn("Last 15 minutes, who asked for what: OpenAI: Share pictures 16.0 a minute (33% of its time, "
+                      "2062 ms each); OpenAI: Product pages 50.0 a minute (22% of its time, 440 ms each); OpenAI: "
+                      "Everything else 74.0 a minute (15% of its time, 203 ms each); Anthropic: Product pages", log)
+        # A shape's share is of the whole website's time, so it can be set against the lines above it.
+        self.assertIn("Last 15 minutes, Everything else by address: /products/<slug>/post/ 80.0 a minute (16% of its "
+                      "time, 200 ms each); /search/ 6.0 a minute (3% of its time, 500 ms each); / (the home page) 10.0 a "
+                      "minute (3% of its time, 300 ms each); No such address 4.0 a minute (1% of its time, 250 ms each)", log)
+        self.assertIn("Last 24 hours, who asked for what: OpenAI: Share pictures 16.0 a minute", log)
+
+    def test_the_finer_counts_wait_for_the_first_sample_that_carries_them(self):
+        row = sample(self.now - timedelta(minutes=1), 40)
+        row.requests = {"who": {"Google": [3, 300]}, "what": {"product": [3, 300]}}
+        row.save()
+        response = self.client.get(self.url)
+        self.assertContains(response, "Google: 3.0 a minute, 100 ms each")
+        self.assertContains(response, "Who asked for what, and what Everything else was, start with the reader's "
+                                      "next sample after the update.")
+        self.assertNotIn("who asked for what", response.context["log"])
+        self.assertNotIn("Everything else by address", response.context["log"])
+
+    def test_no_more_than_the_heaviest_few_are_listed(self):
+        from web.server_health import FINER_MOST, requests_by
+
+        found = [{"who": {"Google": [40, 4000]}, "what": {"other": [40, 4000]},
+                  "by": {f"Bot {i}|other": [1, 100 + i] for i in range(40)},
+                  "other": {f"/page-{i}/": [1, 100 + i] for i in range(40)}}]
+        self.assertEqual(len(requests_by(found, "by", FINER_MOST)), FINER_MOST)
+        self.assertEqual(requests_by(found, "other", FINER_MOST)[0][0], "/page-39/")
+        self.assertEqual(len(requests_by(found, "other")), 40)
 
     def test_the_hourly_tidys_last_run_step_by_step(self):
         from django.core.cache import cache

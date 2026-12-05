@@ -14,6 +14,13 @@ requests a second all day while Who is online showed three people at most: "Ther
 bots I don't think". Who is online leaves out anything calling itself a bot, so it could not say. The caller is the
 name the request gives (its User-Agent): a browser's name is all a person sends, and a script can send it too.
 
+Two finer counts sit beside those (the owner, 5 Dec 2026, of a morning the processors sat at 90%, when the log could
+say OpenAI's crawler asked the most and share pictures cost the most but not that the one was fetching the other, and
+"Everything else" was 113 requests a minute of nobody knew what; told the log lacked both: "Why don't you add it
+then"). "by" counts each caller with each kind of page ("OpenAI|picture"). "other" says what Everything else was, by
+the shape of its address (shape_of): the pattern the site's own list of addresses matched, "/products/<slug>/post/",
+never the address a caller wrote, so there are only as many names as the site has kinds of address.
+
 Once a minute the background reader collects the lines (collect) for its server sample. It reads the file it set aside
 a minute before and sets the current one aside, so a line written as the file was set aside is still read, a minute
 late. The time measured is the website's own work on a page, from the first of its steps to the last: the time a page
@@ -22,6 +29,7 @@ waited for a free website process is not in it.
 
 import json
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -63,6 +71,10 @@ KINDS = {
     "other": "Everything else",
 }
 PICTURES = (".png", ".jpg", ".svg")
+BETWEEN = "|"                         # between who and what in a "by" count's name
+NO_ADDRESS = "No such address"        # what Everything else was, when the site has no address like it
+SHAPE_PART = re.compile(r"<(?:\w+:)?(\w+)>")
+FINER = ("by", "other")
 
 
 def caller_of(agent):
@@ -97,6 +109,21 @@ def kind_of(request_path, query=""):
     return "other"
 
 
+def shape_of(request_path, match=None):
+    """The shape of an address, as the site's own list of addresses has it ("/products/<slug>/post/", "/search/"), or
+    NO_ADDRESS when the site has none like it. ``match`` is what Django matched it to (request.resolver_match); a
+    request answered before the site looked its address up (the visitor check, a redirect) carries none, so it is
+    looked up here. Never the address itself: a caller can write anything in one."""
+    from django.urls import resolve
+
+    if match is None:
+        try:
+            match = resolve(request_path)
+        except Exception:  # noqa: BLE001 - no such address, or one that cannot be read: counted, never raised
+            return NO_ADDRESS
+    return "/" + SHAPE_PART.sub(r"<\1>", match.route)
+
+
 def path():
     return Path(settings.RIPRAPTOR_CACHE_DIR) / FILE
 
@@ -108,11 +135,12 @@ class Minute:
         self.lock = threading.Lock()
         self.minute = None
         self.pages = self.total = self.slowest = self.slow = 0
-        self.who, self.what = {}, {}
+        self.who, self.what, self.by, self.other = {}, {}, {}, {}
 
-    def add(self, ms, now=None, caller="", kind=""):
-        """Count a page that took ``ms``, asked for by ``caller`` (caller_of) and of ``kind`` (kind_of); when a new
-        minute has begun, write the last one's line first."""
+    def add(self, ms, now=None, caller="", kind="", shape=""):
+        """Count a page that took ``ms``, asked for by ``caller`` (caller_of) and of ``kind`` (kind_of), with the
+        ``shape`` of its address when it is one of Everything else (shape_of); when a new minute has begun, write the
+        last one's line first."""
         minute = int((now if now is not None else time.time()) // 60)
         line = None
         with self.lock:
@@ -121,14 +149,15 @@ class Minute:
                     line = {"minute": self.minute, "pages": self.pages, "ms": self.total, "slowest": self.slowest,
                             "slow": self.slow}
                     if self.who:
-                        line.update(who=self.who, what=self.what)
+                        line.update(who=self.who, what=self.what, by=self.by, other=self.other)
                 self.minute, self.pages, self.total, self.slowest, self.slow = minute, 0, 0, 0, 0
-                self.who, self.what = {}, {}
+                self.who, self.what, self.by, self.other = {}, {}, {}, {}
             self.pages += 1
             self.total += ms
             self.slowest = max(self.slowest, ms)
             self.slow += ms >= SLOW_MS
-            for counts, key in ((self.who, caller), (self.what, kind)):
+            for counts, key in ((self.who, caller), (self.what, kind),
+                                (self.by, f"{caller}{BETWEEN}{kind}" if caller and kind else ""), (self.other, shape)):
                 if key:
                     found = counts.setdefault(key, [0, 0])
                     found[0] += 1
@@ -154,14 +183,16 @@ def counted(request_path):
     return not request_path.startswith(SKIPPED)
 
 
-def record(request_path, ms, now=None, agent=None, query=""):
+def record(request_path, ms, now=None, agent=None, query="", match=None):
     """Count a page. ``agent``, the request's User-Agent, says who asked (caller_of); None counts no caller or kind,
-    as for a call that has no request."""
+    as for a call that has no request. ``match`` is what Django matched the address to, for shape_of."""
     if counted(request_path):
         if agent is None:
             CURRENT.add(int(ms), now)
         else:
-            CURRENT.add(int(ms), now, caller=caller_of(agent), kind=kind_of(request_path, query))
+            kind = kind_of(request_path, query)
+            CURRENT.add(int(ms), now, caller=caller_of(agent), kind=kind,
+                        shape=shape_of(request_path, match) if kind == "other" else "")
 
 
 def add_counts(into, counts):
@@ -179,12 +210,13 @@ def add_counts(into, counts):
 
 
 def collect():
-    """{"pages", "average", "slowest", "slow", "who", "what"} from the lines set aside a minute ago, then sets the
-    current file aside for the next collection. Pages 0 and the times None when there were none. "who" and "what" are
-    {name: [requests, ms]}: who asked (caller_of) and what kind of page (a KINDS key)."""
+    """{"pages", "average", "slowest", "slow", "who", "what", "by", "other"} from the lines set aside a minute ago,
+    then sets the current file aside for the next collection. Pages 0 and the times None when there were none. The
+    last four are {name: [requests, ms]}: who asked (caller_of), what kind of page (a KINDS key), each caller with
+    each kind ("OpenAI|picture") and what Everything else was, by the shape of its address (shape_of)."""
     current, aside = path(), path().with_suffix(".collecting")
     pages = total = slowest = slow = 0
-    who, what = {}, {}
+    who, what, by, other = {}, {}, {}, {}
     try:
         with open(aside, encoding="utf-8") as handle:
             for raw in handle:
@@ -194,8 +226,8 @@ def collect():
                     total += int(line["ms"])
                     slowest = max(slowest, int(line["slowest"]))
                     slow += int(line["slow"])
-                    add_counts(who, line.get("who"))
-                    add_counts(what, line.get("what"))
+                    for into, part in ((who, "who"), (what, "what"), (by, "by"), (other, "other")):
+                        add_counts(into, line.get(part))
                 except (ValueError, KeyError, TypeError, AttributeError):
                     continue
         os.unlink(aside)
@@ -206,6 +238,6 @@ def collect():
     except OSError:
         pass
     if not pages:
-        return {"pages": 0, "average": None, "slowest": None, "slow": 0, "who": {}, "what": {}}
+        return {"pages": 0, "average": None, "slowest": None, "slow": 0, "who": {}, "what": {}, "by": {}, "other": {}}
     return {"pages": pages, "average": round(total / pages), "slowest": slowest, "slow": slow, "who": who,
-            "what": what}
+            "what": what, "by": by, "other": other}

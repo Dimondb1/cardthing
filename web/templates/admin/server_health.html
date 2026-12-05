@@ -88,7 +88,7 @@
 
   <section aria-labelledby="asked-title">
     <h2 id="asked-title">Who asked the website</h2>
-    <p class="note">Every page, picture and data call the website answered, by the name the request gave, the last 15 minutes and the last 24 hours, with each one's share of the website's time. People's browsers and scripts that pretend to be browsers give the same name.</p>
+    <p class="note">Every page, picture and data call the website answered, by the name the request gave, the last 15 minutes and the last 24 hours, with each one's share of the website's time. People's browsers and scripts that pretend to be browsers give the same name. Under each: who asked for which kind of page, and what "Everything else" was.</p>
     {% for title, rows in asked_sections %}
     <h3>{{ title }}</h3>
     {% if rows.who %}
@@ -100,6 +100,18 @@
     <ul class="using">
       {% for name, per_minute, share, ms in rows.what %}<li><span>{{ name }}: {{ per_minute|floatformat:1 }} a minute, {{ ms }} ms each</span><span class="share">{{ share|floatformat:0 }}%</span><meter min="0" max="100" value="{{ share|floatformat:0 }}" aria-label="{{ name }}">{{ share|floatformat:0 }}%</meter></li>{% endfor %}
     </ul>
+    {% if rows.by %}
+    <p class="note">Who asked for what, the {{ finer_most }} that took the most of the website's time</p>
+    <ul class="using">
+      {% for name, per_minute, share, ms in rows.by %}<li><span>{{ name }}: {{ per_minute|floatformat:1 }} a minute, {{ ms }} ms each</span><span class="share">{{ share|floatformat:0 }}%</span><meter min="0" max="100" value="{{ share|floatformat:0 }}" aria-label="{{ name }}">{{ share|floatformat:0 }}%</meter></li>{% endfor %}
+    </ul>
+    {% if rows.other %}
+    <p class="note">What Everything else was, by address. A part in angle brackets stands for whatever was asked for there, so /products/&lt;slug&gt;/post/ is that address for any product.</p>
+    <ul class="using">
+      {% for name, per_minute, share, ms in rows.other %}<li><span>{{ name }}: {{ per_minute|floatformat:1 }} a minute, {{ ms }} ms each</span><span class="share">{{ share|floatformat:0 }}%</span><meter min="0" max="100" value="{{ share|floatformat:0 }}" aria-label="{{ name }}">{{ share|floatformat:0 }}%</meter></li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% else %}<p class="note">Who asked for what, and what Everything else was, start with the reader's next sample after the update.</p>{% endif %}
     {% else %}<p class="note">Nothing counted yet: it starts with the reader's next sample after the update.</p>{% endif %}
     {% endfor %}
   </section>

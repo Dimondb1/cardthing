@@ -779,6 +779,19 @@ the reader is not running.
   most: "There's never that many people including bots I don't think".
   Who is online leaves out anything calling itself a bot, so it could not
   say. A person's browser and a script passing as one give the same name.
+  Under those two it gives **who asked for what** (each caller with each
+  kind of page, "OpenAI: Share pictures", the 15 that took the most of the
+  website's time) and **what Everything else was**, by the shape of its
+  address ("/products/<slug>/post/", "/search/", "No such address"). The
+  shape is the pattern the site's own list of addresses matched, never the
+  address a caller wrote, so the names stay as few as the site's kinds of
+  address (`response_times.shape_of`, the "by" and "other" counts). The
+  owner, 5 Dec 2026, of a morning at 90% when the log said OpenAI's crawler
+  asked the most and share pictures cost the most, but not that the one
+  was fetching the other, nor what 113 requests a minute of Everything
+  else were; told the log lacked both: "Why don't you add it then". Both
+  start with the reader's first sample after the update; older samples are
+  left out of them.
 - **The hourly tidy**: `tidy_all` counts the processor time of each of its
   steps and keeps the last run's figures in the cache; the page lists them,
   heaviest first, with how long the run took. No shop is read while it runs.

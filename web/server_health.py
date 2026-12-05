@@ -10,6 +10,11 @@ It says who asked the website for its pages and what kind of pages they were, wi
 2026, of two requests a second all day with three people on: "There's never that many people including bots I don't
 think"; catalogue/response_times.py).
 
+Under those it says who asked for what (each caller with each kind of page) and what "Everything else" was, by the
+shape of its address. The owner, 5 Dec 2026, told the log could not say which crawler was fetching the share pictures
+that held the processors at 90%, nor what 113 requests a minute of "Everything else" were: "Why don't you add it
+then".
+
 It also says what the reader's own processor time went on, by kind of work (reading shops, stock checks, building the
 page lists, planning, upkeep: Worker.spent), what the hourly tidy's last run cost step by step (tidy_all keeps its
 figures in the cache), and the log gives each ten minutes' share by program, so a busy spell can be put down to the
@@ -37,6 +42,8 @@ DAY = timedelta(hours=24)
 SLOT = timedelta(minutes=10)
 RECENT = timedelta(minutes=15)
 STALE = timedelta(minutes=5)       # no sample for this long: the reader is not sampling
+HOME = "/ (the home page)"
+FINER_MOST = 15                    # rows shown, and put in the log, of who asked for what and of Everything else
 
 
 def averaged(samples):
@@ -122,26 +129,39 @@ def reader_work(samples):
             for kind, seconds in sorted(totals.items(), key=lambda item: -item[1])]
 
 
-def requests_by(samples, part):
+def requests_by(samples, part, most=None):
     """[(name, requests a minute, percent of the website's time, average ms)] over ``samples`` (each a sample's
     ``requests``), for ``part``: "who" asked or "what" kind of page (named by response_times.KINDS), the most time
     first; [] when none of them carries any. The share of the time is what each cost the website: the processors
-    went on it."""
-    from catalogue.response_times import KINDS
+    went on it.
 
-    counted = [found.get(part) for found in samples if found and found.get(part)]
+    Two finer parts, the ``most`` heaviest of each: "by", who asked for what ("OpenAI: Share pictures"), and "other",
+    what Everything else was by the shape of its address. Both count only the samples taken since they were first
+    counted (those carrying "by"), and a shape's share is of the whole website's time, not of Everything else's."""
+    from catalogue.response_times import BETWEEN, FINER, KINDS
+
+    counted = [found for found in samples if found and found.get("by" if part in FINER else part)]
     totals = {}
-    for counts in counted:
-        for name, (requests, ms) in counts.items():
+    for found in counted:
+        for name, (requests, ms) in (found.get(part) or {}).items():
             total = totals.setdefault(name, [0, 0])
             total[0] += requests
             total[1] += ms
-    time_spent = sum(ms for _requests, ms in totals.values())
-    if not counted or not time_spent:
+    time_spent = sum(ms for found in counted for _requests, ms in (found.get("what" if part == "other" else part)
+                                                                    or {}).values())
+    if not totals or not time_spent:
         return []
-    names = KINDS if part == "what" else {}
-    return [(names.get(name, name), requests / len(counted), ms * 100 / time_spent, round(ms / requests))
-            for name, (requests, ms) in sorted(totals.items(), key=lambda item: -item[1][1]) if requests]
+
+    def named(name):
+        if part == "what":
+            return KINDS.get(name, name)
+        if part == "by":
+            who, _between, kind = name.partition(BETWEEN)
+            return f"{who}: {KINDS.get(kind, kind)}"
+        return HOME if name == "/" else name
+
+    return [(named(name), requests / len(counted), ms * 100 / time_spent, round(ms / requests))
+            for name, (requests, ms) in sorted(totals.items(), key=lambda item: -item[1][1]) if requests][:most]
 
 
 def requests_words(rows):
@@ -286,8 +306,12 @@ def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=
                      + "; ".join(f"{words} {seconds:.1f} ({share:.0f}%)" for words, seconds, share in work))
     for when, part, words in (("recent", "who", "Last 15 minutes, who asked the website"),
                               ("recent", "what", "Last 15 minutes, what the website served"),
+                              ("recent", "by", "Last 15 minutes, who asked for what"),
+                              ("recent", "other", "Last 15 minutes, Everything else by address"),
                               ("day", "who", "Last 24 hours, who asked the website"),
-                              ("day", "what", "Last 24 hours, what the website served")):
+                              ("day", "what", "Last 24 hours, what the website served"),
+                              ("day", "by", "Last 24 hours, who asked for what"),
+                              ("day", "other", "Last 24 hours, Everything else by address")):
         found = (asked or {}).get(when, {}).get(part)
         if found:
             lines.append(f"{words}: {requests_words(found)}")
@@ -345,10 +369,10 @@ def server_page(request):
     recent = [row[2] for row in rows if row[0] >= now - RECENT]
     using = server_health.top_programs(averaged(recent), least=0.1)
     work = reader_work([row[10] for row in rows if row[0] >= now - RECENT])
-    recent_asked = [row[11] for row in rows if row[0] >= now - RECENT]
-    asked = {"recent": {"who": requests_by(recent_asked, "who"), "what": requests_by(recent_asked, "what")},
-             "day": {"who": requests_by([row[11] for row in rows], "who"),
-                     "what": requests_by([row[11] for row in rows], "what")}}
+    asked = {when: {"who": requests_by(found, "who"), "what": requests_by(found, "what"),
+                    "by": requests_by(found, "by", FINER_MOST), "other": requests_by(found, "other", FINER_MOST)}
+             for when, found in (("recent", [row[11] for row in rows if row[0] >= now - RECENT]),
+                                 ("day", [row[11] for row in rows]))}
     tidy = tidy_run(now)
     day_slots = slots(rows, now)
     peak = max((row[1] for row in rows), default=None)
@@ -371,6 +395,7 @@ def server_page(request):
         "samples": len(rows),
         "controls": controls,
         "reader": reader,
+        "finer_most": FINER_MOST,
         "busy_percent": server_health.BUSY_PERCENT,
         "busy_minutes": int(server_health.BUSY_FOR.total_seconds() // 60),
         "keep_days": server_health.KEEP_DAYS,

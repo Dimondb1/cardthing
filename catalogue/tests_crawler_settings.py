@@ -400,7 +400,7 @@ class ResponseTimeTests(TestCase):
         self.assertEqual(line, {"minute": 100, "pages": 3, "ms": 1600, "slowest": 1200, "slow": 1})
         self.assertEqual(response_times.collect()["pages"], 0)          # set aside now, read at the next
         self.assertEqual(response_times.collect(), {"pages": 3, "average": 533, "slowest": 1200, "slow": 1,
-                                                    "who": {}, "what": {}})
+                                                    "who": {}, "what": {}, "by": {}, "other": {}})
         self.assertEqual(response_times.collect()["pages"], 0)
 
     def test_each_page_is_counted_by_who_asked_and_what_it_was(self):
@@ -421,6 +421,62 @@ class ResponseTimeTests(TestCase):
         self.assertEqual(found["pages"], 5)
         self.assertEqual(found["who"], {"OpenAI": [2, 800], response_times.BROWSER: [2, 110], "Google": [1, 200]})
         self.assertEqual(found["what"], {"game_query": [2, 800], "product": [2, 300], "api": [1, 10]})
+
+    def test_each_caller_is_counted_with_each_kind_of_page_and_everything_else_by_its_address(self):
+        """The owner, 5 Dec 2026, of a morning at 90%: the log said OpenAI's crawler asked the most and share pictures
+        cost the most, but not that the one was fetching the other, nor what "Everything else" was. Told so: "Why
+        don't you add it then"."""
+        chrome = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"
+        gpt = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot"
+        minute = 60 * 300
+        for ms in (2300, 2100):
+            response_times.record("/products/box/story.png", ms, now=minute + 1, agent=gpt)
+        response_times.record("/games/pokemon/booster-boxes/box/", 300, now=minute + 2, agent=gpt)
+        response_times.record("/products/box/post/", 40, now=minute + 3, agent=gpt)
+        response_times.record("/products/tin/post/", 60, now=minute + 3, agent=gpt)
+        response_times.record("/search/", 90, now=minute + 4, agent=chrome, query="q=etb")
+        response_times.record("/wp-login.php", 2, now=minute + 5, agent="curl/8.5.0")
+        response_times.record("/", 5, now=minute + 65, agent="")      # writes the minute before
+        response_times.collect()
+        found = response_times.collect()
+        self.assertEqual(found["by"], {"OpenAI|picture": [2, 4400], "OpenAI|product": [1, 300],
+                                       "OpenAI|other": [2, 100], f"{response_times.BROWSER}|other": [1, 90],
+                                       f"{response_times.OTHER_BOTS}|other": [1, 2]})
+        # By the shape of the address, never the address: two products' posts are one name, and what a caller
+        # wrote (wp-login.php) is not kept at all.
+        self.assertEqual(found["other"], {"/products/<slug>/post/": [2, 100], "/search/": [1, 90],
+                                          response_times.NO_ADDRESS: [1, 2]})
+        # Each request is in each count once, so the three add up to the same.
+        for part in ("who", "what", "by"):
+            self.assertEqual([sum(value[i] for value in found[part].values()) for i in (0, 1)], [7, 4892], part)
+
+    def test_the_shape_of_an_address(self):
+        from django.urls import resolve
+
+        shape = response_times.shape_of
+        self.assertEqual(shape("/"), "/")
+        self.assertEqual(shape("/deals/"), "/deals/")
+        self.assertEqual(shape("/products/any-box/ask/"), "/products/<slug>/ask/")
+        self.assertEqual(shape("/products/any-box/report/"), "/products/<slug>/report/")
+        self.assertEqual(shape("/robots.txt"), "/robots.txt")
+        self.assertEqual(shape("/sitemap-products.xml"), "/sitemap-<section>.xml")
+        # What Django matched is used as it is, with no second look.
+        with mock.patch("django.urls.resolve") as looked:
+            self.assertEqual(shape("/deals/", resolve("/deals/")), "/deals/")
+            looked.assert_not_called()
+        for nothing in ("/wp-admin/setup.php", "/deals", "/.env", "/products/"):
+            self.assertEqual(shape(nothing), response_times.NO_ADDRESS, nothing)
+
+    def test_a_page_the_website_serves_is_counted_with_its_shape(self):
+        gpt = "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot"
+        with mock.patch.object(response_times.CURRENT, "add") as added:
+            self.client.get("/robots.txt", HTTP_USER_AGENT=gpt)
+            self.client.get("/no/such/page/", HTTP_USER_AGENT=gpt)
+            self.client.get("/games/", HTTP_USER_AGENT=gpt)
+        self.assertEqual([(call.kwargs["caller"], call.kwargs["kind"], call.kwargs["shape"])
+                          for call in added.call_args_list],
+                         [("OpenAI", "other", "/robots.txt"), ("OpenAI", "other", response_times.NO_ADDRESS),
+                          ("OpenAI", "other", "/games/")])
 
     def test_who_asked_by_the_name_the_request_gives(self):
         caller = response_times.caller_of
@@ -469,7 +525,8 @@ class ResponseTimeTests(TestCase):
             self.assertEqual(timed(RequestFactory().get("/products/box/?report=3", HTTP_USER_AGENT="GPTBot/1.2")),
                              "page")
         self.assertEqual(record.call_args.args[0], "/products/box/")
-        self.assertEqual(record.call_args.kwargs, {"agent": "GPTBot/1.2", "query": "report=3"})
+        # With what Django matched the address to, for the shape of it: nothing here, as no view was reached.
+        self.assertEqual(record.call_args.kwargs, {"agent": "GPTBot/1.2", "query": "report=3", "match": None})
         self.assertFalse(response_times.counted("/admin/crawl/"))
         self.assertFalse(response_times.counted("/static/css/site.css"))
         self.assertTrue(response_times.counted("/black-friday/"))

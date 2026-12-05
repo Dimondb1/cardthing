@@ -2448,7 +2448,8 @@ class ServerSample(models.Model):
     pages_slow = models.PositiveIntegerField("pages over a second", default=0)
     requests = models.JSONField(
         "who the pages went to", default=dict, blank=True,
-        help_text='{"who": {caller: [pages, ms]}, "what": {kind of page: [pages, ms]}} in the minute before '
+        help_text='{"who": {caller: [pages, ms]}, "what": {kind of page: [pages, ms]}, "by": {caller|kind: [pages, '
+                  'ms]}, "other": {shape of address: [pages, ms]}} in the minute before '
                   "(catalogue/response_times.py).")
 
     class Meta:

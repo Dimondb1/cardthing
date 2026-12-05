@@ -576,7 +576,7 @@ class StoryTests(TestCase):
             '<li data-share-story data-share-making="Making the picture." data-share-shared="Link copied. Choose Instagram '
             'Stories, then paste the link into a link sticker." data-share-saved="Picture saved and link copied. Add the '
             'picture to a story, then paste the link into a link sticker." data-share-failed="The picture could not be '
-            f'made. Try again in a moment."><a class="share-box__item" href="/products/{self.product.slug}/story.png" '
+            f'made. Try again in a moment."><a class="share-box__item" rel="nofollow" href="/products/{self.product.slug}/story.png" '
             f'download="{self.product.slug}-story.png" data-share-story-link="{link}" aria-label="Share to story">', html)
         self.assertIn('<span class="share-box__name" aria-hidden="true">Story</span>', html)
         # The cards' sheet has it hidden until share.js fills it for the card tapped.

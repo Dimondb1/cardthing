@@ -129,3 +129,14 @@ class AddressTests(TestCase):
                 self.assertNotIn('href="/products/', html)
         # Saving keeps the page's own address for the watchlist's script.
         self.assertIn(f'data-watch-url="{self.url}"', self.client.get(self.url).content.decode())
+
+    def test_a_cards_share_sheet_asks_for_the_post_and_the_picture_where_they_live(self):
+        # The sheet's script once added "post/" and "story.png" to the page's address, right while that was
+        # /products/<product>/ and a 404 from the day the pages moved. They stay under /products/<product>/.
+        script = open("web/static/js/share.js", encoding="utf-8").read()
+        self.assertIn('const made = `/products/${page.pathname.split("/").filter(Boolean).pop()}/`;', script)
+        self.assertIn('box.dataset.sharePost = made + "post/";', script)
+        self.assertIn('link.href = made + "story.png";', script)
+        self.assertNotIn('page.pathname.replace(/\\/?$/, "/") + "', script)
+        self.assertEqual(self.client.get(f"/products/{self.bundle.slug}/post/").status_code, 200)
+        self.assertEqual(self.client.get(f"{self.url}post/").status_code, 404)

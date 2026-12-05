@@ -8664,6 +8664,37 @@ price (sold out, or delivery unknown) gets
 `meta.product.description_dated_listed` rather than the "once shops list
 it" line (`hubs.name_with_code`, `hubs.product_title`).
 
+**Crawlers and the share pictures (5 Dec 2026).** The morning after the
+product pages moved, the server emailed the owner that its processors had
+been at 90% for a long time. Server health's Who asked the website showed
+why: OpenAI's and Anthropic's crawlers were reading every product at its
+new address (expected after a move, and it passes) and following the Story
+link on each. A share picture is drawn when it is asked for, about two
+seconds of a processor, so the pictures were 41% of the website's processor
+time against 36% for the product pages themselves, and for about an hour
+the reader was held back from reading any shop at all. The owner chose
+"Block share pictures". Three things keep crawlers off them:
+
+- `/robots.txt` asks every crawler to stay off what is under
+  `/products/<product>/` and is no page (`views.NOT_PAGES`: `post`,
+  `story.png`, `rip.png`, `ask/`, `report/`). The address a product had
+  before it moved stays open, so a crawler can follow it to the page.
+- The links to the Story picture and to Rip's share card carry
+  `rel="nofollow"`.
+- A crawler that asks anyway, or any other bot that names itself, is
+  refused at once with a 403 before anything is looked up or drawn
+  (`views.people_only`, on the post's words, the post picture, the Story
+  picture and Rip's card). A browser, and a request that gives no name, are
+  served as before. Link previews on WhatsApp, Facebook and the rest are
+  not affected: a product page's preview picture is the product's own
+  photo, not one of these.
+
+Found on the way: the Share sheet on a product card (the classic look and
+the drops page) built the post's and the picture's addresses by adding to
+the page's own address, which stopped working when the pages moved. It now
+asks under `/products/<product>/`, where they live. Tests are
+`web/tests_share_crawlers.py` and `web/tests_product_address.py`.
+
 `/deals/`, `/drops/` and Out now (`/drops/?show=out`) are plain server
 rendered pages with their own addresses, titles and descriptions, and all
 three are in the sitemap. `/robots.txt`

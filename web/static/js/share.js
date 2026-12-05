@@ -145,12 +145,15 @@
     box.querySelectorAll("[data-share-network]").forEach((item) => { item.dataset.shareCopy = tagged(page, item.dataset.shareNetwork); });
     const native = box.querySelector("[data-share-native]");
     if (native) native.dataset.shareUrl = tagged(page, "share_sheet");
-    box.dataset.sharePost = page.pathname.replace(/\/?$/, "/") + "post/";
+    // The post's words and the pictures live under /products/<product>/, which is not the page's own address
+    // (/games/<game>/<kind>/<product>/): the product is the last part of it.
+    const made = `/products/${page.pathname.split("/").filter(Boolean).pop()}/`;
+    box.dataset.sharePost = made + "post/";
     const story = box.querySelector("[data-share-story]");
     if (story) {
       const link = story.querySelector("a");
-      link.href = page.pathname.replace(/\/?$/, "/") + "story.png";
-      link.setAttribute("download", `${page.pathname.split("/").filter(Boolean).pop()}-story.png`);
+      link.href = made + "story.png";
+      link.setAttribute("download", `${made.split("/")[2]}-story.png`);
       link.dataset.shareStoryLink = tagged(page, "instagram_story");
       story.hidden = false;
     }

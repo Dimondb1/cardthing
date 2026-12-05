@@ -16,7 +16,8 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Case, Count, Exists, F, IntegerField, Max, OuterRef, Prefetch, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
-from django.http import Http404, HttpResponse, HttpResponsePermanentRedirect, HttpResponseRedirect, JsonResponse
+from django.http import (Http404, HttpResponse, HttpResponseForbidden, HttpResponsePermanentRedirect, HttpResponseRedirect,
+                         JsonResponse)
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -3783,6 +3784,26 @@ def find_list(request):
     return response
 
 
+def people_only(view):
+    """For what only a person's browser asks for (a share picture, the words of a shared post): a crawler or any
+    other bot that names itself is refused at once, before anything is read or drawn. robots.txt asks them not to
+    come (NOT_PAGES); this is for the ones that come anyway, and costs them nothing but the asking."""
+    from functools import wraps
+
+    from catalogue.response_times import BROWSER, NO_NAME, caller_of
+
+    @wraps(view)
+    def guarded(request, *args, **kwargs):
+        if caller_of(request.headers.get("User-Agent", "")) not in (BROWSER, NO_NAME):
+            response = HttpResponseForbidden("This is made for a person sharing a product, not for crawlers.\n",
+                                             content_type="text/plain")
+            response["X-Robots-Tag"] = "noindex, nofollow"
+            return response
+        return view(request, *args, **kwargs)
+
+    return guarded
+
+
 def post_product(slug):
     """The product a Share as post is about, with its buyable offers and the week's lows (offers.summarise), or 404."""
     product = get_object_or_404(
@@ -3791,6 +3812,7 @@ def post_product(slug):
 
 
 @require_GET
+@people_only
 def product_post(request, slug):
     """Share as post (web/share.py): the caption, and where the picture is."""
     product, summary = post_product(slug)
@@ -3805,6 +3827,7 @@ def product_post(request, slug):
 
 
 @require_GET
+@people_only
 def ask_rip_card(request, slug):
     """Rip's answer as a card to share (web/share.py rip_card), PNG, while the answer is kept (?ask=)."""
     product = get_object_or_404(Product.objects.active(), slug=slug)
@@ -3818,6 +3841,7 @@ def ask_rip_card(request, slug):
 
 
 @require_GET
+@people_only
 def product_post_image(request, slug):
     """Share as post: the square picture, PNG."""
     product, summary = post_product(slug)
@@ -3828,6 +3852,7 @@ def product_post_image(request, slug):
 
 
 @require_GET
+@people_only
 def product_story_image(request, slug):
     """Share to story: the tall picture, PNG (web/share.py). The Story button is a link to it that saves it, so it
     works without script; share.js hands it to the phone's share sheet instead."""
@@ -4644,13 +4669,22 @@ def admin_manifest(request):
 # The owner, 2 Dec 2026: "There's never that many people including bots I don't think". The plain addresses, the
 # sitemap and the price lists (/prices/<game>/?type=, each its own canonical page) are untouched.
 CRAWL_TRAPS = ["Disallow: /games/*?", "Disallow: /products/*?"]
+# What is left under /products/<product>/ since product pages moved (catalogue/product_urls.py) is no page: the share
+# pictures, each drawn when asked for (about two seconds of a processor), the words for a shared post, and the report
+# and Ask Rip forms. The morning after the move, 5 Dec 2026, OpenAI's and Anthropic's crawlers read every product at
+# its new address and followed the Story link on each: share pictures were 41% of the website's processor time, the
+# processors sat at 95% for an hour and the reader was held from reading a single shop. The owner, sent "high at 90
+# for a long time" by the server: "Any reason you can see". /products/<product>/ itself stays open, so a crawler can
+# follow it to the page.
+NOT_PAGES = ["Disallow: /products/*/post", "Disallow: /products/*/story.png", "Disallow: /products/*/rip.png",
+             "Disallow: /products/*/ask/", "Disallow: /products/*/report/"]
 
 
 @require_GET
 def robots_txt(request):
     private = ["Disallow: /admin/", "Disallow: /go/", "Disallow: /search/", "Disallow: /api/", "Disallow: /swipe/", "Disallow: /watchlist/",
                "Disallow: /shopping-list/", "Disallow: /alerts/", "Disallow: /contact/c/", "Disallow: /refer/", "Disallow: /r/",
-               "Disallow: /dashboard/", *CRAWL_TRAPS]
+               "Disallow: /dashboard/", *CRAWL_TRAPS, *NOT_PAGES]
     lines = ["User-agent: *", *private, ""]
     # Named so a crawler that only honours its own section still gets the same answer.
     for agent in AI_CRAWLERS:

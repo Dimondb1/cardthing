@@ -17,7 +17,7 @@
   </div>
   {% if ask.shown %}<div class="ask__next">
     {% if ask.shown.alert and track_on %}<a class="button button--quiet ask__track" href="{{ product.get_absolute_url }}?track={{ ask.shown.alert }}#track" data-ask-track="{{ ask.shown.alert }}">{% include "web/includes/icons/bell.svg" %}{% copy "product.ask.alert" price=ask.shown.alert_words %}</a>{% endif %}
-    <a class="button button--quiet ask__share" href="{% url 'web:ask_rip_card' product.slug %}?ask={{ ask.token }}" data-ask-share data-share-text="{% copy 'product.ask.share_text' line=ask.shown.line %}" data-share-url="{{ ask.share_url }}" data-share-name="{{ product.name }}" data-share-done="{% copy 'product.ask.shared' %}">{% copy "product.ask.share" %}</a>
+    <a class="button button--quiet ask__share" rel="nofollow" href="{% url 'web:ask_rip_card' product.slug %}?ask={{ ask.token }}" data-ask-share data-share-text="{% copy 'product.ask.share_text' line=ask.shown.line %}" data-share-url="{{ ask.share_url }}" data-share-name="{{ product.name }}" data-share-done="{% copy 'product.ask.shared' %}">{% copy "product.ask.share" %}</a>
   </div>{% endif %}
   <p class="visually-hidden" role="status" data-ask-status></p>
   {% if ask.open and ask.left %}

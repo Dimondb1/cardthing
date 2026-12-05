@@ -105,8 +105,11 @@ NOT_PRODUCT_PATTERN = (
     r"\bdeposit\b|"
     # Merchandise, toys and video games filed beside the cards: Star Wars action figures (The Vintage Collection,
     # The Black Series), De Agostini figurines, tin signs, caps, bags, cushions, football club calendar diaries,
-    # pin badges, consoles and their games, and Squaroes deck boxes.
+    # pin badges, consoles and their games, and Squaroes deck boxes. Car air fresheners: "Newcastle United FC 3pk
+    # Retro Air Freshener" (Infinity Collectables) read as a sports card pack and reached the Deals page's restocks
+    # (the owner's brief, 5 Dec 2026). No card product is an air freshener.
     r"\bstar wars\b.*\b(?:vintage collection|black series)\b|\bfigurines?\b|\bstatues?\b|\bdie[- ]?cast\b|"
+    r"\b(?:air|car) fresheners?\b|"
     r"\btin signs?\b|\bbaseball caps?\b|\b(?:crossbody|carry|tote|shoulder) bags?\b|\bcushions?\b|"
     r"\bcalendar diary\b|\bpin badges?\b|\bbobble[- ]?heads?\b|\bbitty pop\b|\bamiibo\b|\bnintendo switch\b|"
     r"\bps[45]\b|\bvideo games?\b|\bgame cartridges?\b|\bsquaroes?\b|"

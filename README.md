@@ -5316,6 +5316,34 @@ price waits until it is confirmed, as with price drops. It is built from the
 same daily record as the Price check (`fair_price.at_lowest`, one query) and
 covers the same games.
 
+**What the Deals page puts forward (5 Dec 2026).** The owner's brief: "a
+price can be a 90-day low and still be a bad deal". Pokémon GO Team Mystic
+Special Collection was on the Deals page at £328.99 while its own page
+called the price High and its seller Caution, and a Newcastle United car
+air freshener was in the restocks as a sports card pack. Every list on the
+page now keeps the same rules:
+
+- Biggest savings, Lowest in 90 days, price drops and Trending never show
+  a price the Price check calls dear (Above average or High price;
+  `Product.dear`, `offers.not_dear`), nor one whose leading offer is at a
+  shop marked Caution (`offers.lead_not_caution`, in the same query, and
+  `without_caution_lead`). Biggest savings already kept both rules; the
+  others now do too, and so does the deals feed (`price_drops(worth=True)`,
+  `at_lowest(worth=True)`).
+- Every list, the restocks, the weekly wrap and the Discord posts show
+  verified products only (`offers.verified`): a page a shop read made
+  counts once Claude or the owner found it one sealed product
+  (`NewPage` sealed); one made any other way (by hand, or before new pages
+  were checked) counts as it always did. A page that went up unchecked
+  while Claude was off waits until it is checked.
+- Restocks and pre-order openings (the Deals page, the wrap, Discord) are
+  never at a shop marked Caution (`pricing.put_forward`), and never of a
+  product whose name the keep-out rules refuse now (`offers.refused_now`),
+  which the hourly tidy then takes down. Car air fresheners are now one of
+  those rules (`classify.NOT_PRODUCT_PATTERN`).
+
+Tests use the three listings from the brief (`web/tests_put_forward.py`).
+
 ## Weekly price wrap
 
 `/weekly/` lists every weekly price wrap, newest first, and each week's
@@ -5336,6 +5364,14 @@ renamed or merged product, and a product gone since keeps its name without
 a link. Each wrap carries Article structured data with the day it was
 published, links to the weeks either side, and is in the sitemap with that
 date. The footer links to `/weekly/`.
+
+Beside each product a wrap shows its Price check today (the shared chip,
+`fair_card.html`), under a line saying the prices are the week's. A drop
+that left the price dear stays in the wrap, as it was a real movement, but
+says so: Mega Evolution 3 Pack Blister Golduck fell from £87.99 to £29.44
+in the wrap of 1 Dec, on an RRP of £13.99 (the owner's brief, 5 Dec 2026).
+The Deals page leaves such a drop out. A wrap's lows and restocks follow
+the Deals page's rules for verified products and Caution shops.
 
 Cron publishes one every Monday at 7:14
 (`python manage.py publish_weekly_wrap`; running it again the same day

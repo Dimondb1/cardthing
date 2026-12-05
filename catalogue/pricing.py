@@ -22,7 +22,7 @@ from .models import (
     DailyLowestPrice, Listing, OutboundClick, PreorderOpen, Product, Restock, Retailer, fresh, listing_stale_cutoff,
     shown_change,
 )
-from .offers import MAX_REAL_PERCENT, without_caution_lead
+from .offers import MAX_REAL_PERCENT, not_dear, refused_now, verified, without_caution_lead
 
 # A listing that flips out and back within this long is one restock, not two.
 RESTOCK_COLLAPSE = timedelta(hours=2)
@@ -292,13 +292,21 @@ def restock_summary(product, days=30, pattern_days=90, now=None):
     }
 
 
+def put_forward(rows):
+    """Restocks (or pre-order openings) that may be shown as news: of a verified product (offers.verified), never at
+    a shop marked Caution. The owner's brief, 5 Dec 2026, after a Newcastle United car air freshener reached the
+    Deals page's restocks as a sports card pack: "Only surface verified sealed-card products in restocks"."""
+    return rows.filter(verified("product__")).exclude(retailer__trust=Retailer.Trust.CAUTION)
+
+
 def restock_log(days=7, per_day=30, now=None):
-    """Restocks of the last ``days`` grouped by day, newest first: [(date, [Restock, ...]), ...].
+    """Restocks of the last ``days`` grouped by day, newest first: [(date, [Restock, ...]), ...], of verified
+    products at shops not marked Caution (put_forward), and never one whose name the rules now refuse.
 
     Each Restock carries ``still_in_stock`` so the page can say when a shop has sold out again.
     """
     now = now or timezone.now()
-    rows = (
+    rows = put_forward(
         Restock.objects.filter(at__gte=now - timedelta(days=days), product__is_active=True, retailer__is_active=True)
         # A price since kept out of the comparison is not repeated here.
         .exclude(listing__sanity=Listing.Sanity.EXCLUDED)
@@ -307,6 +315,8 @@ def restock_log(days=7, per_day=30, now=None):
     )
     grouped = {}
     for restock in rows:
+        if refused_now(restock.product.name):
+            continue
         listing = restock.listing
         restock.still_in_stock = bool(listing and listing.availability == Listing.Availability.IN_STOCK and listing.is_active)
         day = timezone.localtime(restock.at).date()
@@ -442,8 +452,12 @@ def doubtful_low():
     ))
 
 
-def price_drops(limit=6, days=None, today=None, game=None):
-    """Products whose cheapest delivered price is lower than ``days`` ago, optionally within one game."""
+def price_drops(limit=6, days=None, today=None, game=None, worth=False):
+    """Products whose cheapest delivered price is lower than ``days`` ago, optionally within one game, verified
+    (offers.verified). ``worth``: only those whose Price check does not call the new price dear (Above average or
+    High price), for a list that calls them deals; a fall from £87.99 to £29.44 on a pack whose RRP is £13.99 is a
+    real movement but no deal (the owner's brief, 5 Dec 2026: "a price can be a 90-day low and still be a bad
+    deal"). The weekly wrap keeps every drop and shows today's Price check beside it."""
     days = days or settings.RIPRAPTOR_TRENDING_DAYS
     today = today or timezone.localdate()
     target = today - timedelta(days=days)
@@ -463,9 +477,11 @@ def price_drops(limit=6, days=None, today=None, game=None):
         product=OuterRef("pk"), date__lte=target, date__gt=target - timedelta(days=days),
     )
     # A fall to the price of a shop marked Caution is not put forward (offers.without_caution_lead).
-    products = without_caution_lead(Product.objects.for_lists().priced().filter(Exists(had_price)))
+    products = without_caution_lead(Product.objects.for_lists().priced().filter(Exists(had_price)).filter(verified()))
     if game is not None:
         products = products.filter(game=game)
+    if worth:
+        products = products.filter(not_dear())
     return (
         products
         .annotate(

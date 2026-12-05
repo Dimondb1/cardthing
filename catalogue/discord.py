@@ -36,7 +36,7 @@ from django.utils import timezone
 
 from content import service as copy
 
-from . import drops, fair_price, pricing
+from . import drops, fair_price, offers, pricing
 from .alerts import MARKETPLACES
 from .images import sized_image_url
 from .models import DiscordChannel, DiscordPost, Listing, PreorderOpen, ProductSet, Restock
@@ -193,6 +193,8 @@ def shop_news(model, kind, title_key, availability, now, store, channel, games, 
         .exclude(retailer__source_type__in=MARKETPLACES).exclude(listing__sanity=Listing.Sanity.EXCLUDED)
         .select_related("product__game", "listing").order_by("-at")
     )
+    # A verified product at a shop not marked Caution (pricing.put_forward), as on the Deals page.
+    rows = pricing.put_forward(rows)
     if sets:
         rows = rows.filter(product__product_set_id__in=sets)
     elif games:
@@ -203,6 +205,8 @@ def shop_news(model, kind, title_key, availability, now, store, channel, games, 
         if key in seen:
             continue
         seen.add(key)
+        if offers.refused_now(row.product.name):
+            continue
         judgement = judged(row.product, row.price, row.delivery_known, row.listing.price if row.listing_id else None)
         if judgement[0] is not None and judgement[0].band == fair_price.HIGH_PRICE:
             # Stock at a price far over what it should cost is no news to share. The owner: "ensure that deals

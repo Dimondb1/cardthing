@@ -80,6 +80,44 @@ def without_caution_lead(products):
             .filter(Q(lead_shop__isnull=True) | ~Q(lead_shop__in=shops)))
 
 
+def lead_not_caution(products):
+    """``products`` without those whose leading offer is at a shop marked Caution, as without_caution_lead, in the
+    same query: for a list that must stay one query (fair_price.at_lowest)."""
+    lead = Listing.objects.buyable().filter(product=OuterRef("pk")).order_by(*lead_order())
+    return (products.annotate(lead_trust=Subquery(lead.values("retailer__trust")[:1]))
+            .exclude(lead_trust=Retailer.Trust.CAUTION))
+
+
+def verified(through=""):
+    """A Q for the products that may be put forward as deals, restocks or news: a page a shop read made counts once
+    Claude or the owner found it one sealed product (NewPage SEALED); one made any other way (by hand, or before
+    new pages were checked, 1 Nov 2026) has no check and counts. A page that went up unchecked while Claude was off
+    waits until it is checked. ``through`` reaches the product from another model ("product__"). The owner's brief
+    of 5 Dec 2026, after a car air freshener reached the Deals page's restocks as a sports card pack: "Only surface
+    verified sealed-card products in restocks"."""
+    from .models import NewPage
+
+    return Q(**{f"{through}new_page__isnull": True}) | Q(**{f"{through}new_page__status": NewPage.Status.SEALED})
+
+
+def not_dear(through=""):
+    """A Q for the products whose stored Price check does not call the cheapest price dear (Product.dear: Above
+    average or High price), or that have none: the same rule biggest_savings keeps, for the lists built in the
+    database. The owner, 6 Nov 2026: a box on Today's best deals that opened to a High price chip, "what am I
+    supposed to believe?"."""
+    from .fair_price import ABOVE
+
+    return Q(**{f"{through}price_band__isnull": True}) | Q(**{f"{through}price_band__gt": ABOVE})
+
+
+def refused_now(name):
+    """Whether the rules that keep a title off the site refuse this product's name today: a rule added after the
+    page went up takes it down at the next hourly tidy (tidy_catalogue), and until then it is put forward nowhere."""
+    from .classify import NOT_SEALED
+
+    return bool(NOT_SEALED.search(name))
+
+
 def buyable_prefetch():
     """Attach ``product.offers``: buyable listings, in stock before pre-orders, then cheapest first. A list leads with
     the cheapest price in stock today, as the product page does; a pre-order leads only when nobody has it in stock.

@@ -7,6 +7,8 @@
   <h1 class="page-title">{{ heading }}</h1>
   <p class="page-intro">{{ summary }}</p>
   <p class="section-note">{% copy "weekly.wrap.checked" time=checked|date:"D j M Y, H:i" shops=numbers.shops %}</p>
+  {# The prices are the week's, as published; the Price check beside a product is today's, so a fall that left a price dear says so (the owner's brief, 5 Dec 2026). #}
+  <p class="section-note">{% copy "weekly.wrap.price_check" %}</p>
 </div>
 
 {% if sections.drops %}
@@ -16,7 +18,7 @@
     {% for row in sections.drops %}
     <li class="drop">{% if row.thing %}<a class="drop__link" href="{{ row.thing.get_absolute_url }}">{% product_image row.thing "thumb" %}{% else %}<span class="drop__link">{% endif %}
         <span class="drop__body"><span class="drop__name">{{ row.name }}</span>{% if row.thing %}<span class="drop__meta">{{ row.thing.game.display_short }} · {{ row.thing.type_name }}</span>{% endif %}</span>
-        <span class="drop__prices"><s class="drop__was">{% copy "home.price_drops.was" price=row.was|gbp %}</s>{% price row.now size="md" %}</span>
+        <span class="drop__prices"><s class="drop__was">{% copy "home.price_drops.was" price=row.was|gbp %}</s>{% price row.now size="md" %}{% if row.thing %}{% include "web/includes/fair_card.html" with product=row.thing %}{% endif %}</span>
     {% if row.thing %}</a>{% else %}</span>{% endif %}</li>
     {% endfor %}
   </ul>
@@ -30,7 +32,7 @@
     {% for row in sections.lows %}
     <li class="drop">{% if row.thing %}<a class="drop__link" href="{{ row.thing.get_absolute_url }}">{% product_image row.thing "thumb" %}{% else %}<span class="drop__link">{% endif %}
         <span class="drop__body"><span class="drop__name">{{ row.name }}</span>{% if row.thing %}<span class="drop__meta">{{ row.thing.game.display_short }} · {{ row.thing.type_name }}</span>{% endif %}</span>
-        <span class="drop__prices"><span class="drop__was">{% copy "deals.lowest.average" price=row.average|gbp %}</span>{% price row.now size="md" %}</span>
+        <span class="drop__prices"><span class="drop__was">{% copy "deals.lowest.average" price=row.average|gbp %}</span>{% price row.now size="md" %}{% if row.thing %}{% include "web/includes/fair_card.html" with product=row.thing %}{% endif %}</span>
     {% if row.thing %}</a>{% else %}</span>{% endif %}</li>
     {% endfor %}
   </ul>
@@ -44,7 +46,7 @@
     {% for row in sections.restocks %}
     <li class="drop">{% if row.thing %}<a class="drop__link" href="{{ row.thing.get_absolute_url }}">{% product_image row.thing "thumb" %}{% else %}<span class="drop__link">{% endif %}
         <span class="drop__body"><span class="drop__name">{{ row.name }}</span><span class="drop__meta">{{ row.shop }} · {{ row.when|date:"D j M" }}</span></span>
-        <span class="drop__prices">{% price row.price size="md" %}{% if not row.delivered %} <span class="delivered">{% copy "browse.price.plus" %}</span>{% endif %}</span>
+        <span class="drop__prices">{% price row.price size="md" %}{% if not row.delivered %} <span class="delivered">{% copy "browse.price.plus" %}</span>{% endif %}{% if row.thing %}{% include "web/includes/fair_card.html" with product=row.thing %}{% endif %}</span>
     {% if row.thing %}</a>{% else %}</span>{% endif %}</li>
     {% endfor %}
   </ul>

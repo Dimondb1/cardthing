@@ -30,7 +30,7 @@ def money(value):
 
 def gather(now=None):
     """The week to ``now`` as a wrap keeps it (WeeklyWrap.facts). A handful of queries, once a week."""
-    from catalogue import fair_price, pricing
+    from catalogue import fair_price, offers, pricing
     from catalogue.models import Listing, Product, ProductSet, Restock
 
     from . import compact
@@ -41,12 +41,14 @@ def gather(now=None):
     drops = list(pricing.price_drops(limit=COUNT_UP_TO, days=DAYS, today=today))
     lows = fair_price.at_lowest(limit=COUNT_UP_TO, today=today)
     back, seen = [], set()
-    restocks = (Restock.objects.filter(at__gt=now - timedelta(days=DAYS), at__lte=now, product__is_active=True,
-                                       retailer__is_active=True)
-                .exclude(listing__sanity=Listing.Sanity.EXCLUDED)
-                .select_related("product", "retailer").order_by("-at"))
+    # Verified products at shops not marked Caution, as the Deals page's restocks (pricing.put_forward).
+    restocks = pricing.put_forward(
+        Restock.objects.filter(at__gt=now - timedelta(days=DAYS), at__lte=now, product__is_active=True,
+                               retailer__is_active=True)
+        .exclude(listing__sanity=Listing.Sanity.EXCLUDED)
+        .select_related("product", "retailer").order_by("-at"))
     for restock in restocks:
-        if restock.product_id not in seen:
+        if restock.product_id not in seen and not offers.refused_now(restock.product.name):
             seen.add(restock.product_id)
             back.append(restock)
     sets = ProductSet.objects.filter(game__is_active=True, products__is_active=True).distinct().select_related("game")

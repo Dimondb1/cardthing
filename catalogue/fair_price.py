@@ -472,12 +472,16 @@ def refresh_bands(today=None):
     return len(changed)
 
 
-def at_lowest(limit=12, today=None):
+def at_lowest(limit=12, today=None, worth=False):
     """Products listed by MIN_SHOPS shops or more, whose cheapest confirmed delivered price now is at or
     below the lowest of the LOW_DAYS before today, with at least MIN_DAYS of them, and at least GOOD under their
     average: a price that has never moved is not news. Biggest saving on the average first, each with ``low_average`` (that average) and
-    ``low_days``. One query.
+    ``low_days``. Verified products only (offers.verified), and never one whose leading offer is at a shop marked
+    Caution. ``worth``: never one the Price check calls dear (Above average or High price), for the Deals page. A
+    price can be the lowest in 90 days and still be far over the market or the RRP: Pokémon GO Team Mystic Special
+    Collection at £328.99, at a Caution shop, with a High price chip (the owner's brief, 5 Dec 2026). One query.
     """
+    from .offers import lead_not_caution, not_dear, verified
     from .pricing import doubtful_low
 
     today = today or timezone.localdate()
@@ -489,8 +493,12 @@ def at_lowest(limit=12, today=None):
     def summary(aggregate, field):
         return Subquery(window.annotate(value=aggregate).values("value"), output_field=field)
 
+    products = lead_not_caution(Product.objects.for_lists().priced().filter(listing_count__gte=MIN_SHOPS)
+                                .filter(verified()))
+    if worth:
+        products = products.filter(not_dear())
     return list(
-        Product.objects.for_lists().priced().filter(listing_count__gte=MIN_SHOPS)
+        products
         .annotate(
             low_days=summary(Count("pk"), IntegerField()),
             low_before=summary(Min("price"), money),

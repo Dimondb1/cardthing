@@ -4036,6 +4036,10 @@ ENTRIES = [
           "Prices as checked on {time} at {shops} UK shops. Prices change, so open a product for today's.",
           "Under a wrap's summary: when its prices were checked, which every price must say.",
           placeholders=("time", "shops")),
+    Entry("weekly.wrap.price_check", T, "Weekly wrap: Price check note",
+          "The prices are the week's. Beside each product is its Price check today.",
+          "Under the line saying when the wrap was checked. The chip beside each product is its Price check now, so a "
+          "drop that still left the price high says so."),
     Entry("weekly.drops.title", H, "Weekly wrap: drops heading", "Biggest price drops",
           "Above the products whose cheapest delivered price fell most over the week."),
     Entry("weekly.lows.title", H, "Weekly wrap: lows heading", "At their lowest in 90 days",

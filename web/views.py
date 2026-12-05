@@ -762,18 +762,21 @@ def build_home_lists(candidates=None):
     products = (candidates or deal_candidates)()
     featured, spares = with_list_fields(*featured_pick(products, lows_for(candidates, products)))
     ids = [product.pk for product in pricing.popular(limit=8)] or list(
-        Product.objects.active().in_stock().with_release()
+        Product.objects.active().in_stock().filter(offers.verified()).with_release()
         .order_by(F("release").desc(nulls_last=True)).values_list("pk", flat=True)[:8]
     )
+    # Verified products only (offers.verified), as every list that puts a product forward.
     with_offers = {
         product.pk: product
-        for product in Product.objects.for_lists().filter(pk__in=ids).prefetch_related(offers.buyable_prefetch())
+        for product in Product.objects.for_lists().filter(pk__in=ids).filter(offers.verified())
+        .prefetch_related(offers.buyable_prefetch())
     }
     previous = pricing.previous_price_map(ids)
     trending = []
     for pk in ids:
         product = with_offers.get(pk)
-        if product is None:
+        # A name the rules refuse now (offers.refused_now) waits for the hourly tidy to take its page down.
+        if product is None or offers.refused_now(product.name):
             continue
         product.best_offer = product.offers[0] if product.offers else None
         before = previous.get(pk)
@@ -785,11 +788,11 @@ def build_home_lists(candidates=None):
 
 
 def deal_candidates():
-    """Every product a shop has in stock, with its buyable offers (``product.offers``) and its name, for
-    picking deals from. Only what picking needs: the prices of the few picked are loaded afterwards by
+    """Every verified product (offers.verified) a shop has in stock, with its buyable offers (``product.offers``)
+    and its name, for picking deals from. Only what picking needs: the prices of the few picked are loaded afterwards by
     with_list_fields, not worked out for every product in stock."""
-    return (Product.objects.active().in_stock().only("pk", "name", "game_id", "price_band")
-            .prefetch_related(offers.buyable_prefetch()))
+    return (Product.objects.active().in_stock().filter(offers.verified())
+            .only("pk", "name", "game_id", "price_band").prefetch_related(offers.buyable_prefetch()))
 
 
 class SharedCandidates:
@@ -2992,8 +2995,8 @@ def deals_lists(fresh=False, candidates=None):
         savings, = with_list_fields(offers.biggest_savings((candidates or deal_candidates)(), limit=30))
         return {
             "savings": savings,
-            "drops": list(pricing.price_drops(limit=12)),
-            "lowest": fair_price.at_lowest(limit=12),
+            "drops": list(pricing.price_drops(limit=12, worth=True)),
+            "lowest": fair_price.at_lowest(limit=12, worth=True),
             "restock_log": pricing.restock_log(days=7),
         }
 
@@ -3010,8 +3013,12 @@ def deals(request):
         "web/deals.html",
         {
             **lists,
-            # Only what a shop has in stock: this page is for buying, and a click count alone is no deal.
-            "trending": [product for product in home_lists(candidates=candidates)[1] if product.best_offer],
+            # Only what a shop has in stock: this page is for buying, and a click count alone is no deal. On the
+            # Deals page it reads as one, so as the other lists here: never a price the Price check calls dear, nor
+            # one a shop marked Caution leads (the owner's brief, 5 Dec 2026, of Team Mystic at £328.99).
+            "trending": [product for product in home_lists(candidates=candidates)[1]
+                         if product.best_offer and not product.dear
+                         and product.best_offer.retailer.trust != Retailer.Trust.CAUTION],
             "last_checked": last_checked,
             "meta_title": text(request, "meta.deals.title"),
             "meta_description": text(request, "meta.deals.description"),

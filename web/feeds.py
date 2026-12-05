@@ -103,7 +103,8 @@ def preorder_entries(game, store, now):
 def drop_entries(game, store, now):
     """One entry per product whose daily lowest price fell within the window, dated to the day it fell."""
     today = timezone.localdate(now)
-    products = list(pricing.price_drops(limit=DROP_CANDIDATES, days=FEED_DAYS, today=today, game=game))
+    # The deals feed: a fall that leaves the price dear is no deal (pricing.price_drops ``worth``).
+    products = list(pricing.price_drops(limit=DROP_CANDIDATES, days=FEED_DAYS, today=today, game=game, worth=True))
     history = {}
     rows = DailyLowestPrice.objects.filter(
         product__in=products, date__gte=today - timedelta(days=FEED_DAYS + 1)

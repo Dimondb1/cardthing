@@ -3971,6 +3971,8 @@ ENTRIES = [
 
     # Footer ---------------------------------------------------------------
     Entry("footer.follow", T, "Footer follow heading", "Follow us", "Above the social media icons in the footer."),
+    Entry("footer.listed_on", T, "Footer directories heading", "Listed on",
+          "Above the badges of the directories that list RipRaptor, in the footer and on the visitor check page."),
     Entry(
         "footer.line", T, "Footer line",
         "Prices include UK delivery. RipRaptor may earn a commission when you buy, and Rip's Deals favour shops that pay one.",

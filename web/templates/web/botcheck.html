@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
   <title>{% if away %}{% copy "botcheck.away_title" %}{% else %}{% copy "botcheck.title" %}{% endif %} | {{ site_name }}</title>
-  <meta name="robots" content="noindex, nofollow">
+  {# Not indexed; its links (the directories' badges) are followed, as a directory that checks for a followed link reads them here. #}
+  <meta name="robots" content="noindex">
   {# This page is never wrapped by a seasonal theme, so the browser's bar keeps the page's own colour. #}{% include "web/includes/theme_head.html" with season=None %}
   <link rel="icon" href="{% static 'img/favicon.png' %}" type="image/png">
   <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
@@ -28,5 +29,7 @@
     <noscript><p class="botcheck__status">{% copy "botcheck.noscript" %}</p></noscript>
   </main>
   {% endif %}
+  {# A directory's checker abroad is shown this page, not the one it asked for, so the badges it looks for are here too (web/listed_on.py). #}
+  <footer class="botcheck__foot">{% include "web/includes/listed_on.html" %}</footer>
 </body>
 </html>

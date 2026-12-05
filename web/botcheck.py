@@ -356,7 +356,9 @@ def challenge(request):
         "next": request.get_full_path(), "check_url": PATH, "meta_title": "RipRaptor",
     }, status=403 if away else 200)
     response["Cache-Control"] = "no-store, private"
-    response["X-Robots-Tag"] = "noindex, nofollow"
+    # Never indexed. Its only links are the directories' badges (web/listed_on.py), which a directory's checker
+    # abroad reads here and some need followed.
+    response["X-Robots-Tag"] = "noindex"
     return response
 
 

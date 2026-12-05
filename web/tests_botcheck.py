@@ -73,7 +73,7 @@ class CheckTests(TestCase):
         response = self.visit("/games/pokemon/?type=booster_box")
         self.assertTrue(self.checked(response))
         self.assertEqual(response["Cache-Control"], "no-store, private")
-        self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+        self.assertEqual(response["X-Robots-Tag"], "noindex")
         html = response.content.decode()
         # One line, the owner's (9 Nov 2026): "just say checking to make sure you are a human 😊. That's all."
         self.assertIn('<h1 class="botcheck__title">Checking to make sure you are a human 😊</h1>', html)
@@ -406,7 +406,7 @@ class CheckTests(TestCase):
         response = self.visit("/games/pokemon/")
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response["Cache-Control"], "no-store, private")
-        self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+        self.assertEqual(response["X-Robots-Tag"], "noindex")
         html = response.content.decode()
         self.assertIn("RipRaptor is for UK shoppers", html)
         self.assertIn("In the UK on a VPN? Turn it off to continue.", html)

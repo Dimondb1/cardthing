@@ -6,6 +6,7 @@ from catalogue import referrals
 from guides import state as guides
 
 from . import feed, look, navigation, refresh, seasons
+from .listed_on import LISTED_ON
 
 # Addresses that are private links: a message thread, the links in stock alert and refer a friend emails (and the
 # Your alerts page they and the watchlist page link to), and the owner's dashboard. analytics.js holds the same pattern.
@@ -33,6 +34,8 @@ def site(request):
         "amazon_associate": bool(settings.RIPRAPTOR_AMAZON_PARTNER_TAG),
         "ga_id": getattr(settings, "RIPRAPTOR_GA_ID", ""),
         "google_verification": settings.RIPRAPTOR_GOOGLE_VERIFICATION,
+        # The directories that list the site, each with the badge or link back it asks for (web/listed_on.py).
+        "listed_on": LISTED_ON,
         "bing_verification": settings.RIPRAPTOR_BING_VERIFICATION,
         # The Play app's package: a page opened by the app registers the service worker (install.js).
         "android_package": settings.RIPRAPTOR_ANDROID_PACKAGE,

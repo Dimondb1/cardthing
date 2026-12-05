@@ -8438,6 +8438,25 @@ so the file is a fixed address in `web/urls.py`. The visitor check never
 stops it (`botcheck.OPEN_PATHS`), since Yandex reads it from abroad. The
 code is not a secret: anyone can read it at that address.
 
+**Listed on (directory badges).** Directories that list the site for free
+ask for a badge or a link back. They are one list, `LISTED_ON` in
+`web/listed_on.py`, drawn by one template
+(`web/templates/web/includes/listed_on.html`) as a row of its own at the
+foot of every page's footer, under "Listed on" (`footer.listed_on` in
+Site wording). To add a directory, add one line to the list: a badge gives
+its picture address, words and size; a plain text link gives its words.
+Each link is written as the directory gave it, with the same address and
+rel (never nofollow, since some check for a followed link), and its badge
+is loaded from the directory's own site, as its checker looks for that
+picture. Two things are added: the picture loads only as the footer nears
+the screen, and a screen reader hears that the link opens a new tab. The
+visitor check shows a first visit from abroad its own page instead of the one
+asked for, and a directory's checker is such a visit, so the check page
+carries the same row and its robots line is `noindex` without `nofollow`.
+Neeed and Aura++ are in (5 Dec 2026); the other fourteen in the owner's
+brief wait in `AWAITING` until their codes come. Tests are
+`web/tests_listed_on.py`.
+
 Every page carries a canonical link, Open Graph and Twitter sharing tags,
 and structured data: WebSite with site search and Organization on the
 home page; on product pages Product with its offers (AggregateOffer:

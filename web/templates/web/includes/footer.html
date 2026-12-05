@@ -46,5 +46,7 @@
       {% if ga_id and not private_link %}<button type="button" class="site-footer__choice" data-consent-open hidden>{% copy "site.nav.consent" %}</button>{% endif %}
       <span>&copy; {% now "Y" %} {{ site_name }}&trade;</span>
     </nav>
+    {# The directories that list the site: a row of its own under both columns, as their number grows. #}
+    {% include "web/includes/listed_on.html" %}
   </div>
 </footer>

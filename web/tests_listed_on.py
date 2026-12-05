@@ -1,0 +1,107 @@
+"""The directories that list RipRaptor, each with its badge or link back, in the footer of every page and on the
+visitor check page (web/listed_on.py). The owner, 5 Dec 2026: "Build it as one component, not a snippet per
+directory, so a redesign carries it over in one place", and "Every badge and link must stay live, because listings
+are checked and can be pulled if a badge goes down"."""
+
+from unittest import mock
+from urllib.parse import urlsplit
+
+from django.core.cache import cache
+from django.urls import reverse
+
+from catalogue.models import SiteLook
+
+from . import listed_on, look
+from .tests import PageTestCase
+
+# As each directory gave them (the brief's neeed-badge.txt and auraplusplus-badge.txt): the parts its checker reads.
+NEEED_LINK = '<a href="https://neeed.directory/products/ripraptor?utm_source=ripraptor" target="_blank" rel="noopener">'
+NEEED_BADGE = '<img src="https://neeed.directory/badges/neeed-badge-light.svg" alt="Featured on neeed.directory" width="139"'
+AURA_LINK = ('<a href="https://auraplusplus.com/projects/ripraptor" target="_blank" rel="noopener" '
+             'title="View this project on Aura++">')
+AURA_BADGE = ('<img src="https://auraplusplus.com/images/badges/featured-on-light.svg" alt="Featured on Aura++" '
+              'width="150" height="44"')
+GIVEN = (NEEED_LINK, NEEED_BADGE, AURA_LINK, AURA_BADGE)
+ABROAD = "203.0.113.5"
+CHECKER = "Mozilla/5.0 (compatible; DirectoryChecker/1.0)"
+
+
+class ListedOnTests(PageTestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def pages(self):
+        return {
+            "home": reverse("web:home"), "game": self.game.get_absolute_url(), "set": self.pre.get_absolute_url(),
+            "product": self.etb.get_absolute_url(), "search": reverse("web:search") + "?q=etb",
+            "deals": reverse("web:deals"), "drops": reverse("web:drops"), "about": reverse("web:about"),
+            "terms": reverse("web:terms"), "watchlist": reverse("web:watchlist"), "swipe": reverse("web:deck"),
+            "not found": "/no-such-page/",
+        }
+
+    def test_both_badges_are_on_every_page_as_the_directories_gave_them_in_every_look(self):
+        for mode in (look.CLASSIC, look.COMPACT, look.FEED):
+            SiteLook.objects.update_or_create(pk=1, defaults={"compact": mode == look.COMPACT,
+                                                              "feed_home": mode == look.FEED})
+            cache.clear()
+            look.remember()
+            for name, address in self.pages().items():
+                with self.subTest(look=mode, page=name):
+                    html = self.client.get(address).content.decode()
+                    footer = html[html.index('<footer class="site-footer">'):]
+                    for part in GIVEN:
+                        self.assertEqual(footer.count(part), 1, part)
+                    self.assertIn('<p class="listed-on__title" id="listed-on-title">Listed on</p>', footer)
+
+    def test_the_badges_load_as_the_footer_nears_and_a_screen_reader_hears_where_they_go(self):
+        html = self.client.get(reverse("web:home")).content.decode()
+        self.assertIn(f'{NEEED_BADGE} loading="lazy" decoding="async"><span class="visually-hidden"> (opens in a new '
+                      "tab)</span></a>", html)
+        self.assertIn(f'{AURA_BADGE} loading="lazy" decoding="async">', html)
+
+    def test_a_directorys_checker_abroad_finds_them_on_the_visitor_check(self):
+        """The visitor check shows a first visit from abroad its own page in place of the home page, so a checker
+        there would never see the footer."""
+        with mock.patch("catalogue.geo.country_of", return_value="US"):
+            response = self.client.get("/", REMOTE_ADDR=ABROAD, HTTP_USER_AGENT=CHECKER)
+        html = response.content.decode()
+        self.assertIn("data-check ", html)
+        self.assertNotIn("site-footer", html)
+        for part in GIVEN:
+            self.assertEqual(html.count(part), 1, part)
+        # Never indexed, and its links count as followed for a directory that checks.
+        self.assertEqual(response["X-Robots-Tag"], "noindex")
+        self.assertIn('<meta name="robots" content="noindex">', html)
+        self.assertNotIn("nofollow", html)
+
+    def test_every_link_is_one_the_directories_count(self):
+        for site in listed_on.LISTED_ON:
+            with self.subTest(site=site.name):
+                self.assertEqual(urlsplit(site.href).scheme, "https")
+                self.assertNotIn("nofollow", site.rel)
+                self.assertNotIn("sponsored", site.rel)
+                self.assertTrue(site.image or site.text, "a badge or words to link")
+                if site.image:
+                    self.assertEqual(urlsplit(site.image).scheme, "https")
+                    self.assertTrue(site.alt, "a badge says what it is")
+                for words in (site.alt, site.title, site.text):
+                    self.assertNotIn("—", words)
+                    self.assertNotIn("!", words)
+        named = [site.name for site in listed_on.LISTED_ON] + [name for name, _asks in listed_on.AWAITING]
+        self.assertEqual(len(named), len(set(named)))
+        self.assertEqual(len(named), 16)   # every directory in the brief, shown or awaiting its code
+
+    def test_a_directory_that_asks_for_a_text_link_is_one_line(self):
+        added = listed_on.LISTED_ON + (listed_on.Listing("A directory", "https://directory.example/",
+                                                         text="A directory"),)
+        with mock.patch("web.context_processors.LISTED_ON", added):
+            html = self.client.get(reverse("web:about")).content.decode()
+        self.assertIn('<li><a href="https://directory.example/" target="_blank" rel="noopener" class="listed-on__text">'
+                      'A directory<span class="visually-hidden"> (opens in a new tab)</span></a></li>', html)
+
+    def test_no_directory_no_heading(self):
+        with mock.patch("web.context_processors.LISTED_ON", ()):
+            html = self.client.get(reverse("web:about")).content.decode()
+        self.assertNotIn("listed-on", html)
+        self.assertNotIn("Listed on", html)

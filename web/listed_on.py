@@ -1,0 +1,65 @@
+"""
+The directories that list RipRaptor, with the badge or link back each one asks for: one list, drawn by one template
+(web/templates/web/includes/listed_on.html) in the footer of every page and on the visitor check page. The owner,
+5 Dec 2026, with a brief for sixteen directories whose free listing depends on a link back: "Build it as one
+component, not a snippet per directory, so a redesign carries it over in one place", and "Every badge and link must
+stay live, because listings are checked and can be pulled if a badge goes down".
+
+Each link is written as the directory gave it: the same address, the same rel (never nofollow, as a directory that
+wants a followed link checks for one), its badge picture loaded from its own site (its checker looks for that
+picture, so it is never copied here) with the words and size it gave. Two things are added that change nothing a
+checker reads: the picture loads only as the footer nears the screen, and a screen reader is told the link opens a
+new tab.
+
+The visitor check shows a first visit from abroad its own page in place of the one asked for, and a directory's
+checker is such a visit, so the check page carries the same list; without it no checker abroad would find a badge.
+
+To add a directory: one line in LISTED_ON, in the order they show. A badge gives ``image``, ``alt`` and the size the
+directory gave; a plain text link gives ``text``. AWAITING keeps the directories whose code has not come yet, with
+what each asked for, so none is forgotten.
+"""
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Listing:
+    name: str                 # the directory, for this file and the tests: never shown
+    href: str                 # where the link goes, exactly as the directory gave it
+    image: str = ""           # its badge picture, on its own site; "" for a text link
+    alt: str = ""             # the badge's words, as given
+    width: int | None = None  # the size given; a side not given follows the picture
+    height: int | None = None
+    title: str = ""           # the link's title, as given
+    text: str = ""            # a text link's words
+    rel: str = "noopener"     # as given
+
+
+LISTED_ON = (
+    # Its link to RipRaptor turns followed once it has seen this badge.
+    Listing("Neeed", "https://neeed.directory/products/ripraptor?utm_source=ripraptor",
+            image="https://neeed.directory/badges/neeed-badge-light.svg", alt="Featured on neeed.directory",
+            width=139),
+    # Its launch is not scheduled until it has seen this link; its page for RipRaptor is not found until then.
+    Listing("Aura++", "https://auraplusplus.com/projects/ripraptor",
+            image="https://auraplusplus.com/images/badges/featured-on-light.svg", alt="Featured on Aura++",
+            width=150, height=44, title="View this project on Aura++"),
+)
+
+# Directories in the brief whose badge or link has not come yet, with anything it said each one asks for.
+AWAITING = (
+    ("Twelve Tools", ""),
+    ("Startup Fame", ""),
+    ("Findly.tools", ""),
+    ("Turbo0", ""),
+    ("DeepLaunch", "a followed link in the footer"),
+    ("Show My Sites", ""),
+    ("AI Toolz Dir", "a plain text link"),
+    ("DailyPings", ""),
+    ("EasyLaunch", ""),
+    ("Launch Vault", ""),
+    ("SaaSGrow", ""),
+    ("DodoDirectory", ""),
+    ("EasyDoFollow", ""),
+    ("Startup Benchmarks", ""),
+)

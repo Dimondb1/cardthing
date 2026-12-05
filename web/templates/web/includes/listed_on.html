@@ -1,0 +1,7 @@
+{% load sitecopy %}{# The directories that list RipRaptor (web/listed_on.py): one badge or text link each, written as the directory gave it, in the footer of every page and on the visitor check page. #}
+{% if listed_on %}<div class="listed-on">
+  <p class="listed-on__title" id="listed-on-title">{% copy "footer.listed_on" %}</p>
+  <ul class="listed-on__list" aria-labelledby="listed-on-title">
+    {% for site in listed_on %}<li><a href="{{ site.href }}" target="_blank" rel="{{ site.rel }}"{% if site.title %} title="{{ site.title }}"{% endif %}{% if not site.image %} class="listed-on__text"{% endif %}>{% if site.image %}<img src="{{ site.image }}" alt="{{ site.alt }}"{% if site.width %} width="{{ site.width }}"{% endif %}{% if site.height %} height="{{ site.height }}"{% endif %} loading="lazy" decoding="async">{% else %}{{ site.text }}{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></a></li>{% endfor %}
+  </ul>
+</div>{% endif %}

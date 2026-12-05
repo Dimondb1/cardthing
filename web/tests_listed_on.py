@@ -90,7 +90,18 @@ class ListedOnTests(PageTestCase):
                     self.assertNotIn("!", words)
         named = [site.name for site in listed_on.LISTED_ON] + [name for name, _asks in listed_on.AWAITING]
         self.assertEqual(len(named), len(set(named)))
-        self.assertEqual(len(named), 16)   # every directory in the brief, shown or awaiting its code
+        brief = {"Twelve Tools", "Startup Fame", "Findly.tools", "Turbo0", "DeepLaunch", "Show My Sites",
+                 "AI Toolz Dir", "DailyPings", "EasyLaunch", "Launch Vault", "SaaSGrow", "DodoDirectory",
+                 "EasyDoFollow", "Startup Benchmarks", "Neeed", "Aura++"}
+        self.assertLessEqual(brief, set(named))   # every directory in the brief, shown or awaiting its code
+
+    def test_builtbyindies_is_its_link_as_given(self):
+        html = self.client.get(reverse("web:home")).content.decode()
+        footer = html[html.index('<footer class="site-footer">'):]
+        self.assertEqual(footer.count(
+            '<li><a href="https://builtbyindies.com/products/ripraptor?utm_source=badge&amp;utm_medium=embed&amp;'
+            'utm_campaign=live" target="_blank" rel="noopener" class="listed-on__text">builtbyindies<span '
+            'class="visually-hidden"> (opens in a new tab)</span></a></li>'), 1)
 
     def test_a_directory_that_asks_for_a_text_link_is_one_line(self):
         added = listed_on.LISTED_ON + (listed_on.Listing("A directory", "https://directory.example/",

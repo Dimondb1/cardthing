@@ -8489,8 +8489,9 @@ the screen, and a screen reader hears that the link opens a new tab. The
 visitor check shows a first visit from abroad its own page instead of the one
 asked for, and a directory's checker is such a visit, so the check page
 carries the same row and its robots line is `noindex` without `nofollow`.
-Neeed and Aura++ are in (5 Dec 2026); the other fourteen in the owner's
-brief wait in `AWAITING` until their codes come. Tests are
+Neeed and Aura++ are in (5 Dec 2026), and builtbyindies as a text link
+to the address the owner gave until its badge's picture comes; the other
+fourteen in the owner's brief wait in `AWAITING` until their codes come. Tests are
 `web/tests_listed_on.py`.
 
 Every page carries a canonical link, Open Graph and Twitter sharing tags,

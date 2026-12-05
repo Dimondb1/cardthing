@@ -44,6 +44,12 @@ LISTED_ON = (
     Listing("Aura++", "https://auraplusplus.com/projects/ripraptor",
             image="https://auraplusplus.com/images/badges/featured-on-light.svg", alt="Featured on Aura++",
             width=150, height=44, title="View this project on Aura++"),
+    # The owner, 5 Dec 2026, from its "Launch for free with a dofollow link" page: its launch, the week of 25 Jan
+    # 2027, waits for it to see this link, and its page for RipRaptor is not found until then. The owner gave the
+    # link; its badge's picture is to follow, so it is a text link until then.
+    Listing("builtbyindies",
+            "https://builtbyindies.com/products/ripraptor?utm_source=badge&utm_medium=embed&utm_campaign=live",
+            text="builtbyindies"),
 )
 
 # Directories in the brief whose badge or link has not come yet, with anything it said each one asks for.

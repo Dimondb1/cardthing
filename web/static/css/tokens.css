@@ -76,6 +76,11 @@
   --icon-tool: 1.25rem;          /* an icon over a button's word: the price box's Save, Track price, Share, Add to list */
   --share-logo: 3rem;            /* the round logos in a product page's Share panel */
   --share-mark: 1.5rem;          /* the mark inside a round logo */
+  --badge-height: 2.25rem;       /* a directory's badge in the footer's Listed on grid (web/listed_on.py) */
+  --badge-cell: 9.5rem;          /* the narrowest cell of that grid: two to a row on a phone */
+  --badge-surface: #ffffff;      /* a text link there, drawn as the badges are: on white in either theme */
+  --badge-ink: #1f2430;
+  --badge-line: #e6e8ec;
 
   /* Corners -------------------------------------------------------------- */
   --border-width: 1px;       /* the soft orange line round cards and panels */

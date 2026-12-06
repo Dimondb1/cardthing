@@ -505,15 +505,17 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .social__link:hover { color: var(--color-brand); }
 .social__link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .social__icon { width: var(--icon-social); height: var(--icon-social); }
-/* The directories that list the site (web/listed_on.py): their own badges, at the height they were given, as small
-   as a finger target; a text link reads as the footer's other links. */
-.listed-on { display: grid; justify-items: start; gap: var(--space-2); }
+/* The directories that list the site (web/listed_on.py): a grid of equal cells, each badge centred in its own at one
+   height, so badges of every width line up (the owner, 6 Dec 2026: "Can we neaten this up"). A badge wider than its
+   cell shrinks to fit; each link is a finger's height. A text link is drawn as a badge is, on white. */
+.listed-on { display: grid; gap: var(--space-2); }
 .site-footer__inner > .listed-on { grid-column: 1 / -1; }
 .listed-on__title { font-weight: var(--weight-strong); color: var(--color-ink); }
-.listed-on__list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
-.listed-on__list a { display: block; border-radius: var(--radius-sm); }
-.listed-on__list img { display: block; width: auto; height: var(--tap); }
-.listed-on__text { padding-block: var(--space-1); color: var(--color-ink); font-weight: var(--weight-strong); }
+.listed-on__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--badge-cell), 1fr)); gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
+.listed-on__list a { display: flex; align-items: center; justify-content: center; min-height: var(--tap); border-radius: var(--radius-sm); }
+.listed-on__list img { display: block; width: auto; height: auto; max-width: 100%; max-height: var(--badge-height); }
+.listed-on__list .listed-on__plain { border-radius: var(--radius-sm); }   /* a badge with no corners of its own */
+.listed-on__list .listed-on__text { width: fit-content; margin-inline: auto; min-height: var(--badge-height); padding-inline: var(--space-4); border: var(--border-width) solid var(--badge-line); background: var(--badge-surface); color: var(--badge-ink); font-weight: var(--weight-strong); text-decoration: none; }
 .site-footer__line { max-width: 40rem; }
 .site-footer__line a { color: var(--color-ink); }
 .site-footer__nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
@@ -3726,8 +3728,8 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
 .botcheck__status { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--color-ink); }
 .botcheck__status--working { animation: feed-breathe var(--motion-slow) var(--ease-standard) infinite alternate; }
 .botcheck__go { margin-top: var(--space-2); }
-.botcheck__foot { padding: 0 var(--gutter) var(--space-6); font-size: var(--text-sm); }
-.botcheck__foot .listed-on { justify-items: center; }
+.botcheck__foot { width: 100%; max-width: var(--measure); padding: 0 var(--gutter) var(--space-6); font-size: var(--text-sm); }
+.botcheck__foot .listed-on__title { text-align: center; }
 @media (prefers-reduced-motion: reduce) { .botcheck__status--working { animation: none; } }
 
 /* Desktop screens -----------------------------------------------------------------------------------------------

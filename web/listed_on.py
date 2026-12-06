@@ -33,6 +33,7 @@ class Listing:
     title: str = ""           # the link's title, as given
     text: str = ""            # a text link's words
     rel: str = "noopener"     # as given
+    framed: bool = True       # the picture has its own rounded frame; one without is given the grid's corners
 
 
 LISTED_ON = (
@@ -77,7 +78,7 @@ LISTED_ON = (
     # The owner, 6 Dec 2026: it checks the home page for this link and gives a followed link back once it finds it.
     Listing("Show My Sites", "https://www.showmysites.com",
             image="https://www.showmysites.com/static/backlink/name_logo.webp", alt="ShowMySites Badge",
-            width=200, height=40),
+            width=200, height=40, framed=False),
 )
 
 # Directories in the brief whose badge or link has not come yet, with anything it said each one asks for.

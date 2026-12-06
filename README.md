@@ -8505,9 +8505,13 @@ code is not a secret: anyone can read it at that address.
 **Listed on (directory badges).** Directories that list the site for free
 ask for a badge or a link back. They are one list, `LISTED_ON` in
 `web/listed_on.py`, drawn by one template
-(`web/templates/web/includes/listed_on.html`) as a row of its own at the
+(`web/templates/web/includes/listed_on.html`) as a grid of its own at the
 foot of every page's footer, under "Listed on" (`footer.listed_on` in
-Site wording). To add a directory, add one line to the list: a badge gives
+Site wording): equal cells, two to a row on a phone, each badge centred in
+its cell at one height (`--badge-height`), a wide one shrunk to fit, a
+badge with no corners of its own given the grid's (`framed=False`), and a
+text link drawn on white as the badges are (the owner, 6 Dec 2026: "Can we
+neaten this up"). To add a directory, add one line to the list: a badge gives
 its picture address, words and size; a plain text link gives its words.
 Each link is written as the directory gave it, with the same address and
 rel (never nofollow, since some check for a followed link), and its badge

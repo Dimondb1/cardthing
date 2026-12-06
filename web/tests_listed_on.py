@@ -120,7 +120,7 @@ class ListedOnTests(PageTestCase):
         self.assertEqual(footer.count(
             '<li><a href="https://www.showmysites.com" target="_blank" rel="noopener"><img '
             'src="https://www.showmysites.com/static/backlink/name_logo.webp" alt="ShowMySites Badge" width="200" '
-            'height="40" loading="lazy" decoding="async">'), 1)
+            'height="40" loading="lazy" decoding="async" class="listed-on__plain">'), 1)
         self.assertNotIn('name="robots" content="noindex, nofollow"', html)
         self.assertNotIn("nofollow", footer[footer.index('class="listed-on"'):])
 

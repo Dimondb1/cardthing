@@ -2,6 +2,6 @@
 {% if listed_on %}<div class="listed-on">
   <p class="listed-on__title" id="listed-on-title">{% copy "footer.listed_on" %}</p>
   <ul class="listed-on__list" aria-labelledby="listed-on-title">
-    {% for site in listed_on %}<li><a href="{{ site.href }}" target="_blank" rel="{{ site.rel }}"{% if site.title %} title="{{ site.title }}"{% endif %}{% if not site.image %} class="listed-on__text"{% endif %}>{% if site.image %}<img src="{{ site.image }}" alt="{{ site.alt }}"{% if site.width %} width="{{ site.width }}"{% endif %}{% if site.height %} height="{{ site.height }}"{% endif %} loading="lazy" decoding="async">{% else %}{{ site.text }}{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></a></li>{% endfor %}
+    {% for site in listed_on %}<li><a href="{{ site.href }}" target="_blank" rel="{{ site.rel }}"{% if site.title %} title="{{ site.title }}"{% endif %}{% if not site.image %} class="listed-on__text"{% endif %}>{% if site.image %}<img src="{{ site.image }}" alt="{{ site.alt }}"{% if site.width %} width="{{ site.width }}"{% endif %}{% if site.height %} height="{{ site.height }}"{% endif %} loading="lazy" decoding="async"{% if not site.framed %} class="listed-on__plain"{% endif %}>{% else %}{{ site.text }}{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></a></li>{% endfor %}
   </ul>
 </div>{% endif %}

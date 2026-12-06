@@ -65,11 +65,14 @@ LISTED_ON = (
     Listing("EasyLaunch", "https://easylaunch.dev/e-commerce/ripraptor",
             image="https://easylaunch.dev/badge/easylaunch-badge-light.svg", alt="Featured on EasyLaunch",
             width=188, height=56),
+    # The owner, 6 Dec 2026: its listing is published once its dashboard verifies the badge. Its embed code is
+    # shown only to the signed-in owner, and gave the owner's phone the link alone, so it is a text link to that
+    # link until the picture's address comes (as builtbyindies' was, whose check accepted a link).
+    Listing("Findly.tools", "https://findly.tools/ripraptor?utm_source=ripraptor", text="Findly.tools"),
 )
 
 # Directories in the brief whose badge or link has not come yet, with anything it said each one asks for.
 AWAITING = (
-    ("Findly.tools", ""),
     # Not yet (the owner, 6 Dec 2026): its free plan lists a site only with an Ahrefs Domain Rating over 10, so a
     # badge now would give it a link for nothing. Its code comes if the rating climbs.
     ("Turbo0", "a Domain Rating over 10 first"),

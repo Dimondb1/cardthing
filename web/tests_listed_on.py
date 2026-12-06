@@ -110,6 +110,14 @@ class ListedOnTests(PageTestCase):
                 'Featured on Startup Fame" width="224" height="36" loading="lazy" decoding="async">'), 1)
         self.assertNotIn("Turbo0", [site.name for site in listed_on.LISTED_ON])
 
+    def test_findly_is_its_link_as_given(self):
+        html = self.client.get(reverse("web:home")).content.decode()
+        footer = html[html.index('<footer class="site-footer">'):]
+        self.assertEqual(footer.count(
+            '<li><a href="https://findly.tools/ripraptor?utm_source=ripraptor" target="_blank" rel="noopener" '
+            'class="listed-on__text">Findly.tools<span class="visually-hidden"> (opens in a new tab)</span></a></li>'),
+            1)
+
     def test_easylaunch_as_it_gave_it(self):
         html = self.client.get(reverse("web:home")).content.decode()
         footer = html[html.index('<footer class="site-footer">'):]

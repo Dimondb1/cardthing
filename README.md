@@ -8519,7 +8519,9 @@ asked for, and a directory's checker is such a visit, so the check page
 carries the same row and its robots line is `noindex` without `nofollow`.
 Twelve Tools, Startup Fame, Neeed, Aura++, builtbyindies and EasyLaunch
 are in (5 and 6 Dec 2026); builtbyindies' picture is the one its own Copy
-code gives, with a live upvote count. The others in the owner's brief wait
+code gives, with a live upvote count. Findly.tools is a text link to the
+address the owner gave until its picture's address comes: its embed code is
+shown only to the signed-in owner. The others in the owner's brief wait
 in `AWAITING` until their codes come; Turbo0 and Launch Vault wait until
 the site's Domain Rating reaches what their free plans need. Tests are
 `web/tests_listed_on.py`.

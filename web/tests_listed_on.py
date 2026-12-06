@@ -110,6 +110,15 @@ class ListedOnTests(PageTestCase):
                 'Featured on Startup Fame" width="224" height="36" loading="lazy" decoding="async">'), 1)
         self.assertNotIn("Turbo0", [site.name for site in listed_on.LISTED_ON])
 
+    def test_easylaunch_as_it_gave_it(self):
+        html = self.client.get(reverse("web:home")).content.decode()
+        footer = html[html.index('<footer class="site-footer">'):]
+        self.assertEqual(footer.count(
+            '<li><a href="https://easylaunch.dev/e-commerce/ripraptor" target="_blank" rel="noopener"><img '
+            'src="https://easylaunch.dev/badge/easylaunch-badge-light.svg" alt="Featured on EasyLaunch" width="188" '
+            'height="56" loading="lazy" decoding="async">'), 1)
+        self.assertNotIn("Launch Vault", [site.name for site in listed_on.LISTED_ON])
+
     def test_builtbyindies_is_its_badge_as_its_copy_code_gives_it(self):
         html = self.client.get(reverse("web:home")).content.decode()
         footer = html[html.index('<footer class="site-footer">'):]

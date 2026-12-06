@@ -60,6 +60,11 @@ LISTED_ON = (
             "https://builtbyindies.com/products/ripraptor?utm_source=badge&utm_medium=embed&utm_campaign=live",
             image="https://builtbyindies.com/badge/31792eea-5a16-428b-9817-ade295cdbe97.svg", alt="BuiltByIndies",
             height=60),
+    # The owner, 6 Dec 2026: its free launch books for Tue 22 Dec 2026 once its dashboard has seen this badge; its
+    # page for RipRaptor is not found until then.
+    Listing("EasyLaunch", "https://easylaunch.dev/e-commerce/ripraptor",
+            image="https://easylaunch.dev/badge/easylaunch-badge-light.svg", alt="Featured on EasyLaunch",
+            width=188, height=56),
 )
 
 # Directories in the brief whose badge or link has not come yet, with anything it said each one asks for.
@@ -72,8 +77,8 @@ AWAITING = (
     ("Show My Sites", ""),
     ("AI Toolz Dir", "a plain text link"),
     ("DailyPings", ""),
-    ("EasyLaunch", ""),
-    ("Launch Vault", ""),
+    # Not yet (the owner, 6 Dec 2026), as Turbo0: its free route needs a Domain Rating of 10 or more.
+    ("Launch Vault", "a Domain Rating of 10 or more first"),
     ("SaaSGrow", ""),
     ("DodoDirectory", ""),
     ("EasyDoFollow", ""),

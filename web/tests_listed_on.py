@@ -124,13 +124,13 @@ class ListedOnTests(PageTestCase):
         self.assertNotIn('name="robots" content="noindex, nofollow"', html)
         self.assertNotIn("nofollow", footer[footer.index('class="listed-on"'):])
 
-    def test_findly_is_its_link_as_given(self):
+    def test_findly_is_its_badge_as_given(self):
         html = self.client.get(reverse("web:home")).content.decode()
         footer = html[html.index('<footer class="site-footer">'):]
         self.assertEqual(footer.count(
-            '<li><a href="https://findly.tools/ripraptor?utm_source=ripraptor" target="_blank" rel="noopener" '
-            'class="listed-on__text">Findly.tools<span class="visually-hidden"> (opens in a new tab)</span></a></li>'),
-            1)
+            '<li><a href="https://findly.tools/ripraptor?utm_source=ripraptor" target="_blank" '
+            'rel="noopener noreferrer"><img src="https://findly.tools/badges/findly-tools-badge-light.svg" '
+            'alt="Featured on Findly.tools" width="175" height="55" loading="lazy" decoding="async">'), 1)
 
     def test_easylaunch_as_it_gave_it(self):
         html = self.client.get(reverse("web:home")).content.decode()

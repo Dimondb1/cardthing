@@ -66,10 +66,11 @@ LISTED_ON = (
     Listing("EasyLaunch", "https://easylaunch.dev/e-commerce/ripraptor",
             image="https://easylaunch.dev/badge/easylaunch-badge-light.svg", alt="Featured on EasyLaunch",
             width=188, height=56),
-    # The owner, 6 Dec 2026: its listing is published once its dashboard verifies the badge. Its embed code is
-    # shown only to the signed-in owner, and gave the owner's phone the link alone, so it is a text link to that
-    # link until the picture's address comes (as builtbyindies' was, whose check accepted a link).
-    Listing("Findly.tools", "https://findly.tools/ripraptor?utm_source=ripraptor", text="Findly.tools"),
+    # The owner, 6 Dec 2026: its listing is published once its dashboard verifies the badge. Its embed code is shown
+    # only to the signed-in owner, who sent it whole on 6 Dec 2026.
+    Listing("Findly.tools", "https://findly.tools/ripraptor?utm_source=ripraptor",
+            image="https://findly.tools/badges/findly-tools-badge-light.svg", alt="Featured on Findly.tools",
+            width=175, height=55, rel="noopener noreferrer"),
     # The owner, 6 Dec 2026. A followed link in the footer, as it asks: no nofollow here or on the page. It checks
     # again now and then, and its link to RipRaptor drops to nofollow if the badge has gone. Its light badge, as the
     # owner's brief gives it (no size given: the picture's own).

@@ -326,23 +326,29 @@ def restock_log(days=7, per_day=30, now=None):
     return sorted(grouped.items(), key=lambda item: item[0], reverse=True)
 
 
+def cheapest_now(product_id):
+    """(the product's cheapest confirmed delivered price now, the listing that gives it), or (None, None)."""
+    found = (Listing.objects.filter(product_id=product_id, delivery_known=True).buyable()
+             .order_by("delivered_price", "pk").values_list("delivered_price", "pk").first())
+    return found or (None, None)
+
+
 def update_daily_lowest(product, date=None):
-    """Store the product's current cheapest delivered price against ``date`` if it is lower.
+    """Store the product's current cheapest delivered price against ``date`` if it is lower, with the listing that
+    gives it (DailyLowestPrice.set_by).
 
     Only confirmed delivered prices count: an item price without its delivery would make a false low.
     """
     date = date or timezone.localdate()
-    lowest = Listing.objects.filter(product=product, delivery_known=True).buyable().aggregate(
-        lowest=Min("delivered_price")
-    )["lowest"]
+    lowest, listing_pk = cheapest_now(product.pk)
     if lowest is None:
         return None
     record, created = DailyLowestPrice.objects.get_or_create(
-        product=product, date=date, defaults={"price": lowest}
+        product=product, date=date, defaults={"price": lowest, "set_by": listing_pk}
     )
     if not created and lowest < record.price:
-        record.price = lowest
-        record.save(update_fields=["price"])
+        record.price, record.set_by = lowest, listing_pk
+        record.save(update_fields=["price", "set_by"])
     return record
 
 
@@ -364,14 +370,82 @@ def correct_daily_lowest(product_id, date=None):
     and removed when nothing does.
     """
     date = date or timezone.localdate()
-    lowest = Listing.objects.filter(product_id=product_id, delivery_known=True).buyable().aggregate(
-        lowest=Min("delivered_price")
-    )["lowest"]
+    lowest, listing_pk = cheapest_now(product_id)
     rows = DailyLowestPrice.objects.filter(product_id=product_id, date=date)
     if lowest is None:
         rows.delete()
     else:
-        rows.exclude(price=lowest).update(price=lowest)
+        rows.exclude(price=lowest, set_by=listing_pk).update(price=lowest, set_by=listing_pk)
+
+
+def known_prices(listing):
+    """The delivered prices this listing is known to have had: its own now and each time it came back in stock.
+    Only these can be matched to the days recorded before the record said which listing set each one."""
+    prices = set()
+    if listing.delivery_known and listing.delivered_price is not None:
+        prices.add(listing.delivered_price)
+    prices.update(Restock.objects.filter(listing_id=listing.pk, delivery_known=True).values_list("price", flat=True))
+    return prices
+
+
+def forget_listing(listing, product_id=None, park=True, today=None):
+    """Take out of a product's price history the days a wrong match set, when it is corrected (hidden, taken off
+    as not this product, moved to another product, or a link undone): the owner, 6 Dec 2026, answering how the site
+    handles comparison errors ("what happens to the affected prices and price history when an error is corrected"),
+    when only today's low was worked out again and a wrong low on earlier days stayed in the record, its chart and
+    its Price check. The days it set (DailyLowestPrice.set_by) go; so do the days recorded before the record said
+    who set them whose price is one this listing is known to have had (known_prices), as forget_low does for a
+    members-only price. A day goes rather than taking another shop's price: no one knows what the next shop
+    charged that day. Today is worked out again from what still counts.
+
+    ``product_id`` is the product whose history it is (the one it left, when moved). With ``park`` the days are
+    kept on the listing (Listing.forgotten_lows), so Show or Undo puts them back (remember_listing). Returns the
+    days, [[date, price, whether it set them]], oldest first."""
+    product_id = product_id or listing.product_id
+    today = today or timezone.localdate()
+    rows = DailyLowestPrice.objects.filter(product_id=product_id, date__lt=today).filter(
+        Q(set_by=listing.pk) | Q(set_by__isnull=True, price__in=known_prices(listing)))
+    days = [[day.isoformat(), str(price), set_by is not None]
+            for day, price, set_by in rows.order_by("date").values_list("date", "price", "set_by")]
+    if days:
+        rows.delete()
+    correct_daily_lowest(product_id, today)
+    if park and Listing.objects.filter(pk=listing.pk).exists():
+        Listing.objects.filter(pk=listing.pk).update(forgotten_lows={"product": product_id, "days": days} if days else {})
+    return days
+
+
+def restore_days(product_id, days, listing_pk=None):
+    """Put days forget_listing took out back into a product's history: a day missing comes back, a day since
+    recorded dearer is lowered to it, and one recorded at or under it stays. Returns how many changed."""
+    from datetime import date as Day
+
+    changed = 0
+    for iso, price, it_set in days:
+        day, price = Day.fromisoformat(iso), Decimal(price)
+        set_by = listing_pk if it_set else None
+        row = DailyLowestPrice.objects.filter(product_id=product_id, date=day).first()
+        if row is None:
+            DailyLowestPrice.objects.create(product_id=product_id, date=day, price=price, set_by=set_by)
+        elif price < row.price:
+            DailyLowestPrice.objects.filter(pk=row.pk).update(price=price, set_by=set_by)
+        else:
+            continue
+        changed += 1
+    return changed
+
+
+def remember_listing(listing):
+    """Put back the days a listing's Hide or move took out (forget_listing), when it is shown again on the product
+    they belong to. Days kept for another product are let go: the listing has moved on from it."""
+    parked = Listing.objects.filter(pk=listing.pk).values_list("forgotten_lows", flat=True).first() or {}
+    if not parked:
+        return 0
+    restored = 0
+    if parked.get("product") == listing.product_id and parked.get("days"):
+        restored = restore_days(listing.product_id, parked["days"], listing.pk)
+    Listing.objects.filter(pk=listing.pk).update(forgotten_lows={})
+    return restored
 
 
 # A wrong price in the daily record (DailyLowestPrice): a day's low under WRONG_SHARE of the median of the product's
@@ -428,16 +502,24 @@ def prune_wrong_lows(today=None):
 
 
 def snapshot_all(date=None):
-    """Record today's lowest price for every product. Run once a day."""
+    """Record today's lowest price for every product, with the listing that gives it where it is the cheapest
+    confirmed delivered price (one query for all of them). Run once a day."""
     date = date or timezone.localdate()
+    cheapest = {}
+    for product_id, price, pk in (Listing.objects.filter(delivery_known=True).buyable()
+                                  .order_by("product_id", "delivered_price", "pk")
+                                  .values_list("product_id", "delivered_price", "pk")):
+        cheapest.setdefault(product_id, (price, pk))
     count = 0
     for product in Product.objects.active().with_prices().filter(lowest_known__isnull=False):
+        price, pk = cheapest.get(product.pk, (None, None))
+        set_by = pk if price == product.lowest_known else None
         record, created = DailyLowestPrice.objects.get_or_create(
-            product=product, date=date, defaults={"price": product.lowest_known}
+            product=product, date=date, defaults={"price": product.lowest_known, "set_by": set_by}
         )
         if not created and product.lowest_known < record.price:
-            record.price = product.lowest_known
-            record.save(update_fields=["price"])
+            record.price, record.set_by = product.lowest_known, set_by
+            record.save(update_fields=["price", "set_by"])
         count += 1
     return count
 

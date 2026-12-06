@@ -1131,6 +1131,9 @@ class Listing(models.Model):
         help_text="A price the owner confirmed on Things to check. It counts while it moves less than 10% for 30 days.",
     )
     trusted_at = models.DateTimeField(null=True, blank=True)
+    # The days of its product's price history this listing set the low of, kept aside while it is hidden or moved
+    # away (pricing.forget_listing), so Show or Undo puts them back: {"product": pk, "days": [[date, price, set]]}.
+    forgotten_lows = models.JSONField(default=dict, blank=True, editable=False)
     # When the shop says it published the product (Shopify's published_at), kept from the first read that
     # gave it, and when this listing was first seen on pre-order here: together they say how fast a
     # pre-order reached the site.
@@ -1403,11 +1406,15 @@ class ShopPage(models.Model):
 
 
 class DailyLowestPrice(models.Model):
-    """The cheapest delivered price seen for a product on one day."""
+    """The cheapest delivered price seen for a product on one day, and which shop's listing set it."""
 
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="daily_prices")
     date = models.DateField()
     price = models.DecimalField(max_digits=9, decimal_places=2)
+    # The listing whose price this is (its pk, not a link: a listing deleted later leaves the number, and deleting
+    # one never has to search the whole record). Empty for days recorded before 6 Dec 2026. A wrong match found
+    # later takes the days it set out of the record (pricing.forget_listing).
+    set_by = models.PositiveIntegerField("set by listing", null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["-date"]

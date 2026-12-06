@@ -409,6 +409,16 @@ class ListingAdmin(admin.ModelAdmin):
         moved_from = form.initial.get("product") if change and "product" in form.changed_data else None
         for product_id in {obj.product_id, moved_from} - {None}:
             sanity.judge_product(product_id)
+        # Show on site unticked is a Hide, ticked again a Show, and another product a move: the days of price
+        # history the listing set go or come back with it (pricing.forget_listing, remember_listing).
+        if change and "is_active" in form.changed_data:
+            if obj.is_active:
+                pricing.remember_listing(obj)
+            else:
+                pricing.forget_listing(obj)
+        if moved_from:
+            pricing.remember_listing(obj)
+            pricing.forget_listing(obj, product_id=moved_from)
         pricing.update_daily_lowest(obj.product)
 
 

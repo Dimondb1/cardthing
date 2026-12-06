@@ -178,12 +178,13 @@ def going_rates(product_ids):
 
 def hide(listing):
     """Take a listing off the site, as the owner's Hide: the other shops are judged again without it,
-    and today's history loses a low it may have made."""
-    from .pricing import correct_daily_lowest
+    and the history loses the lows it made, today's and the earlier days'."""
+    from .pricing import forget_listing
 
     Listing.objects.filter(pk=listing.pk).update(is_active=False, changed_at=timezone.now())
     sanity.judge_product(listing.product_id)
-    correct_daily_lowest(listing.product_id)
+    # The earlier days it set the low of go too, kept on the listing for Undo (pricing.forget_listing).
+    forget_listing(listing)
 
 
 def owner_hid(listing):
@@ -469,7 +470,7 @@ def undo(answer, now=None):
     message for the owner, or "" when it can no longer be undone (the rows are gone, or a set has
     gained more since)."""
     from . import finder
-    from .pricing import correct_daily_lowest
+    from .pricing import correct_daily_lowest, forget_listing, remember_listing
     from .signals import clear_list_caches
 
     if answer.undone_at is not None:
@@ -479,11 +480,12 @@ def undo(answer, now=None):
         if answer.kind == Kind.LINK and answer.shop_product is not None:
             row = answer.shop_product
             if answer.listing is not None:
-                product_id = answer.listing.product_id
-                Listing.objects.filter(pk=answer.listing.pk).delete()
+                # A link undone was a wrong match: the days it set the low of go with it (pricing.forget_listing).
+                listing = answer.listing
+                Listing.objects.filter(pk=listing.pk).delete()
                 answer.listing = None
-                sanity.judge_product(product_id)
-                correct_daily_lowest(product_id)
+                sanity.judge_product(listing.product_id)
+                forget_listing(listing, park=False)
             finder.ignore(row)
             message = f"Undone: {row.retailer.name}'s \"{row.title}\" is not compared, and the shop is not asked about it again."
         elif answer.kind == Kind.REFUSE and answer.shop_product is not None:
@@ -494,6 +496,9 @@ def undo(answer, now=None):
         elif answer.kind == Kind.HIDE and answer.listing is not None:
             Listing.objects.filter(pk=answer.listing.pk).update(is_active=True, changed_at=timezone.now())
             sanity.judge_product(answer.listing.product_id)
+            # The days its Hide took out of the history come back, and today's low counts it again.
+            remember_listing(answer.listing)
+            correct_daily_lowest(answer.listing.product_id)
             message = f"Undone: {answer.listing.retailer.name}'s price for {answer.listing.product.name} is back on the site."
         elif answer.kind == Kind.TRUST and answer.listing is not None:
             Listing.objects.filter(pk=answer.listing.pk).update(trusted_price=None, trusted_at=None)

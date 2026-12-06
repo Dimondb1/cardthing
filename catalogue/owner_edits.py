@@ -271,7 +271,11 @@ def move_listing(listing, target):
     ShopPage.objects.filter(retailer_id=listing.retailer_id, url=listing.url).update(product=target)
     sanity.judge_product(old)
     sanity.judge_product(target.pk)
-    pricing.correct_daily_lowest(old)
+    # Moved back where it was (an Undo): the days it set there come back. Then the days it set on the product it
+    # left go, kept on the listing in case it is moved back (pricing.forget_listing).
+    listing.product_id = target.pk
+    pricing.remember_listing(listing)
+    pricing.forget_listing(listing, product_id=old)
     pricing.update_daily_lowest(target)
     return old
 
@@ -294,9 +298,10 @@ def take_off_listing(listing):
     )
     ShopPage.objects.filter(pk__in=pages).update(product=None)
     sanity.judge_product(old)
-    pricing.correct_daily_lowest(old)
+    # Not this product: the earlier days it set the low of go too, and Undo puts them back (pricing.forget_listing).
+    days = pricing.forget_listing(listing, product_id=old, park=False)
     return {"product": old, "retailer": listing.retailer_id, "url": listing.url, "row": row.pk, "created": created,
-            "was": was, "pages": pages}
+            "was": was, "pages": pages, "days": days}
 
 
 def hide_listing(listing):
@@ -315,6 +320,7 @@ def show_listing(listing):
     if answer is None or not autopilot.undo(answer):
         Listing.objects.filter(pk=listing.pk).update(is_active=True, changed_at=timezone.now())
         sanity.judge_product(listing.product_id)
+        pricing.remember_listing(listing)
         answer = None
     pricing.update_daily_lowest(listing.product)
     return answer
@@ -732,6 +738,8 @@ def undo_take_off(change, applying):
     # Linked and waiting: the shop's next read adds the listing again at the price it reads. None is made up.
     ShopProduct.objects.filter(pk=row.pk).update(status=Status.LINKED, price=None, suggested=product)
     ShopPage.objects.filter(pk__in=u["pages"], product__isnull=True).update(product=product, last_fetched_at=None)
+    # The days its taking off removed from the history: back as they were, set by no listing that still exists.
+    pricing.restore_days(product.pk, u.get("days", []))
 
 
 def undo_move(change, applying):

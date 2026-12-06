@@ -1660,18 +1660,21 @@ def not_sealed_reason(html, title="", description="", nodes=()):
 def remove_not_sealed(listing_pks):
     """Remove shop listings that are not sealed products after all (a single card, a used item). A product no
     other shop lists was made from them, so its eBay and Amazon listings go too: the hourly tidy then retires
-    the page (its address answers 410 Gone). Today's price history is worked out again. Returns how many went."""
-    rows = list(Listing.objects.filter(pk__in=list(listing_pks)).values_list("pk", "product_id"))
+    the page (its address answers 410 Gone). The price history loses the days they set, and today's is worked
+    out again. Returns how many went."""
+    rows = list(Listing.objects.filter(pk__in=list(listing_pks))
+                .only("pk", "product_id", "delivery_known", "delivered_price"))
     if not rows:
         return 0
-    pks = {pk for pk, _ in rows}
-    products = {product_id for _, product_id in rows}
+    pks = {listing.pk for listing in rows}
+    products = {listing.product_id for listing in rows}
     shops_left = set(Listing.objects.filter(product_id__in=products).exclude(pk__in=pks)
                      .exclude(retailer__source_type__in=pricing.MARKETPLACES).values_list("product_id", flat=True))
     orphaned = products - shops_left
     Listing.objects.filter(Q(pk__in=pks) | Q(product_id__in=orphaned)).delete()
-    for product_id in products:
-        pricing.correct_daily_lowest(product_id)
+    # The days each set the low of go too: it was never this product (pricing.forget_listing).
+    for listing in rows:
+        pricing.forget_listing(listing, park=False)
     return len(pks)
 
 

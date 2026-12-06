@@ -38,8 +38,8 @@ from catalogue.matching import (
     AUTO_LINK, DIFFERENT, LANGUAGE_DIFFERENT, contradiction, expand, key_words, match_key, score, shop_title,
     sold_as_another_unit,
 )
-from catalogue.models import DailyLowestPrice, Game, Listing, Product, shown_change
-from catalogue.pricing import correct_daily_lowest
+from catalogue.models import Game, Listing, Product, shown_change
+from catalogue.pricing import forget_listing
 from catalogue.signals import clear_list_caches
 
 
@@ -348,9 +348,8 @@ class Command(BaseCommand):
                         availability=Listing.Availability.OUT_OF_STOCK, changed_at=shown_change(timezone.now())
                     )
                     for listing in wrong + cheap:
-                        DailyLowestPrice.objects.filter(product_id=listing.product_id,
-                                                        price=listing.delivered_price).delete()
-                        correct_daily_lowest(listing.product_id)
+                        # The days it set, and the days before that was recorded at its price (forget_listing).
+                        forget_listing(listing, park=False)
                 if wrong or cheap:
                     clear_list_caches(force=True)
             # A search result for a product no UK shop lists is doubtful (sanity.ONLY_MARKETPLACE), put to Claude

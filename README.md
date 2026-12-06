@@ -3258,6 +3258,27 @@ it again after changing the mark and commit the files.
 
 ## Prices
 
+**A corrected match clears the history it made (6 Dec 2026).** Each day's
+row of the daily record (`DailyLowestPrice`) says which shop listing set
+it (`set_by`, a plain number so deleting a listing never searches the
+record). When a wrong match is corrected, by any Hide (the owner's tap,
+Things to check, Claude, the autopilot, a data file), Not this product,
+Move to another product, unticking show on site or moving it in Admin,
+undoing an automatic link, the eBay tidy-up or a listing found not sealed
+after all, the past days it set go from the record, and today is worked
+out again (`pricing.forget_listing`). Days recorded before 6 Dec 2026 say
+nothing about who set them, so those whose price is one the listing is
+known to have had (its own now and at each restock) go too, as
+`forget_low` does for a members-only price. A day goes rather than taking
+another shop's price, since no one knows what the next shop charged that
+day; a day another shop set at the same price stays. A hidden or moved
+listing keeps its days (`Listing.forgotten_lows`), and Show, Undo or a
+move back puts them back (`remember_listing`, `restore_days`); Not this
+product keeps them in its undo. The owner, answering a press question on
+"what happens to the affected prices and price history when an error is
+corrected", when only today's low was worked out again. Tests are
+`catalogue/tests_history_fix.py`.
+
 **Usual UK prices** (`/prices/` and `/prices/<game>/`, `web/price_list.py`;
 the owner, 20 Nov 2026, choosing to make visible what the site already knows
 so RipRaptor can be the UK price benchmark). The usual UK price is the Price

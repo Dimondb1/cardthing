@@ -245,11 +245,13 @@ def merge_undoable(keep, others):
                 entry["listings"].append(listing.pk)
                 shops.add(listing.retailer_id)
         lows = dict(DailyLowestPrice.objects.filter(product=keep).values_list("date", "price"))
-        for day, price in DailyLowestPrice.objects.filter(product=other).values_list("date", "price"):
+        # Each day with the listing that set it: the listings moved here with it (pricing.forget_listing).
+        for day, price, set_by in DailyLowestPrice.objects.filter(product=other).values_list("date", "price", "set_by"):
             if day not in lows:
-                entry["lows_added"].append(DailyLowestPrice.objects.create(product=keep, date=day, price=price).pk)
+                entry["lows_added"].append(
+                    DailyLowestPrice.objects.create(product=keep, date=day, price=price, set_by=set_by).pk)
             elif price < lows[day]:
-                DailyLowestPrice.objects.filter(product=keep, date=day).update(price=price)
+                DailyLowestPrice.objects.filter(product=keep, date=day).update(price=price, set_by=set_by)
                 entry["lows_lowered"].append([day.isoformat(), str(lows[day]), str(price)])
                 lows[day] = price
         for model, key in ((Restock, "restocks"), (PreorderOpen, "preorders"), (OutboundClick, "clicks"),

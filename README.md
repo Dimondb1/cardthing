@@ -8510,10 +8510,11 @@ the screen, and a screen reader hears that the link opens a new tab. The
 visitor check shows a first visit from abroad its own page instead of the one
 asked for, and a directory's checker is such a visit, so the check page
 carries the same row and its robots line is `noindex` without `nofollow`.
-Neeed, Aura++ and builtbyindies are in (5 and 6 Dec 2026); builtbyindies'
-picture is the one its own Copy code gives, with a live upvote count. The
-other fourteen in the owner's brief wait in `AWAITING` until their codes
-come. Tests are
+Twelve Tools, Startup Fame, Neeed, Aura++ and builtbyindies are in (5 and
+6 Dec 2026); builtbyindies' picture is the one its own Copy code gives,
+with a live upvote count. The others in the owner's brief wait in
+`AWAITING` until their codes come; Turbo0 waits until the site's Domain
+Rating is over 10, as its free plan needs. Tests are
 `web/tests_listed_on.py`.
 
 Every page carries a canonical link, Open Graph and Twitter sharing tags,

@@ -36,6 +36,14 @@ class Listing:
 
 
 LISTED_ON = (
+    # The owner, 6 Dec 2026: Twelve Tools registered RipRaptor and removes a submission whose badge or link to
+    # twelve.tools is not on the home page or footer within 24 hours. Its white badge, of the three it offers,
+    # matches the others here.
+    Listing("Twelve Tools", "https://twelve.tools",
+            image="https://twelve.tools/badge0-white.svg", alt="Featured on Twelve Tools", width=200, height=54),
+    Listing("Startup Fame", "https://startupfa.me/s/ripraptor?utm_source=ripraptor.com",
+            image="https://startupfa.me/badges/featured-badge-small.webp", alt="RipRaptor - Featured on Startup Fame",
+            width=224, height=36),
     # Its link to RipRaptor turns followed once it has seen this badge.
     Listing("Neeed", "https://neeed.directory/products/ripraptor?utm_source=ripraptor",
             image="https://neeed.directory/badges/neeed-badge-light.svg", alt="Featured on neeed.directory",
@@ -56,10 +64,10 @@ LISTED_ON = (
 
 # Directories in the brief whose badge or link has not come yet, with anything it said each one asks for.
 AWAITING = (
-    ("Twelve Tools", ""),
-    ("Startup Fame", ""),
     ("Findly.tools", ""),
-    ("Turbo0", ""),
+    # Not yet (the owner, 6 Dec 2026): its free plan lists a site only with an Ahrefs Domain Rating over 10, so a
+    # badge now would give it a link for nothing. Its code comes if the rating climbs.
+    ("Turbo0", "a Domain Rating over 10 first"),
     ("DeepLaunch", "a followed link in the footer"),
     ("Show My Sites", ""),
     ("AI Toolz Dir", "a plain text link"),

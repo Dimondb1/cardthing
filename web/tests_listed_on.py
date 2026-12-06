@@ -95,6 +95,21 @@ class ListedOnTests(PageTestCase):
                  "EasyDoFollow", "Startup Benchmarks", "Neeed", "Aura++"}
         self.assertLessEqual(brief, set(named))   # every directory in the brief, shown or awaiting its code
 
+    def test_twelve_tools_and_startup_fame_as_they_gave_them(self):
+        """Twelve Tools removes a submission without its badge or link within 24 hours (the owner, 6 Dec 2026)."""
+        for address in (reverse("web:home"), self.etb.get_absolute_url()):
+            html = self.client.get(address).content.decode()
+            footer = html[html.index('<footer class="site-footer">'):]
+            self.assertEqual(footer.count(
+                '<li><a href="https://twelve.tools" target="_blank" rel="noopener"><img '
+                'src="https://twelve.tools/badge0-white.svg" alt="Featured on Twelve Tools" width="200" height="54" '
+                'loading="lazy" decoding="async">'), 1)
+            self.assertEqual(footer.count(
+                '<li><a href="https://startupfa.me/s/ripraptor?utm_source=ripraptor.com" target="_blank" '
+                'rel="noopener"><img src="https://startupfa.me/badges/featured-badge-small.webp" alt="RipRaptor - '
+                'Featured on Startup Fame" width="224" height="36" loading="lazy" decoding="async">'), 1)
+        self.assertNotIn("Turbo0", [site.name for site in listed_on.LISTED_ON])
+
     def test_builtbyindies_is_its_badge_as_its_copy_code_gives_it(self):
         html = self.client.get(reverse("web:home")).content.decode()
         footer = html[html.index('<footer class="site-footer">'):]

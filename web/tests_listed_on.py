@@ -95,13 +95,14 @@ class ListedOnTests(PageTestCase):
                  "EasyDoFollow", "Startup Benchmarks", "Neeed", "Aura++"}
         self.assertLessEqual(brief, set(named))   # every directory in the brief, shown or awaiting its code
 
-    def test_builtbyindies_is_its_link_as_given(self):
+    def test_builtbyindies_is_its_badge_as_its_copy_code_gives_it(self):
         html = self.client.get(reverse("web:home")).content.decode()
         footer = html[html.index('<footer class="site-footer">'):]
         self.assertEqual(footer.count(
             '<li><a href="https://builtbyindies.com/products/ripraptor?utm_source=badge&amp;utm_medium=embed&amp;'
-            'utm_campaign=live" target="_blank" rel="noopener" class="listed-on__text">builtbyindies<span '
-            'class="visually-hidden"> (opens in a new tab)</span></a></li>'), 1)
+            'utm_campaign=live" target="_blank" rel="noopener"><img src="https://builtbyindies.com/badge/'
+            '31792eea-5a16-428b-9817-ade295cdbe97.svg" alt="BuiltByIndies" height="60" loading="lazy" '
+            'decoding="async"><span class="visually-hidden"> (opens in a new tab)</span></a></li>'), 1)
 
     def test_a_directory_that_asks_for_a_text_link_is_one_line(self):
         added = listed_on.LISTED_ON + (listed_on.Listing("A directory", "https://directory.example/",

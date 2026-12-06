@@ -45,11 +45,13 @@ LISTED_ON = (
             image="https://auraplusplus.com/images/badges/featured-on-light.svg", alt="Featured on Aura++",
             width=150, height=44, title="View this project on Aura++"),
     # The owner, 5 Dec 2026, from its "Launch for free with a dofollow link" page: its launch, the week of 25 Jan
-    # 2027, waits for it to see this link, and its page for RipRaptor is not found until then. The owner gave the
-    # link; its badge's picture is to follow, so it is a text link until then.
+    # 2027, waited for it to see a link back, and did (verified 6 Dec 2026). Its Copy code gives this link and its
+    # badge, the picture being /badge/<RipRaptor's id there>.svg with a live upvote count (the owner, 6 Dec 2026:
+    # "you find it"; the snippet as its own page's script writes it).
     Listing("builtbyindies",
             "https://builtbyindies.com/products/ripraptor?utm_source=badge&utm_medium=embed&utm_campaign=live",
-            text="builtbyindies"),
+            image="https://builtbyindies.com/badge/31792eea-5a16-428b-9817-ade295cdbe97.svg", alt="BuiltByIndies",
+            height=60),
 )
 
 # Directories in the brief whose badge or link has not come yet, with anything it said each one asks for.

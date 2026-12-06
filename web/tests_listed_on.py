@@ -110,6 +110,20 @@ class ListedOnTests(PageTestCase):
                 'Featured on Startup Fame" width="224" height="36" loading="lazy" decoding="async">'), 1)
         self.assertNotIn("Turbo0", [site.name for site in listed_on.LISTED_ON])
 
+    def test_deeplaunch_and_show_my_sites_as_they_gave_them_and_followed(self):
+        html = self.client.get(reverse("web:home")).content.decode()
+        footer = html[html.index('<footer class="site-footer">'):]
+        self.assertEqual(footer.count(
+            '<li><a href="https://deeplaunch.io" target="_blank" rel="noopener"><img '
+            'src="https://deeplaunch.io/badge/badge_light.svg" alt="Featured on DeepLaunch.io" '
+            'loading="lazy" decoding="async">'), 1)
+        self.assertEqual(footer.count(
+            '<li><a href="https://www.showmysites.com" target="_blank" rel="noopener"><img '
+            'src="https://www.showmysites.com/static/backlink/name_logo.webp" alt="ShowMySites Badge" width="200" '
+            'height="40" loading="lazy" decoding="async">'), 1)
+        self.assertNotIn('name="robots" content="noindex, nofollow"', html)
+        self.assertNotIn("nofollow", footer[footer.index('class="listed-on"'):])
+
     def test_findly_is_its_link_as_given(self):
         html = self.client.get(reverse("web:home")).content.decode()
         footer = html[html.index('<footer class="site-footer">'):]

@@ -69,6 +69,15 @@ LISTED_ON = (
     # shown only to the signed-in owner, and gave the owner's phone the link alone, so it is a text link to that
     # link until the picture's address comes (as builtbyindies' was, whose check accepted a link).
     Listing("Findly.tools", "https://findly.tools/ripraptor?utm_source=ripraptor", text="Findly.tools"),
+    # The owner, 6 Dec 2026. A followed link in the footer, as it asks: no nofollow here or on the page. It checks
+    # again now and then, and its link to RipRaptor drops to nofollow if the badge has gone. Its light badge, as the
+    # owner's brief gives it (no size given: the picture's own).
+    Listing("DeepLaunch", "https://deeplaunch.io",
+            image="https://deeplaunch.io/badge/badge_light.svg", alt="Featured on DeepLaunch.io"),
+    # The owner, 6 Dec 2026: it checks the home page for this link and gives a followed link back once it finds it.
+    Listing("Show My Sites", "https://www.showmysites.com",
+            image="https://www.showmysites.com/static/backlink/name_logo.webp", alt="ShowMySites Badge",
+            width=200, height=40),
 )
 
 # Directories in the brief whose badge or link has not come yet, with anything it said each one asks for.
@@ -76,8 +85,6 @@ AWAITING = (
     # Not yet (the owner, 6 Dec 2026): its free plan lists a site only with an Ahrefs Domain Rating over 10, so a
     # badge now would give it a link for nothing. Its code comes if the rating climbs.
     ("Turbo0", "a Domain Rating over 10 first"),
-    ("DeepLaunch", "a followed link in the footer"),
-    ("Show My Sites", ""),
     ("AI Toolz Dir", "a plain text link"),
     ("DailyPings", ""),
     # Not yet (the owner, 6 Dec 2026), as Turbo0: its free route needs a Domain Rating of 10 or more.

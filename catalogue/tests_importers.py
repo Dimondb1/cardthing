@@ -933,12 +933,22 @@ class SetupShopsTests(TestCase):
             {"collectors-kingdom": (Retailer.Source.SHOPIFY, Decimal("4.49"), Decimal("100")),
              "transcendent-cards": (Retailer.Source.SHOPIFY, Decimal("4.50"), None),
              "attic-cards": (Retailer.Source.SHOPIFY, Decimal("3.99"), None)})
-        # Zatu pays through Rakuten: its buy links are Rakuten deep links, exactly as Rakuten's dashboard makes them.
+        # Zatu pays through Impact since 2 Dec 2026: its buy links are Impact deep links, the product's whole address
+        # encoded in u, its query string included (the owner, 6 Dec 2026).
         zatu = Retailer.objects.get(slug="zatu-games")
         self.assertEqual(
-            zatu.outbound_url("https://zatu.com/products/topps-chrome-premier-league-tin-2026"),
-            "https://click.linksynergy.com/deeplink?id=G4v6uhKa*n0&mid=53403"
-            "&murl=https%3A%2F%2Fzatu.com%2Fproducts%2Ftopps-chrome-premier-league-tin-2026")
+            zatu.outbound_url("https://zatu.com/products/pokemon-tcg-mega-evolution-delta-reign-booster-bundle"),
+            "https://zatugamesltd.onepath.io/c/7918262/4136553/59855"
+            "?u=https%3A%2F%2Fzatu.com%2Fproducts%2Fpokemon-tcg-mega-evolution-delta-reign-booster-bundle")
+        self.assertEqual(zatu.outbound_url("https://zatu.com/products/box?variant=12"),
+                         "https://zatugamesltd.onepath.io/c/7918262/4136553/59855"
+                         "?u=https%3A%2F%2Fzatu.com%2Fproducts%2Fbox%3Fvariant%3D12")
+        # The Rakuten format it had is replaced by the next run, as on the live site after an update.
+        rakuten = "https://click.linksynergy.com/deeplink?id=G4v6uhKa*n0&mid=53403&murl={url}"
+        Retailer.objects.filter(pk=zatu.pk).update(affiliate_url_template=rakuten)
+        call_command("setup_shops", stdout=StringIO())
+        zatu.refresh_from_db()
+        self.assertEqual(zatu.affiliate_url_template, "https://zatugamesltd.onepath.io/c/7918262/4136553/59855?u={url}")
         # A format changed in admin is kept by the next run.
         Retailer.objects.filter(pk=zatu.pk).update(affiliate_url_template="https://other.example/?u={url}")
         call_command("setup_shops", stdout=StringIO())

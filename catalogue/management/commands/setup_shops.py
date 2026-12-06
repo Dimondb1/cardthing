@@ -354,10 +354,17 @@ SESSIONS = {
 }
 
 # Affiliate link formats for shops whose programme the owner has joined: {url} is the product link, encoded
-# for you. Set only on a shop with none, so one changed in admin is kept. Zatu's is Rakuten's deep link, as the
-# Rakuten publisher dashboard generates it (Links, Deep Linking), 13 Oct 2026.
+# for you, its query string and all. Set only on a shop with none, so one changed in admin is kept. Zatu's is
+# Impact's tracked deep link: Zatu moved its programme from Rakuten Advertising to Impact, live there from 2 Dec 2026,
+# and Rakuten's links recorded nothing since (the owner, 6 Dec 2026). The three numbers are fixed (RipRaptor's media
+# partner, the text link ad and Zatu's campaign); only u, the product, changes.
 AFFILIATE = {
-    "zatu-games": "https://click.linksynergy.com/deeplink?id=G4v6uhKa*n0&mid=53403&murl={url}",
+    "zatu-games": "https://zatugamesltd.onepath.io/c/7918262/4136553/59855?u={url}",
+}
+# Formats a shop's programme has left behind: one still set exactly so is replaced by AFFILIATE's, and any other the
+# owner set in admin is kept. Zatu's Rakuten deep link, as Rakuten's dashboard made it on 13 Oct 2026.
+AFFILIATE_LEFT = {
+    "zatu-games": ("https://click.linksynergy.com/deeplink?id=G4v6uhKa*n0&mid=53403&murl={url}",),
 }
 
 # Shopify shops read from some collections instead of the whole store: Zatu sells hundreds of thousands
@@ -471,7 +478,8 @@ class Command(BaseCommand):
                     existing.default_game = Game.objects.filter(slug=ONE_GAME[slug]).first()
                     if existing.default_game is not None:
                         changed.append("default_game")
-                if AFFILIATE.get(slug) and not existing.affiliate_url_template:
+                if AFFILIATE.get(slug) and (not existing.affiliate_url_template
+                                            or existing.affiliate_url_template in AFFILIATE_LEFT.get(slug, ())):
                     existing.affiliate_url_template = AFFILIATE[slug]
                     changed.append("affiliate_url_template")
                 # A charge stored as £0 that was never known: it is unknown, not free. A charge set in admin stays.

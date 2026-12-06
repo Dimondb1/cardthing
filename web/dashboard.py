@@ -68,15 +68,17 @@ BAR_SHARE = 30
 PAIR_SHARE = 26
 
 # How a shop's clicks can earn, from its price source and affiliate link format, in the order listed.
-EBAY, AMAZON, AWIN, CJ, RAKUTEN, OTHER, DIRECT = "ebay", "amazon", "awin", "cj", "rakuten", "other", "direct"
+EBAY, AMAZON, AWIN, CJ, RAKUTEN, IMPACT, OTHER, DIRECT = (
+    "ebay", "amazon", "awin", "cj", "rakuten", "impact", "other", "direct")
 NETWORK_NAMES = {EBAY: "eBay Partner Network", AMAZON: "Amazon Associates", AWIN: "Awin", CJ: "CJ",
-                 RAKUTEN: "Rakuten Advertising"}
-NETWORK_ORDER = [EBAY, AMAZON, AWIN, CJ, RAKUTEN, OTHER, DIRECT]
+                 RAKUTEN: "Rakuten Advertising", IMPACT: "Impact"}
+NETWORK_ORDER = [EBAY, AMAZON, AWIN, CJ, RAKUTEN, IMPACT, OTHER, DIRECT]
 # The click addresses of each network, as catalogue/clicks.py REDIRECTORS knows them.
 NETWORK_HOSTS = {
     "awin1.com": AWIN,
     "anrdoezrs.net": CJ, "dpbolvw.net": CJ, "jdoqocy.com": CJ, "kqzyfj.com": CJ, "tkqlhce.com": CJ, "emjcd.com": CJ,
     "linksynergy.com": RAKUTEN,
+    "onepath.io": IMPACT,
 }
 # The alert emails counted when sent (DailyPageView kind ALERTS): back in stock, the drop reminders' three and
 # the search alerts'.

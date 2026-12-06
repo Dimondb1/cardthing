@@ -3396,9 +3396,16 @@ check's verdict but are never shown as the usual price.
   go through `/go/<listing id>/`, which counts the click (no personal data is
   stored) and redirects. Formats for programmes the owner has joined are also
   in `AFFILIATE` in `setup_shops`, set on a shop that has none so one changed
-  in admin is kept. Zatu pays through Rakuten: its format is the deep link
-  Rakuten's publisher dashboard makes (Links, Deep Linking) with the product
-  address replaced by `{url}`, the same way for any other Rakuten shop.
+  in admin is kept. Zatu pays through Impact since 2 Dec 2026, when its
+  programme left Rakuten Advertising: its format is Impact's tracked deep link,
+  `https://zatugamesltd.onepath.io/c/7918262/4136553/59855?u={url}`, the
+  product's whole address (its query string too) encoded in `u`. A shop whose
+  format is still one its programme left behind (`AFFILIATE_LEFT`, Zatu's
+  Rakuten link) gets the new one at the next update; one the owner changed in
+  admin is kept. To check it: a Zatu offer passes through
+  zatugamesltd.onepath.io and lands on zatu.com with `irclickid` in the
+  address. The home page's Partners row links a shop's logo through its
+  format too (`web/partners.py` `tracked`), so Zatu's logo is tracked.
 - Clicks from people and direct hits (`catalogue/clicks.py`). A click through
   `/go/` is counted and carries our tracking (the affiliate format, eBay's
   campaign id, the Amazon tag) only when it is a GET with a Referer from our
@@ -10281,7 +10288,7 @@ the location and how many people are online at any given point".
 - **Clicks to shops, last 7 days:** clicks from people beside direct hits a
   day, how many direct hits pressed Continue on the Continue page, clicks
   per person, clicks by how the shop pays (eBay Partner Network,
-  Amazon Associates, Awin, CJ, Rakuten, another affiliate link, or none,
+  Amazon Associates, Awin, CJ, Rakuten, Impact, another affiliate link, or none,
   worked out from each shop's price source and affiliate link format).
 - **Products people want, last 7 days** (`products_section`): the ten
   products people clicked through to a shop for most, each with its page

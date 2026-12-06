@@ -52,6 +52,8 @@ REDIRECTORS = {
     "awin1.com": "ued",
     "anrdoezrs.net": "url", "dpbolvw.net": "url", "jdoqocy.com": "url", "kqzyfj.com": "url", "tkqlhce.com": "url",
     "emjcd.com": "url", "linksynergy.com": "murl",
+    # Impact's tracked links for a programme on its own address (Zatu's zatugamesltd.onepath.io): u is the shop's.
+    "onepath.io": "u",
 }
 
 

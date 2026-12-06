@@ -265,6 +265,7 @@ class NetworkLinkTests(ClickTestCase):
             "https://www.kqzyfj.com/click-100-200?url=https%3A%2F%2Fwww.amazon.co.uk%2Fdp%2FB0X%3Ftag%3Dx-21":
                 "https://www.amazon.co.uk/dp/B0X",
             "https://click.linksynergy.com/deeplink?id=abc&mid=1&murl=https%3A%2F%2Fzatu.example%2Fp": "https://zatu.example/p",
+            "https://zatugamesltd.onepath.io/c/1/2/3?u=https%3A%2F%2Fzatu.example%2Fp%3Fv%3D1": "https://zatu.example/p?v=1",
             self.AWIN_PCLICK: "",
             "https://www.awin1.com/cread.php?ued=https%3A%2F%2Fwww.awin1.com%2Fpclick.php%3Fp%3D1": "",
             "https://www.awin1.com/cread.php?ued=javascript%3Aalert(1)": "",

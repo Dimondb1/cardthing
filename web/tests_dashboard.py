@@ -565,6 +565,8 @@ class NetworkTests(TestCase):
             (Retailer.Source.SHOPIFY, "https://www.awin1.com/cread.php?awinmid=1&ued={url}", "awin"),
             (Retailer.Source.FEED, "https://www.anrdoezrs.net/click-1-2?url={url}", "cj"),
             (Retailer.Source.FEED, "https://click.linksynergy.com/deeplink?id=x&murl={url}", "rakuten"),
+            # Zatu's programme on Impact since 2 Dec 2026, on the programme's own address at Impact.
+            (Retailer.Source.SHOPIFY, "https://zatugamesltd.onepath.io/c/7918262/4136553/59855?u={url}", "impact"),
             (Retailer.Source.SHOPIFY, "https://network.example/c?u={url}", "other"),
             (Retailer.Source.SHOPIFY, "", "direct"),
             (Retailer.Source.WEBSITE, "   ", "direct"),
@@ -577,7 +579,7 @@ class NetworkTests(TestCase):
         for domain in clicks.REDIRECTORS:
             with self.subTest(domain=domain):
                 self.assertIn(dashboard.network_of(Retailer.Source.FEED, f"https://www.{domain}/c?u={{url}}"),
-                              ("awin", "cj", "rakuten"))
+                              ("awin", "cj", "rakuten", "impact"))
 
 
 class CacheTests(DashboardCase):

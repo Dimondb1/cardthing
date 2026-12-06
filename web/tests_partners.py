@@ -124,6 +124,21 @@ class HomeRowTests(MediaCase):
         self.assertEqual(names, ["First", "Second", "Quay Cards"])
         self.assertIn('href="https://www.quay.example/"', row)
 
+    def test_a_shops_logo_links_through_its_affiliate_format(self):
+        """The owner, 6 Dec 2026: Zatu's logo was "a plain link to https://zatu.com/ with no tracking"."""
+        impact = "https://zatugamesltd.onepath.io/c/7918262/4136553/59855?u={url}"
+        zatu = make_retailer("Zatu", website="https://zatu.com/", affiliate_url_template=impact)
+        Partner.objects.create(retailer=zatu, logo=logo_file(), position=1)
+        # Given by name and address only, the address still names a shop with a format.
+        self.add("Zatu Games", "https://www.zatu.com/", position=2)
+        self.add("Brand", "https://brand.example/", position=3)    # no shop: as given
+        row = self.row()
+        self.assertIn('<a class="partners__link" href="https://zatugamesltd.onepath.io/c/7918262/4136553/59855'
+                      '?u=https%3A%2F%2Fzatu.com%2F" target="_blank" rel="sponsored nofollow noopener">', row)
+        self.assertIn('href="https://zatugamesltd.onepath.io/c/7918262/4136553/59855?u=https%3A%2F%2Fwww.zatu.com%2F"',
+                      row)
+        self.assertIn('href="https://brand.example/"', row)
+
     def test_a_change_shows_at_once_and_a_delete_takes_the_row_away(self):
         partner = self.add()
         self.assertIn("Zatu Games", self.row())

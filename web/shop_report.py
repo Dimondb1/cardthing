@@ -47,7 +47,8 @@ PRICE_LIST = {OutboundClick.Button.PRICE_LIST, OutboundClick.Button.LOTTERY}
 SEARCH = {OutboundClick.Button.AMAZON, OutboundClick.Button.AMAZON_BOX, OutboundClick.Button.AMAZON_LIST,
           OutboundClick.Button.AMAZON_RIP, OutboundClick.Button.EBAY}
 NETWORKS = {dashboard.EBAY: "eBay Partner Network", dashboard.AMAZON: "Amazon Associates", dashboard.AWIN: "Awin",
-            dashboard.CJ: "CJ", dashboard.RAKUTEN: "Rakuten", dashboard.OTHER: "Other network"}
+            dashboard.CJ: "CJ", dashboard.RAKUTEN: "Rakuten", dashboard.IMPACT: "Impact",
+            dashboard.OTHER: "Other network"}
 
 
 def days_asked(request):

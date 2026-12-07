@@ -604,6 +604,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # on a list Rip opened (said= or asked=) the language he read from the request, so "cheap Korean booster
         # boxes" says "Korean only." (the owner, 15 Nov 2026: Korean was dropped and every booster box shown).
         "understood": [line for line in (
+            text(request, "browse.rip.seen", seen=template_context["seen"], game=game.display_short)
+            if template_context.get("seen") and game is not None and fixed_game is None else "",
             text(request, "browse.understood.lang", language=dict(form.fields["lang"].choices)[form.value("lang")])
             if (from_rip or (spoken is not None and spoken.language)) and form.value("lang") else "",
             text(request, f"browse.understood.{spoken.sort}") if spoken is not None and spoken.sort
@@ -1510,6 +1512,9 @@ def search_page(request):
     kind = request.GET.get("type", "")
     said = request.GET.get("said", "").strip()[:100]   # what the phone heard, when Rip read it
     asked = request.GET.get("asked", "").strip()[:300]   # what was typed to Rip's list builder
+    # A character Rip saw in a photo, or was told, that no product is named after: this is its game's list
+    # (rip_list.character_target), and the page says so.
+    seen = " ".join(request.GET.get("seen", "").split())[:rip_list.SEEN_MAX] if not query else ""
     # A Christmas gift list (web/gifts.py): its tile's name, and under it what the list holds.
     gift = gifts.get(request.GET.get(gifts.PARAM)) if not query else None
     if query:
@@ -1525,6 +1530,7 @@ def search_page(request):
         request,
         {
             "heading": heading, "meta_title": heading, "noindex": True, "is_search": True, "said": said, "asked": asked,
+            "seen": seen,
             **({"intro": text(request, f"home.gifts.{gift.word}.holds")} if gift is not None else {}),
             # Where the products searched for live, game / set / type, as links (search_path).
             "search_path": search_path(query) if query else [],

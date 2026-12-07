@@ -1230,6 +1230,10 @@ ENTRIES = [
     Entry("browse.rip.asked", T, "Search: what was asked of Rip", "Rip found these for ‘{asked}’.",
           "Under the heading when Rip's list builder opened the list for a general request (booster packs at a low "
           "price), so the shopper sees it is their request.", placeholders=("asked",)),
+    Entry("browse.rip.seen", T, "Search: a character no product is named after",
+          "No product is named after ‘{seen}’ yet, so here is all of {game}.",
+          "Under the heading of a game's list that Rip opened for a character alone, from a photo of it (a figure, "
+          "a toy, a single card) or its name, when no product has the name.", placeholders=("seen", "game")),
     Entry("browse.rip.which_game", T, "Search: Rip's list across games", "Which game?",
           "Over the game choices on a list Rip opened without a game (Korean booster boxes) that holds several."),
     Entry("browse.rip.all_games", B, "Search: Rip's list, every game", "All games",

@@ -10240,6 +10240,22 @@ Rip's side of a voice search:
   say so. With script on, the photo is shrunk and sent as soon as it is
   chosen. The page is noindex and never cached. Wording is `find.photo.*`,
   `site.search.photo` and `feed.search.voice`.
+- **A photo of a character** (the owner, 7 Dec 2026, of a Charmander figure
+  that Rip answered with small talk: "I took a picture of a pokemon, or a
+  character then look up. Products with that character or at the very least
+  Pokémon the game"). The prompt now says a photo with no product and no
+  list in it, but a Pokémon or another character from one of the games (a
+  figure, a toy, a plush, a drawing, a single card, a picture on a screen),
+  is a search for that character, and the reply says so (`"character"`:
+  true, with the name alone as the one product's search and its game). The
+  name is searched as any product's. When no product in that game has the
+  name, the game's products open instead (`rip_list.character_target`:
+  `/search/?game=pokemon&seen=Charmander`), the page saying "No product is
+  named after ‘Charmander’ yet, so here is all of Pokémon"
+  (`browse.rip.seen`; `seen` is shown as plain words, at most 60 characters,
+  and only on a game's list with no search). The same holds when the
+  character is said or typed to Rip. A character whose game the site has no
+  products for is only its search.
 
 **Share as post** (`web/share.py`, `share.js`): the Post icon in a product's
 Share panel, and in the cards' Share sheet, makes an Instagram post. The

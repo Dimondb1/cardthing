@@ -71,7 +71,7 @@ class PhotoTests(ListCase):
         self.assertEqual(ask.evidence, {"list": "", "photo": True})
         self.assertEqual(ask.set_answer, {"items": [{"search": "Surging Sparks Booster Box", "game": "pokemon",
                                                      "quantity": 2}], "browse": None, "chat": "", "watch": "",
-                                                     "watch_price": 0})
+                                                     "watch_price": 0, "character": False})
         sent = self.fake.sent[0]["messages"][0]["content"][0]["source"]["data"]
         stored = json.dumps([getattr(ask, f.attname) for f in ClaudeAsk._meta.concrete_fields], default=str)
         self.assertNotIn(sent[:200], stored)

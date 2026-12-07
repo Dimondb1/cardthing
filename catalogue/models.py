@@ -927,12 +927,18 @@ class Retailer(models.Model):
         return bool(self.affiliate_url_template.strip()) or self.source_type in (self.Source.AMAZON, self.Source.EBAY)
 
     def outbound_url(self, product_url, click=""):
-        """The tracked link to ``product_url``: the affiliate link format filled in, with the click's number
-        where it has {click} (empty when there is no click)."""
+        """The tracked link to ``product_url``: the affiliate link format filled in with the shop's own address, with
+        the click's number where it has {click} (empty when there is no click)."""
         template = self.affiliate_url_template.strip()
         if not template:
             return product_url
-        return template.replace("{url}", quote(product_url, safe="")).replace("{click}", str(click or ""))
+        # The shop's own address inside it: another network's link unwrapped and the tags a network or campaign
+        # added on the way in left off (clicks.plain_url), so only this network's tracking reaches the shop. A
+        # network's click with no shop address inside is wrapped as it is.
+        from .clicks import plain_url
+
+        shop = plain_url(product_url) or product_url
+        return template.replace("{url}", quote(shop, safe="")).replace("{click}", str(click or ""))
 
 
 class ProductAlias(models.Model):

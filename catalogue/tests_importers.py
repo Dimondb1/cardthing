@@ -943,6 +943,16 @@ class SetupShopsTests(TestCase):
         self.assertEqual(zatu.outbound_url("https://zatu.com/products/box?variant=12"),
                          "https://zatugamesltd.onepath.io/c/7918262/4136553/59855"
                          "?u=https%3A%2F%2Fzatu.com%2Fproducts%2Fbox%3Fvariant%3D12")
+        # An address stored with Rakuten's landing tags, or as a Rakuten link, reaches Zatu with Impact's alone (the
+        # owner, 7 Dec 2026: a test landed with Rakuten's ranMID and ranEAID beside Impact's partner number).
+        bare = ("https://zatugamesltd.onepath.io/c/7918262/4136553/59855"
+                "?u=https%3A%2F%2Fzatu.com%2Fproducts%2Fdelta-reign-bundle%3Fvariant%3D7")
+        self.assertEqual(zatu.outbound_url(
+            "https://zatu.com/products/delta-reign-bundle?variant=7&utm_source=RAd&utm_medium=affiliate"
+            "&utm_campaign=RipRaptor&utm_keyword=x&ranMID=53403&ranEAID=abc&ranSiteID=abc-123"), bare)
+        self.assertEqual(zatu.outbound_url(
+            "https://click.linksynergy.com/deeplink?id=x&mid=53403"
+            "&murl=https%3A%2F%2Fzatu.com%2Fproducts%2Fdelta-reign-bundle%3Fvariant%3D7%26ranMID%3D53403"), bare)
         # The Rakuten format it had is replaced by the next run, as on the live site after an update.
         rakuten = "https://click.linksynergy.com/deeplink?id=G4v6uhKa*n0&mid=53403&murl={url}"
         Retailer.objects.filter(pk=zatu.pk).update(affiliate_url_template=rakuten)

@@ -3402,9 +3402,13 @@ check's verdict but are never shown as the usual price.
   product's whole address (its query string too) encoded in `u`. A shop whose
   format is still one its programme left behind (`AFFILIATE_LEFT`, Zatu's
   Rakuten link) gets the new one at the next update; one the owner changed in
-  admin is kept. To check it: a Zatu offer passes through
-  zatugamesltd.onepath.io and lands on zatu.com with `irclickid` in the
-  address. The home page's Partners row links a shop's logo through its
+  admin is kept. The address wrapped is the shop's own: another network's
+  link stored for a listing is unwrapped and the tags a network or campaign
+  adds on the way in (Rakuten's `ranMID`, `ranEAID`, `utm_source=RAd` and so
+  on, `clicks.LANDING_TAGS`) are left off, so only Impact's tracking reaches
+  Zatu (the owner, 7 Dec 2026, of a test that landed with both). To check
+  it: a Zatu offer passes through zatugamesltd.onepath.io and lands on
+  zatu.com with `irclickid` in the address and no `ranMID`. The home page's Partners row links a shop's logo through its
   format too (`web/partners.py` `tracked`), so Zatu's logo is tracked.
 - Clicks from people and direct hits (`catalogue/clicks.py`). A click through
   `/go/` is counted and carries our tracking (the affiliate format, eBay's

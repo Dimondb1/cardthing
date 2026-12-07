@@ -186,6 +186,22 @@ def with_click_ref(url, number):
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
+# What a network, an ad or a campaign adds to a shop's address on the way in: never part of which product it is. Left
+# on a stored address, it rides inside our own tracked link to the shop. The owner, 7 Dec 2026, of a Zatu link on
+# Impact that still landed with Rakuten's ranMID, ranEAID and utm_source=RAd beside Impact's partner number.
+LANDING_TAGS = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_keyword", "utm_id",
+                "ranmid", "raneaid", "ransiteid", "ranlinkid", "irclickid", "irgwc", "sharedid", "awc", "cjevent",
+                "cjdata", "gclid", "fbclid", "msclkid"}
+
+
+def without_landing_tags(url):
+    """``url`` without LANDING_TAGS; unchanged when it has none, so nothing else in it is rewritten."""
+    query = urlsplit(url).query
+    if not query or not any(name.lower() in LANDING_TAGS for name, _ in parse_qsl(query, keep_blank_values=True)):
+        return url
+    return strip_query(url, LANDING_TAGS)
+
+
 def strip_query(url, names):
     parts = urlsplit(url)
     kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() not in names]
@@ -201,7 +217,8 @@ def redirector(host):
 
 
 def plain_url(url):
-    """The shop's own address for a product, without any affiliate tracking we added or the shop's API gave us.
+    """The shop's own address for a product, without any affiliate tracking we added or the shop's API gave us,
+    nor the tags a network or a campaign adds on the way in (LANDING_TAGS).
 
     "" when the address is an affiliate network's click with no shop address inside (Awin's pclick.php), so
     the caller sends the visitor somewhere untracked instead."""
@@ -216,4 +233,4 @@ def plain_url(url):
         if urlsplit(inside).scheme in ("http", "https") and redirector((urlsplit(inside).hostname or "").lower()) is None:
             return plain_url(inside)
         return ""
-    return url
+    return without_landing_tags(url)

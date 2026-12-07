@@ -1,0 +1,198 @@
+"""
+How much of the server the bots may take. The owner, 7 Dec 2026, with Server health showing Google reading product
+pages at 73 a minute (its daily average was 11) and the processors at 86%: "Can we not allocate a maximum amount of
+resource for crawlers etc. Google is important as we need our new urls to be read but we can't break the server".
+
+A request whose User-Agent names a bot (catalogue.response_times.caller_of: anything but a browser's name) is held to
+two rules, set in Crawler settings (catalogue.CrawlerSettings, "Bots on the website"):
+
+- Its share. Search engines (SEARCH_ENGINES) together may use at most ``bots_search_share`` per cent of the processors'
+  time over the last minute; every other bot and script together, ``bots_other_share``. Measured as the processor time
+  each of their requests took in the website (time.process_time), added up in a small file in the cache folder that
+  both website processes write to under a lock (spend, spent).
+- The server's load. While the processors are ``bots_search_busy`` per cent busy or more over the last 30 seconds,
+  search engines wait; other bots wait from ``bots_other_busy``. Each website process looks at /proc/stat at most
+  every LOOK_EVERY seconds, only when a bot asks (busy).
+
+A bot over either is answered at once, before anything is looked up, with 503 and Retry-After: the answer Google
+documents for slowing its crawl. It comes back later, and a short spell of them does not take pages out of its index.
+People are never limited, and robots.txt, the search engines' verification files and the site's files are always
+answered: a robots.txt that fails stops Google reading the whole site.
+
+Server health counts the answers as "Bots asked to come back later", by who asked (response_times, kind "away").
+"""
+
+import fcntl
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+
+from django.conf import settings
+from django.core.cache import cache
+from django.http import HttpResponse
+
+from catalogue import response_times
+from catalogue.server_health import CpuMeter
+
+SEARCH, OTHER = "search", "other"
+# Search engines that send people to the site. Everything else that names itself a bot is OTHER.
+SEARCH_ENGINES = {"Google", "Bing", "Yandex", "DuckDuckGo", "Apple"}
+BUSY, OVER = "busy", "over"            # why a bot was asked to come back
+# Always answered, whoever asks.
+ALWAYS = ("/robots.txt", "/favicon.ico", "/.well-known/", "/static/", "/media/", "/BingSiteAuth.xml")
+VERIFICATION = re.compile(r"^/(?:google[0-9a-f]+|yandex_[0-9a-f]+)\.html$")
+
+RETRY_AFTER = 120       # seconds, in the answer
+MINUTE = 60             # the share is over this many seconds
+SLOT = 5                # added up in slots of this many seconds
+BUSY_WINDOW = 30        # the processors' load is averaged over this many seconds
+LOOK_EVERY = 2          # and looked at no more often than this
+SETTINGS_KEY = "bot-limits"
+SETTINGS_SECONDS = 300  # the settings are read from the database at most this often (and at once after a save)
+REMEMBER = 15           # and from the cache at most this often in each process
+FILE = "bot-time.json"
+
+_lock = threading.Lock()
+_meter = CpuMeter()
+_remembered = None      # (when, limits) in this process
+
+
+def group_of(agent):
+    """SEARCH, OTHER, or None for a browser's name, which is never limited."""
+    caller = response_times.caller_of(agent)
+    if caller == response_times.BROWSER:
+        return None
+    return SEARCH if caller in SEARCH_ENGINES else OTHER
+
+
+def always_answered(request_path):
+    return request_path.startswith(ALWAYS) or bool(VERIFICATION.match(request_path))
+
+
+def limits():
+    """{"search": (share, busy), "other": (share, busy)} from Crawler settings, through the cache."""
+    global _remembered
+    now = time.monotonic()
+    if _remembered is not None and now - _remembered[0] < REMEMBER:
+        return _remembered[1]
+    found = cache.get(SETTINGS_KEY)
+    if found is None:
+        from catalogue.models import CrawlerSettings
+
+        row = CrawlerSettings.current()
+        found = {SEARCH: (row.bots_search_share, row.bots_search_busy),
+                 OTHER: (row.bots_other_share, row.bots_other_busy)}
+        cache.set(SETTINGS_KEY, found, SETTINGS_SECONDS)
+    _remembered = (now, found)
+    return found
+
+
+def forget():
+    """Read the settings again at the next bot (a save in Admin)."""
+    global _remembered
+    _remembered = None
+    cache.delete(SETTINGS_KEY)
+
+
+def busy():
+    """How busy the processors have been over the last BUSY_WINDOW seconds, or None until this process has looked
+    for long enough. A gap with no bot starts the looks again, so an old look never stands for now."""
+    with _lock:
+        now = _meter.clock()
+        if _meter.looks and now - _meter.looks[-1][0] > BUSY_WINDOW:
+            _meter.looks.clear()
+        if not _meter.looks or now - _meter.looks[-1][0] >= LOOK_EVERY:
+            _meter.look(BUSY_WINDOW)
+        return _meter.average(BUSY_WINDOW)
+
+
+def _path():
+    return Path(settings.RIPRAPTOR_CACHE_DIR) / FILE
+
+
+def _read():
+    try:
+        return json.loads(_path().read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def spent(group, now=None):
+    """Seconds of processor time ``group`` took in the website over the last minute, across its processes."""
+    now = time.time() if now is None else now
+    oldest = int((now - MINUTE) // SLOT)
+    return sum(seconds for slot, seconds in _read().get(group, {}).items() if int(slot) > oldest)
+
+
+def spend(group, seconds, now=None):
+    """Add a request's processor time. Never fails a page: a count that cannot be written is skipped."""
+    if seconds <= 0:
+        return
+    now = time.time() if now is None else now
+    path = _path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path.with_name(FILE + ".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            oldest = int((now - MINUTE) // SLOT)
+            data = {name: {slot: value for slot, value in slots.items() if int(slot) > oldest}
+                    for name, slots in _read().items()}
+            slots = data.setdefault(group, {})
+            slot = str(int(now // SLOT))
+            slots[slot] = round(slots.get(slot, 0) + seconds, 4)
+            fresh = path.with_name(f"{FILE}.{os.getpid()}")
+            fresh.write_text(json.dumps(data))
+            os.replace(fresh, path)   # read whole or not at all by the other process
+    except OSError:
+        pass
+
+
+def allowance(share):
+    """Seconds of processor time a minute that ``share`` per cent of all the processors comes to."""
+    return share / 100 * MINUTE * (os.cpu_count() or 1)
+
+
+def verdict(group):
+    """BUSY, OVER, or None when the bot may be answered."""
+    share, wait_at = limits()[group]
+    load = busy()
+    if load is not None and load >= wait_at:
+        return BUSY
+    if spent(group) >= allowance(share):
+        return OVER
+    return None
+
+
+def come_back_later():
+    response = HttpResponse("Busy. Please come back later.\n", status=503, content_type="text/plain; charset=utf-8")
+    response["Retry-After"] = str(RETRY_AFTER)
+    response["Cache-Control"] = "no-store"
+    response["X-Robots-Tag"] = "noindex"
+    return response
+
+
+class BotLimitMiddleware:
+    """Right after the page timer (web.middleware.ResponseTimeMiddleware), so a bot asked to come back is counted
+    and nothing else is done for it."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if not getattr(settings, "RIPRAPTOR_BOT_LIMIT", False) or always_answered(request.path):
+            return self.get_response(request)
+        group = group_of(request.headers.get("User-Agent", ""))
+        if group is None:
+            return self.get_response(request)
+        reason = verdict(group)
+        if reason is not None:
+            request.bot_turned_away = reason
+            return come_back_later()
+        started = time.process_time()
+        try:
+            return self.get_response(request)
+        finally:
+            spend(group, time.process_time() - started)

@@ -9,7 +9,7 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from .languages import product_language
-from .models import Game, Listing, Partner, Product, ProductSet, RemovedShop, Retailer, SeasonalThemes, SiteLook, VisitorCheck
+from .models import CrawlerSettings, Game, Listing, Partner, Product, ProductSet, RemovedShop, Retailer, SeasonalThemes, SiteLook, VisitorCheck
 from .search import SET_INDEX_KEY, build_search_text
 
 HOME_CACHE_KEY = "web:home-lists:v6"
@@ -149,6 +149,14 @@ def visitor_check_saved(sender, instance, **kwargs):
     from web import botcheck
 
     botcheck.remember()
+
+
+@receiver(post_save, sender=CrawlerSettings)
+def crawler_settings_saved(sender, instance, **kwargs):
+    # The bots' limits are read through the cache on every bot's request (web.bot_limit): read them again at once.
+    from web import bot_limit
+
+    bot_limit.forget()
 
 
 @receiver(post_save, sender=SiteLook)

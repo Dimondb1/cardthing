@@ -2627,6 +2627,30 @@ class CrawlerSettings(models.Model):
                   "Read every setting decide. With one job at a time the shops may take longer than this to go "
                   "round: Crawl health shows any that are late.",
     )
+    # What the bots may take of the website (web/bot_limit.py). The owner, 7 Dec 2026: "Can we not allocate a maximum
+    # amount of resource for crawlers etc. Google is important as we need our new urls to be read but we can't break
+    # the server". People are never limited.
+    bots_search_share = models.PositiveSmallIntegerField(
+        "Search engines' share (% of the processors)", default=25,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+        help_text="Google, Bing and the other search engines together use at most this much of the processors' time, "
+                  "over a minute. Past it they are asked to come back in two minutes, which slows their reading "
+                  "without losing any pages from search.",
+    )
+    bots_search_busy = models.PositiveSmallIntegerField(
+        "Search engines wait at (% busy)", default=85, validators=[MinValueValidator(10), MaxValueValidator(100)],
+        help_text="While the processors are this busy or more, over the last 30 seconds, search engines are asked "
+                  "to come back later, so people and the reader come first.",
+    )
+    bots_other_share = models.PositiveSmallIntegerField(
+        "Other bots' share (% of the processors)", default=10,
+        validators=[MinValueValidator(1), MaxValueValidator(100)],
+        help_text="Meta, OpenAI, Amazon, the SEO tools and every other bot or script, together.",
+    )
+    bots_other_busy = models.PositiveSmallIntegerField(
+        "Other bots wait at (% busy)", default=70, validators=[MinValueValidator(10), MaxValueValidator(100)],
+        help_text="While the processors are this busy or more, every other bot is asked to come back later.",
+    )
 
     class Meta:
         verbose_name = "crawler settings"
@@ -2656,7 +2680,9 @@ class CrawlerSettings(models.Model):
                 f"{self.cpu_pause_percent}% over {self.cpu_window_seconds}s, again under {self.cpu_resume_percent}%; "
                 f"running jobs slowed {self.slow_seconds}s a request at {self.cpu_max_percent}%; "
                 f"{self.job_gap_seconds}s between jobs; every shop at least every "
-                f"{self.read_at_least_every_minutes or 'its own'} minutes")
+                f"{self.read_at_least_every_minutes or 'its own'} minutes; search engines up to "
+                f"{self.bots_search_share}% of the processors, waiting at {self.bots_search_busy}%; other bots up to "
+                f"{self.bots_other_share}%, waiting at {self.bots_other_busy}%")
 
 
 class CheckAnswer(models.Model):

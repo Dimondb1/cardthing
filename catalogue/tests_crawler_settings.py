@@ -67,7 +67,8 @@ class AdminTests(TestCase):
 
     def form(self, **changes):
         fields = {"max_jobs": 1, "job_gap_seconds": 5, "cpu_pause_percent": 75, "cpu_resume_percent": 55,
-                  "cpu_window_seconds": 60, "cpu_max_percent": 90, "slow_seconds": 2, "read_at_least_every_minutes": 60}
+                  "cpu_window_seconds": 60, "cpu_max_percent": 90, "slow_seconds": 2, "read_at_least_every_minutes": 60,
+                  "bots_search_share": 25, "bots_search_busy": 85, "bots_other_share": 10, "bots_other_busy": 70}
         return {**fields, **changes}
 
     def test_the_list_opens_the_one_row(self):
@@ -507,7 +508,7 @@ class ResponseTimeTests(TestCase):
         self.assertEqual(kind("/go/12/", "b=buy_now"), "go")
         self.assertEqual(kind("/deals/"), "other")
         self.assertEqual(set(response_times.KINDS), {"product", "product_query", "game", "game_query", "api", "go",
-                                                     "picture", "other"})
+                                                     "picture", "away", "other"})
 
     def test_a_line_from_before_the_update_still_counts(self):
         response_times.write({"minute": 1, "pages": 2, "ms": 40, "slowest": 30, "slow": 0})
@@ -526,7 +527,8 @@ class ResponseTimeTests(TestCase):
                              "page")
         self.assertEqual(record.call_args.args[0], "/products/box/")
         # With what Django matched the address to, for the shape of it: nothing here, as no view was reached.
-        self.assertEqual(record.call_args.kwargs, {"agent": "GPTBot/1.2", "query": "report=3", "match": None})
+        self.assertEqual(record.call_args.kwargs, {"agent": "GPTBot/1.2", "query": "report=3", "match": None,
+                                                   "kind": None})
         self.assertFalse(response_times.counted("/admin/crawl/"))
         self.assertFalse(response_times.counted("/static/css/site.css"))
         self.assertTrue(response_times.counted("/black-friday/"))

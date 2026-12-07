@@ -916,6 +916,12 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
             "description": "The website always comes first. While the processors are busy, the reader starts no new "
                            "shop reads or checks; the ones running finish safely.",
         }),
+        ("Bots on the website", {
+            "fields": ("bots_search_share", "bots_search_busy", "bots_other_share", "bots_other_busy"),
+            "description": "How much of the server the bots may take. People are never limited. A bot over its share, "
+                           "or asking while the server is busy, is told to come back in two minutes. Server health "
+                           "counts them as Bots asked to come back later.",
+        }),
         ("How often shops are read", {
             "fields": ("read_at_least_every_minutes",),
             "description": "Each shop's own Read every and Reading priority are in the Retailers list, where both can be "

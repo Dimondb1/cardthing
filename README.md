@@ -848,6 +848,40 @@ over background scraping activity".
 | Slow running jobs at | 90% | At this or over, every request a running job makes waits the next setting longer. |
 | Slow down by | 2 s | 0 never slows them. |
 | Read every shop at least every | 60 min | A shop set to be read less often is read this often anyway. 0 lets each shop's own Read every decide. |
+| Search engines' share | 25% | Bots on the website (below): Google, Bing, Yandex, DuckDuckGo and Apple together use at most this much of the processors' time over a minute. |
+| Search engines wait at | 85% | While the processors are this busy or more over the last 30 seconds, search engines are asked to come back later. |
+| Other bots' share | 10% | Meta, OpenAI, Amazon, the SEO tools and every other bot or script, together. |
+| Other bots wait at | 70% | As above, for every other bot. |
+
+### Bots on the website
+
+The owner, 7 Dec 2026, with Google reading product pages at 73 a minute (its
+daily average was 11) and the processors at 86%: "Can we not allocate a
+maximum amount of resource for crawlers etc. Google is important as we need
+our new urls to be read but we can't break the server". `web/bot_limit.py`
+(`BotLimitMiddleware`, right after the page timer) holds any request whose
+User-Agent names a bot (`response_times.caller_of`: anything but a browser's
+name, a request with no name included) to two rules from the settings above:
+
+- **Its share.** The processor time each bot request took in the website
+  (`time.process_time`) is added up by group in `bot-time.json` in the cache
+  folder, in 5-second slots over the last minute; both website processes
+  write it under a lock. A group past its share of all the processors is
+  asked to come back.
+- **The server's load.** Each website process reads `/proc/stat` at most
+  every 2 seconds while bots ask (`server_health.CpuMeter`), averaged over
+  30 seconds. Search engines wait from 85%, other bots from 70%, so people
+  and the reader come first.
+
+A bot asked to come back gets `503` with `Retry-After: 120` and
+`Cache-Control: no-store`, answered before anything is looked up: the answer
+Google documents for slowing its crawl. It comes back, and a short spell
+does not take pages out of search. People (a browser's name) are never
+limited. `robots.txt`, the verification files, `/.well-known/`, `/static/`
+and `/media/` are always answered, as a failing `robots.txt` stops Google
+reading the whole site. Server health counts the answers as "Bots asked to
+come back later (server busy, or over their share)", by who asked. A change
+in Admin works within 15 seconds. `RIPRAPTOR_BOT_LIMIT=0` switches it off.
 
 - **Priorities**: each shop has a Reading priority (High, Normal, Low;
   editable in the Retailers list beside Read every). Due reads go eBay
@@ -4652,6 +4686,7 @@ index.
 | `RIPRAPTOR_FINDER`             | on      | The background reader looks for other shops selling products that one shop sells, or none (see "Stockist finder"). `RIPRAPTOR_FINDER=0` turns it off; `find_stockists` still runs by hand. |
 | `RIPRAPTOR_RELEASES`           | on      | The background reader reads free publisher and community sources for announced sets and release dates (see "Release radar"). `RIPRAPTOR_RELEASES=0` turns it off; `scan_releases` still runs by hand. |
 | `RIPRAPTOR_AUTOPILOT`          | on      | Every hour the site answers the Things to check rows its evidence settles, each listed with Undo (see "The autopilot"). `RIPRAPTOR_AUTOPILOT=0` stops the hourly run; Sort what you can now still runs it. |
+| `RIPRAPTOR_BOT_LIMIT`          | on      | Bots are held to their share of the processors and wait while the server is busy (see "Bots on the website"). `RIPRAPTOR_BOT_LIMIT=0` switches it off. |
 | `RIPRAPTOR_CLAUDE`             | on      | The Claude judge may run (see "The Claude judge"). It still sends nothing until a key is saved and it is switched on in Things to check. `RIPRAPTOR_CLAUDE=0` stops it whatever the page says. |
 | `RIPRAPTOR_CLAUDE_API_KEY`     |         | An Anthropic API key. Leave empty and save the key from Things to check instead; set here, it wins over the saved one. |
 | `RIPRAPTOR_CLAUDE_KEY_FILE`    | `claude-key` beside the database | Where a key saved from the page is kept, readable only by the site's user. Never in the database or its backups: save the key again after restoring onto a new server. |

@@ -87,6 +87,8 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     # How long each page took, for Server health (catalogue/response_times.py): first after security, so it times the rest.
     "web.middleware.ResponseTimeMiddleware",
+    # What the bots may take of the server (web/bot_limit.py): a bot over it is told to come back, before anything else.
+    "web.bot_limit.BotLimitMiddleware",
     "ripraptor.csp.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -405,6 +407,9 @@ RIPRAPTOR_AUTOPILOT = env_bool("RIPRAPTOR_AUTOPILOT", default=True) and not TEST
 # saved from the page into a file only the site can read (RIPRAPTOR_CLAUDE_KEY_FILE, by default beside the
 # database), or given as RIPRAPTOR_CLAUDE_API_KEY, which wins. Off in tests.
 RIPRAPTOR_CLAUDE = env_bool("RIPRAPTOR_CLAUDE", default=True) and not TESTING
+# What the bots may take of the website (web/bot_limit.py; the limits are in Crawler settings). Off in tests, which
+# switch it on where they check it.
+RIPRAPTOR_BOT_LIMIT = env_bool("RIPRAPTOR_BOT_LIMIT", default=True) and not TESTING
 RIPRAPTOR_CLAUDE_API_KEY = os.environ.get("RIPRAPTOR_CLAUDE_API_KEY", "").strip()
 RIPRAPTOR_CLAUDE_KEY_FILE = os.environ.get("RIPRAPTOR_CLAUDE_KEY_FILE", "").strip() or str(
     Path(DATABASES["default"]["NAME"]).with_name("claude-key")

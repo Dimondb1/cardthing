@@ -77,11 +77,23 @@
           <p><strong>{{ row.title }}</strong> <span class="note">{{ row.asin }}</span></p>
           <p>{{ row.match }}{% if row.kept %} {{ row.kept }}{% endif %}</p>
           {% for offer in row.sells %}<p class="note">{{ offer }}</p>{% endfor %}
+          {% if row.linkable %}<form method="post" action="#link">{% csrf_token %}<input type="hidden" name="link_product" value="{{ why.product.slug }}"><input type="hidden" name="link_amazon" value="{{ row.asin }}"><input type="submit" value="This is the product: link it"></form>{% endif %}
         </li>
         {% endfor %}
       </ol>
       {% endif %}
     {% endif %}
+  </section>
+  <section id="link">
+    <h2>Link a product to its Amazon page</h2>
+    <p class="note">For a product Amazon words too differently for the site to match by name. Paste the product page's link and the item's address on Amazon.co.uk, or its ASIN. The site asks Amazon about the item once and says what it is and who sells it. Where Amazon itself is not the seller, another seller's price shows with the seller named, as plus delivery, since Amazon does not give that seller's delivery charge.</p>
+    <form method="post" action="#link">{% csrf_token %}
+      <label for="amazon-link-product">Product page</label>
+      <input id="amazon-link-product" type="text" name="link_product" autocomplete="off" spellcheck="false" required placeholder="https://ripraptor.com/games/...">
+      <label for="amazon-link-page">Amazon page or ASIN</label>
+      <input id="amazon-link-page" type="text" name="link_amazon" autocomplete="off" spellcheck="false" required placeholder="https://www.amazon.co.uk/dp/...">
+      <div class="save"><input type="submit" value="Link them"></div>
+    </form>
   </section>
   <details id="log">
     <summary>Log to copy <span>for Claude, when something looks wrong</span></summary>

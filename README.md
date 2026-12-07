@@ -1128,10 +1128,14 @@ error type and reason are shown in admin. Only items on Amazon's UK store
 linking to another store is taken off at the next read and its product
 searched again, and the keys' test on the Amazon page says so when Amazon
 answers from another store (the owner, 13 Nov 2026: "The compare on amazon
-link is taking uses .com instead of co.uk"). Only Amazon's own offer is kept,
-when Amazon itself sells it: the API gives the featured offer and its seller
-but no delivery, so Amazon's published rates (the shop's delivery rules)
-apply, where another seller's charge would be a guess.
+link is taking uses .com instead of co.uk"). Amazon's own offer comes
+first, when Amazon itself sells it: the API gives the featured offer and its
+seller but no delivery, so Amazon's published rates (the shop's delivery
+rules) apply. Where Amazon itself is not selling, another seller's
+new-condition offer is kept instead (`amazon.featured_offer`: the one Amazon
+features, and only a seller Amazon names), since 7 Dec 2026: see "Other
+sellers on Amazon" below. That seller's charge would be a guess, so none is
+kept.
 
 **Amazon on the product page is compared like any shop** (the owner, 29 Nov
 2026: "treat Amazon like everybody else, except it gets its own button").
@@ -1219,6 +1223,41 @@ had to have come. What changed (`catalogue/amazon.py`):
   message, and what the site made of it: this product by barcode or name,
   another of ours, or the nearest name and its score. A result that is the
   product is linked there and then.
+
+**Other sellers on Amazon, and linking a page by hand** (the owner, 7 Dec
+2026, of "Pokémon Collect 151 Chinese Dream Figure Box Vol.2", which
+Amazon's sellers list as "Dream Painting 151 Vol.2 Figurine Blind Box": "Why
+didn't we get this amazon listing", then "Other sellers too"). Two things
+kept it off: the name rule scored Amazon's title 62 of the 100 needed, and
+only Amazon's own offers were shown.
+
+- **Another seller's price shows when Amazon itself is not selling.** Its
+  listing carries the seller's name (`Listing.seller_name`, the field an
+  eBay seller's name is in) and its delivery as not known
+  (`Offer.delivery_unknown`, whatever Amazon's own rates say). The row is
+  the price list's own: "Sold by ...", the price as "+ delivery", "Not
+  confirmed" in the delivery column, Amazon's time and notice, Buy on
+  Amazon. It sits after every confirmed delivered price and is never called
+  the cheapest; with no shop at all it leads the price box as the lowest
+  item price, plus delivery. The line under the Amazon button says "A
+  seller on Amazon has this" (`product.amazon.note_seller`). It is in no
+  list, record or alert, as no Amazon price is. Once Amazon itself sells
+  the item, its own price and delivery rules take over and the seller's
+  name goes. A used offer, or a seller Amazon does not name, is never
+  shown.
+- **Admin, Amazon, "Link a product to its Amazon page"**
+  (`amazon_admin.link_by_hand`, `amazon.asin_of`, `amazon.look_at`): paste
+  the product page's link and the item's address on Amazon.co.uk, or its
+  ASIN. The site asks Amazon about that item once and says what Amazon
+  calls it and who sells it; the next hourly read asks for its price by
+  that id. Under "Why is a product not on Amazon?", each result the name
+  rule refused has **This is the product: link it**, which does the same in
+  one tap. Refused: an address that is not an item on Amazon's UK store
+  (another store, a short link, a search), an id Amazon does not have, and
+  a page another product is linked to (naming it). Linking another page
+  than the one before hides the old page's price until a read gives the new
+  one's. The name rule itself is unchanged: loosening it would link wrong
+  products.
 
 The Amazon page ends with a **Log to copy** (`amazon_admin.log_text`; the owner,
 24 Nov 2026: "Need to ensure Amazon health area has a log"): whether the keys are

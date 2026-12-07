@@ -104,6 +104,58 @@ HOW = {
 }
 
 
+def sold_how(seen, any_offer=True):
+    """What the site makes of who sells an item on Amazon (amazon.explain's result, or amazon.look_at's)."""
+    if seen["invite"]:
+        return "Amazon sells it by invitation only: shown as Invite only with its price."
+    if seen["ours"]:
+        return "Amazon itself sells it: its price is shown."
+    if seen["seller"]:
+        return (f"{seen['seller']} sells it on Amazon, not Amazon itself: its price is shown as plus delivery, with "
+                "the seller named, and is never called the cheapest.")
+    if any_offer:
+        return "Nobody sells it new there now, so no price is shown."
+    return "Amazon's answer holds no offer for it, so no price is shown."
+
+
+def link_by_hand(product_text, amazon_text):
+    """Link a product to the Amazon page the owner says is its own, where Amazon words the name too differently for
+    the name rule: (whether it was linked, what to say). The owner, 7 Dec 2026, of a box Amazon's sellers call "Dream
+    Painting 151 Vol.2 Figurine Blind Box" and the site "Collect 151 Chinese Dream Figure Box Vol.2": "Why didn't we
+    get this amazon listing". One call to Amazon for the item, to say what it is and who sells it; the next hourly read
+    asks for its price by that id. A page another product is linked to is refused, naming it."""
+    from catalogue.addresses import find
+
+    product = find(product_text)["product"] if product_text.strip() else None
+    if product is None or not product.is_active:
+        return False, "No product on the site is at that address. Paste a product page's link."
+    asin = amazon.asin_of(amazon_text)
+    if not asin:
+        return False, ("That is not an item's page on Amazon.co.uk. Paste its full address from Amazon's UK store (not "
+                       "a short link or a search), or its ASIN: ten letters and digits.")
+    other = Product.objects.filter(is_active=True, amazon_asin=asin).exclude(pk=product.pk).order_by("pk").first()
+    if other is not None:
+        return False, (f"{other.name} is already linked to that Amazon page. If they are one product, use Merge two "
+                       "products; if not, one of them has the wrong page.")
+    try:
+        seen = amazon.look_at(asin)
+    except amazon.AmazonError as exc:
+        seen, said = None, f"Amazon did not answer just now ({exc}), so the page could not be checked."
+    else:
+        if seen is None:
+            return False, f"Amazon's UK store has no item {asin}. Check the address and paste it again."
+        said = f"Amazon calls it \"{seen['title']}\". {sold_how(seen, bool(seen['offers']))}"
+    before = (product.amazon_asin or "").strip()
+    Product.objects.filter(pk=product.pk).update(amazon_asin=asin, amazon_checked_at=timezone.now())
+    if before and before != asin:
+        # The price held is the other page's: it is not shown again until a read gives this page's.
+        (Listing.objects.filter(product=product, retailer__source_type=Retailer.Source.AMAZON)
+         .update(availability=Listing.Availability.OUT_OF_STOCK, closed_why=""))
+    was = f" It was linked to {before} before." if before and before != asin else ""
+    return True, (f"Linked: {product.name} is {asin} on Amazon.{was} {said} Its Amazon button opens that page now, "
+                  "and the next hourly read asks Amazon for its price.")
+
+
 def why_not(text):
     """What the Amazon page shows for a product address the owner pasted: {"asked", "product", "problem", "summary",
     "rows": [{"title", "asin", "match", "sells", "kept"}]}. One search of Amazon, as a read makes it
@@ -138,17 +190,12 @@ def why_not(text):
         offers = [f"{offer['seller'] or 'A seller it does not name'}, {offer['condition'].lower()}, "
                   f"{offer['price'] or 'no price'}, {offer['stock'] or 'no stock given'}"
                   + (f" (\"{offer['message']}\")" if offer["message"] else "") for offer in result["offers"]]
-        if result["invite"]:
-            kept = "Amazon sells it by invitation only: shown as Invite only with its price."
-        elif result["ours"]:
-            kept = "Amazon itself sells it: its price is shown."
-        elif offers:
-            kept = "Amazon itself is not selling it now, so no price is shown: only another seller's offer."
-        else:
-            kept = "Amazon's answer holds no offer for it, so no price is shown."
+        kept = sold_how(result, bool(offers))
         found["rows"].append({"title": result["title"], "asin": result["asin"], "match": match,
                               "sells": offers or ["No offer in Amazon's answer."],
-                              "kept": kept if how in ("barcode", "name") else ""})
+                              "kept": kept if how in ("barcode", "name") else "",
+                              # A result whose name the rule did not take: the owner can say it is the product.
+                              "linkable": how == "no match" and not said["linked"]})
     searched = f"Amazon was searched for \"{said['keywords']}\" and gave {len(said['results'])} result"
     searched += "." if len(said["results"]) == 1 else "s."
     if said["new"]:
@@ -173,6 +220,11 @@ def amazon_page(request):
     if request.method == "POST" and "why" in request.POST:
         # Why a product is not on Amazon: one search, as a read makes it, and what a read makes of each result.
         why = why_not(request.POST.get("why", ""))
+    elif request.method == "POST" and "link_amazon" in request.POST:
+        # The owner says which Amazon page is a product's own (link_by_hand).
+        linked, said = link_by_hand(request.POST.get("link_product", ""), request.POST.get("link_amazon", ""))
+        (messages.success if linked else messages.error)(request, said)
+        return redirect(reverse("amazon_keys") + "#link")
     elif request.method == "POST":
         if from_settings:
             messages.warning(request, "The credential is set in the server's settings, which win, so nothing was saved.")

@@ -79,6 +79,9 @@ class Offer:
     sku: str = ""   # the shop's own stock code for it, when its feed or page gives one (clean_sku)
     availability: str = Listing.Availability.IN_STOCK
     delivery: Decimal | None = None
+    # The charge is not known whatever the shop's own rules say: another seller's offer on Amazon, where the rules
+    # are Amazon's for what it sells itself (amazon.item_offer). Its price shows as plus delivery.
+    delivery_unknown: bool = False
     image: str = ""
     shop_type: str = ""   # the shop's own category, for example "Booster Box"
     vendor: str = ""
@@ -101,8 +104,9 @@ class Offer:
     # What eBay says of the item or its seller (Listing.SellerNote): "" when it says nothing, None when the read is
     # not eBay's, which leaves the listing's as it was.
     seller_note: str | None = None
-    # The eBay seller's name, positive feedback (%) and number of ratings, from eBay's own answer: None when the read is
-    # not eBay's, which leaves the listing's as they were.
+    # The eBay seller's name, positive feedback (%) and number of ratings, from eBay's own answer; or the seller on
+    # Amazon when it is not Amazon itself, with no feedback, and "" when it is. None when the read is neither's,
+    # which leaves the listing's as they were.
     seller: tuple | None = None
     # Why the shop's description says it cannot be bought today (closed_reason), or "": set on reading.
     closed: str = ""
@@ -2303,7 +2307,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         image = web_image(offer.image)   # a picture is kept only as a web address, never a file or other kind
         if image and getattr(settings, "RIPRAPTOR_USE_FEED_IMAGES", True):
             images_by_product.setdefault(product_pk, []).append(image)
-        delivery = offer.delivery if offer.delivery is not None else retailer.delivery_for(offer.price)
+        delivery = (None if offer.delivery_unknown
+                    else offer.delivery if offer.delivery is not None else retailer.delivery_for(offer.price))
         if not created and unchanged(listing, offer, delivery):
             to_stamp.append(listing.pk)
             if newly_closed:

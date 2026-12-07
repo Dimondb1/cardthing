@@ -13,9 +13,13 @@ or saved from Admin, Amazon (web/amazon_admin.py) into a file only the site can 
 what is set in the server's settings wins. The owner, 13 Nov 2026, approved for the Creators API: "We can start
 listing products ... I now need you to build it in".
 
-Only Amazon's own offer is kept, when Amazon itself sells it (OffersV2 gives the featured offer and who sells it, but
-no delivery): Amazon's published delivery rates then apply (the shop's rules, setup_shops), where another seller's
-charge would be a guess. An Amazon price never joins the comparison, the price history or any alert (models.fresh):
+Amazon's own offer comes first, when Amazon itself sells it (OffersV2 gives the featured offer and who sells it, but
+no delivery): Amazon's published delivery rates then apply (the shop's rules, setup_shops). Where Amazon itself is
+not selling, another seller's offer on Amazon is kept instead (featured_offer), with the seller named on its row and
+its delivery marked not known, since that seller's charge would be a guess: its price shows as plus delivery, after
+every confirmed delivered price, and is never called the cheapest. The owner, 7 Dec 2026, of a Chinese box only
+marketplace sellers had ("Why didn't we get this amazon listing"), chose to show other sellers too. An Amazon price
+never joins the comparison, the price history or any alert (models.fresh):
 Amazon's rules forbid price tracking and alerting on an Associates site unless Amazon agrees, so it is shown only
 as its own row on the product page, with when it was checked and Amazon's disclaimer beside it, for
 RIPRAPTOR_AMAZON_SHOW_HOURS (web.views.amazon_offer).
@@ -26,8 +30,9 @@ Which of our products an item is (which_product): the one asked about by its bar
 its title plainly names. Amazon's titles list what is inside after the name ("... Elite Trainer Box (9 Booster Packs,
 1 Full-Art Foil Promo Card & Premium Accessories)"), which the name rule read as another product, so that bracket is
 left out of the match (amazon_title). A product found is remembered by Amazon's id for it (Product.amazon_asin) whether
-or not Amazon itself sells it now: its Amazon button then opens the item's own page, not a search, and its price or
-Invite only shows at the first read Amazon gives one. The owner, 4 Dec 2026, of a mini tin Amazon listed "Available by
+or not anybody sells it now: its Amazon button then opens the item's own page, not a search, and its price or
+Invite only shows at the first read Amazon gives one. Where Amazon words a name too differently for the name rule,
+the owner links the page by hand (Admin, Amazon; asin_of, look_at). The owner, 4 Dec 2026, of a mini tin Amazon listed "Available by
 invitation" that RipRaptor showed as "Price not tracked": "Why isn't the Amazon Creators API showing these products?
 Even though they're there." Admin, Amazon answers that for any product (explain).
 """
@@ -78,6 +83,7 @@ RESOURCES = [
 UK_HOSTS = {"www.amazon.co.uk", "amazon.co.uk"}
 # Amazon's availability types: in stock, or on pre-order; anything else (out of stock, unavailable, a lead time,
 # unknown) is out of stock here. Its message is read too, for an item sold by invitation only (invite_only).
+SELLER_MAX = 80    # Listing.seller_name
 IN_STOCK = {"IN_STOCK", "IN_STOCK_SCARCE"}
 PREORDER = {"PREORDER", "AVAILABLE_DATE"}
 _token = {"value": "", "until": 0.0, "for": ""}
@@ -303,15 +309,32 @@ def sold_by_amazon(listing):
     return name.startswith("amazon")
 
 
+def seller_of(listing):
+    """The name Amazon gives for who sells an offer, or ""."""
+    return " ".join(str((listing.get("merchantInfo") or {}).get("name") or "").split())
+
+
+def featured_offer(listings):
+    """(the offer of an item to show, its seller's name or "" for Amazon itself): Amazon's own new-condition offer
+    when it has one; else another seller's, the one Amazon features where it says which, and only one whose seller
+    Amazon names; else (None, "")."""
+    new = [row for row in listings if ((row.get("condition") or {}).get("value") or "New") == "New"]
+    own = next((row for row in new if sold_by_amazon(row)), None)
+    if own is not None:
+        return own, ""
+    named = [row for row in new if seller_of(row)]
+    other = next((row for row in named if row.get("isBuyBoxWinner") is True), named[0] if named else None)
+    return (other, seller_of(other)) if other is not None else (None, "")
+
+
 def item_offer(item, Offer):
     """An Offer for one item, or None: without a title, a link to Amazon's UK store or a new-condition price in pounds
-    sold by Amazon itself."""
+    (featured_offer). One sold by another seller carries the seller's name and says its delivery is not known."""
     asin = item.get("asin", "")
     title = ((item.get("itemInfo") or {}).get("title") or {}).get("displayValue", "")
     url = item.get("detailPageURL", "")
     listings = (item.get("offersV2") or {}).get("listings") or []
-    listing = next((row for row in listings if ((row.get("condition") or {}).get("value") or "New") == "New"
-                    and sold_by_amazon(row)), None)
+    listing, seller = featured_offer(listings)
     if not (asin and title and url and listing):
         return None
     if (urlsplit(url).hostname or "").lower() not in UK_HOSTS:
@@ -328,13 +351,20 @@ def item_offer(item, Offer):
                     else Listing.Availability.PREORDER if kind in PREORDER else Listing.Availability.OUT_OF_STOCK)
     eans = (((item.get("itemInfo") or {}).get("externalIds") or {}).get("eans") or {}).get("displayValues") or []
     # No picture: Amazon's policies forbid storing its images, and the site keeps a product's picture for good.
-    # Delivery is left to the shop's rules: Amazon's published rates for what it sells itself.
+    # Delivery is left to the shop's rules: Amazon's published rates for what it sells itself. Another seller's is
+    # not known. The seller's name is set either way, so a row Amazon takes back loses the seller it named before.
     offer = Offer(title=title, url=url, price=amount, ean=eans[0] if eans else "", availability=availability,
-                  delivery=None, image="", tags=(asin,))
+                  delivery=None, image="", tags=(asin,), seller=(seller[:SELLER_MAX], None, None),
+                  delivery_unknown=bool(seller))
     if invite_only(listing):
         offer.closed = Listing.Closed.INVITE
         offer.availability = Listing.Availability.OUT_OF_STOCK
     return offer
+
+
+def offer_rank(offer):
+    """How much an item's offer is worth keeping: Amazon's own (2), another seller's (1), none (0)."""
+    return 0 if offer is None else 1 if offer.delivery_unknown else 2
 
 
 def invite_only(listing):
@@ -477,14 +507,15 @@ def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE, asked=None):
         answer = api("searchItems", search_payload(keywords, tag))
         checked.append(product.pk)
         # Every product of ours the results name (which_product), each once: the item Amazon itself sells where
-        # there are two, else the first. Kept with no offer too, so the product is known on Amazon from now on.
+        # there are two, then one another seller sells, else the first. Kept with no offer too, so the product is
+        # known on Amazon from now on.
         picked = {}
         for item in items_of(answer, "searchResult"):
             pk, _how, _nearest = which_product(item, product, catalogue)
             if pk is None or pk in found or (held.get(pk) or ("", ""))[1]:
                 continue
             offer = item_offer(item, Offer)
-            if pk not in picked or (picked[pk][1] is None and offer is not None):
+            if pk not in picked or offer_rank(offer) > offer_rank(picked[pk][1]):
                 picked[pk] = (item.get("asin"), offer)
         for pk, (asin, offer) in picked.items():
             found[pk] = asin
@@ -503,10 +534,48 @@ def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE, asked=None):
     return offers
 
 
+ASIN = re.compile(r"[A-Z0-9]{10}")
+ASIN_IN_PATH = re.compile(r"/(?:dp|gp/product|gp/aw/d|product|d)/([A-Z0-9]{10})(?=[/?#]|$)", re.I)
+UK_PAGES = UK_HOSTS | {"m.amazon.co.uk", "smile.amazon.co.uk"}
+
+
+def asin_of(text):
+    """Amazon's id for an item from what the owner pasted: the id itself (ten letters and digits), or the address of
+    its page on Amazon's UK store. "" for anything else: another Amazon store, a short link, a search's address."""
+    text = (text or "").strip()
+    if ASIN.fullmatch(text.upper()):
+        return text.upper()
+    if not text or " " in text:
+        return ""
+    parts = urlsplit(text if "://" in text else f"https://{text}")
+    if (parts.hostname or "").lower() not in UK_PAGES:
+        return ""
+    found = ASIN_IN_PATH.search(parts.path)
+    return found.group(1).upper() if found else ""
+
+
+def look_at(asin, call_api=None):
+    """What Amazon answers for one item by its id (one getItems call): item_facts' with "ours", "seller" and
+    "invite" as explain gives them, or None when its UK store has no such item. Raises AmazonError."""
+    from .importers import Offer
+
+    credential_id, secret, tag = credentials()
+    api = call_api or (lambda operation, payload: call(operation, payload, credential_id, secret))
+    for item in items_of(api("getItems", items_payload([asin], tag)), "itemsResult"):
+        facts = item_facts(item)
+        if facts["asin"] == asin and facts["title"] and facts["uk"]:
+            offer = item_offer(item, Offer)
+            return {**facts, "ours": offer_rank(offer) == 2,
+                    "seller": offer.seller[0] if offer is not None and offer.delivery_unknown else "",
+                    "invite": offer is not None and offer.closed == Listing.Closed.INVITE}
+    return None
+
+
 def explain(product, call_api=None):
     """What Amazon answers when asked about ``product`` as a read asks (one searchItems call), and what a read makes
     of each result: {"keywords", "results": [{"asin", "title", "url", "offers": item_facts', "how": which_product's,
-    "is": the name of ours it is, "nearest", "score", "ours": whether Amazon itself sells it new, "invite"}],
+    "is": the name of ours it is, "nearest", "score", "ours": whether Amazon itself sells it new, "seller": the
+    other seller whose offer is kept, "invite"}],
     "linked": Amazon's id for the product, now or already, or ""}. A result that is the product is remembered at
     once, as a read would, so its Amazon button opens that page and the next read asks Amazon for its price. Raises
     AmazonError. The owner, 4 Dec 2026: "Why isn't the Amazon Creators API showing these products?"."""
@@ -523,10 +592,11 @@ def explain(product, call_api=None):
         pk, how, (nearest, score) = which_product(item, product, catalogue)
         offer = item_offer(item, Offer)
         results.append({**facts, "how": how, "is": catalogue.names.get(pk, "") if pk else "", "nearest": nearest,
-                        "score": score, "ours": offer is not None,
+                        "score": score, "ours": offer_rank(offer) == 2,
+                        "seller": offer.seller[0] if offer is not None and offer.delivery_unknown else "",
                         "invite": offer is not None and offer.closed == Listing.Closed.INVITE})
-        if pk == product.pk and (mine is None or (not mine[1] and offer is not None)):
-            mine = (facts["asin"], offer is not None)
+        if pk == product.pk and (mine is None or offer_rank(offer) > mine[1]):
+            mine = (facts["asin"], offer_rank(offer))
     linked = (product.amazon_asin or "").strip()
     if not linked and mine is not None:
         linked = mine[0]

@@ -2730,6 +2730,12 @@ ENTRIES = [
         "Under the Amazon button in a product page's price box when we hold Amazon's current price.",
     ),
     Entry(
+        "product.amazon.note_seller", T, "Amazon note, another seller's price",
+        "A seller on Amazon has this. Its price is in the list below, before delivery.",
+        "Under the Amazon button in a product page's price box when the Amazon price we hold is another seller's, "
+        "not Amazon's own. Amazon does not give that seller's delivery charge, so none is claimed.",
+    ),
+    Entry(
         "product.amazon.few.one", T, "Amazon nudge, one retailer in stock",
         "Only 1 retailer has this in stock. Check Amazon too.",
         "Above the Amazon button in a product page's price box when only one retailer has it in stock.",

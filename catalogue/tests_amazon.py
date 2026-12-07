@@ -158,9 +158,49 @@ class ItemTests(TestCase):
                 offer = amazon.item_offer(api_item("B0TEST", "Box", message=message), Offer)
                 self.assertEqual((offer.closed, offer.availability), ("", Listing.Availability.IN_STOCK))
 
-    def test_another_seller_used_another_currency_or_no_offer_is_skipped(self):
-        """Another seller's delivery charge is not given, so it would be a guess."""
-        self.assertIsNone(amazon.item_offer(api_item("B0TEST", "Box", seller="Card Kings Ltd"), Offer))
+    def test_another_sellers_offer_is_kept_with_its_seller_and_no_delivery_charge(self):
+        """The owner, 7 Dec 2026, of a Chinese box only marketplace sellers had on Amazon: "Why didn't we get this
+        amazon listing", then "Other sellers too". Another seller's delivery charge is not given, so it is marked not
+        known, never guessed from Amazon's own rates."""
+        offer = amazon.item_offer(api_item("B0TEST", "Box", price="19.99", seller="  Card Kings   Ltd "), Offer)
+        self.assertEqual((offer.price, offer.seller, offer.delivery_unknown, offer.delivery),
+                         (Decimal("19.99"), ("Card Kings Ltd", None, None), True, None))
+        # Amazon's own says it is Amazon's, which clears a seller the row named before.
+        own = amazon.item_offer(api_item("B0TEST", "Box"), Offer)
+        self.assertEqual((own.seller, own.delivery_unknown), (("", None, None), False))
+        # A very long seller's name is cut to what the row holds.
+        self.assertEqual(len(amazon.item_offer(api_item("B0TEST", "Box", seller="K" * 200), Offer).seller[0]), 80)
+
+    def test_which_offer_of_an_item_is_shown(self):
+        def listing(seller, price, condition="New", featured=None):
+            row = api_item("B0TEST", "Box", price=price, seller=seller, condition=condition)["offersV2"]["listings"][0]
+            if featured is None:
+                del row["isBuyBoxWinner"]
+            else:
+                row["isBuyBoxWinner"] = featured
+            return row
+
+        def shown(*listings):
+            item = api_item("B0TEST", "Box")
+            item["offersV2"]["listings"] = list(listings)
+            offer = amazon.item_offer(item, Offer)
+            return (offer.price, offer.seller[0]) if offer is not None else None
+
+        # Amazon's own comes before any other seller's, wherever it is in the answer and whatever it costs.
+        self.assertEqual(shown(listing("Card Kings Ltd", "19.99", featured=True), listing("Amazon.co.uk", "24.99")),
+                         (Decimal("24.99"), ""))
+        # Then the one Amazon features; with none marked, the first.
+        self.assertEqual(shown(listing("Card Kings Ltd", "19.99", featured=False), listing("Deck Depot", "21.50", featured=True)),
+                         (Decimal("21.50"), "Deck Depot"))
+        self.assertEqual(shown(listing("Card Kings Ltd", "19.99"), listing("Deck Depot", "21.50")),
+                         (Decimal("19.99"), "Card Kings Ltd"))
+        # A used one, and a seller Amazon does not name, are never shown.
+        self.assertEqual(shown(listing("Card Kings Ltd", "9.99", condition="Used"), listing("Deck Depot", "21.50")),
+                         (Decimal("21.50"), "Deck Depot"))
+        self.assertIsNone(shown(listing("", "19.99")))
+        self.assertIsNone(shown(listing("Card Kings Ltd", "9.99", condition="Used")))
+
+    def test_used_another_currency_or_no_offer_is_skipped(self):
         self.assertIsNone(amazon.item_offer(api_item("B0TEST", "Box", condition="Used"), Offer))
         self.assertIsNone(amazon.item_offer(api_item("B0TEST", "Box", currency="USD"), Offer))
         item = api_item("B0TEST", "Box")
@@ -252,14 +292,15 @@ class LookupTests(TestCase):
         self.etb.refresh_from_db()
         self.assertEqual(self.etb.amazon_asin, "")
 
-    def test_a_product_found_is_remembered_though_amazon_itself_is_not_selling_it(self):
+    def test_a_product_found_is_remembered_though_nobody_is_selling_it_new(self):
         """So its Amazon button opens the item's own page, not a search, and its price shows at the first read
         Amazon gives one."""
         from web.views import amazon_search_url
 
-        other_seller = api_item("B0ETB12345", "Pokemon Prismatic Evolutions Elite Trainer Box", seller="Card Shop Ltd")
-        api = self.fake_api({"searchItems": {"searchResult": {"items": [other_seller]}}})
-        self.assertEqual(amazon.amazon_offers(None, limit=1, call_api=api, pause=0), [])   # no price of Amazon's own
+        used_only = api_item("B0ETB12345", "Pokemon Prismatic Evolutions Elite Trainer Box", seller="Card Shop Ltd",
+                             condition="Used")
+        api = self.fake_api({"searchItems": {"searchResult": {"items": [used_only]}}})
+        self.assertEqual(amazon.amazon_offers(None, limit=1, call_api=api, pause=0), [])   # no new offer to show
         self.etb.refresh_from_db()
         self.assertEqual(self.etb.amazon_asin, "B0ETB12345")
         self.assertEqual(amazon_search_url(self.etb, []), "https://www.amazon.co.uk/dp/B0ETB12345?tag=ripraptor-21")
@@ -276,6 +317,22 @@ class LookupTests(TestCase):
                              "searchItems": {}})
         offers = amazon.amazon_offers(None, limit=2, call_api=api, pause=0)
         self.assertEqual([(offer.product_pk, offer.price) for offer in offers], [(self.etb.pk, Decimal("49.99"))])
+
+    def test_another_sellers_offer_is_kept_for_the_product_and_refreshed_by_its_id(self):
+        other_seller = api_item("B0ETB12345", "Pokemon Prismatic Evolutions Elite Trainer Box", seller="Card Shop Ltd",
+                                price="61.00")
+        api = self.fake_api({"searchItems": {"searchResult": {"items": [other_seller]}}})
+        offers = amazon.amazon_offers(None, limit=1, call_api=api, pause=0)
+        self.assertEqual([(offer.product_pk, offer.price, offer.seller[0], offer.delivery_unknown) for offer in offers],
+                         [(self.etb.pk, Decimal("61.00"), "Card Shop Ltd", True)])
+        self.etb.refresh_from_db()
+        self.assertEqual(self.etb.amazon_asin, "B0ETB12345")
+        # The next read asks by that id: Amazon itself now sells it, and the offer says so.
+        api = self.fake_api({"getItems": {"itemsResult": {"items": [api_item("B0ETB12345", "Elite Trainer Box", price="54.99")]}},
+                             "searchItems": {}})
+        offers = amazon.amazon_offers(None, limit=2, call_api=api, pause=0)
+        self.assertEqual([(offer.price, offer.seller[0], offer.delivery_unknown) for offer in offers],
+                         [(Decimal("54.99"), "", False)])
 
     def test_amazons_own_offer_is_the_one_kept_where_two_results_are_the_product(self):
         api = self.fake_api({"searchItems": {"searchResult": {"items": [
@@ -386,6 +443,33 @@ class ImportTests(TestCase):
         self.assertEqual(listing.url, "https://www.amazon.co.uk/dp/B0ETB?tag=ripraptor-21&linkCode=ogi")
         self.assertEqual(listing.price, Decimal("89.99"))
         self.assertEqual(listing.delivered_price, Decimal("89.99"))   # free over £35
+
+    def test_another_sellers_offer_is_a_listing_plus_delivery_until_amazon_sells_it_itself(self):
+        """The owner, 7 Dec 2026: "Other sellers too". The seller's delivery charge is not Amazon's, so none is kept."""
+        answer = {"searchResult": {"items": [api_item("B0ETB", "Prismatic Evolutions Elite Trainer Box", price="61.00",
+                                                      seller="Card Kings Ltd")]}}
+        with mock.patch.object(amazon, "call", return_value=answer), mock.patch.object(amazon, "PAUSE", 0):
+            run = run_import(self.retailer)
+        self.assertEqual(run.error, "")
+        listing = Listing.objects.get(retailer=self.retailer, product=self.etb)
+        self.assertEqual((listing.price, listing.seller_name, listing.delivery_known, listing.availability),
+                         (Decimal("61.00"), "Card Kings Ltd", False, Listing.Availability.IN_STOCK))
+        self.assertIsNone(listing.seller_feedback)
+        # The same answer again changes nothing but its time.
+        ImportRun.objects.update(finished_at=timezone.now() - datetime.timedelta(hours=2))
+        again = {"itemsResult": {"items": answer["searchResult"]["items"]}}
+        with mock.patch.object(amazon, "call", return_value=again), mock.patch.object(amazon, "PAUSE", 0):
+            run_import(self.retailer)
+        listing.refresh_from_db()
+        self.assertEqual((listing.seller_name, listing.delivery_known), ("Card Kings Ltd", False))
+        # Amazon itself sells it now: its own price, its own delivery rules, and no seller named.
+        ImportRun.objects.update(finished_at=timezone.now() - datetime.timedelta(hours=2))
+        own = {"itemsResult": {"items": [api_item("B0ETB", "Prismatic Evolutions Elite Trainer Box", price="54.99")]}}
+        with mock.patch.object(amazon, "call", return_value=own), mock.patch.object(amazon, "PAUSE", 0):
+            run_import(self.retailer)
+        listing.refresh_from_db()
+        self.assertEqual((listing.price, listing.seller_name, listing.delivery_known, listing.delivered_price),
+                         (Decimal("54.99"), "", True, Decimal("54.99")))
 
     def test_a_read_marks_an_item_sold_by_invitation_and_a_later_one_clears_it(self):
         answer = {"searchResult": {"items": [api_item("B0ETB", "Prismatic Evolutions Elite Trainer Box",
@@ -606,6 +690,42 @@ class NeverComparedTests(TestCase):
         self.assertIn("Buy on Amazon", row)
         self.assertIn(f"/go/{self.on_amazon.pk}/", row)
 
+    def test_another_sellers_price_is_a_row_plus_delivery_and_never_the_cheapest(self):
+        """The owner, 7 Dec 2026: "Other sellers too". The row names the seller and claims no delivered price."""
+        Listing.objects.filter(pk=self.on_amazon.pk).update(price=Decimal("19.99"), seller_name="Card Kings Ltd",
+                                                             delivery_known=False)
+        page = self.client.get(self.box.get_absolute_url())
+        # Far under the shop's price, and still after it: its delivery is not known.
+        self.assertEqual(page.context["cheapest"].retailer, self.shop)
+        self.assertEqual([row.retailer for row in page.context["current"]], [self.shop, self.amazon])
+        html = page.content.decode()
+        row = html[html.index("offer--amazon-priced"):]
+        row = row[:row.index("</li>")]
+        self.assertNotIn("offer--cheapest", html[html.index("offer--amazon-priced") - 200:html.index("offer--amazon-priced")])
+        self.assertIn("Sold by Card Kings Ltd", row)
+        self.assertIn("£19.99 + delivery", row)
+        self.assertIn("Not confirmed", row)
+        self.assertIn("Delivery charge not confirmed", row)
+        self.assertNotIn("Cheapest", row)
+        self.assertIn("Amazon&#x27;s price and stock at", row)
+        self.assertIn("Product prices and availability are accurate as of the date/time indicated", row)
+        self.assertIn("Buy on Amazon", row)
+        # The button in the price box says whose price it is.
+        self.assertContains(page, "A seller on Amazon has this. Its price is in the list below, before delivery.")
+        self.assertNotContains(page, "Amazon&#x27;s own price is in the list below.")
+        # Still in no list, record or alert.
+        self.assertEqual(list(Listing.objects.current()), list(Listing.objects.filter(retailer=self.shop)))
+
+    def test_with_no_shop_a_sellers_price_leads_as_plus_delivery(self):
+        Listing.objects.filter(retailer=self.shop).delete()
+        Listing.objects.filter(pk=self.on_amazon.pk).update(price=Decimal("19.99"), seller_name="Card Kings Ltd",
+                                                             delivery_known=False)
+        page = self.client.get(self.box.get_absolute_url())
+        self.assertEqual(page.context["amazon_offer"], self.on_amazon)
+        self.assertContains(page, "Sold by Card Kings Ltd")
+        self.assertContains(page, "£19.99 + delivery")
+        self.assertNotContains(page, "£19.99 delivered")
+
     def test_after_a_day_unchecked_it_goes_and_the_search_row_comes_back(self):
         Listing.objects.filter(pk=self.on_amazon.pk).update(
             last_checked=timezone.now() - datetime.timedelta(hours=25))
@@ -819,6 +939,101 @@ class KeysPageTests(TestCase):
             page = self.client.post(self.url, {"why": tin.slug}).content.decode()
         self.assertIn("Amazon did not answer: Amazon API 429: TooManyRequests", page)
         self.assertIn('name="why" value=""', self.client.get(self.url).content.decode())
+
+    def test_a_result_the_name_rule_refused_can_be_linked_with_one_tap(self):
+        """The owner, 7 Dec 2026, of a box Amazon's sellers word differently: "Why didn't we get this amazon listing"."""
+        box = make_product(make_set(make_game()), name="Pokémon Collect 151 Chinese Dream Figure Box Vol.2",
+                           slug="collect-151-dream-figure-box-vol2")
+        theirs = api_item("B0DREAM002", "Pokemon | Dream Painting 151 Vol.2 | Figurine Blind Box", price="19.99", ean="",
+                          seller="Card Kings Ltd")
+        with mock.patch.object(amazon, "call", return_value={"searchResult": {"items": [theirs]}}):
+            page = self.client.post(self.url, {"why": box.slug}).content.decode()
+        part = page[page.index('<section id="why">'):page.index('<section id="link">')]
+        self.assertIn("The name does not match.", part)
+        self.assertIn("None of them is this product, so it is not linked to Amazon.", part)
+        self.assertIn(f'<input type="hidden" name="link_product" value="{box.slug}">'
+                      '<input type="hidden" name="link_amazon" value="B0DREAM002">'
+                      '<input type="submit" value="This is the product: link it">', part)
+        with mock.patch.object(amazon, "call", return_value={"itemsResult": {"items": [theirs]}}) as called:
+            response = self.client.post(self.url, {"link_product": box.slug, "link_amazon": "B0DREAM002"}, follow=True)
+        self.assertEqual(called.call_args[0][0], "getItems")                 # one call, for that item
+        self.assertEqual(called.call_args[0][1]["itemIds"], ["B0DREAM002"])
+        said = " ".join(str(message) for message in response.context["messages"])
+        self.assertIn("Linked: Pokémon Collect 151 Chinese Dream Figure Box Vol.2 is B0DREAM002 on Amazon.", said)
+        self.assertIn('Amazon calls it "Pokemon | Dream Painting 151 Vol.2 | Figurine Blind Box".', said)
+        self.assertIn("Card Kings Ltd sells it on Amazon, not Amazon itself: its price is shown as plus delivery", said)
+        box.refresh_from_db()
+        self.assertEqual(box.amazon_asin, "B0DREAM002")
+        self.assertIsNotNone(box.amazon_checked_at)
+        # Linked, so a result is not offered again.
+        with mock.patch.object(amazon, "call", return_value={"searchResult": {"items": [theirs]}}):
+            page = self.client.post(self.url, {"why": box.slug}).content.decode()
+        self.assertNotIn("This is the product: link it", page)
+
+    def test_a_pasted_amazon_page_is_linked_and_a_wrong_one_refused(self):
+        pset = make_set(make_game())
+        box = make_product(pset, name="Dream Figure Box Vol.2", slug="dream-figure-box-vol2")
+        other = make_product(pset, name="Dream Figure Box Vol.1", slug="dream-figure-box-vol1")
+        Product.objects.filter(pk=other.pk).update(amazon_asin="B0DREAM001")
+        item = api_item("B0DREAM002", "Pokemon | Dream Painting 151 Vol.2 | Figurine Blind Box", ean="")
+
+        def link(product, page, answer=None, error=None):
+            patched = mock.patch.object(amazon, "call", **({"side_effect": error} if error else
+                                                           {"return_value": answer or {"itemsResult": {"items": [item]}}}))
+            with patched as called:
+                response = self.client.post(self.url, {"link_product": product, "link_amazon": page}, follow=True)
+            return " ".join(str(message) for message in response.context["messages"]), called
+
+        # What is not an item's page on Amazon's UK store is refused before Amazon is asked.
+        for pasted in ("https://www.amazon.com/dp/B0DREAM002", "https://amzn.eu/d/abc1234", "dream painting",
+                       "https://www.amazon.co.uk/s?k=dream+painting+151", "B0DREAM", ""):
+            with self.subTest(pasted=pasted):
+                said, called = link(box.slug, pasted)
+                self.assertIn("That is not an item's page on Amazon.co.uk.", said)
+                self.assertEqual(called.call_count, 0)
+        said, _ = link("no-such-product", "B0DREAM002")
+        self.assertIn("No product on the site is at that address.", said)
+        # A page another product is linked to is refused, naming it.
+        said, called = link(box.slug, "https://www.amazon.co.uk/dp/B0DREAM001")
+        self.assertIn("Dream Figure Box Vol.1 is already linked to that Amazon page.", said)
+        self.assertEqual(called.call_count, 0)
+        # An id Amazon's UK store does not have is refused.
+        said, _ = link(box.slug, "B0DREAM002", answer={"itemsResult": {"items": []}})
+        self.assertIn("Amazon's UK store has no item B0DREAM002.", said)
+        box.refresh_from_db()
+        self.assertEqual(box.amazon_asin, "")
+        # Every way a UK page is written is read; Amazon itself selling it is said.
+        for pasted in ("https://www.amazon.co.uk/Pokemon-Dream-Painting/dp/B0DREAM002/ref=sr_1_2?keywords=x",
+                       "amazon.co.uk/gp/product/b0dream002", "https://m.amazon.co.uk/gp/aw/d/B0DREAM002",
+                       " b0dream002 "):
+            with self.subTest(pasted=pasted):
+                Product.objects.filter(pk=box.pk).update(amazon_asin="")
+                said, _ = link(f"https://ripraptor.com{box.get_absolute_url()}", pasted)
+                self.assertIn("Linked: Dream Figure Box Vol.2 is B0DREAM002 on Amazon.", said)
+                self.assertIn("Amazon itself sells it: its price is shown.", said)
+                box.refresh_from_db()
+                self.assertEqual(box.amazon_asin, "B0DREAM002")
+        # Amazon not answering: linked all the same, and said.
+        Product.objects.filter(pk=box.pk).update(amazon_asin="")
+        said, _ = link(box.slug, "B0DREAM002", error=amazon.AmazonError("Amazon API 429: TooManyRequests"))
+        self.assertIn("Linked: Dream Figure Box Vol.2 is B0DREAM002 on Amazon.", said)
+        self.assertIn("Amazon did not answer just now (Amazon API 429: TooManyRequests)", said)
+
+    def test_linking_another_page_hides_the_price_of_the_one_before(self):
+        from .testing import make_listing
+
+        box = make_product(make_set(make_game()), name="Dream Figure Box Vol.2", slug="dream-figure-box-vol2")
+        Product.objects.filter(pk=box.pk).update(amazon_asin="B0WRONG001")
+        shop = Retailer.objects.create(name="Amazon", slug="amazon", website="https://www.amazon.co.uk/",
+                                       source_type=Retailer.Source.AMAZON)
+        held = make_listing(box, shop, price="45.00", url="https://www.amazon.co.uk/dp/B0WRONG001")
+        item = api_item("B0DREAM002", "Pokemon | Dream Painting 151 Vol.2 | Figurine Blind Box", ean="")
+        with mock.patch.object(amazon, "call", return_value={"itemsResult": {"items": [item]}}):
+            response = self.client.post(self.url, {"link_product": box.slug, "link_amazon": "B0DREAM002"}, follow=True)
+        self.assertIn("It was linked to B0WRONG001 before.",
+                      " ".join(str(message) for message in response.context["messages"]))
+        held.refresh_from_db()
+        self.assertEqual(held.availability, Listing.Availability.OUT_OF_STOCK)
 
     def test_it_names_amazons_rule_on_price_tracking(self):
         self.assertContains(self.client.get(self.url), "must not have price tracking or price alerts")

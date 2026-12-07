@@ -88,7 +88,7 @@
         </span></span>
         <span class="visually-hidden"> (opens in a new tab)</span>
       </a>
-      <p class="buybox__fine"><span class="buybox__fine-line">{% if amazon_offer.closed_why == "invite" %}{% copy "product.amazon.note_invite" %}{% elif amazon_offer %}{% copy "product.amazon.note_priced" %}{% else %}{% copy "product.amazon.note" %}{% endif %}</span> <span class="buybox__fine-line">{% copy "terms.amazon" %}</span></p>
+      <p class="buybox__fine"><span class="buybox__fine-line">{% if amazon_offer.closed_why == "invite" %}{% copy "product.amazon.note_invite" %}{% elif amazon_offer.seller_name %}{% copy "product.amazon.note_seller" %}{% elif amazon_offer %}{% copy "product.amazon.note_priced" %}{% else %}{% copy "product.amazon.note" %}{% endif %}</span> <span class="buybox__fine-line">{% copy "terms.amazon" %}</span></p>
     {% endif %}
     {% if cheapest %}
       {% with deal=summary.deal %}{% if deal %}<p class="buybox__deal">{% copy "product.deal.better" quantity=deal.deal_quantity price=deal.deal_price|gbp retailer=deal.retailer.name each=deal.deal_each|gbp %}</p>{% endif %}{% endwith %}

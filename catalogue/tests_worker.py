@@ -1289,6 +1289,12 @@ class NoticeTests(WorkerTestCase):
                 self.assertNotIn(name, text)
         self.assertEqual(request.data, b"Open admin to read it.")
 
+    def alerts(self, *keys):
+        """Server alerts' check (catalogue/server_alerts.py, cron every five minutes), for these alerts alone."""
+        from catalogue import server_alerts
+
+        return server_alerts.run(now=self.clock(), only=set(keys))
+
     def test_a_shop_25_hours_into_back_off_pushes_once_without_its_name(self):
         began = self.failing_shop("Grimm Cards", 25).failing_since
         self.failing_shop("Fresh Fail", 23)                      # not a day yet
@@ -1297,10 +1303,12 @@ class NoticeTests(WorkerTestCase):
         def still_down(url, *args, **kwargs):
             raise ImportError_(f"Could not fetch {url}: HTTP Error 503: Service Unavailable")
 
-        # Each pass reads the shops whose wait is over, and they fail again.
+        # Each pass reads the shops whose wait is over, and they fail again. The reader tells nobody itself.
         reader = self.make_worker(fetch=still_down)
         reader.run_once()
-        self.assertEqual(self.titles(), ["A shop keeps failing"])
+        self.assertEqual(self.pushes, [])
+        self.alerts("shops_failing")
+        self.assertEqual(self.titles(), ["RipRaptor alert: Shops failing"])
         push = self.pushes[0]
         self.assertEqual(push.full_url, "https://ntfy.sh/rr-test-topic")
         self.assertEqual(push.get_header("Click"), "https://ripraptor.com/admin/crawl/")
@@ -1308,16 +1316,17 @@ class NoticeTests(WorkerTestCase):
         # The email goes to the owner alone, so it says which shop and why.
         self.assertEqual(len(self.emails), 1)
         to, subject, text = self.emails[0]
-        self.assertEqual((to, subject), ("owner@example.com", "A shop keeps failing"))
+        self.assertEqual((to, subject), ("owner@example.com", "RipRaptor alert: Shops failing"))
         self.assertIn("Grimm Cards: HTTP 503", text)
         self.assertNotIn("Fresh Fail", text)
         self.assertNotIn("Paused Fail", text)
         self.clock.advance(hours=1)
         reader.run_once()
+        self.alerts("shops_failing")
         self.assertEqual(len(self.pushes), 1)
         self.clock.advance(hours=23, minutes=1)
-        reader.run_once()
-        self.assertEqual(self.titles(), ["A shop keeps failing"] * 2)
+        self.alerts("shops_failing")
+        self.assertEqual(self.titles(), ["RipRaptor alert: Shops failing", "RipRaptor alert (still): Shops failing"])
         # Failing again kept the day it began.
         self.assertEqual(Retailer.objects.get(name="Grimm Cards").failing_since, began)
 
@@ -1334,74 +1343,72 @@ class NoticeTests(WorkerTestCase):
         self.assertIsNone(shop.failing_since)
 
     def test_a_stale_heartbeat_makes_check_worker_push_once_a_day(self):
+        from catalogue import worklog
+
         def check():
             out = StringIO()
             with self.assertRaises(SystemExit):
                 call_command("check_worker", stdout=out)
             return out.getvalue()
 
-        WorkerState.objects.update_or_create(pk=1, defaults={"heartbeat_at": timezone.now() - timedelta(minutes=5)})
+        WorkerState.objects.update_or_create(pk=1, defaults={"heartbeat_at": self.clock() - timedelta(minutes=5)})
         call_command("check_worker", stdout=StringIO())
+        self.alerts("reader")
         self.assertEqual(self.pushes, [])
-        WorkerState.objects.filter(pk=1).update(heartbeat_at=timezone.now() - timedelta(minutes=15))
-        self.assertIn("The owner has been told.", check())
-        self.assertNotIn("The owner has been told.", check())
-        self.assertEqual(self.titles(), ["RipRaptor crawl stopped"])
+        WorkerState.objects.filter(pk=1).update(heartbeat_at=self.clock() - timedelta(minutes=15))
+        self.assertIn("The background reader has stopped", check())
+        self.assertEqual(self.pushes, [])   # check_worker only says so in the cron log
+        worklog.path().parent.mkdir(parents=True, exist_ok=True)
+        worklog.path().write_text("07 Dec 11:50:01 ERROR Grimm Cards: database is locked\n")
+        self.addCleanup(worklog.path().unlink, missing_ok=True)
+        self.alerts("reader")
+        self.alerts("reader")
+        self.assertEqual(self.titles(), ["RipRaptor alert: Background reader stopped"])
         self.assertEqual(self.pushes[0].get_header("Click"), "https://ripraptor.com/admin/crawl/")
         self.assertEqual(self.pushes[0].data, b"Open admin to read it.")
-        sent = WorkerState.objects.get().notices[notify.WORKER_STOPPED]
-        WorkerState.objects.filter(pk=1).update(notices={
-            notify.WORKER_STOPPED: (datetime.fromisoformat(sent) - timedelta(hours=25)).isoformat(),
-        })
-        check()
-        self.assertEqual(self.titles(), ["RipRaptor crawl stopped"] * 2)
+        # The email carries the end of the reader's own log, so it says why.
+        self.assertIn("database is locked", self.emails[0][2])
+        self.assertIn("last heartbeat was 15 minutes ago", self.emails[0][2])
+        self.clock.advance(hours=24, minutes=5)
+        WorkerState.objects.filter(pk=1).update(heartbeat_at=self.clock() - timedelta(hours=24, minutes=20))
+        self.alerts("reader")
+        self.assertEqual(self.titles(), ["RipRaptor alert: Background reader stopped",
+                                         "RipRaptor alert (still): Background reader stopped"])
+        # And once more when it beats again.
+        WorkerState.objects.filter(pk=1).update(heartbeat_at=self.clock())
+        self.alerts("reader")
+        self.assertEqual(self.emails[-1][1], "RipRaptor: Background reader stopped is back to normal")
 
     def test_a_reader_that_never_beats_is_pushed_about_from_the_second_check(self):
-        def check():
-            out = StringIO()
-            with self.assertRaises(SystemExit) as stopped:
-                call_command("check_worker", stdout=out)
-            self.assertEqual(stopped.exception.code, 1)
-            return out.getvalue()
-
-        def seen_ago(minutes):
-            state = WorkerState.objects.get()
-            seen = datetime.fromisoformat(state.notices[notify.NEVER_BEAT_SEEN])
-            WorkerState.objects.filter(pk=1).update(notices={
-                **state.notices, notify.NEVER_BEAT_SEEN: (seen - timedelta(minutes=minutes)).isoformat(),
-            })
-
         # The first check only notes the time: a reader still starting up is not reported.
-        self.assertNotIn("The owner has been told.", check())
+        with self.assertRaises(SystemExit):
+            call_command("check_worker", stdout=StringIO())
+        self.assertIsNone(WorkerState.objects.filter(pk=1).values_list("heartbeat_at", flat=True).first())
+        self.alerts("reader")
         self.assertEqual(self.pushes, [])
-        self.assertIsNone(WorkerState.objects.get().heartbeat_at)
-        seen_ago(5)
-        check()
+        self.clock.advance(minutes=5)
+        self.alerts("reader")
         self.assertEqual(self.pushes, [])
-        # An hour on, the next check still finds no heartbeat.
-        seen_ago(55)
-        self.assertIn("The owner has been told.", check())
-        self.assertNotIn("The owner has been told.", check())
-        self.assertEqual(self.titles(), ["RipRaptor crawl stopped"])
+        # Ten minutes on, the check still finds no heartbeat.
+        self.clock.advance(minutes=5)
+        self.alerts("reader")
+        self.alerts("reader")
+        self.assertEqual(self.titles(), ["RipRaptor alert: Background reader stopped"])
         self.assertEqual(self.pushes[0].get_header("Click"), "https://ripraptor.com/admin/crawl/")
-        self.assertEqual(self.pushes[0].data, b"Open admin to read it.")
         self.assertIn("never sent a heartbeat", self.emails[0][2])
-        # The same once-a-day guard as a reader that stopped: a beat then a stop the same day is not sent again.
-        WorkerState.objects.filter(pk=1).update(heartbeat_at=timezone.now() - timedelta(minutes=15))
-        check()
-        self.assertEqual(len(self.pushes), 1)
 
     def test_eleven_doubtful_prices_push_once_and_nine_do_not(self):
         self.doubtful(9)
-        reader = self.make_worker()
-        reader.notice_problems(self.clock())
+        self.alerts("prices")
         self.assertEqual(self.pushes, [])
         for i in range(9, 11):
             listing = make_listing(self.product(f"doubt-{i}"), Retailer.objects.get(name="Doubt Shop"), price="1.99")
             Listing.objects.filter(pk=listing.pk).update(sanity=Listing.Sanity.DOUBTFUL)
-        reader.notice_problems(self.clock())
-        reader.notice_problems(self.clock())
-        self.assertEqual(self.titles(), ["Prices to check"])
+        self.make_worker().notice_problems(self.clock())
+        self.assertEqual(self.pushes, [])   # the reader tells nobody itself
+        self.alerts("prices")
+        self.alerts("prices")
+        self.assertEqual(self.titles(), ["RipRaptor alert: Prices to check"])
         self.assertEqual(self.pushes[0].get_header("Click"), "https://ripraptor.com/admin/checks/")
         self.assert_nothing_named(self.pushes[0], "Doubt", "1.99", "11")
         self.assertIn("11 doubtful prices", self.emails[0][2])
@@ -1431,7 +1438,7 @@ class NoticeTests(WorkerTestCase):
     def test_ntfy_down_still_emails_and_never_raises(self):
         self.failing_shop("Grimm Cards", 25)
         with mock.patch.object(notify.urllib.request, "urlopen", side_effect=OSError("down")):
-            self.make_worker().notice_problems(self.clock())
+            self.alerts("shops_failing")
         self.assertEqual(len(self.emails), 1)
 
     @override_settings(RIPRAPTOR_NTFY_TOPIC="", RIPRAPTOR_INBOX_NOTIFY_EMAIL="")
@@ -1444,9 +1451,13 @@ class NoticeTests(WorkerTestCase):
         WorkerState.objects.filter(pk=1).update(heartbeat_at=timezone.now() - timedelta(minutes=15))
         with self.assertRaises(SystemExit):
             call_command("check_worker", stdout=StringIO())
+        self.alerts("shops_failing", "prices", "reader")
         self.assertEqual((self.pushes, self.emails), ([], []))
         # Nothing was sent, so nothing is noted: setting a topic later sends at once.
         self.assertEqual(WorkerState.objects.get().notices, {})
+        from catalogue.models import ServerAlert
+
+        self.assertFalse(ServerAlert.objects.exclude(emailed_at=None).exists())
 
     @override_settings(RIPRAPTOR_CRAWL_PUSHES=False)
     def test_crawl_pushes_off_sends_nothing_about_crawling(self):
@@ -1456,6 +1467,7 @@ class NoticeTests(WorkerTestCase):
         WorkerState.objects.filter(pk=1).update(heartbeat_at=timezone.now() - timedelta(minutes=15))
         with self.assertRaises(SystemExit):
             call_command("check_worker", stdout=StringIO())
+        self.alerts("shops_failing", "prices", "reader")
         self.assertEqual((self.pushes, self.emails), ([], []))
 
 

@@ -3447,6 +3447,35 @@ class VisitorCheck(models.Model):
         return {code.strip().upper()[:2] for code in self.countries.replace(";", ",").split(",") if code.strip()}
 
 
+class ServerAlert(models.Model):
+    """One of the server's alerts (catalogue/server_alerts.py), with the owner's settings for it and what the last
+    check found. The owner, 7 Dec 2026: "I want all stuff about the functionality and the online ... statuses of the
+    server in one manageable area, and whether or not it needs to send ... an email if these things go wrong. And
+    maybe we need to include like a threshold". Rows are made from server_alerts.ALERTS on first use; the page is
+    Admin, Server alerts."""
+
+    OK, WATCHING, PROBLEM, UNKNOWN = "ok", "watching", "problem", "unknown"
+    STATES = [(OK, "OK"), (WATCHING, "Watching"), (PROBLEM, "Problem"), (UNKNOWN, "Can't tell")]
+
+    key = models.CharField(max_length=40, unique=True)
+    email = models.BooleanField("Email me", default=True)
+    threshold = models.PositiveIntegerField(null=True, blank=True, validators=[MinValueValidator(1)])
+    minutes = models.PositiveIntegerField("for at least (minutes)", null=True, blank=True,
+                                          validators=[MinValueValidator(1)])
+    state = models.CharField(max_length=10, choices=STATES, blank=True)
+    words = models.CharField("what the last check found", max_length=300, blank=True)
+    since = models.DateTimeField("wrong since", null=True, blank=True)
+    checked_at = models.DateTimeField(null=True, blank=True)
+    emailed_at = models.DateTimeField("last emailed", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "server alert"
+        verbose_name_plural = "server alerts"
+
+    def __str__(self):
+        return self.key
+
+
 class SiteLook(models.Model):
     """The one row of owner switches for how the site looks (web/look.py). The new home page (the marketing team's
     feed of 4 Nov 2026: today's best prices, product type tiles, a rail of deals and the next drop, with the search

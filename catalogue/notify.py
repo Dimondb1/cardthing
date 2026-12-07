@@ -8,9 +8,9 @@ The push carries only a title and a link to admin, never a shop, product, price 
 because anyone who guesses an ntfy.sh topic can read it. The email goes to the owner alone, so it carries
 the detail.
 
-Crawl problems (the background reader stopped, a shop failing for a day, doubtful prices piling up) are
-sent at most once a day each, remembered in WorkerState.notices, and RIPRAPTOR_CRAWL_PUSHES=0 turns them
-off. Sending is best effort: nothing here raises because a server is down.
+The server's own problems (the background reader stopped, a shop failing for a day, doubtful prices piling up,
+the server busy, the disk full) are Server alerts' (catalogue/server_alerts.py), which sends them through here.
+Sending is best effort: nothing here raises because a server is down.
 """
 
 import http.client
@@ -31,16 +31,6 @@ ONCE_EVERY = timedelta(hours=24)
 PUSH_SECONDS = 10
 PUSH_BODY = b"Open admin to read it."
 
-# The crawl problems, each a push title and email subject. None names a shop or a product.
-WORKER_STOPPED = "RipRaptor crawl stopped"
-SHOP_FAILING = "A shop keeps failing"
-PRICES_TO_CHECK = "Prices to check"
-DISK_FULL = "Server disk nearly full"
-# Told when the disk the database sits on is fuller than this: at 99 percent the site stops saving anything.
-DISK_WARN_PERCENT = 85
-# Not a subject: when check_worker first found no heartbeat at all, so a reader still starting is not reported.
-NEVER_BEAT_SEEN = "no heartbeat first seen"
-CRAWL_PATH = "/admin/crawl/"
 CHECKS_PATH = "/admin/checks/"
 
 
@@ -147,87 +137,9 @@ def amazon_open(now=None):
                  link_for("/admin/amazon/"), "Open the Amazon page")
 
 
-def crawl_problem(subject, click_path, detail="", now=None, opener=None):
-    """A crawl problem, once a day at most, unless RIPRAPTOR_CRAWL_PUSHES is off."""
-    if not settings.RIPRAPTOR_CRAWL_PUSHES:
-        return False
-    return owner(subject, subject, click_path, detail, now=now, tags="warning", opener=opener)
-
-
 def disk_used(path):
     """(percent of the disk used, bytes free) for the disk ``path`` is on."""
     import shutil
 
     usage = shutil.disk_usage(path)
     return round(usage.used * 100 / usage.total), usage.free
-
-
-def disk_nearly_full(path, now=None):
-    """Tell the owner, once a day at most, when the database's disk is fuller than DISK_WARN_PERCENT.
-    Returns the percent used."""
-    percent, free = disk_used(path)
-    if percent > DISK_WARN_PERCENT:
-        detail = (
-            f"The server's disk is {percent} percent full, with {free / 1024 ** 3:.1f} GB left. When it is full the "
-            "site stops saving page counts and prices, and pages show an error. Old database "
-            "copies are in /var/lib/ripraptor/backups and can be deleted, keeping the newest."
-        )
-        crawl_problem(DISK_FULL, CRAWL_PATH, detail, now=now)
-    return percent
-
-
-def worker_stopped(heartbeat_at, now=None):
-    now = now or timezone.now()
-    when = timezone.localtime(heartbeat_at)
-    detail = (
-        f"The background reader last sent a heartbeat at {when:%H:%M} on {when:%d %b}. The hourly schedule "
-        "reads the shops meanwhile, so prices update less often. The server restarts the reader on its own; "
-        "if this stays, the server needs a look."
-    )
-    return crawl_problem(WORKER_STOPPED, CRAWL_PATH, detail, now=now)
-
-
-def worker_never_beat(now=None):
-    """The reader has never sent a heartbeat. Told once the hourly check has seen that for ten minutes or more.
-
-    The first time check_worker finds no heartbeat it notes the time (NEVER_BEAT_SEEN in WorkerState.notices)
-    and sends nothing, so a reader still starting up is not reported. A later check that still finds none
-    tells the owner, under the same once-a-day subject as a reader that stopped.
-    """
-    from .models import WorkerState
-
-    if not settings.RIPRAPTOR_CRAWL_PUSHES or not (can_push() or can_email()):
-        return False
-    now = now or timezone.now()
-    with transaction.atomic():
-        state = WorkerState.load()
-        notices = dict(state.notices or {})
-        try:
-            seen = datetime.fromisoformat(notices.get(NEVER_BEAT_SEEN) or "")
-        except (TypeError, ValueError):
-            seen = None
-        if seen is None:
-            notices[NEVER_BEAT_SEEN] = now.isoformat()
-            WorkerState.objects.filter(pk=state.pk).update(notices=notices)
-            return False
-    if now - seen < WorkerState.STALE_AFTER:
-        return False
-    when = timezone.localtime(seen)
-    detail = (
-        f"The background reader has never sent a heartbeat. The hourly check first found none at {when:%H:%M} "
-        f"on {when:%d %b}. The hourly schedule reads the shops meanwhile, so prices update less often. The "
-        "reader may be failing as it starts, so the server needs a look."
-    )
-    return crawl_problem(WORKER_STOPPED, CRAWL_PATH, detail, now=now)
-
-
-def shops_failing(shops, now=None):
-    """``shops`` is [(name, last error)]. The names go in the email only."""
-    lines = "\n".join(f"{name}: {error or 'no error recorded'}" for name, error in shops)
-    detail = f"These shops have failed every read for more than a day:\n{lines}"
-    return crawl_problem(SHOP_FAILING, CRAWL_PATH, detail, now=now)
-
-
-def prices_to_check(count, now=None):
-    detail = f"{count} doubtful prices are waiting on Things to check. Each has a button to say the price is right or to hide it."
-    return crawl_problem(PRICES_TO_CHECK, CHECKS_PATH, detail, now=now)

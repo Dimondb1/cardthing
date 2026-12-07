@@ -427,6 +427,17 @@ def server_busy():
 
 
 @register.simple_tag
+def alerts_wrong():
+    """The names of the server alerts wrong at their last check (catalogue/server_alerts.py), for Admin home's Needs
+    you. One query."""
+    from catalogue import server_alerts
+    from catalogue.models import ServerAlert
+
+    keys = set(ServerAlert.objects.filter(state=ServerAlert.PROBLEM).values_list("key", flat=True))
+    return [alert.name for alert in server_alerts.ALERTS if alert.key in keys]
+
+
+@register.simple_tag
 def worker_stopped():
     """The time of the background reader's last heartbeat when it is older than ten minutes, else an empty string.
 

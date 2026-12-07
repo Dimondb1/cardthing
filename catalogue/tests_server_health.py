@@ -159,20 +159,25 @@ class BusyTests(TestCase):
         self.minutes([99] * 4)
         self.assertIsNone(server_health.busy_now(self.now))
 
+    def busy_alert(self, threshold=90, minutes=15):
+        from catalogue import server_alerts
+        from catalogue.models import ServerAlert
+
+        return server_alerts.check_busy(ServerAlert(key="busy", threshold=threshold, minutes=minutes), self.now)
+
     def test_the_owner_is_told_with_what_is_using_them(self):
+        # The email is Server alerts' (catalogue/server_alerts.py), with the owner's own figure and time.
         self.minutes([97] * 16)
-        with mock.patch("catalogue.notify.owner", return_value=True) as owner:
-            self.assertTrue(server_health.notice_busy(self.now))
-        subject, title, path, detail = owner.call_args.args[:4]
-        self.assertEqual((subject, path), (server_health.SERVER_BUSY, "/admin/server/"))
-        self.assertIn("at least 90% busy for 15 minutes", detail)
-        self.assertIn("background reader 68%", detail)
+        reading = self.busy_alert()
+        self.assertEqual(reading.state, "problem")
+        self.assertIn("at least 90% busy for 15 minutes", reading.words)
+        self.assertIn("background reader 68%", reading.words)
+        self.assertEqual(self.busy_alert(threshold=98).state, "ok")
 
     def test_not_told_when_calm(self):
         self.minutes([30] * 16)
-        with mock.patch("catalogue.notify.owner") as owner:
-            self.assertFalse(server_health.notice_busy(self.now))
-        owner.assert_not_called()
+        self.assertEqual(self.busy_alert().state, "ok")
+        self.assertEqual(self.busy_alert(threshold=80, minutes=5).state, "ok")
 
     def test_old_samples_go(self):
         sample(self.now - timedelta(days=8), 50)

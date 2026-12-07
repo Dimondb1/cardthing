@@ -853,6 +853,48 @@ over background scraping activity".
 | Other bots' share | 10% | Meta, OpenAI, Amazon, the SEO tools and every other bot or script, together. |
 | Other bots wait at | 70% | As above, for every other bot. |
 
+### Server alerts
+
+**Server alerts** (Admin home, Server; `/admin/alerts/`, `web/server_alerts.py`,
+`catalogue/server_alerts.py`, a `ServerAlert` row each) puts every alert about
+the server, the website and the shop reading on one page. The owner, 7 Dec
+2026: "I want all stuff about the functionality and the online, and the
+functionality and statuses of the server in one manageable area, and whether or
+not it needs to send ... an email if these things go wrong. And maybe we need
+to include like a threshold". Each alert shows what the last check found, its
+threshold, how long it waits ("For at least", where it has one) and an Email me
+switch, all saved with one button. **Check now** looks again without emailing;
+**Send a test email** shows the alerts reach you. Admin home's Needs you lists
+any alert that is wrong.
+
+`check_alerts` runs from cron every five minutes from 4 past, on its own lock,
+apart from the website and the reader so it still runs when either stops. When
+an alert is wrong for as long as it waits, you get an email (and a push, when
+ntfy is set; the push is only a title and a link), a reminder every 24 hours
+while it lasts, and a "back to normal" email when it clears.
+`RIPRAPTOR_CRAWL_PUSHES=0` stops every alert email.
+
+| Alert | Default | What it checks |
+| --- | --- | --- |
+| Website not answering | 10 s, 5 min | `robots.txt` through the site's own address, from the server. Not on a development copy or in tests. |
+| Website slow | 1000 ms, 15 min | The average page time from the server samples (needs 20 pages). |
+| Search engines turned away | 25%, 60 min | The share of Google's and Bing's requests asked to come back later (Bots on the website). |
+| Security certificate ending | 14 days | Days left on the site's certificate. Caddy renews from 30 days before. |
+| Server busy | 80%, 15 min | Every processor sample in the time at or over the figure, with what is using them. |
+| Memory nearly full | 90%, 10 min | Every memory sample in the time at or over the figure. |
+| Disk nearly full | 85% | The disk the database is on. |
+| Nightly backup missing | 36 hours | The newest copy in `backups/` beside the database. |
+| Security updates waiting | 3 days | Ubuntu's own list (`/var/lib/update-notifier/updates-available`) and a restart waiting (`/var/run/reboot-required`). |
+| Background reader stopped | 10 min | No heartbeat. The email carries the last 30 lines of the reader's own log (`reader.log`, secrets and addresses taken out) and what it last planned. |
+| No prices read | 90 min | No shop read has worked. Never while Pause all is on. |
+| Shops failing | 24 hours | Shops failing every read; the email names them with their last errors. |
+| Prices to check | 10 | More doubtful prices than this on Things to check. |
+
+A server that is switched off or unreachable cannot email anyone, so the page
+says that needs an outside uptime check, set up in that service. Other emails
+(messages, shops asking to be listed, Claude's checks, Amazon, possible pricing
+mistakes) are set where they live.
+
 ### Bots on the website
 
 The owner, 7 Dec 2026, with Google reading product pages at 73 a minute (its
@@ -4079,21 +4121,11 @@ it is over ten minutes old or there has never been one; cron runs it hourly
 so the log shows when the reader stopped. Insights lists "Worker not
 running" first among the things to improve while the heartbeat is stale.
 
-Crawl problems reach your phone through the same ntfy topic and email
-address as new messages: "RipRaptor crawl stopped" when `check_worker`
-finds a heartbeat over ten minutes old, or finds none at all on two
-checks ten minutes or more apart (a reader that fails every time it
-starts; the first check only notes the time, so a reader still starting
-is not reported), "A shop keeps failing" when a shop that is not paused has failed
-every read for more than a day, and "Prices to check" when more than 10
-doubtful prices are waiting on Things to check. The reader looks for the
-last two on each planning pass, except while Pause all is on. Each is sent
-at most once a day, noted on the background reader row. The push is only a
-title and a link to Crawl health or Things to check; the email names the
-shops and their errors, each line break written as one (`<br>`: the owner's
-mail app ignored the style that kept the text's own, and ran two pricing
-mistakes together). `RIPRAPTOR_CRAWL_PUSHES=0` in `.env` turns them
-off. Insights also lists "N doubtful prices waiting" while any wait.
+Crawl problems (the reader stopped or never started, no prices read, a
+shop failing every read for a day, more than 10 doubtful prices waiting)
+are Server alerts (see "Server alerts"), which email you with your own
+figures; `check_worker` and the reader only say so in their logs.
+Insights also lists "N doubtful prices waiting" while any wait.
 "Possible pricing mistake" goes the same way but up to 4 times a day, since
 a shop puts one right within hours (see "Possible pricing mistakes" under
 Things to check).
@@ -4692,7 +4724,7 @@ index.
 | `RIPRAPTOR_CLAUDE_KEY_FILE`    | `claude-key` beside the database | Where a key saved from the page is kept, readable only by the site's user. Never in the database or its backups: save the key again after restoring onto a new server. |
 | `RIPRAPTOR_CLAUDE_MAX_MONTHLY_USD` | `100` | The highest monthly limit the page accepts, in US dollars. |
 | `RIPRAPTOR_CLAUDE_PAGES`       | on      | Before Claude is asked about a row, read the shop page(s) it is about for evidence (see "The shop's own page"). `0` sends only what the site holds. |
-| `RIPRAPTOR_CRAWL_PUSHES`       | on      | Tell you about crawl problems by push and email: the background reader stopped, a shop has failed every read for a day, or more than 10 doubtful prices are waiting as the cheapest price of their product. Each at most once a day. Also a possible pricing mistake at a shop, at most 4 times a day. `RIPRAPTOR_CRAWL_PUSHES=0` turns them off; new messages are still sent. |
+| `RIPRAPTOR_CRAWL_PUSHES`       | on      | Server alerts may email and push you (see "Server alerts", where each is switched and tuned). Also a possible pricing mistake at a shop, at most 4 times a day. `RIPRAPTOR_CRAWL_PUSHES=0` turns them off; new messages are still sent. |
 | `RIPRAPTOR_ADSENSE_CLIENT`     |         | Google AdSense publisher id (`ca-pub-...`). Empty means no adverts and no Google script. Pages marked noindex never carry it. |
 | `RIPRAPTOR_TWO_STEP`           | on on the server; off with `DJANGO_DEBUG` on | Admin and the dashboard take an authenticator app's code as well as the password (see "Admin sign-in security"). `0` switches it off. |
 | `RIPRAPTOR_GOOGLE_VERIFICATION` |       | The content of Google Search Console's HTML tag. Empty means no tag. |

@@ -57,9 +57,8 @@ Safety:
 - a heartbeat goes to WorkerState and to systemd's watchdog every 30 seconds. When it stops, the
   hourly cron (import_prices --if-worker-dead 30, watch_stock --if-worker-dead 30) reads the shops.
 
-The owner is told on their phone (catalogue/notify.py, at most once a day each) when a shop has failed
-every read for more than a day or more than 10 doubtful prices are waiting; check_worker tells them when
-the heartbeat stops.
+The owner is told by email (Server alerts, catalogue/server_alerts.py, run by cron every five minutes) when a
+shop has failed every read for a day, doubtful prices pile up, the server stays busy or the heartbeat stops.
 
 Everything takes an injected clock, sleep and fetch, and run_once() does one planning pass in the
 calling thread, so the tests need no threads and no waiting.
@@ -82,8 +81,8 @@ from django.db import OperationalError, connections
 from django.db.models import Q
 from django.utils import timezone
 
-from . import (checks, crawl, crawl_gate, finder, heat, importers, mistakes, notify, probe, releases, response_times,
-               server_health, worklog)
+from . import (crawl, crawl_gate, finder, heat, importers, mistakes, probe, releases, response_times, server_health,
+               worklog)
 from .models import CrawlerSettings, ImportRun, Listing, ReadPriority, Retailer, WorkerState
 
 logger = logging.getLogger(__name__)
@@ -218,8 +217,6 @@ GLOBAL_RATE = (3.0, 3)
 STUCK = "Stuck, restarting"
 # The owner hears about a shop that has failed every read for this long, and about doubtful prices once
 # there are more than this many: enough to act on, never a stream.
-FAILING_FOR = timedelta(hours=24)
-DOUBTFUL_PILE = 10
 
 
 def minutes(delta):
@@ -914,19 +911,11 @@ class Worker:
         return tasks
 
     def notice_problems(self, now):
-        """Tell the owner about a shop failing for a day or doubtful prices piling up. Never while Pause all is on."""
+        """Look for shop prices that read as mistakes. Never while Pause all is on. A shop failing for a day, doubtful
+        prices piling up and the server busy are Server alerts' (catalogue/server_alerts.py, run by cron), so the
+        owner switches and tunes them in one place."""
         if crawl.all_paused():
             return
-        failing = list(
-            Retailer.objects.filter(
-                is_active=True, reading_paused=False, error_streak__gt=0, failing_since__lte=now - FAILING_FOR,
-            ).exclude(source_type=Retailer.Source.MANUAL).order_by("name").values_list("name", "last_error")
-        )
-        if failing:
-            notify.shops_failing(failing, now=now)
-        doubtful = checks.doubtful_count()
-        if doubtful > DOUBTFUL_PILE:
-            notify.prices_to_check(doubtful, now=now)
         # A shop's price that looks like a mistake (catalogue/mistakes.py): looked for every few minutes, since a
         # shop puts one right within hours.
         last = getattr(self, "last_mistakes", None)
@@ -1462,8 +1451,6 @@ class Worker:
             if self.last_prune is None or now - self.last_prune >= server_health.PRUNE_EVERY:
                 self.last_prune = now
                 server_health.prune(now)
-            if reading.cpu >= server_health.BUSY_PERCENT:
-                server_health.notice_busy(now)
         except Exception:  # noqa: BLE001 - a sample is never worth stopping the reader for
             logger.exception("Could not sample the server")
 

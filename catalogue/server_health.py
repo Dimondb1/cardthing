@@ -12,8 +12,9 @@ Everything is read from Linux's own files, so no package is added:
   all the processors, the same scale as cpu.
 - /proc/loadavg, /proc/meminfo and the database's disk.
 
-Busy: the processors at or over BUSY_PERCENT in every sample of the last BUSY_FOR. The owner is told then
-(notify.owner, at most once a day), and Admin home says so under Needs you until it calms down.
+Busy: the processors at or over BUSY_PERCENT in every sample of the last BUSY_FOR. Admin home says so under Needs you
+until it calms down; the owner's email about a busy server is Server alerts' (catalogue/server_alerts.py), with its
+own figure and time.
 
 Holding back: the reader looks at the processors every few seconds (CpuMeter) and, from the hold figure in Crawler
 settings (CrawlerSettings, 75% over 60 seconds unless changed), starts no new job until they are under the start-again
@@ -36,7 +37,6 @@ KEEP_DAYS = 7
 PRUNE_EVERY = timedelta(hours=1)
 BUSY_PERCENT = 90
 BUSY_FOR = timedelta(minutes=15)
-SERVER_BUSY = "Server processors busy"
 SERVER_PATH = "/admin/server/"
 
 WEBSITE, READER, JOBS, WEB_SERVER, OTHER = "website", "reader", "jobs", "web_server", "other"
@@ -293,18 +293,3 @@ def top_programs(programs, least=1.0):
     return sorted(found, key=lambda item: -item[1])
 
 
-def notice_busy(now=None):
-    """Tell the owner when the processors are busy (busy_now), at most once a day. Returns whether a notice went."""
-    from . import notify
-
-    busy = busy_now(now)
-    if busy is None:
-        return False
-    using = ", ".join(f"{words.split(' (')[0].lower()} {share:.0f}%" for words, share in top_programs(busy.programs)[:3])
-    detail = (
-        f"The server's processors have been at least {BUSY_PERCENT}% busy for {busy.minutes} minutes "
-        f"({busy.cpu:.0f}% now). Most of it: {using or 'nothing named'}. While they are over the hold figure in Crawler "
-        "settings the background reader starts no new job, so the website keeps time for visitors. The Server health "
-        "page in Admin shows what is using them, and the last 24 hours."
-    )
-    return notify.owner(SERVER_BUSY, SERVER_BUSY, SERVER_PATH, detail, now=now, tags="warning")

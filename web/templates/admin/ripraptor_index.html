@@ -33,6 +33,7 @@
 {% outreach_due as follow_ups %}
 {% worker_stopped as stopped %}
 {% server_busy as server %}
+{% alerts_wrong as alerts %}
 {% refer_waiting as refer %}
 {% guides_due as due_guides %}
 {% guide_editor_only as editor_only %}
@@ -42,6 +43,7 @@
     <h2 id="rr-needs">Needs you</h2>
     <ul>
       {% if stopped %}<li class="rr-stopped"><a href="{% url 'crawl' %}"><strong>Background reader stopped at {{ stopped }}.</strong> The hourly schedule reads the shops.</a></li>{% endif %}
+      {% if alerts %}<li class="rr-stopped"><a href="{% url 'server_alerts' %}"><strong>Server alert{{ alerts|length|pluralize }}: {{ alerts|join:", " }}.</strong> See what was found.</a></li>{% endif %}
       {% if server %}<li class="rr-stopped"><a href="{% url 'server_health' %}"><strong>Server busy: processors {{ server.cpu|floatformat:0 }}% for {{ server.minutes }} minutes.</strong> See what is using them.</a></li>{% endif %}
       {% if unread %}<li><a href="{% url 'admin:inbox_conversation_changelist' %}?unread__exact=1"><strong>{{ unread }} new message{{ unread|pluralize }}</strong></a></li>{% endif %}
       {% if shops %}<li><a href="{% url 'admin:inbox_shopenquiry_changelist' %}?handled=no"><strong>{{ shops }} shop{{ shops|pluralize }} asking to be listed</strong></a></li>{% endif %}
@@ -49,7 +51,7 @@
       {% if due_guides %}<li><a href="{% url 'admin:guides_guide_changelist' %}?review=due"><strong>{{ due_guides }} guide{{ due_guides|pluralize }} due for review</strong></a></li>{% endif %}
       {% if refer.to_post %}<li><a href="{% url 'admin:catalogue_keyringclaim_changelist' %}?state=to_post"><strong>{{ refer.to_post }} keyring{{ refer.to_post|pluralize }} to post</strong>{% if refer.check %}, {{ refer.check }} to check first{% endif %}</a></li>{% endif %}
       {% if refer.review %}<li><a href="{% url 'admin:catalogue_referral_changelist' %}?status__exact=review"><strong>{{ refer.review }} referral{{ refer.review|pluralize }} for review</strong></a></li>{% endif %}
-      {% if not stopped and not server and not unread and not shops and not follow_ups and not due_guides and not refer.to_post and not refer.review %}<li class="rr-calm">Nothing waiting.</li>{% endif %}
+      {% if not stopped and not server and not alerts and not unread and not shops and not follow_ups and not due_guides and not refer.to_post and not refer.review %}<li class="rr-calm">Nothing waiting.</li>{% endif %}
       <li class="rr-more"><a href="{% url 'admin:inbox_conversation_changelist' %}">All messages</a> &middot; <a href="{% url 'checks' %}">Things to check</a></li>
     </ul>
   </section>
@@ -81,12 +83,18 @@
         {% if request.user.is_superuser %}<li><a href="{% url 'data' %}" class="section">Your data in Excel</a><span class="rr-note">Download the catalogue as a spreadsheet, tidy it in Excel and upload it to make your changes</span></li>{% endif %}
       </ul>
     </section>
+    <section class="rr-box" aria-labelledby="rr-server">
+      <h2 id="rr-server">Server</h2>
+      <ul>
+        <li><a href="{% url 'server_alerts' %}" class="section">Server alerts</a><span class="rr-note">Everything that can go wrong with the server, the website and the shop reading, what each last found, and when you are emailed</span></li>
+        <li><a href="{% url 'server_health' %}" class="section">Server health</a><span class="rr-note">How busy the server's processors are, what is using them, and the last 24 hours of the processors, the website's speed and the shop reading</span></li>
+        <li><a href="{% url 'crawl' %}" class="section">Crawl health</a><span class="rr-note">Whether each shop is being read, with buttons to read one now or pause reading</span></li>
+        <li><a href="{% url 'admin:catalogue_crawlersettings_changelist' %}" class="section">Crawler settings</a><span class="rr-note">How many shop reads run at once, when they are held for a busy server, and how much the bots may use</span></li>
+      </ul>
+    </section>
     <section class="rr-box" aria-labelledby="rr-shops">
       <h2 id="rr-shops">Shops</h2>
       <ul>
-        <li><a href="{% url 'crawl' %}" class="section">Crawl health</a><span class="rr-note">Whether each shop is being read, with buttons to read one now or pause reading</span></li>
-        <li><a href="{% url 'server_health' %}" class="section">Server health</a><span class="rr-note">How busy the server's processors are, what is using them, and the last 24 hours of the processors, the website's speed and the shop reading</span></li>
-        <li><a href="{% url 'admin:catalogue_crawlersettings_changelist' %}" class="section">Crawler settings</a><span class="rr-note">How many shop reads run at once, when they are held for a busy server, and Pause all</span></li>
         <li><a href="{% url 'admin:catalogue_retailer_changelist' %}" class="section">Shops</a><span class="rr-note">Every shop's address, delivery charges and settings</span></li>
         <li><a href="{% url 'shop_stock' %}" class="section">Shop stock</a><span class="rr-note">Every product a shop lists, with its price, whether it is in stock and when it was last checked</span></li>
         <li><a href="{% url 'add_shops' %}" class="section">Add shops</a><span class="rr-note">Paste shop addresses: each is checked and added if it passes</span></li>

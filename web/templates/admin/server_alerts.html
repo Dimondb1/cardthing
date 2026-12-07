@@ -1,0 +1,92 @@
+{% extends "admin/base_site.html" %}
+{# Server alerts (web/server_alerts.py, catalogue/server_alerts.py): every alert about the server, the website and the shop reading, what each last found, and its settings, saved at once. #}
+{% block title %}Server alerts | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .alerts { --light-ok: #2e7d32; --light-watch: #d18b00; --light-bad: var(--error-fg, #ba2121);
+            display: grid; gap: 20px; max-width: 60rem; }
+  .alerts h2 { margin: 0 0 8px; }
+  .alerts p { margin: 0 0 8px; }
+  .alerts .note { color: var(--body-quiet-color); }
+  .alerts .verdict { padding: 12px 16px; border-radius: 6px; border: 1px solid var(--hairline-color); font-size: 1.05rem; }
+  .alerts .verdict b { display: block; font-size: 1.2rem; margin-bottom: 2px; }
+  .alerts .verdict.ok b { color: var(--light-ok); }
+  .alerts .verdict.bad b { color: var(--light-bad); }
+  .alerts .verdict.bad { border-color: var(--light-bad); }
+  .alerts .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .alerts .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .alerts .list > li { list-style-type: none; padding: 12px; border: 1px solid var(--hairline-color); border-radius: 6px; display: grid; gap: 6px; }
+  .alerts .list > li.problem { border-color: var(--light-bad); }
+  .alerts .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .alerts .head h3 { margin: 0; font-size: 1.05rem; }
+  .alerts .state { font-weight: 600; }
+  .alerts .state.ok { color: var(--light-ok); }
+  .alerts .state.watching { color: var(--light-watch); }
+  .alerts .state.problem { color: var(--light-bad); }
+  .alerts .state.unknown, .alerts .state.none { color: var(--body-quiet-color); }
+  .alerts .found { margin: 0; }
+  .alerts .settings { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+  .alerts .settings label { display: inline-flex; align-items: center; gap: 6px; }
+  .alerts .settings input[type=number] { width: 6rem; }
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Server alerts</div>{% endblock %}
+{% block content %}
+<div class="alerts">
+  {% if wrong %}
+  <div class="verdict bad"><b>{{ wrong|length }} alert{{ wrong|length|pluralize }} {{ wrong|length|pluralize:"is,are" }} wrong now</b>{% for item in wrong %}{{ item.alert.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</div>
+  {% elif checked %}
+  <div class="verdict ok"><b>Nothing is wrong</b>As of the last check, at {{ checked|date:"H:i" }} on {{ checked|date:"d M" }}.</div>
+  {% else %}
+  <div class="verdict"><b>Not checked yet</b>The first check runs within five minutes of the update, or press Check now.</div>
+  {% endif %}
+
+  <section>
+    <p>Everything is checked every five minutes. When an alert goes wrong for as long as it waits, you get an email, a reminder each day while it lasts, and one more when it is back to normal.</p>
+    {% if switched_off %}<p class="errornote">Alert emails are switched off on the server (RIPRAPTOR_CRAWL_PUSHES=0), so nothing is sent.</p>
+    {% elif can_email %}<p>Emails go to <strong>{{ address }}</strong>{% if push %}, with a push to your phone too{% endif %}.</p>
+    {% else %}<p class="errornote">No email can be sent: the alert address (RIPRAPTOR_INBOX_NOTIFY_EMAIL) or the email service is not set up on the server.</p>{% endif %}
+    <form method="post" class="actions">{% csrf_token %}
+      <button type="submit" name="action" value="check" class="button">Check now</button>
+      <button type="submit" name="action" value="test" class="button">Send a test email</button>
+    </form>
+  </section>
+
+  <form method="post">{% csrf_token %}
+    {% for section in sections %}
+    <section>
+      <h2>{{ section.title }}</h2>
+      <ul class="list">
+        {% for item in section.items %}{% with alert=item.alert row=item.row %}
+        <li class="{{ row.state|default:'none' }}">
+          <div class="head">
+            <h3>{{ alert.name }}</h3>
+            <span class="state {{ row.state|default:'none' }}">{% if row.state %}{{ row.get_state_display }}{% else %}Not checked yet{% endif %}</span>
+          </div>
+          {% if row.words %}<p class="found">{{ row.words }}{% if row.since and row.state != "ok" %} Since {{ row.since|date:"H:i" }} on {{ row.since|date:"d M" }}.{% endif %}</p>{% endif %}
+          <p class="note">{{ item.what }}</p>
+          <div class="settings">
+            <label>Threshold <input type="number" min="1" name="{{ alert.key }}-threshold" value="{{ row.threshold }}"> {{ alert.unit }}</label>
+            {% if alert.minutes is not None %}<label>For at least <input type="number" min="1" name="{{ alert.key }}-minutes" value="{{ row.minutes }}"> minutes</label>{% endif %}
+            <label><input type="checkbox" name="{{ alert.key }}-email"{% if row.email %} checked{% endif %}> Email me</label>
+            {% if row.emailed_at %}<span class="note">Last emailed {{ row.emailed_at|date:"H:i" }} on {{ row.emailed_at|date:"d M" }}</span>{% endif %}
+          </div>
+        </li>
+        {% endwith %}{% endfor %}
+      </ul>
+    </section>
+    {% endfor %}
+    <p><button type="submit" name="action" value="save" class="button default">Save alert settings</button></p>
+  </form>
+
+  <section>
+    <h2>When the whole server is off</h2>
+    <p>A server that is switched off or unreachable cannot email anyone, so that needs a check from outside: a free uptime service that looks at ripraptor.com every few minutes and emails you when it does not answer. It is set up in that service, not here.</p>
+  </section>
+
+  <section>
+    <h2>The pages behind these</h2>
+    <p><a href="{% url 'server_health' %}">Server health</a> shows what is using the processors and the last 24 hours. <a href="{% url 'crawl' %}">Crawl health</a> shows each shop and has Pause all. <a href="{% url 'admin:catalogue_crawlersettings_changelist' %}">Crawler settings</a> sets how much the reader and the bots may use.</p>
+    <p class="note">Other emails, such as messages from visitors, shops asking to be listed, Claude's checks and Amazon, are set where they live.</p>
+  </section>
+</div>
+{% endblock %}

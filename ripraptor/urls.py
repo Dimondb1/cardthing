@@ -19,6 +19,7 @@ from web import online as web_online
 from web import people_ask as web_people_ask
 from web import rip_wants as web_rip_wants
 from web import shop_report as web_shop_report
+from web import server_alerts as web_server_alerts
 from web import server_health as web_server_health
 from web import shop_check as web_shop_check
 from web import shop_stock as web_shop_stock
@@ -44,6 +45,7 @@ urlpatterns = [
     path("admin/claude/report/", web_claude_report.claude_report_page, name="claude_report"),
     path("admin/crawl/", web_views.crawl_page, name="crawl"),
     path("admin/server/", web_server_health.server_page, name="server_health"),
+    path("admin/alerts/", web_server_alerts.alerts_page, name="server_alerts"),
     path("admin/online/", web_online.online_page, name="online"),
     path("admin/clicks/", web_click_timeline.click_timeline_page, name="click_timeline"),
     path("admin/rip-wants/", web_rip_wants.rip_wants_page, name="rip_wants"),

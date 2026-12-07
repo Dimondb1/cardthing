@@ -202,24 +202,30 @@ class BackupRoomTests(TestCase):
 
 
 class DiskWarningTests(TestCase):
-    def test_the_owner_hears_once_when_the_disk_is_nearly_full(self):
-        nearly = mock.Mock(total=100, used=90, free=10)
-        with mock.patch("shutil.disk_usage", return_value=nearly), \
-                mock.patch.object(notify, "crawl_problem", return_value=True) as told:
-            self.assertEqual(notify.disk_nearly_full("/var/lib/ripraptor"), 90)
-        told.assert_called_once()
-        self.assertEqual(told.call_args[0][0], notify.DISK_FULL)
-        fine = mock.Mock(total=100, used=58, free=42)
-        with mock.patch("shutil.disk_usage", return_value=fine), \
-                mock.patch.object(notify, "crawl_problem", return_value=True) as told:
-            notify.disk_nearly_full("/var/lib/ripraptor")
-        told.assert_not_called()
+    """The owner's email about a full disk is Server alerts' (catalogue/server_alerts.py); check_worker says it in the
+    cron log."""
 
-    def test_the_hourly_check_looks_at_the_disk(self):
-        with file_database(), mock.patch.object(notify, "disk_nearly_full", return_value=40) as checked:
+    def test_the_disk_alert_goes_wrong_at_the_owners_figure(self):
+        from catalogue import server_alerts
+        from catalogue.models import ServerAlert
+
+        nearly = mock.Mock(total=100, used=90, free=10 * 1024 ** 3)
+        with mock.patch("shutil.disk_usage", return_value=nearly):
+            self.assertEqual(notify.disk_used("/var/lib/ripraptor"), (90, 10 * 1024 ** 3))
+            reading = server_alerts.check_disk(ServerAlert(key="disk", threshold=85), timezone.now())
+            self.assertEqual(reading.state, "problem")
+            self.assertIn("90% full, 10.0 GB free.", reading.words)
+            self.assertIn("/var/lib/ripraptor/backups", reading.detail)
+            self.assertEqual(server_alerts.check_disk(ServerAlert(key="disk", threshold=95), timezone.now()).state,
+                             "ok")
+
+    def test_the_hourly_check_says_how_full_the_disk_is(self):
+        out = StringIO()
+        with file_database(), mock.patch.object(notify, "disk_used", return_value=(40, 0)) as checked:
             with self.assertRaises(SystemExit):
-                call_command("check_worker", stdout=StringIO())
+                call_command("check_worker", stdout=out)
         checked.assert_called_once()
+        self.assertIn("The server's disk is 40 percent full.", out.getvalue())
 
 
 class InstallOrderTests(TestCase):

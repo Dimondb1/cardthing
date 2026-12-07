@@ -24,6 +24,9 @@
       <a class="button" href="{% url 'web:search_photo' %}" rel="nofollow" data-photo-search="camera" data-photo-working="{% copy 'find.photo.working' %}">{% copy "browse.barcode.photo" %}</a>
       <a class="button button--quiet" href="{% url 'web:search_photo' %}" rel="nofollow">{% copy "browse.barcode.pick" %}</a>
     </div>
+    {% if owner_here %}{# Only in a browser signed in to Admin, which no visitor's is: the page it opens is staff only (web/barcode_admin.py). #}
+    <p class="no-luck__query"><a href="{% url 'add_barcode' %}?code={{ query|urlencode }}">{% copy "browse.barcode.owner" %}</a></p>
+    {% endif %}
     {% endif %}
     {% include "web/includes/did_you_mean.html" %}
     {% if rip_help_url %}{# Rip, once the page is shown in a browser (site.js, web/rip_help.py): he says in the raptor's line above what he thinks the words meant, and the closest products the site has go here. Hidden without script, and while he has none to show. #}

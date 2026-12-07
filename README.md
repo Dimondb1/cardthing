@@ -3110,6 +3110,15 @@ when one name's words are all within the other's ("30th Celebration Mini Tin
 Mewtwo" within "Mini Tins Mewtwo & Scraggy 30th Celebration";
 `merge_duplicates.names_nest`), and goes to Things to check otherwise.
 
+**Add a barcode** (Admin, under Catalogue; `/admin/barcode/`,
+`web/barcode_admin.py`) is for the product no shop gives a barcode for: type
+the number under the bars, search for the product and tap This one. Signed
+in to Admin, a scan or a search for a barcode no product has links there
+with the number filled in (`browse.barcode.owner`; shown only to a browser
+holding the Admin session cookie, which a visitor's never does). It refuses
+a number that is not a whole barcode, one another product has (naming it:
+merge them, or one is wrong), and a product that has a different barcode.
+
 **The camera in a search box** asks on a phone whether to take a photo or
 choose one (`includes/photo_sheet.html`, `site.photo.*`). The owner, 1 Dec
 2026: "make it open camera or photo gallery", which the phone's own chooser

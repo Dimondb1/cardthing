@@ -1,0 +1,49 @@
+{% extends "admin/base_site.html" %}
+{# Add a barcode (web/barcode_admin.py): the barcode, a search for the product it belongs to, and This one beside each product found. #}
+{% block title %}Add a barcode | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .add-barcode { display: grid; gap: 16px; max-width: 48rem; }
+  .add-barcode h2 { margin: 0 0 6px; }
+  .add-barcode p { margin: 0 0 8px; }
+  .add-barcode .note { color: var(--body-quiet-color); }
+  .add-barcode .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .add-barcode input[type="text"], .add-barcode input[type="search"] { width: 16rem; max-width: 100%; }
+  .add-barcode .found { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .add-barcode .found li { list-style-type: none; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 10px 12px; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .add-barcode .found form { margin: 0; }
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Add a barcode</div>{% endblock %}
+{% block content %}
+<div class="add-barcode">
+  <p>Type the number under the bars, or scan it from the site's search box while signed in and tap Owner: save this barcode to a product. Then search for the product and tap This one.</p>
+  <form method="get" class="row">
+    <label>Barcode <input type="text" name="code" value="{{ typed }}" inputmode="numeric" autocomplete="off"></label>
+    <label>Product <input type="search" name="q" value="{{ words }}" autocomplete="off" placeholder="Mewtwo mini tin"></label>
+    <button type="submit" class="button default">Find the product</button>
+  </form>
+  {% if typed and not code %}<p class="errornote">That is not a whole barcode: it has 8, 12, 13 or 14 digits.</p>{% endif %}
+  {% if holders %}
+  <section>
+    <h2>Already on record</h2>
+    <p>{% for product in holders %}<a href="{{ product.get_absolute_url }}">{{ product.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %} {{ holders|length|pluralize:"has,have" }} this barcode.</p>
+  </section>
+  {% endif %}
+  {% if code and words %}
+  <section>
+    <h2>Which product is {{ code }}?</h2>
+    {% if found %}
+    <ul class="found">
+      {% for product in found %}
+      <li>
+        <span><a href="{{ product.get_absolute_url }}">{{ product.name }}</a> <span class="note">{{ product.game.name }}{% if product.ean %} · barcode {{ product.ean }}{% else %} · no barcode{% endif %}</span></span>
+        <form method="post">{% csrf_token %}<input type="hidden" name="code" value="{{ code }}"><input type="hidden" name="q" value="{{ words }}"><input type="hidden" name="product" value="{{ product.pk }}"><button type="submit" class="button">This one</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p>No product matches those words. Try fewer.</p>{% endif %}
+  </section>
+  {% endif %}
+  <p class="note">Products also take their barcode from the shops that sell them, every hour, when the shops agree. Two products with one barcode are merged when one name is within the other, and put on Things to check otherwise.</p>
+</div>
+{% endblock %}

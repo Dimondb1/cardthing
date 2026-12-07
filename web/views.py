@@ -597,6 +597,9 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "closest_shown": closest_shown,
         # The search was a barcode no product carries: the No luck page offers a photo of the front (browse.html).
         "barcode_missed": bool(codes.barcode(query)) and not coded,
+        # A browser signed in to Admin (it holds the session cookie, which no visitor's does: public pages start no
+        # session): the missed barcode links to Add a barcode. The cookie alone is looked at, never the session.
+        "owner_here": settings.SESSION_COOKIE_NAME in request.COOKIES,
         # What the search understood besides its words: the order and limit said ("Cheapest first. Under £5."), and
         # on a list Rip opened (said= or asked=) the language he read from the request, so "cheap Korean booster
         # boxes" says "Korean only." (the owner, 15 Nov 2026: Korean was dropped and every booster box shown).

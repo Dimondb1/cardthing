@@ -77,6 +77,7 @@
       <ul>
         <li><a href="{% url 'checks' %}" class="section">Things to check</a><span class="rr-note">Wrong matches, duplicates and unknown delivery charges, with a button to fix each</span></li>
         <li><a href="{% url 'catalogue_quality' %}" class="section">Catalogue quality</a><span class="rr-note">Possible duplicates and why each waits, names to tidy, products with no set or picture, with a log to copy</span></li>
+        <li><a href="{% url 'add_barcode' %}" class="section">Add a barcode</a><span class="rr-note">Give a product the barcode on its box, so a scan opens it and shops are matched to it</span></li>
         <li><a href="{% url 'merge_products' %}" class="section">Merge two products</a><span class="rr-note">Fold a duplicate page into the right one, or send an old address to the live page</span></li>
         <li><a href="{% url 'admin:catalogue_product_changelist' %}" class="section">Products</a><span class="rr-note">Every product: its name, set, type, picture and RRP</span></li>
         <li><a href="{% url 'admin:catalogue_productset_changelist' %}" class="section">Sets</a><span class="rr-note">Every set with its code and release date</span></li>

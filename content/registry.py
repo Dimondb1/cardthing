@@ -1249,6 +1249,8 @@ ENTRIES = [
           "Under the line above. Opens the phone's camera. A photo uses one Ask Rip question."),
     Entry("browse.barcode.pick", B, "Search: choose a photo after a missed barcode", "Use a photo I have",
           "Beside Take a photo of the front. Opens the Search by photo page."),
+    Entry("browse.barcode.owner", B, "Search: save a missed barcode (owner only)", "Owner: save this barcode to a product",
+          "Under the photo offer, only in a browser signed in to Admin. Opens Add a barcode with the number filled in."),
     Entry("browse.closest.note", T, "Search: the closest products",
           "No product has every word you searched for. These are the closest, best match first.",
           "Under the results heading when no product has every word of a search, a shop's whole title pasted in for "

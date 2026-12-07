@@ -11,12 +11,15 @@ from .listed_on import LISTED_ON
 # Addresses that are private links: a message thread, the links in stock alert and refer a friend emails (and the
 # Your alerts page they and the watchlist page link to), and the owner's dashboard. analytics.js holds the same pattern.
 PRIVATE_LINK = re.compile(r"^/(?:contact/c|alerts/(?:confirm|stop|manage)|refer/(?:confirm|claim|address|stop)|r|dashboard)/")
-# Pages the refer a friend card never interrupts: the offer's own pages, the swipe page, forms someone is filling in
-# and admin. Error pages leave it off in their templates.
+# Pages the refer a friend card and the Trustpilot review card never interrupt: the offer's own pages, the swipe page,
+# forms someone is filling in, the Leaving RipRaptor page and admin. Error pages leave them off in their templates.
 # Product pages too: on a phone the card would sit over the buy box, and the buy box comes first.
 # A product's page is /games/<game>/<kind>/<product>/ (catalogue/product_urls.py), and was /products/<product>/.
-NO_REFER_CARD = re.compile(r"^/(?:refer|r|products|games/[^/]+/[^/]+/[^/]+|swipe|admin|alerts|drops/remind|contact|"
+NO_REFER_CARD = re.compile(r"^/(?:go|refer|r|products|games/[^/]+/[^/]+/[^/]+|swipe|admin|alerts|drops/remind|contact|"
                            r"list-your-shop|dashboard)/")
+
+# Where the Trustpilot review card sends a visitor: Trustpilot's own Write a review page for the site.
+TRUSTPILOT_REVIEW = "https://uk.trustpilot.com/evaluate/ripraptor.com"
 
 GUIDE_PAGES = ("guides", "guide", "guide_compare", "guide_checklist", "fair_price")
 
@@ -46,6 +49,10 @@ def site(request):
         "refer_advertised": advertised,
         # The card that now and then invites a visitor to refer a friend (web/static/js/refer-card.js decides when).
         "refer_card": advertised and not private and not NO_REFER_CARD.match(request.path),
+        # The card that invites a visitor who went to a shop on an earlier day to review the site on Trustpilot, once
+        # (web/static/js/review-card.js decides when), while the owner's switch is on (web/look.py, from the cache).
+        "review_card": not private and look.review_card_on() and not NO_REFER_CARD.match(request.path),
+        "trustpilot_review": TRUSTPILOT_REVIEW,
         # The Guides link, once a guide is published: read from the cache alone, like the refer link.
         "guides_live": guides.current()["live"],
         "guide_pages": GUIDE_PAGES,

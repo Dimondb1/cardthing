@@ -63,6 +63,7 @@ SECTIONS = [
     ("guides", "Guides and the Fair Price Checker"),
     ("contact", "Message us page"),
     ("refer", "Refer a friend keyring offer"),
+    ("review", "Trustpilot review card (on while Site look says so)"),
     ("listshop", "List your shop page"),
     ("footer", "Footer"),
     ("terms", "Terms page"),
@@ -3676,6 +3677,16 @@ ENTRIES = [
           "On the refer a friend card. Opens the refer a friend page."),
     Entry("refer.nudge.dismiss", B, "Refer a friend card dismiss", "No thanks",
           "On the refer a friend card. Pressing it means the card never shows again in that browser."),
+    Entry("review.card.label", T, "Trustpilot review card name", "Review RipRaptor",
+          "Name of the Trustpilot review card for screen readers."),
+    Entry("review.card.text", T, "Trustpilot review card text",
+          "Found a shop through RipRaptor? Tell other collectors how it went with an honest review on Trustpilot.",
+          "On the card shown once to a visitor who went to a shop through RipRaptor and came back on a later day. "
+          "Keep it neutral: Trustpilot's rules forbid asking only happy visitors or offering anything for a review."),
+    Entry("review.card.go", B, "Trustpilot review card button", "Review us on Trustpilot",
+          "On the Trustpilot review card. Opens Trustpilot's Write a review page in a new tab."),
+    Entry("review.card.dismiss", B, "Trustpilot review card dismiss", "No thanks",
+          "On the Trustpilot review card. The card never shows again in that browser either way."),
     Entry(
         "refer.intro", T, "Refer a friend introduction",
         "Ask for your own link and share it. When a friend joins through it and confirms their email address, "

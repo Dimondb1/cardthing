@@ -667,7 +667,16 @@ document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail 
   const keen = () => {
     try { if (!localStorage.getItem(KEEN)) localStorage.setItem(KEEN, new Date().toISOString().slice(0, 10)); } catch (e) { /* storage blocked: the cards never ask */ }
   };
+  // The day of the first shop link alone, by the device's own date, for the Trustpilot review card (review-card.js),
+  // which asks only someone who went to a shop and came back another day.
+  const SHOP = "ripraptor.shop";
+  const shop = () => {
+    const d = new Date();
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    try { if (!localStorage.getItem(SHOP)) localStorage.setItem(SHOP, day); } catch (e) { /* storage blocked: the card never asks */ }
+  };
   document.addEventListener("click", (event) => {
+    if (event.target.closest('a[href^="/go/"]')) shop();
     if (event.target.closest('a[href^="/go/"], [data-watch], [data-deck-save]')) keen();
   });
   document.addEventListener("submit", (event) => {

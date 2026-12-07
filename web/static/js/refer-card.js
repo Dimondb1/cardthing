@@ -4,7 +4,7 @@
 // action"), on a page after that, at most once a day, and only after a few seconds or once the visitor has scrolled
 // halfway. "No thanks" means never again in this
 // browser, and so does asking for a link (the pages after the form load this file with data-refer-asked).
-// One card at a time: it waits while the analytics or home screen card is up. Nothing here talks to the server.
+// One card at a time: it waits while the analytics, home screen or Trustpilot review card is up. Nothing here talks to the server.
 // Without JavaScript the card never shows and the footer link is still there.
 (() => {
   const DONE = "ripraptor.refer";          // "done" once dismissed or once a link was asked for
@@ -34,7 +34,8 @@
   // Read once, as the page opens: interest shown on this page is asked about on a later one.
   if (!get(KEEN) || get(SHOWN) === today()) return;
 
-  const other = () => document.querySelector("[data-consent]:not([hidden]), [data-install]:not([hidden])");
+  const other = () => document.querySelector(
+    "[data-consent]:not([hidden]), [data-install]:not([hidden]), [data-review-card]:not([hidden])");
   const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) hide(); };
   let timer = 0;
   let shown = false;

@@ -17,6 +17,7 @@ from django.core.cache import cache
 
 KEY = "site-look-feed"
 COMPACT_KEY = "site-look-compact"
+REVIEW_KEY = "site-look-review-card"
 PREVIEW = "look"   # the query parameter staff preview a look with
 FEED, CLASSIC, COMPACT = "feed", "classic", "compact"
 
@@ -26,10 +27,11 @@ def remember():
     the new home page's switch."""
     from catalogue.models import SiteLook
 
-    found = SiteLook.objects.filter(pk=1).values_list("feed_home", "compact").first() or (False, False)
+    found = SiteLook.objects.filter(pk=1).values_list("feed_home", "compact", "review_card").first() or (False,) * 3
     switched, compact = bool(found[0]), bool(found[1])
     cache.set(KEY, switched, None)
     cache.set(COMPACT_KEY, compact, None)
+    cache.set(REVIEW_KEY, bool(found[2]), None)
     return switched
 
 
@@ -41,6 +43,12 @@ def feed_on():
 def compact_on():
     """The compact layout's switch (web/compact.py), from the cache alone, as feed_on."""
     return bool(cache.get(COMPACT_KEY, False))
+
+
+def review_card_on():
+    """The Trustpilot review card's switch (catalogue.SiteLook.review_card; web/static/js/review-card.js), from the
+    cache alone, as feed_on."""
+    return bool(cache.get(REVIEW_KEY, False))
 
 
 def mode(request):

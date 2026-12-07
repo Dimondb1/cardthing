@@ -3443,6 +3443,12 @@ class SiteLook(models.Model):
                   "home page while ticked. Untick to go back. Staff can see it any time by adding ?look=compact to "
                   "the address.",
     )
+    review_card = models.BooleanField(
+        "Trustpilot review card", default=False,
+        help_text="Ticked: a visitor who went to a shop through RipRaptor and comes back on a later day sees a small "
+                  "card, once, inviting an honest review on Trustpilot. Never on product pages. Tick it once "
+                  "ripraptor.com is claimed on a free Trustpilot Business account.",
+    )
 
     class Meta:
         verbose_name = "site look"

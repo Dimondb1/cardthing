@@ -1,0 +1,11 @@
+{% load static sitecopy %}{# The Trustpilot review card (web/static/js/review-card.js). Kept in a template element, which is inert, so the link to Trustpilot is not on the page for crawlers or for anyone without JavaScript: the script copies the card in only for a visitor who went to a shop on an earlier day. #}
+<template data-review-card-template>
+  <aside class="install review-card" role="complementary" aria-label="{% copy 'review.card.label' %}" data-review-card hidden>
+    <p class="install__text">{% copy "review.card.text" %}</p>
+    <div class="install__actions">
+      <a class="button button--small" href="{{ trustpilot_review }}" target="_blank" rel="noopener" data-review-card-go>{% copy "review.card.go" %}</a>
+      <button type="button" class="button button--quiet button--small" data-review-card-dismiss>{% copy "review.card.dismiss" %}</button>
+    </div>
+  </aside>
+</template>
+<script nonce="{{ csp_nonce }}" src="{% static 'js/review-card.js' %}" defer></script>

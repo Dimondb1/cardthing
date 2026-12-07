@@ -2768,9 +2768,10 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 }
 .refer-layout__art.refer-layout__art--photo { padding: 0; background: none; }   /* the photo is its own panel */
 
-/* The refer a friend card: the home screen card's shape and entrance, pinned to the right corner on wide screens. */
+/* The refer a friend and Trustpilot review cards: the home screen card's shape and entrance, pinned to the right corner
+   on wide screens. */
 .refer-card { gap: var(--space-3); }
-@media (min-width: 48rem) { .refer-card { left: auto; max-width: var(--panel-width); } }
+@media (min-width: 48rem) { .refer-card, .review-card { left: auto; max-width: var(--panel-width); } }
 
 
 /* Alert me on the watchlist page: one column on phones, the four choices in two from small tablets up */

@@ -55,7 +55,7 @@ function offer() {
   // pressed. Otherwise the analytics card asks first, and the refer a friend card keeps its turn once up.
   const show = (asked) => {
     if (!card.hidden) return;
-    if (!asked && document.querySelector("[data-consent]:not([hidden]), [data-refer-card]:not([hidden])")) return;
+    if (!asked && document.querySelector("[data-consent]:not([hidden]), [data-refer-card]:not([hidden]), [data-review-card]:not([hidden])")) return;
     card.hidden = false;
     requestAnimationFrame(() => card.classList.add("is-shown"));
     note("shown");

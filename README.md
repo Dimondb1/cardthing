@@ -7157,7 +7157,24 @@ gains a query, and the script makes no network calls. Its browser keys are `ripr
 `keyring.png` as the fallback) is cut from the owner's render; the two heads (orange RipRaptor leading, a friend
 in ink behind) are the `.mark` mask twice, sized by the `--pack-*` tokens. In the card the keyring sits on a
 soft orange panel so its white base reads on the white card, and below 360px wide the card drops the picture to
-stay small.
+stay small. The Leaving RipRaptor page (`/go/`) is on the never list too.
+
+**The Trustpilot review card** (Admin, **Site look**, Trustpilot review card; off until ticked). The owner, 7 Dec
+2026: "we only want people who have clicked through to websites and possibly used ripraptor more than once to
+review. We need to avoid spam and review bombing". A small card in the refer card's shape ("Found a shop through
+RipRaptor? Tell other collectors how it went with an honest review on Trustpilot.", Review us on Trustpilot and No
+thanks) shows only to a visitor who went to a shop through a `/go/` link (the browser notes the day of the first one
+as `ripraptor.shop`, `site.js`) and has come back on a later day, after 8 seconds or once they have scrolled halfway
+(`web/static/js/review-card.js`, `web/templates/web/includes/review_card.html`). It shows once in that browser
+(`ripraptor.review`): tapped, dismissed or ignored, it never comes back. It asks everyone the same neutral question
+and offers nothing, as Trustpilot's rules require, and links to Trustpilot's own Write a review page,
+`https://uk.trustpilot.com/evaluate/ripraptor.com` (`TRUSTPILOT_REVIEW` in `web/context_processors.py`), in a new
+tab. The card is kept in an inert `<template>`, so the link is not on the page for crawlers or without
+JavaScript. It never shows on the pages the refer card avoids (`NO_REFER_CARD`), waits while the analytics, home
+screen or refer card is up (and they wait for it), reads the switch from the cache only (`web/look.py`), and
+nothing is sent to the server. Wording: `review.card.*`. Reviews from it do not carry Trustpilot's Verified mark,
+which only Trustpilot's own invitations give. Before ticking it, claim ripraptor.com on a free Trustpilot Business
+account so replies to reviews come from RipRaptor.
 
 **Rules against abuse.**
 

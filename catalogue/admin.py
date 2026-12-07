@@ -1112,9 +1112,10 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
 
 @admin.register(SiteLook)
 class SiteLookAdmin(admin.ModelAdmin):
-    """The one row for the site's look (web/look.py): the new home page's switch. The list goes straight to it."""
+    """The one row for the site's look (web/look.py): the new home page's switch, and the Trustpilot review card's
+    (web/static/js/review-card.js). The list goes straight to it."""
 
-    fields = ("feed_home", "compact", "preview")
+    fields = ("feed_home", "compact", "preview", "review_card")
     readonly_fields = ("preview",)
 
     def has_add_permission(self, request):

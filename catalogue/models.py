@@ -1069,6 +1069,11 @@ class Listing(models.Model):
         help_text="The barcode the shop gives, blank when it gives none. Empty (None) until a read records it, "
         "and never recorded for eBay or Amazon, whose barcode is our own.",
     )
+    # The shop's own stock code (SKU) for it, as the shop writes it, and the same without spaces or punctuation in
+    # lower case, which a search is matched to (catalogue/codes.py). The owner, 7 Dec 2026: "You should be able to
+    # search by barcode and sku". Kept from the last read that gave one; never recorded for eBay or Amazon.
+    shop_sku = models.CharField("shop's SKU", max_length=60, blank=True, default="")
+    shop_sku_key = models.CharField(max_length=60, blank=True, default="", db_index=True, editable=False)
     price = models.DecimalField(max_digits=8, decimal_places=2)
     delivery_cost = models.DecimalField(
         max_digits=6,

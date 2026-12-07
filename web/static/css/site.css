@@ -1846,6 +1846,10 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   .share-dialog[open]::backdrop { animation: fade-in var(--motion-normal) var(--ease-out) both; }
 }
 @keyframes sheet-up { from { opacity: 0; transform: translateY(1.5rem); } to { opacity: 1; transform: none; } }
+/* The barcode scanner (scan_sheet.html): the Share sheet's shape, holding what the camera sees. It sits beside the
+   page, so it names the side padding the Share sheet takes from the page it is in. */
+.scan-sheet { --page-gutter: var(--gutter); }
+.scan-sheet__view { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--color-shelf); }
 
 /* Price check (includes/fair_price.html), the owner's design: one rounded chip to the right of the price, coloured
    as a whole by the verdict (green good, grey fair, dark yellow dear), holding four signal bars (more lit is a

@@ -27,8 +27,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_http_methods, require_POST, require_safe
 
-from catalogue import (alerts, clicks, fair_price, images, insights, languages, mail, offers, picks, popularity, pricing,
-                       referrals, sports, traffic)
+from catalogue import (alerts, clicks, codes, fair_price, images, insights, languages, mail, offers, picks, popularity,
+                       pricing, referrals, sports, traffic)
 from catalogue.contents import cards_total, price_a_card
 from catalogue.ordering import CARDS_KNOWN, LANGUAGES, SORTS, apply_languages, order_products, order_products_default
 from catalogue.models import (
@@ -374,8 +374,18 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     # shop's whole title pasted in found nothing while the product was on the site (the owner, 7 Dec 2026: "Nothing
     # related, there's some keywords in there. Surely something"). Among the language the words or the filter name.
     closest_shown = False
-    if words:
+    # A barcode typed or scanned (web/static/js/scan.js), or one word that is a shop's stock code, finds its product
+    # (catalogue/codes.py; the owner, 7 Dec 2026: "You should be able to search by barcode and sku"): a barcode
+    # before the words are tried, a stock code once they find nothing, so a set's code is still its set.
+    coded = codes.by_barcode(codes.barcode(query), products) if query else []
+    if coded:
+        products, terms = in_order(products, coded), terms_for(query)
+    elif words:
         found, terms = apply_search(products, words)
+        if not found.exists():
+            coded = codes.by_sku(query, products)
+            if coded:
+                found, terms = in_order(products, coded), terms_for(query)
         if spoken is not None and not found.exists():
             searched_for = nearest(words, products)
             if searched_for:
@@ -1478,8 +1488,20 @@ def search(request):
     return search_page(request)
 
 
+# What a search's address may carry and still be only the words: the words, and the box they came from.
+PLAIN_SEARCH = {"q", "via"}
+
+
 def search_page(request):
     query = request.GET.get("q", "").strip()
+    # A barcode that is one product's opens that product: someone who scans a box in a shop wants its prices, not a
+    # list of one (the owner, 7 Dec 2026: "add a barcode scan button to the search"). Two products with it, or none,
+    # are the list below.
+    digits = codes.barcode(query)
+    if digits and set(request.GET) <= PLAIN_SEARCH:
+        found = codes.by_barcode(digits, Product.objects.active())
+        if len(found) == 1:
+            return HttpResponseRedirect(Product.objects.get(pk=found[0]).get_absolute_url())
     kind = request.GET.get("type", "")
     said = request.GET.get("said", "").strip()[:100]   # what the phone heard, when Rip read it
     asked = request.GET.get("asked", "").strip()[:300]   # what was typed to Rip's list builder
@@ -2840,11 +2862,20 @@ def search_api(request):
         words = asked.words or query
         # "korean black bolt": Korean products only, as the results page lists them (read_language).
         pool = apply_languages(Product.objects.for_lists(), [asked.language])
-        products, terms = apply_search(pool, words)
-        if terms and not products.exists():
-            fixed = nearest(words, pool)
-            if fixed:
-                products, terms = apply_search(pool, fixed)
+        # A barcode or a shop's stock code as it is typed finds its product too (catalogue/codes.py).
+        coded = codes.by_barcode(codes.barcode(query), pool)
+        if coded:
+            products, terms = in_order(pool, coded), terms_for(query)
+        else:
+            products, terms = apply_search(pool, words)
+            if terms and not products.exists():
+                coded = codes.by_sku(query, pool)
+                if coded:
+                    products = in_order(pool, coded)
+                else:
+                    fixed = nearest(words, pool)
+                    if fixed:
+                        products, terms = apply_search(pool, fixed)
         if asked.max_price is not None:
             products = products.filter(lowest_price__lte=asked.max_price)
         if terms and asked.sort == "price":
@@ -3706,13 +3737,13 @@ def plain_finds(words, game=""):
     read_query: "cheapest delta booster pack under £5" is "delta booster pack"). Words it reads as nothing but an order
     ("cheapest") find the whole list. One query."""
     asked = read_query(words)
-    if not asked.words:
-        return True
+    if not asked.words or codes.barcode(words):
+        return True   # a barcode is never a question for Rip: the search finds its product or says it has none
     products = Product.objects.active()
     if game:
         products = products.filter(game__slug=game)
     found, _ = apply_search(products, asked.words)
-    return found.exists()
+    return found.exists() or bool(codes.by_sku(words, products))   # or a shop's stock code (catalogue/codes.py)
 
 
 def gbp_text(value):

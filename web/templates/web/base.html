@@ -38,6 +38,7 @@
   <script nonce="{{ csp_nonce }}" src="{% static 'js/watch.js' %}" defer></script>
   <script nonce="{{ csp_nonce }}" src="{% static 'js/history.js' %}" defer></script>
   <script nonce="{{ csp_nonce }}" src="{% static 'js/ask-input.js' %}" defer></script>
+  <script nonce="{{ csp_nonce }}" src="{% static 'js/scan.js' %}" defer></script>
   {% if find_link %}<script nonce="{{ csp_nonce }}" src="{% static 'js/ask-reply.js' %}" defer></script>{% endif %}
   {% if ga_id and not private_link %}<script nonce="{{ csp_nonce }}" src="{% static 'js/analytics.js' %}" data-ga-id="{{ ga_id }}" defer></script>{% endif %}
   <script nonce="{{ csp_nonce }}" src="{% static 'js/install.js' %}" defer></script>
@@ -56,6 +57,8 @@
     {% block content %}{% endblock %}
   </main>
   {% if find_link %}{% include "web/includes/ask_sheet.html" %}{% endif %}
+  {# The barcode scanner the search boxes open (scan.js): beside the page, not in it, so a page's own content holds only what it put there. #}
+  {% include "web/includes/scan_sheet.html" %}
   </div>
   {% include "web/includes/footer.html" %}
   {% include "web/includes/install.html" %}

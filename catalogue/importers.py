@@ -40,7 +40,7 @@ from django.db.models import Case, F, Q, Value, When
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from . import languages, pricing, sale_days, sports
+from . import codes, languages, pricing, sale_days, sports
 from .classify import GAMES, classify, find_game, game_word, variant_differs
 from .matching import (
     AUTO_LINK, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key, names_something,
@@ -76,6 +76,7 @@ class Offer:
     url: str
     price: Decimal
     ean: str = ""
+    sku: str = ""   # the shop's own stock code for it, when its feed or page gives one (clean_sku)
     availability: str = Listing.Availability.IN_STOCK
     delivery: Decimal | None = None
     image: str = ""
@@ -407,6 +408,22 @@ def out_of_time(deadline):
 def clean_ean(value):
     digits = re.sub(r"\D", "", str(value or ""))
     return digits if 8 <= len(digits) <= 14 else ""
+
+
+SKU_CHARS = 60
+
+
+def scalar(value):
+    """A value from a page's own data as text: the first of a list, a number as written, nothing for anything else."""
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    return str(value) if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
+
+
+def clean_sku(value):
+    """A shop's stock code as it writes it, on one line, or "" when it gives none or one too long to be a code."""
+    text = " ".join(str(value or "").split())
+    return text if 0 < len(text) <= SKU_CHARS else ""
 
 
 # A shop's own description of a product, as plain text, is kept on its listing (and on a row waiting on
@@ -814,6 +831,7 @@ def product_offers(base, product, preorder=False):
             url=variant_url,
             price=price,
             ean=clean_ean(variant.get("barcode")),
+            sku=clean_sku(variant.get("sku")),
             availability=availability,
             image=variant_image or product_image,
             shop_type=product.get("product_type", "") or "",
@@ -1729,6 +1747,7 @@ def page_offer(url, html):
                 url=offers.get("url") or url,
                 price=price,
                 ean=ean,
+                sku=clean_sku(scalar(node.get("sku")) or scalar(offers.get("sku")) or scalar(node.get("mpn"))),
                 availability=_availability(str(offers.get("availability", ""))),
                 image=image,
                 description=description,
@@ -1889,6 +1908,7 @@ def xml_feed_offers(text):
             url=url,
             price=price,
             ean=clean_ean(field(item, "gtin")),
+            sku=clean_sku(field(item, "mpn")),
             availability=AVAILABILITY_WORDS.get(field(item, "availability").lower(), Listing.Availability.IN_STOCK),
             delivery=delivery,
             image=field(item, "image_link"),
@@ -1931,6 +1951,7 @@ def feed_offers(text):
             url=url,
             price=price,
             ean=clean_ean(col(row, "ean", "gtin", "barcode", "upc")),
+            sku=clean_sku(col(row, "sku", "mpn", "merchant_product_id")),
             availability=availability,
             delivery=money(col(row, "delivery", "shipping", "delivery_cost", "delivery_cost_gbp")),
             image=col(row, "image_link", "image_url", "aw_image_url", "merchant_image_url", "image"),
@@ -2208,6 +2229,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         title = (offer.title or "")[:300]
         # The shop's own barcode, to compare with ours. A marketplace's is our own, copied in.
         shop_ean = listing.shop_ean if marketplace else (offer.ean or "")[:20]
+        # The shop's own stock code, for a search by SKU: kept from the last read that gave one.
+        shop_sku = listing.shop_sku if marketplace or not offer.sku else offer.sku
         # The shop's own publishing time is kept from the first read that gives it, so a later
         # republish cannot make a pre-order look as if it reached the site sooner than it did.
         published = offer.published_at if listing.shop_published_at is None else None
@@ -2230,6 +2253,7 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         newly_closed = bool(offer.closed) and not created and listing.closed_why != offer.closed and listing.delivery_known
         closed_price = listing.delivered_price
         if (created or listing.url != offer.url or listing.title != title or listing.shop_ean != shop_ean or published
+                or listing.shop_sku != shop_sku
                 or deal != held or listing.description != description or listing.list_price != list_price
                 or listing.seller_note != seller_note or seller != held_seller or listing.closed_why != offer.closed):
             # The page shows the multi-buy and links to the shop's page: a new one of either is a change. Another
@@ -2240,6 +2264,9 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
             listing.shop_ean = shop_ean
             listing.deal_quantity, listing.deal_price = deal
             fields = ["url", "title", "shop_ean", "deal_quantity", "deal_price"]
+            if listing.shop_sku != shop_sku:
+                listing.shop_sku, listing.shop_sku_key = shop_sku, codes.sku_key(shop_sku)
+                fields += ["shop_sku", "shop_sku_key"]
             if listing.description != description:
                 listing.description = description
                 fields.append("description")

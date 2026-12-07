@@ -190,6 +190,15 @@ ENTRIES = [
     ),
     Entry("site.search.photo", B, "Search boxes: search by photo", "Search by photo",
           "The camera in every search box, read out by screen readers. Opens the Search by photo page."),
+    Entry("site.search.scan", B, "Search boxes: scan a barcode", "Scan a barcode",
+          "The barcode button in the search boxes, read out by screen readers, and the name of the scanner it opens. "
+          "It shows only where the phone's browser can read barcodes."),
+    Entry("site.scan.hint", T, "Barcode scanner: what to do", "Hold the barcode on the box in front of the camera.",
+          "In the scanner, under its name, while the camera looks for a barcode."),
+    Entry("site.scan.denied", T, "Barcode scanner: camera blocked",
+          "The camera is blocked. Allow it for this site, or type the number under the barcode into the search.",
+          "In the scanner when the browser would not give it the camera."),
+    Entry("site.scan.close", B, "Barcode scanner: close", "Close", "Closes the scanner."),
     Entry(
         "site.search.recent", T, "Recent searches label",
         "Recent searches",

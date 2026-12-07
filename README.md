@@ -3049,6 +3049,31 @@ title). When a title names two types as fully, what a number counts is left
 out and the type read again (`contents`): "Booster Display Box (36 Packs)"
 is a booster box, where it had listed a bundle.
 
+**Barcodes and stock codes** (the owner, 7 Dec 2026: "You should be able to
+search by barcode and sku. Also add a barcode scan button to the search";
+`catalogue/codes.py`). A search that is a barcode (8, 12, 13 or 14 digits,
+with or without spaces) finds the product that carries it as ours
+(`Product.ean`) or that a shop sells under it (`Listing.shop_ean`), compared
+without leading zeros, so a 12-digit UPC and its 13-digit EAN are one. One
+product with it opens that product's page (`search_page`, only for a plain
+search); two are listed; none is the usual No luck. One search word that is a
+shop's stock code finds its product once the words find nothing, so a set's
+code is still its set: each listing keeps the code its shop's feed or page
+gives (`Listing.shop_sku`, and `shop_sku_key` without spaces, punctuation or
+capitals, which is what is matched; Shopify's variant `sku`, a page's `sku`
+or `mpn`, a feed's `mpn`, a CSV's `sku`). Codes fill in as each shop is next
+read; eBay and Amazon give none. Only a listing that is shown counts. Search
+as you type finds both too, and neither is ever sent to Rip.
+
+**The scan button** in the header's and the phone's search boxes
+(`data-scan`; `web/static/js/scan.js`, `includes/scan_sheet.html`) opens the
+phone's camera in the Share sheet's shape and reads the barcode with the
+browser's own reader (`BarcodeDetector`), then searches for the number. It
+stays hidden where the browser has no reader or camera, which today is
+iPhones and most desktops: the number can be typed there. No picture is
+taken or sent, only the number searched for, and the camera is let go when
+the sheet closes. Wording: `site.search.scan`, `site.scan.*`.
+
 **Collectors' short forms** (the owner's dashboard, 28 Nov 2026, with
 searches that found nothing about seventy times a week): "bb" finds a set's
 booster box and its booster bundle, as collectors use it for both, beside

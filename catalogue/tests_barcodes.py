@@ -1,0 +1,163 @@
+"""A product's barcode, learned from the shops that sell it, and two products with one barcode (catalogue/barcodes.py,
+merge_duplicates). The owner, 7 Dec 2026, scanned the 30th Celebration Mewtwo mini tin, which the site had on three
+pages and under no barcode: "We have problems still multiple duplicates we can't have this ... We must have a record of
+barcode to stop this"."""
+
+from decimal import Decimal
+from io import StringIO
+from pathlib import Path
+
+from django.core.management import call_command
+from django.test import TestCase
+
+from . import barcodes
+from .importers import Offer, apply_offers
+from .management.commands import merge_duplicates
+from .management.commands.merge_duplicates import BARCODE_WHY, CERTAIN, certainty, duplicate_pairs, names_nest
+from .models import CheckAnswer, Listing, Product, Retailer
+from .testing import make_game, make_listing, make_product, make_retailer, make_set
+
+TIN = "0196214146648"      # the barcode on the owner's tin
+TIN_UPC = "196214146648"   # the same, as a shop that drops the zero writes it
+OTHER = "5012345678900"
+WRONG = "0196214146649"    # a wrong check digit
+
+
+class BarcodeTestCase(TestCase):
+    def setUp(self):
+        self.game = make_game()
+        self.set = make_set(self.game, name="30th Celebration", slug="30th-celebration", code="CEL")
+        self.harbour = make_retailer("Harbour Games")
+        self.quay = make_retailer("Quay Cards")
+        self.ebay = make_retailer("eBay", source_type=Retailer.Source.EBAY)
+
+    def tin(self, name="30th Celebration Mini Tin Mewtwo", **more):
+        return make_product(self.set, name=name, product_type="tin", **more)
+
+    def sold(self, product, shop, barcode, price="11.99", **more):
+        return make_listing(product, shop, price=price, shop_ean=barcode, **more)
+
+    def learned(self):
+        return [(product.name, barcode) for product, barcode in barcodes.learn()]
+
+
+class LearnTests(BarcodeTestCase):
+    def test_a_product_with_none_takes_the_one_its_shops_agree_on(self):
+        tin = self.tin()
+        self.sold(tin, self.harbour, TIN)
+        self.sold(tin, self.quay, TIN_UPC)   # the same barcode without its zero
+        self.assertEqual(self.learned(), [(tin.name, TIN)])
+        tin.refresh_from_db()
+        self.assertEqual(tin.ean, TIN)
+        self.assertIn(f" {TIN} ", tin.search_text)   # a search for it, typed or scanned, finds the product
+        self.assertEqual(self.learned(), [])         # once
+
+    def test_a_dry_run_and_the_command_say_what_would_be_learned(self):
+        tin = self.tin()
+        self.sold(tin, self.harbour, TIN)
+        out = StringIO()
+        call_command("learn_barcodes", dry_run=True, stdout=out)
+        self.assertIn(f"would learn: {TIN} for {tin.name}", out.getvalue())
+        self.assertEqual(Product.objects.get(pk=tin.pk).ean, "")
+        out = StringIO()
+        call_command("learn_barcodes", stdout=out)
+        self.assertIn("1 products were given their shops' barcode.", out.getvalue())
+        self.assertEqual(Product.objects.get(pk=tin.pk).ean, TIN)
+
+    def test_shops_that_disagree_or_give_a_bad_one_teach_nothing(self):
+        apart = self.tin("30th Celebration Mini Tin Pikachu")
+        self.sold(apart, self.harbour, TIN)
+        self.sold(apart, self.quay, OTHER)
+        bad = self.tin("30th Celebration Mini Tin Eevee")
+        self.sold(bad, self.harbour, WRONG)
+        self.assertEqual(self.learned(), [])
+
+    def test_ebay_a_hidden_offer_and_a_hidden_product_teach_nothing(self):
+        marketplace = self.tin("30th Celebration Mini Tin Pikachu")
+        self.sold(marketplace, self.ebay, TIN)            # eBay's is our own barcode sent back
+        hidden_offer = self.tin("30th Celebration Mini Tin Eevee")
+        self.sold(hidden_offer, self.harbour, OTHER, is_active=False)
+        self.assertEqual(self.learned(), [])
+        self.assertEqual(barcodes.agreed(), {})
+
+    def test_a_barcode_another_product_has_or_is_sold_under_is_not_taken(self):
+        # Shops do give one product another's barcode: it names neither until someone says.
+        owner = self.tin("Mini Tins Mewtwo & Scraggy 30th Celebration", ean=TIN)
+        tin = self.tin()
+        self.sold(tin, self.harbour, TIN)
+        first, second = self.tin("30th Celebration Mini Tin Pikachu"), self.tin("30th Celebration Mini Tin Eevee")
+        self.sold(first, self.harbour, OTHER)
+        self.sold(second, self.quay, OTHER)
+        self.assertEqual(self.learned(), [])
+        # Both pairs are known by their barcode all the same, for the duplicate finder.
+        known = barcodes.known([owner, tin, first, second])
+        self.assertEqual(known[owner.pk], known[tin.pk])
+        self.assertEqual(known[first.pk], known[second.pk])
+
+    def test_a_learned_barcode_brings_the_next_shops_offer_to_the_same_page(self):
+        # What made the second page: a shop naming the same tin in other words, with the barcode.
+        tin = self.tin()
+        self.sold(tin, self.harbour, TIN)
+        barcodes.learn()
+        before = Product.objects.count()
+        apply_offers(self.quay, [Offer(title="Pokemon TCG Night City Collectors Tin", price=Decimal("10.50"), ean=TIN_UPC,
+                                       url="https://www.quay-cards.example/products/night-city-tin")])
+        self.assertEqual(Product.objects.count(), before)
+        self.assertTrue(Listing.objects.filter(product=tin, retailer=self.quay).exists())
+
+
+class OneBarcodeTests(BarcodeTestCase):
+    def merge(self):
+        out = StringIO()
+        call_command("merge_duplicates", stdout=out)
+        return out.getvalue()
+
+    def test_two_pages_with_one_barcode_are_merged_when_one_name_is_within_the_other(self):
+        first = self.tin()                                                # no barcode of its own
+        self.sold(first, self.harbour, TIN)
+        second = self.tin("Mini Tins Mewtwo & Scraggy 30th Celebration", ean=TIN_UPC)
+        self.sold(second, self.quay, TIN)
+        self.assertTrue(names_nest(first, second))
+        [(keep, other)] = duplicate_pairs()
+        self.assertEqual({keep.pk, other.pk}, {first.pk, second.pk})
+        self.assertEqual(certainty(keep, other), CERTAIN)
+        said = self.merge()
+        self.assertIn("1 products merged", said)
+        shown = Product.objects.filter(is_active=True, name__icontains="Mewtwo")
+        self.assertEqual(shown.count(), 1)
+        kept = shown.get()
+        self.assertEqual(kept.listings.filter(is_active=True).count(), 2)   # both shops on one page
+        self.assertIn(kept.ean, (TIN, TIN_UPC))
+        self.assertEqual(CheckAnswer.objects.get(kind=CheckAnswer.Kind.MERGE).why, BARCODE_WHY)
+
+    def test_the_hourly_tidy_learns_before_it_merges(self):
+        text = (Path(merge_duplicates.__file__).parent / "tidy_all.py").read_text()
+        self.assertIn('("tidy_listings", "learn_barcodes", "merge_duplicates", "tidy_catalogue")', text)
+
+    def test_one_barcode_is_never_enough_on_its_own(self):
+        # A row of tins can share a barcode, and a shop can give one product another's: these stay two pages, and are
+        # a pair for Things to check.
+        mewtwo, pikachu = self.tin(ean=TIN), self.tin("30th Celebration Mini Tin Pikachu")
+        self.sold(mewtwo, self.harbour, TIN)
+        self.sold(pikachu, self.quay, TIN)
+        display = self.tin("30th Celebration Mini Tin Display (10 Tins)")
+        self.sold(display, self.quay, TIN, price="110.00")
+        self.assertFalse(names_nest(mewtwo, pikachu))
+        self.assertFalse(names_nest(mewtwo, display))
+        self.assertIn("0 products merged", self.merge())
+        self.assertEqual(Product.objects.filter(is_active=True).count(), 3)
+        paired = {frozenset((keep.pk, other.pk)) for keep, other in duplicate_pairs()}
+        self.assertIn(frozenset((mewtwo.pk, pikachu.pk)), paired)
+
+    def test_a_number_that_differs_still_keeps_them_apart(self):
+        first = self.tin("30th Celebration Booster Bundle 6 Packs", ean=TIN)
+        second = self.tin("30th Celebration Booster Bundle 10 Packs Mewtwo")
+        self.sold(first, self.harbour, TIN)
+        self.sold(second, self.quay, TIN)
+        self.assertIn("0 products merged", self.merge())
+
+    def test_products_with_different_barcodes_are_untouched(self):
+        first, second = self.tin(ean=TIN), self.tin("Mini Tins Mewtwo & Scraggy 30th Celebration", ean=OTHER)
+        self.sold(first, self.harbour, TIN)
+        self.sold(second, self.quay, OTHER)
+        self.assertIn("0 products merged", self.merge())

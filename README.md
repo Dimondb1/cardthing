@@ -1528,12 +1528,13 @@ half the single price per item, is ignored as a mistake. A read that
 cannot see the shop's collections leaves the deal as it was. Nothing to
 set up: the deal shows read-only on the listing in Django Admin.
 
-Three cleanup commands keep the catalogue honest after the rules improve
+Four cleanup commands keep the catalogue honest after the rules improve
 (`tidy_all` runs them in order; `start.bat` and `update_prices` run it
 after their import, and the server's cron runs it at five past every hour,
 when it also forgets removed product addresses older than a year):
 `tidy_catalogue` (products that no longer pass; their addresses answer 410
 Gone, and a name tidied onto another product's merges with a redirect),
+`learn_barcodes` (a product with no barcode takes the one its shops agree on),
 `merge_duplicates` (one product under two names) and `tidy_listings` (a shop item linked to the
 wrong product: a shop's category page, a kept shop title that plainly names another product by the
 rule every read uses (see "Wrong links" below), one shop link on several of our products where the
@@ -1791,7 +1792,8 @@ language (`merge_duplicates.duplicate_pairs`):
 - the first four letters of each naming word, with the product's type
   (`merge_duplicates.stem_key`): one name with a slip or a plural in another
   place ("Scene Box Hero's United" and "Scene Box Heroes Unite");
-- the same barcode.
+- the same barcode: the product's own, or the one its shops agree on
+  (`catalogue/barcodes.py`; see "A product's own barcode").
 
 A trademark or copyright sign is no part of a name (`search.MARKS`): it
 was read as the letters "tm" glued to the word before, so "The Hobbit™ Play
@@ -3086,6 +3088,27 @@ opens the phone's own (`data-photo-search="camera"`, `ask-input.js`), and Rip
 finds the product from the photo, as one Ask Rip question. A barcode no
 product carries says so on the No luck page and offers the same photo, and
 Use a photo I have (`barcode_missed`, `browse.barcode.*`).
+
+**A product's own barcode** (the owner, 7 Dec 2026, of a common tin the
+scanner did not know, shown as three pages: "We must have a record of
+barcode to stop this"; `catalogue/barcodes.py`). A product's barcode
+(`Product.ean`) was only filled in when its page was first made, from the
+shop it was made for, so a product first seen at a shop that gives no
+barcode never had one, whatever its shops gave later. Now, every hour
+(`learn_barcodes`, a step of `tidy_all` before `merge_duplicates`; run it by
+hand with `python manage.py learn_barcodes`, or `--dry-run` to only list), a
+product shown that has no barcode takes the one its shops give, when they
+are shops we read (not eBay or Amazon), the barcode is a whole one with the
+right check digit, every shop that gives one gives the same, and no other
+product shown has it or is sold under it. A product's own barcode is never
+changed by this. The duplicate finder reads the same record
+(`barcodes.known`: the product's own barcode, else the one its shops agree
+on), so two pages of one game and language with one barcode are a pair even
+before the barcode is saved. A barcode alone never merges: shops put a box's
+barcode on its pack and a display's on its tin. The pair merges on its own
+when one name's words are all within the other's ("30th Celebration Mini Tin
+Mewtwo" within "Mini Tins Mewtwo & Scraggy 30th Celebration";
+`merge_duplicates.names_nest`), and goes to Things to check otherwise.
 
 **The camera in a search box** asks on a phone whether to take a photo or
 choose one (`includes/photo_sheet.html`, `site.photo.*`). The owner, 1 Dec

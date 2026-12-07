@@ -1,0 +1,91 @@
+"""
+A product's barcode, learned from the shops that sell it.
+
+The owner, 7 Dec 2026, scanned a common tin (the 30th Celebration Mewtwo mini tin, 0196214146648) that the site had on
+three pages and under no barcode: "We have problems still multiple duplicates we can't have this ... We must have a
+record of barcode to stop this". A product's own barcode (Product.ean) was only ever the one its first shop gave as the
+page was made. A product made from a shop that gives none stayed without one for good, though other shops selling it
+gave theirs (Listing.shop_ean), so a shop that named the same product in other words made a second page, and the
+duplicate finder, which pairs two products with one barcode, had no barcode to pair them by.
+
+Now, every hour (tidy_all, before the merge):
+
+- A product shown on the site with no barcode takes the one its shops give (learn), when they all give the same one,
+  it is a well-formed barcode, and no other product shown has it or is sold under it. From then a shop that gives that
+  barcode is matched to the product whatever it calls it (importers.barcode_owners), eBay is searched by it, and a
+  scan finds it.
+- Two products with one barcode, their own or their shops' (known), are a pair for the duplicate finder
+  (merge_duplicates.pair_keys), merged that hour when one's name says nothing the other's does not, and put on Things
+  to check otherwise. A barcode alone never merges: shops do give one product another's barcode.
+
+eBay's and Amazon's listings carry our own barcode back, so they teach nothing. Only a listing that is shown counts.
+"""
+
+from collections import defaultdict
+
+BATCH = 200
+
+
+def shop_barcodes():
+    """{product pk: {barcode key: the barcode as a shop wrote it}} from the shown listings of shops, eBay and Amazon
+    left out, on products shown on the site, well-formed barcodes only. One query."""
+    from .importers import clean_ean, ean_key, valid_gtin
+    from .models import Listing, Retailer
+
+    found = defaultdict(dict)
+    rows = (Listing.objects.filter(is_active=True, product__is_active=True, shop_ean__gt="")
+            .exclude(retailer__source_type__in=(Retailer.Source.AMAZON, Retailer.Source.EBAY))
+            .values_list("product_id", "shop_ean"))
+    for pk, written in rows:
+        if valid_gtin(written):
+            digits = clean_ean(written)
+            held = found[pk].get(ean_key(digits), "")
+            found[pk][ean_key(digits)] = max(held, digits, key=len)   # the fullest way it is written
+    return found
+
+
+def agreed():
+    """{product pk: (barcode key, barcode)} for each product whose shops all give one barcode."""
+    return {pk: next(iter(given.items())) for pk, given in shop_barcodes().items() if len(given) == 1}
+
+
+def known(products):
+    """{product pk: barcode key} for ``products``: its own barcode, else the one its shops agree on. One query."""
+    from .importers import ean_key
+
+    shops = agreed()
+    found = {}
+    for product in products:
+        key = ean_key(product.ean) or shops.get(product.pk, ("", ""))[0]
+        if key:
+            found[product.pk] = key
+    return found
+
+
+def learn(dry_run=False):
+    """Give each shown product with no barcode the one its shops agree on, when no other shown product has it or is
+    sold under it. Returns [(product, barcode)] of those it learned (or would, on a dry run)."""
+    from django.utils import timezone
+
+    from .importers import ean_key
+    from .models import Product
+    from .search import build_search_text
+
+    shops = agreed()
+    holders = defaultdict(set)
+    for pk, ean in Product.objects.filter(is_active=True).exclude(ean="").values_list("pk", "ean"):
+        holders[ean_key(ean)].add(pk)
+    for pk, (key, _barcode) in shops.items():
+        holders[key].add(pk)
+    wanted = {pk: barcode for pk, (key, barcode) in shops.items() if holders[key] == {pk}}
+    products = list(Product.objects.filter(is_active=True, ean="", pk__in=wanted)
+                    .select_related("game", "product_set").order_by("pk"))
+    now = timezone.now()
+    for product in products:
+        product.ean = wanted[product.pk]
+        product.search_text = build_search_text(product)   # a search for the barcode finds it
+        product.updated_at = now
+    if not dry_run:
+        for start in range(0, len(products), BATCH):
+            Product.objects.bulk_update(products[start:start + BATCH], ["ean", "search_text", "updated_at"])
+    return [(product, product.ean) for product in products]

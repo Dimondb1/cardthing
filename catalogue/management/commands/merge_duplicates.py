@@ -135,6 +135,7 @@ def merge(keep, others):
 
 # Why the hourly merge joined two products, as Sorted for you on Things to check says it.
 HOURLY_WHY = "The hourly tidy merged them: their names say the same product in other words"
+BARCODE_WHY = "The hourly tidy merged them: they have the same barcode, and one name says nothing the other does not"
 TWICE_WHY = ("The hourly tidy merged them: the names say the same product, and the shop that lists both has them at "
              "the same price")
 
@@ -418,6 +419,42 @@ def says_language(name, language):
     return not language or language_name(language).lower() in plain(name)
 
 
+def naming(product):
+    """The words of a product's name that say which product it is: its loose key without the kind of product."""
+    return set(identifying(loose_key(product.name, product.game.slug).split()))
+
+
+def names_nest(a, b):
+    """Whether one product's name says nothing the other's does not: "30th Celebration Mini Tin Mewtwo" within "Mini
+    Tins Mewtwo & Scraggy 30th Celebration". The test two products with one barcode must pass to be merged without a
+    person or Claude: shops do give one product another's barcode, and a row of tins can share one, so "Mini Tin
+    Mewtwo" and "Mini Tin Pikachu" under one barcode stay two until someone says."""
+    first, second = naming(a), naming(b)
+    return bool(first) and bool(second) and (first <= second or second <= first)
+
+
+def with_barcodes(products):
+    """``products`` as a list, each given ``known_barcode``: its own barcode, else the one its shops agree on
+    (catalogue/barcodes.py), or "". One query."""
+    from catalogue import barcodes
+
+    products = list(products)
+    found = barcodes.known(products)
+    for product in products:
+        product.known_barcode = found.get(product.pk, "")
+    return products
+
+
+def by_barcode(keep, other):
+    """Whether two products are paired by their barcode and not by their names' own keys."""
+    code = getattr(keep, "known_barcode", "")
+    if not code or code != getattr(other, "known_barcode", ""):
+        return False
+    slug = keep.game.slug
+    return not (merge_key(keep.name, slug) and merge_key(keep.name, slug) == merge_key(other.name, slug)) \
+        and not same_letters(keep.name, other.name, slug)
+
+
 def duplicate_groups(loose=False):
     """[(keep, [others])] for every group of products that name the same thing, the one to keep first:
     most listings, then one whose name says its language in words (the page then says it too), then one with
@@ -426,9 +463,10 @@ def duplicate_groups(loose=False):
     A product has up to three keys: its words, its letters (matching.squash_key: "Super Heroes" and "Superheroes")
     and, under the loose rule, its Simplified Chinese code. Products sharing any are one group."""
     groups = defaultdict(list)
+    barcoded = defaultdict(list)
     products = {}
     said = {}
-    for product in shown_products():
+    for product in with_barcodes(shown_products()):
         # Each kind of key in its own place: the words, a Simplified Chinese code (the loose rule only), and the
         # letters, which pair two names that differ only in where a shop put a space or a hyphen.
         keys = [loose_key(product.name, product.game.slug) if loose else merge_key(product.name, product.game.slug),
@@ -445,6 +483,10 @@ def duplicate_groups(loose=False):
             if key:
                 products[product.pk] = product
                 groups[(kind, product.game_id, product.product_type, language, key)].append(product.pk)
+        if product.known_barcode:
+            # One barcode, their own or their shops': across product types, as shops file one product under two.
+            products[product.pk] = product
+            barcoded[(product.game_id, language, product.known_barcode)].append(product.pk)
     # Products sharing any key are one group. With one key each (the strict rule) that is each key's group.
     parent = {}
 
@@ -456,6 +498,13 @@ def duplicate_groups(loose=False):
     for pks in groups.values():
         for pk in pks[1:]:
             parent[root(pk)] = root(pks[0])
+    # And two with one barcode, when one name says nothing the other does not (names_nest): the barcode alone is
+    # never enough, and the rest are left as pairs for Things to check (duplicate_pairs).
+    for pks in barcoded.values():
+        for i, first in enumerate(pks):
+            for second in pks[i + 1:]:
+                if names_nest(products[first], products[second]):
+                    parent[root(second)] = root(first)
     members = defaultdict(list)
     for pk in products:
         members[root(pk)].append(products[pk])
@@ -579,7 +628,7 @@ def pair_keys(product, language):
         the names differ, so the owner or Claude says whether they are one.
     stems: the first letters of each naming word, with the kind (stem_key): one name with a slip or a plural in
         another place. It only points at a pair.
-    barcode: the same barcode.
+    barcode: the same barcode, the product's own or the one its shops agree on (with_barcodes gives it).
     """
     from catalogue.importers import ean_key
 
@@ -591,7 +640,7 @@ def pair_keys(product, language):
         ("chinese", product.game_id, family, chinese_code_key(product.name, slug)),
         ("code", product.game_id, family, code_key(product.name, slug)),
         ("stems", product.game_id, family, stem_key(product.name, slug, product.product_type)),
-        ("barcode", product.game_id, family, ean_key(product.ean)),
+        ("barcode", product.game_id, family, getattr(product, "known_barcode", "") or ean_key(product.ean)),
     ]
     if product.product_set_id:
         in_set = set_key(product.name, slug, product.product_set)
@@ -647,8 +696,9 @@ def shown_products():
 def duplicate_pairs(products=None):
     """[(keep, other)] for every two products shown on the site that may be one product: they share a key
     of pair_keys, in one game and language. Each pair stands alone, so a product that only looks like one
-    of a group is never pulled in with the rest. One query, or none for ``products`` from shown_products."""
-    products = list(shown_products() if products is None else products)
+    of a group is never pulled in with the rest. Two queries (the products, and their shops' barcodes), or one
+    for ``products`` from shown_products."""
+    products = with_barcodes(shown_products() if products is None else products)
     said = {product.pk: product_language(product) for product in products}
     by_pk = {product.pk: product for product in products}
     buckets = defaultdict(list)
@@ -827,7 +877,8 @@ class Command(BaseCommand):
                     continue
                 for other, twice in others:
                     with transaction.atomic():
-                        answer = merge_with_undo(keep, other, TWICE_WHY if twice else HOURLY_WHY)
+                        why = TWICE_WHY if twice else BARCODE_WHY if by_barcode(keep, other) else HOURLY_WHY
+                        answer = merge_with_undo(keep, other, why)
                     moved += sum(len(entry["listings"]) for entry in answer.undo_note["others"])
             if dry_run:
                 transaction.set_rollback(True)
@@ -842,7 +893,7 @@ class Command(BaseCommand):
 # How sure a possible duplicate is, from the rules alone (Claude's own rating is shown beside it).
 CERTAIN, LIKELY, POSSIBLE, DIFFERENT = "certain", "likely", "possible", "different"
 CERTAINTY_LABELS = {
-    CERTAIN: "Certain: same name, numbers and language",
+    CERTAIN: "Certain: same name, numbers and language, or one barcode and one name within the other",
     LIKELY: "Likely: same product words, one detail to check",
     POSSIBLE: "Possible: shares a code or set only",
     DIFFERENT: "Different: a number, language, edition or kind differs",
@@ -858,6 +909,8 @@ def certainty(keep, other):
         return DIFFERENT
     if product_language(keep) != product_language(other):
         return DIFFERENT
+    if by_barcode(keep, other) and names_nest(keep, other):
+        return CERTAIN   # one barcode, and one name within the other: the hourly tidy merges them
     if keep.product_type != other.product_type:
         return POSSIBLE
     slug = keep.game.slug

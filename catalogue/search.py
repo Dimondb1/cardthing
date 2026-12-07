@@ -9,11 +9,12 @@ text, so "pokemon etb" finds "Pokémon ... Elite Trainer Box".
 
 import bisect
 import difflib
+import math
 import re
 import unicodedata
 
 from django.core.cache import cache
-from django.db.models import Case, IntegerField, Q, Value, When
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 
 from . import languages
 
@@ -32,7 +33,9 @@ TYPE_ALIASES = {
     "other": "",
 }
 
-MAX_TERMS = 8
+# Every word of a search is read up to this many. It was 8 until 7 Dec 2026: a shop's title pasted in lost its last
+# words, the ones that say which product ("... CBB7C Featuring Misty & Psyduck" was searched without Misty or Psyduck).
+MAX_TERMS = 12
 
 # Bulk lots: a display of bundles, tins or ETBs, a case, ten of something. A broad search ("151") puts them after
 # the everyday products a visitor is most likely after; one that names them ("151 bundle display", "etb case")
@@ -191,6 +194,22 @@ def named_type(words):
     return (codes[0], named[codes[0]]) if len(codes) == 1 else ("", frozenset())
 
 
+CONTENTS = {"pack", "booster", "card"}
+
+
+def contents(terms):
+    """The words of ``terms`` a number counts ("36 packs", "6 booster packs", "10 cards"), in the singular: what a
+    product holds, not what it is."""
+    found = set()
+    for n, term in enumerate(terms):
+        if not term.isdigit():
+            continue
+        after = [singular(word) for word in terms[n + 1:n + 3]]
+        if after and after[0] in CONTENTS and (after[0] != "booster" or after[1:2] == ["pack"]):
+            found.update(word for word in after if word in CONTENTS)
+    return found
+
+
 def set_index():
     """Every active game and every set with products, with the words that name them. Cached."""
     from django.core.cache import cache
@@ -229,12 +248,20 @@ def understand(query):
     the words left over (not the game's, the type's or FILLER) are all words of exactly one set's name or code, of
     the named game if there is one. "pokemon delta reign etb": Pokémon, Delta Reign, ETBs.
     "pokemon set 3": Set 3, never Set 30."""
-    words = {singular(term) for term in terms_for(query)}
+    terms = terms_for(query)
+    words = {singular(term) for term in terms}
     found = {"game": None, "set": None, "type": ""}
     if not words:
         return found
     index = set_index()
     kind, kind_words = named_type(words)
+    if not kind:
+        # Two types named as fully, in a shop's title pasted in: "Booster Display Box (36 Packs)" is a booster box
+        # holding 36 packs. What a number counts says what is inside, so it is left out and the type read again.
+        # Only then: "151 booster packs" names packs, and no other type, so it never comes here.
+        counted = contents(terms)
+        if counted:
+            kind, kind_words = named_type(words - counted)
     found["type"] = kind
     leftover = words - kind_words - FILLER
     for game in index["games"].values():
@@ -585,3 +612,100 @@ def nearest(query, queryset):
     if fixed != query and apply_search(queryset, fixed)[0].exists():
         return fixed
     return relaxed(fixed, queryset)
+
+
+# The closest products to a search no product has every word of (the owner, 7 Dec 2026, of a shop's title pasted in,
+# "[Chinese] Pokémon TCG Gem Pack Vol.7 CBB7C Featuring Misty & Psyduck", which found nothing while Gem Pack Vol 7 was
+# on the site: "Nothing related, there's some keywords in there. Surely something"). Every word is weighed by how few
+# products have it, so "gem", "vol" and "psyduck" count for far more than "pokemon" or "pack", and a word no product
+# has ("featuring") counts for nothing. Each product is scored by the share of that weight its words cover, and the
+# best are listed, best first. A code is matched with or without a space in it ("cbb7c" finds "CBB7 C").
+
+# Only a search of CLOSEST_FROM words or more, which a pasted title is: a shorter one that finds nothing is offered Did
+# you mean (suggestions), a respelling or each word on its own, which says more than a list of half matches (the owner,
+# 4 Dec 2026).
+CLOSEST_FROM = 5           # words a search needs before its closest products are listed
+CLOSEST_TERMS = 20         # words of the search weighed
+CLOSEST_MOST = 48          # products listed at most
+CLOSEST_POOL = 2500        # products gathered to score at most: by the rarest words first, each word's added while they fit
+CLOSEST_LEAST = 0.3        # the best product covers at least this share of the search's weight, or nothing is listed
+CLOSEST_KEEP = 0.25        # and each product listed covers at least this share,
+CLOSEST_NEAR = 0.4         # and this much of the best one's
+CODE = re.compile(r"[a-z]+|[0-9]+")
+
+
+def forms_of(term):
+    """The ways a search word may be written in a product's text, each to be found at the start of a word: itself, its
+    singular, and for a code of letters and digits the code with a space at each join ("cbb7c": "cbb7 c", "cbb 7c",
+    "cbb 7 c"). A number, or a word of one or two letters, has to be a whole word ("7" is not the start of "75")."""
+    whole = term.isdigit() or len(term) < 3
+    found = [term + " " if whole else term]
+    one = singular(term)
+    if one != term and not whole:
+        found.append(one)
+    parts = CODE.findall(term)
+    if len(parts) > 1 and "".join(parts) == term:
+        joins = len(parts) - 1
+        for spaced in range(1, 2 ** joins):
+            found.append("".join(part + (" " if n < joins and spaced >> n & 1 else "")
+                                 for n, part in enumerate(parts)) + " ")
+    return found
+
+
+def has_word(forms):
+    test = Q()
+    for form in forms:
+        test |= Q(search_text__contains=" " + form)
+    return test
+
+
+def closest(query, queryset, least=CLOSEST_FROM):
+    """[pk, ...] of the products closest to ``query``, best first, for a search that found nothing even with its
+    spelling put right and its kind of product dropped (nearest); [] when nothing is close, or the search has fewer
+    than ``least`` words. Two queries: one counts the products that have each word, one gathers the products with
+    the rarest words to score them here."""
+    terms = [term for term in dict.fromkeys(normalise(query).split()) if term not in GLUE_WORDS and term != "and"]
+    terms = terms[:CLOSEST_TERMS]
+    if len(terms) < max(2, least):
+        return []
+    forms = {term: forms_of(term) for term in terms}
+    counts = queryset.aggregate(total=Count("pk"), **{
+        f"t{n}": Count("pk", filter=has_word(forms[term])) for n, term in enumerate(terms)})
+    total = counts["total"]
+    have = {term: counts[f"t{n}"] for n, term in enumerate(terms) if counts[f"t{n}"]}
+    if not total or len(have) < 2:
+        return []
+    weight = {term: math.log((total + 1) / count) for term, count in have.items()}
+    whole = sum(weight.values())
+    # Gathered by the rarest words first, each word's products added while the pool has room: a word half the
+    # catalogue has ("pokemon") gathers nothing, and is still weighed.
+    rare, room = [], CLOSEST_POOL
+    for term in sorted(have, key=have.get):
+        if have[term] > room:
+            break
+        rare.append(term)
+        room -= have[term]
+    if not rare or not whole:
+        return []
+    gather = Q()
+    for term in rare:
+        gather |= has_word(forms[term])
+    scored = []
+    for pk, text in queryset.filter(gather).values_list("pk", "search_text"):
+        covered = sum(weight[term] for term in have if any(" " + form in text for form in forms[term]))
+        scored.append((covered / whole, pk))
+    if not scored:
+        return []
+    best = max(scored)[0]
+    if best < CLOSEST_LEAST:
+        return []
+    keep = max(CLOSEST_KEEP, best * CLOSEST_NEAR)
+    return [pk for share, pk in sorted(scored, key=lambda item: (-item[0], item[1])) if share >= keep][:CLOSEST_MOST]
+
+
+def in_order(queryset, pks):
+    """``queryset`` kept to ``pks`` and ranked in their order (``name_rank``), as apply_search ranks a search, so the
+    page's Best match order lists the closest first."""
+    place = Case(*[When(pk=pk, then=Value(n)) for n, pk in enumerate(pks)], default=Value(len(pks)),
+                 output_field=IntegerField())
+    return queryset.filter(pk__in=pks).annotate(name_rank=place, bulk=Value(0))

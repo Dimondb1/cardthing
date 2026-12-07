@@ -1220,6 +1220,10 @@ ENTRIES = [
           "alike did (a phone hearing delta rain for Delta Reign).", placeholders=("query",)),
     Entry("browse.fix.exact", B, "Search: search exactly what was typed", "Search for ‘{query}’ instead",
           "After Showing results for: searches the words exactly as typed or said.", placeholders=("query",)),
+    Entry("browse.closest.note", T, "Search: the closest products",
+          "No product has every word you searched for. These are the closest, best match first.",
+          "Under the results heading when no product has every word of a search, a shop's whole title pasted in for "
+          "one, and the products that have the most telling words are listed instead."),
     Entry(
         "browse.results.title", H, "Search results heading",
         "Results for ‘{query}’",

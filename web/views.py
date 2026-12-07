@@ -36,7 +36,8 @@ from catalogue.models import (
     Retailer, StockAlert, amazon_shown_cutoff, stale_cutoff,
 )
 from catalogue.models import fresh as fresh_listing
-from catalogue.search import apply_search, nearest, read_query, suggest_sets, suggestions, understand
+from catalogue.search import (apply_search, closest, in_order, nearest, read_query, suggest_sets, suggestions, terms_for,
+                              understand)
 from catalogue.sports import FORMATS, SPORT_KINDS
 from catalogue.types import DEFAULT as DEFAULT_TYPES, GAME_TYPES, plural_words, type_choices, type_label
 from content import service as copy
@@ -369,12 +370,21 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     # to the phone is "delta reign"), then fewer of them, the kind of product before a name (relaxed), and says so,
     # rather than end on No luck after someone has spoken to the site.
     searched_for = ""
+    # And when no product has every word even then, the closest products, best first (catalogue.search.closest): a
+    # shop's whole title pasted in found nothing while the product was on the site (the owner, 7 Dec 2026: "Nothing
+    # related, there's some keywords in there. Surely something"). Among the language the words or the filter name.
+    closest_shown = False
     if words:
         found, terms = apply_search(products, words)
         if spoken is not None and not found.exists():
             searched_for = nearest(words, products)
             if searched_for:
                 found, terms = apply_search(products, searched_for)
+            else:
+                within = apply_languages(products, [form.value("lang")]) if form.value("lang") else products
+                near = closest(words, within)
+                if near:
+                    found, terms, closest_shown = in_order(products, near), terms_for(words), True
         products = found
     if spoken is not None and (spoken.changed or searched_for):
         shown = searched_for or words
@@ -574,6 +584,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "fold_filters": tabs,
         "no_matches": bool(query) and not filters_active and paginator.count == 0,
         "searched_for": searched_for,
+        "closest_shown": closest_shown,
         # What the search understood besides its words: the order and limit said ("Cheapest first. Under £5."), and
         # on a list Rip opened (said= or asked=) the language he read from the request, so "cheap Korean booster
         # boxes" says "Korean only." (the owner, 15 Nov 2026: Korean was dropped and every booster box shown).

@@ -3025,6 +3025,30 @@ are not. A search that names one ("151 bundle display", "etb case") ranks
 bulk lots as any other product. So "151" leads with the booster bundle, the
 ETB and the pack, not a £2,150 display of ten bundles.
 
+**The closest products** (the owner, 7 Dec 2026, of a shop's title pasted in,
+"[Chinese] Pokémon TCG Gem Pack Vol.7 CBB7C Featuring Misty & Psyduck", which
+found nothing while Gem Pack Vol 7 was on the site: "Nothing related, there's
+some keywords in there. Surely something"). A search needs every word in a
+product; when none has them all, even with a spelling put right and the kind
+of product dropped (`nearest`), `catalogue/search.py` `closest` lists the
+products nearest to it, best first, under "No product has every word you
+searched for. These are the closest, best match first." (`browse.closest.note`).
+Each word is weighed by how few products have it, so "gem", "vol" and
+"psyduck" count for far more than "pokemon" or "pack", and a word no product
+has ("featuring") counts for nothing; a product scores the share of that
+weight its words cover. The best must cover 30% and each one listed at least
+25%, and 40% of the best one's, 48 at most. Only for a search of five words or
+more (`CLOSEST_FROM`), which a pasted title is: a shorter one keeps Did you
+mean, a respelling or each word on its own. A code matches with or without a
+space ("cbb7c" finds "CBB7 C"), and a number only as a whole word. Two
+queries, and only on a search that found nothing: one counts the products
+with each word, one gathers those with the rarest words to score. The exact
+search (`?exact=1`) still means every word. Every search now reads its first
+12 words (`MAX_TERMS`; it was 8, which dropped the last words of a pasted
+title). When a title names two types as fully, what a number counts is left
+out and the type read again (`contents`): "Booster Display Box (36 Packs)"
+is a booster box, where it had listed a bundle.
+
 **Collectors' short forms** (the owner's dashboard, 28 Nov 2026, with
 searches that found nothing about seventy times a week): "bb" finds a set's
 booster box and its booster bundle, as collectors use it for both, beside

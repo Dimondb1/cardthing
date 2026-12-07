@@ -3,7 +3,7 @@ import re
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from functools import wraps
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from django import forms
 from django.conf import settings
@@ -542,6 +542,15 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     kept = {name: value for name, value in kept.items() if value}
     # Clear filters keeps the search words, and the tab only when the address named it.
     clear = {key: value for key, value in (("q", query), ("tab", asked), ("type", any_type)) if value}
+    clear_url, show_clear = "?" + urlencode(clear), panel_active
+    if gift is not None:
+        # A Christmas gift list's Clear filters goes back to the list as its tile opened it (the same game and budget,
+        # in stock, best value first), and shows only once something else is chosen. A bare "?" left the list for
+        # every product of every game. The owner, 7 Dec 2026, on Under £10 with Booster boxes chosen: "I then tap
+        # clear filters, and it doesn't, and it needs to".
+        clear_url = gifts.url(gift, fixed_game or game)
+        opened = dict(parse_qsl(urlsplit(clear_url).query))
+        show_clear = {key: value for key, value in request.GET.items() if value and key not in ("page", "pane")} != opened
     stock_tabs = stock_tab_links(request, tab_counts, opening) if tabs else []
     quick = quick_filters(request, pool, form, game, any_type=any_type) if query and not tabs else []
     # Only the tabs with something in them, and the one in view; one list left needs no tab row.
@@ -557,10 +566,10 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "filters_active": filters_active,
         "chosen_filters": [label for label in chosen if label],
         "set_query": "?" + urlencode(kept) if kept else "",
-        "clear_url": "?" + urlencode(clear),
+        "clear_url": clear_url,
         # A short list on a game or set page needs no sort or filters; a longer one folds them away.
         "show_filters": not tabs or panel_active or paginator.count >= FILTERS_FROM,
-        "show_clear": panel_active,
+        "show_clear": show_clear,
         "type_row": type_row,
         "fold_filters": tabs,
         "no_matches": bool(query) and not filters_active and paginator.count == 0,

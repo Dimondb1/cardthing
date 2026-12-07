@@ -550,3 +550,48 @@ class TabsTests(TestCase):
         # Both colours are the theme's own, light and dark.
         self.assertIn("--color-raised: light-dark(#ffffff, #252a35);", TOKENS)
         self.assertIn("--color-shelf: light-dark(#f6f6f8, #1d2028);", TOKENS)
+
+
+class GiftClearFiltersTests(TestCase):
+    """Clear filters on a gift list. The owner, 7 Dec 2026, on Under £10 with Booster boxes chosen and nothing to show:
+    "I then tap clear filters, and it doesn't, and it needs to"."""
+
+    # The same shop and products as the page tests, without running those tests again.
+    setUp, item, page, names = (GiftListPageTests.setUp, GiftListPageTests.item, GiftListPageTests.page,
+                                GiftListPageTests.names)
+
+    def clear_links(self, response):
+        return re.findall(r'<a class="filters__clear[^"]*" href="([^"]*)"', response.content.decode())
+
+    def test_clear_filters_goes_back_to_the_list_as_its_tile_opened_it(self):
+        response = self.page(game="pokemon", gift="under-10", in_stock="on", sort="fair", type="booster_box")
+        self.assertEqual(self.names(response), [])
+        opened = gifts.url(gifts.get("under-10"), self.pokemon)
+        self.assertEqual(response.context["clear_url"], opened)
+        self.assertTrue(self.clear_links(response))
+        for href in self.clear_links(response):
+            self.assertEqual(href, opened.replace("&", "&amp;"))
+        # The empty list's own link too.
+        self.assertIn(f'<p><a href="{opened.replace("&", "&amp;")}">Clear filters</a></p>', response.content.decode())
+        # Following it shows the list again: the pack under £10, of the same game.
+        back = self.client.get(opened)
+        self.assertEqual(back.context["heading"], "Under £10")
+        self.assertEqual(self.names(back), ["Journey Together Booster Pack"])
+        self.assertEqual(back.context["dock"]["game"], self.pokemon)
+
+    def test_nothing_to_clear_on_the_list_as_opened(self):
+        response = self.page(game="pokemon", gift="under-10", in_stock="on", sort="fair")
+        self.assertFalse(response.context["show_clear"])
+        self.assertEqual(self.clear_links(response), [])
+        self.assertNotIn("Clear filters", response.content.decode())
+        # Any change from it can be cleared: a switch turned off, another sort, a second page is not a change.
+        for changed in ({"in_stock": ""}, {"sort": "price"}, {"great": "on"}):
+            with self.subTest(changed=changed):
+                params = {"game": "pokemon", "gift": "under-10", "in_stock": "on", "sort": "fair", **changed}
+                self.assertTrue(self.page(**params).context["show_clear"])
+        self.assertFalse(self.page(game="pokemon", gift="under-10", in_stock="on", sort="fair",
+                                   page="1").context["show_clear"])
+
+    def test_every_game_list_clears_to_every_game(self):
+        response = self.page(gift="under-10", in_stock="on", sort="fair", type="booster_box")
+        self.assertEqual(response.context["clear_url"], gifts.url(gifts.get("under-10")))

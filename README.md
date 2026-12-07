@@ -5560,7 +5560,11 @@ budget section with Christmas gifts in the same position".
   (`?game=pokemon&gift=...`); from the home page a list is over every game.
   The list page is headed by the tile's name with a line saying what it
   holds, and stays that list while it is sorted, switched or paged. The
-  address works all year, so a link someone kept still opens.
+  address works all year, so a link someone kept still opens. Clear filters
+  goes back to the list as its tile opened it (the same game and budget, in
+  stock, best value first) and shows only once something else is chosen; it
+  used to leave the list for every product (the owner, 7 Dec 2026, on Under
+  £10 with Booster boxes chosen).
 - A gift list is served whole from the page cache like a game's page
   (`gifts.is_list`, `views.search_gift`), and the reader builds the home
   page's tiles' lists before anyone taps (`pagecache.gift_paths`, while the

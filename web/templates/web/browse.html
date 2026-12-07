@@ -284,7 +284,7 @@
   <div class="empty">
     <h2 class="empty__title">{% copy "browse.no_filtered_results" %}</h2>
     {% include "web/includes/did_you_mean.html" %}
-    <p><a href="{{ clear_url }}">{% copy "browse.filters.clear" %}</a></p>
+    {% if show_clear or not gift_list %}<p><a href="{{ clear_url }}">{% copy "browse.filters.clear" %}</a></p>{% endif %}
   </div>
 {% endif %}
 {% if alert_url %}<p class="browse-alert"><a href="{{ alert_url }}">{% copy "browse.alert_link" %}</a></p>{% endif %}

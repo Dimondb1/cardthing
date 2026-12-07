@@ -3076,6 +3076,11 @@ iPhones and most desktops: the number can be typed there. No picture is
 taken or sent, only the number searched for, and the camera is let go when
 the sheet closes. Wording: `site.search.scan`, `site.scan.*`.
 
+Where the scan button shows, a search box keeps room for three buttons
+(`--search-tools-scan`), so what is typed, and the hint running past, stop
+short of the microphone: the owner's screenshots, 7 Dec 2026, showed the
+hint running under it.
+
 Made easier to read with (the owner, the same day, after trying it on a tin:
 "it was hard to get it to do it. Maybe, is there a tap to refresh camera?"):
 a 1920 by 1080 picture asked for, where the camera first gave a small one;

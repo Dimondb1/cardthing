@@ -400,6 +400,9 @@ a, button, summary, select, input, label { touch-action: manipulation; }
    right end, and the box keeps room for them so typed words never run under them. */
 .search__end { position: absolute; top: 0; right: var(--search-inset); bottom: 0; display: flex; align-items: center; gap: var(--space-1); }
 .search__end .search__button { position: static; }
+/* The barcode button shows only where the browser can read one (scan.js): the box then keeps room for all three, so
+   what is typed, and the hint running past, stop short of the microphone. */
+.search:has(.search__end > [data-scan]:not([hidden])) { --search-tools: var(--search-tools-scan); }
 .search__tool { display: flex; align-items: center; justify-content: center; flex: none; width: var(--search-tool); height: var(--search-tool); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--color-ink-muted); cursor: pointer; }
 .search__tool .icon-tool { width: var(--icon-button); height: var(--icon-button); }
 @media (hover: hover) { .search__tool:hover { background: var(--color-shelf); color: var(--color-ink); } }

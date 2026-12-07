@@ -222,3 +222,13 @@ class ScanButtonTests(CodeTestCase):
         rule = rule[:rule.index("}")]
         self.assertIn("border-radius: var(--radius)", rule)
         self.assertNotRegex(rule, r"\d(px|rem)\b")
+
+
+class ScanRoomTests(TestCase):
+    """The owner's screenshots, 7 Dec 2026: with the scan button showing, the hint running past a search box ran under
+    the microphone, since the box kept room for two buttons."""
+
+    def test_a_search_box_keeps_room_for_three_buttons_where_the_scan_button_shows(self):
+        self.assertIn(".search:has(.search__end > [data-scan]:not([hidden])) { --search-tools: var(--search-tools-scan); }",
+                      static_text("css/site.css"))
+        self.assertIn("--search-tools-scan: calc(3 * var(--search-tool) + 2 * var(--space-1));", static_text("css/tokens.css"))

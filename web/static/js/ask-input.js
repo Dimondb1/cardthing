@@ -687,8 +687,12 @@
 
   // The camera in a search box (the owner, 1 Dec 2026: "When you press the photo button make it open camera or photo
   // gallery not take to another page yet once you have selected the photo then it can redirect to the page if it has
-  // too"). A tap opens the phone's own choice of camera or photos at once, and while it is open the page asks Search
-  // by photo for the form's token (web.views.search_photo). The chosen photo is made smaller, as above, and sent from
+  // too"). On a phone a tap asks which (photo_sheet.html): Take a photo opens the camera, Choose from your photos the
+  // phone's photos. The phone's own chooser used to ask, and newer Android phones open their photos alone (the owner,
+  // 7 Dec 2026: "it won't let you take a picture. It will only let you go into your photos, which is wrong"). A camera
+  // marked data-photo-search="camera" (the scanner's and a missed barcode's Take a photo of the front) opens the
+  // camera at once. On a computer the file chooser opens, as it has no camera to choose. While it is open the page
+  // asks Search by photo for the form's token (web.views.search_photo). The chosen photo is made smaller, as above, and sent from
   // here while the box says Rip is looking, as a voice search does; then the page goes where Rip's answer is. When
   // Rip takes no photo now (switched off, or no questions left) or anything fails, Search by photo opens and says
   // why. Without script, or a browser without what this needs, the camera is the plain link to that page.
@@ -722,8 +726,14 @@
         });
       }).catch(function () { return file; });
     };
+    // The search box that says Rip is looking: the camera's own, or for a camera outside one (the scanner's, a
+    // missed barcode's) the first on the page that shows.
     var parts = function (camera) {
       var form = camera.closest("form");
+      for (var n = 0; !form && n < cameras.length; n += 1) {
+        var boxed = cameras[n].closest("form");
+        if (boxed && boxed.offsetParent !== null) form = boxed;
+      }
       return {
         form: form,
         field: form && form.querySelector("[name=q]"),
@@ -761,14 +771,30 @@
         if (got.status) { got.status.textContent = ""; got.status.hidden = true; }
       });
     });
+    // Take a photo (the camera) or choose one: the file field with or without capture.
+    var choose = function (take) {
+      if (take) photo.setAttribute("capture", "environment");
+      else photo.removeAttribute("capture");
+      photo.value = "";
+      photo.click();
+    };
+    var choice = document.querySelector("[data-photo-sheet]");
+    var handheld = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    if (choice && choice.showModal) {
+      choice.querySelector("[data-photo-take]").addEventListener("click", function () { choice.close(); choose(true); });
+      choice.querySelector("[data-photo-pick]").addEventListener("click", function () { choice.close(); choose(false); });
+      choice.querySelector("[data-photo-close]").addEventListener("click", function () { choice.close(); });
+      choice.addEventListener("click", function (event) { if (event.target === choice) choice.close(); });
+    }
     Array.prototype.forEach.call(cameras, function (camera) {
       camera.addEventListener("click", function (event) {
         event.preventDefault();
         if (camera.getAttribute("aria-busy") === "true") return;   // one photo at a time
         tapped = camera;
         pass = asking(camera.href).catch(function () { return { token: "" }; });
-        photo.value = "";
-        photo.click();
+        if (camera.getAttribute("data-photo-search") === "camera") choose(true);
+        else if (handheld && choice && choice.showModal) choice.showModal();
+        else choose(false);
       });
     });
     photo.addEventListener("change", function () {

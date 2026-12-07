@@ -3074,6 +3074,28 @@ iPhones and most desktops: the number can be typed there. No picture is
 taken or sent, only the number searched for, and the camera is let go when
 the sheet closes. Wording: `site.search.scan`, `site.scan.*`.
 
+Made easier to read with (the owner, the same day, after trying it on a tin:
+"it was hard to get it to do it. Maybe, is there a tap to refresh camera?"):
+a 1920 by 1080 picture asked for, where the camera first gave a small one;
+focus that keeps adjusting and a 2x zoom where the camera takes them, so the
+box can be held far enough away to be in focus; a tap on the picture to focus
+again, or to start the camera again where it cannot be told to; and after
+eight seconds without a barcode, a line saying to try further away or take a
+photo. **Take a photo of the front** under the picture lets the camera go and
+opens the phone's own (`data-photo-search="camera"`, `ask-input.js`), and Rip
+finds the product from the photo, as one Ask Rip question. A barcode no
+product carries says so on the No luck page and offers the same photo, and
+Use a photo I have (`barcode_missed`, `browse.barcode.*`).
+
+**The camera in a search box** asks on a phone whether to take a photo or
+choose one (`includes/photo_sheet.html`, `site.photo.*`). The owner, 1 Dec
+2026: "make it open camera or photo gallery", which the phone's own chooser
+gave; newer Android phones open their photos alone, with no camera (the
+owner, 7 Dec 2026: "it won't let you take a picture. It will only let you go
+into your photos, which is wrong"). Take a photo is the file field with
+`capture`, Choose from your photos the same field without. A computer opens
+its file chooser as before.
+
 **Collectors' short forms** (the owner's dashboard, 28 Nov 2026, with
 searches that found nothing about seventy times a week): "bb" finds a set's
 booster box and its booster bundle, as collectors use it for both, beside

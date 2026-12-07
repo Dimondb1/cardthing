@@ -1,0 +1,14 @@
+{% load sitecopy %}{# The choice a search box's camera opens on a phone (ask-input.js): take a photo, or choose one already on the phone. The owner, 1 Dec 2026: "When you press the photo button make it open camera or photo gallery", which the phone's own chooser gave; newer Android phones open their photos alone, with no camera (the owner, 7 Dec 2026: "it won't let you take a picture. It will only let you go into your photos, which is wrong. I wanted to open your camera"). So the site asks. Never opened without script, where the camera is the plain link to Search by photo. #}
+<dialog class="share-dialog photo-sheet" aria-labelledby="photo-sheet-title" data-photo-sheet>
+  <div class="share-dialog__head">
+    <div>
+      <p class="share-dialog__title" id="photo-sheet-title">{% copy "site.search.photo" %}</p>
+      <p class="share-dialog__name">{% copy "site.photo.hint" %}</p>
+    </div>
+    <button class="button button--quiet button--small" type="button" data-photo-close>{% copy "site.scan.close" %}</button>
+  </div>
+  <div class="share-box share-box--dialog">
+    <button class="button" type="button" data-photo-take>{% copy "site.photo.take" %}</button>
+    <button class="button button--quiet" type="button" data-photo-pick>{% copy "site.photo.pick" %}</button>
+  </div>
+</dialog>

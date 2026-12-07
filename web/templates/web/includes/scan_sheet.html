@@ -1,11 +1,12 @@
-{% load sitecopy %}{# The barcode scanner the search boxes' scan button opens (web/static/js/scan.js): the phone's camera in the Share sheet's shape, read by the browser's own barcode reader, then a search for the number (catalogue/codes.py). Never opened without script, and the button stays hidden where the browser cannot read barcodes, where the number can still be typed. #}
+{% load sitecopy %}{# The barcode scanner the search boxes' scan button opens (web/static/js/scan.js): the phone's camera in the Share sheet's shape, read by the browser's own barcode reader, then a search for the number (catalogue/codes.py). A tap on the picture focuses again. Take a photo of the front is the way on when the barcode will not read: it opens the phone's camera and Rip finds the product from the photo (ask-input.js, data-photo-search="camera"); without script it is the plain link to Search by photo. Never opened without script, and the scan button stays hidden where the browser cannot read barcodes, where the number can still be typed. #}
 <dialog class="share-dialog scan-sheet" aria-labelledby="scan-sheet-title" data-scan-sheet data-scan-search="{% url 'web:search' %}">
   <div class="share-dialog__head">
     <div>
       <p class="share-dialog__title" id="scan-sheet-title">{% copy "site.search.scan" %}</p>
-      <p class="share-dialog__name" role="status" data-scan-status data-scan-denied="{% copy 'site.scan.denied' %}">{% copy "site.scan.hint" %}</p>
+      <p class="share-dialog__name" role="status" data-scan-status data-scan-denied="{% copy 'site.scan.denied' %}" data-scan-slow="{% copy 'site.scan.slow' %}">{% copy "site.scan.hint" %}</p>
     </div>
     <button class="button button--quiet button--small" type="button" data-scan-close>{% copy "site.scan.close" %}</button>
   </div>
   <video class="scan-sheet__view" playsinline muted data-scan-view></video>
+  <p class="scan-sheet__more"><a class="button button--quiet button--small" href="{% url 'web:search_photo' %}" rel="nofollow" data-photo-search="camera" data-photo-working="{% copy 'find.photo.working' %}" data-scan-photo>{% copy "site.scan.photo" %}</a></p>
 </dialog>

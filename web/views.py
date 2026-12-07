@@ -595,6 +595,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "no_matches": bool(query) and not filters_active and paginator.count == 0,
         "searched_for": searched_for,
         "closest_shown": closest_shown,
+        # The search was a barcode no product carries: the No luck page offers a photo of the front (browse.html).
+        "barcode_missed": bool(codes.barcode(query)) and not coded,
         # What the search understood besides its words: the order and limit said ("Cheapest first. Under £5."), and
         # on a list Rip opened (said= or asked=) the language he read from the request, so "cheap Korean booster
         # boxes" says "Korean only." (the owner, 15 Nov 2026: Korean was dropped and every booster box shown).

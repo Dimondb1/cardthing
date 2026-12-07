@@ -99,6 +99,16 @@ class BarcodeTests(CodeTestCase):
         box = self.client.get(reverse("web:voice_search"), {"q": "4006381333931", "via": "box"})
         self.assertRedirects(box, reverse("web:search") + "?q=4006381333931", fetch_redirect_response=False)
 
+    def test_a_barcode_nobody_has_offers_a_photo_of_the_front(self):
+        html = self.search("4006381333931").content.decode()
+        self.assertIn(REGISTRY["browse.barcode.missed"].default, html)
+        self.assertIn(f'<a class="button" href="{reverse("web:search_photo")}" rel="nofollow" data-photo-search="camera" '
+                      'data-photo-working="Rip is looking">Take a photo of the front</a>', html)
+        self.assertIn(f'<a class="button button--quiet" href="{reverse("web:search_photo")}" rel="nofollow">'
+                      'Use a photo I have</a>', html)
+        # Words that find nothing are not a barcode: no photo offer for them.
+        self.assertNotIn(REGISTRY["browse.barcode.missed"].default, self.search("zzzzq").content.decode())
+
     def test_the_box_finds_it_as_it_is_typed(self):
         found = self.client.get(reverse("web:search_api"), {"q": TIN}).json()["results"]
         self.assertEqual([item["name"] for item in found], [self.tin.name])
@@ -174,9 +184,25 @@ class ScanButtonTests(CodeTestCase):
         self.assertIn('<symbol id="rr-barcode"', html)
         self.assertIn('<dialog class="share-dialog scan-sheet" aria-labelledby="scan-sheet-title" data-scan-sheet '
                       f'data-scan-search="{reverse("web:search")}">', html)
-        self.assertIn(REGISTRY["site.scan.hint"].default, html)
+        self.assertIn(REGISTRY["site.scan.hint"].default.replace("'", "&#x27;"), html)
         self.assertIn("js/scan.js", html)
         self.assertNotIn("<dialog open", html)
+        # The way on when the barcode will not read: the phone's camera, for Rip to find it from the front.
+        self.assertIn(f'href="{reverse("web:search_photo")}" rel="nofollow" data-photo-search="camera" '
+                      'data-photo-working="Rip is looking" data-scan-photo>Take a photo of the front</a>', html)
+        self.assertIn(f'data-scan-slow="{REGISTRY["site.scan.slow"].default}"', html)
+
+    def test_the_scanner_asks_for_a_sharp_picture_keeps_focusing_and_refocuses_on_a_tap(self):
+        # The owner, 7 Dec 2026, after trying it on a tin: "it was hard to get it to do it. Maybe, is there a tap to
+        # refresh camera?".
+        script = static_text("js/scan.js")
+        self.assertIn('width: { ideal: 1920 }, height: { ideal: 1080 }', script)
+        self.assertIn('asked.focusMode = "continuous";', script)
+        self.assertIn("if (can.zoom && can.zoom.max >= ZOOM)", script)
+        self.assertIn('video.addEventListener("click", refocus);', script)
+        self.assertIn('focusMode: "single-shot"', script)
+        self.assertIn("status.dataset.scanSlow", script)
+        self.assertIn('if (photo) photo.addEventListener("click", () => sheet.close());', script)
 
     def test_the_script_shows_it_only_where_the_browser_reads_barcodes_and_sends_only_the_number(self):
         script = static_text("js/scan.js")

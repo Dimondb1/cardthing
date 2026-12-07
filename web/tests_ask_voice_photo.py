@@ -322,11 +322,23 @@ class CameraTests(ListCase):
                       "'site.search.photo' %}\" data-photo-search data-photo-working=", sheet)
         script = open(finders.find("js/ask-input.js"), encoding="utf-8").read()
         block = script[script.index('var cameras = document.querySelectorAll("[data-photo-search]");'):]
-        # The phone's own choice of camera or photos: a file field for pictures, no capture, so the gallery is offered.
+        # Camera or photos, asked by the site on a phone (photo_sheet.html), since newer Android phones open their
+        # photos alone (the owner, 7 Dec 2026: "it won't let you take a picture"): Take a photo is the file field with
+        # capture, Choose from your photos the same field without. A computer gets its file chooser.
         self.assertIn('photo.accept = "image/*";', block)
-        self.assertNotIn("capture", block)
+        self.assertIn('if (take) photo.setAttribute("capture", "environment");', block)
+        self.assertIn('else photo.removeAttribute("capture");', block)
+        self.assertIn('window.matchMedia("(pointer: coarse)").matches', block)
+        self.assertIn('if (camera.getAttribute("data-photo-search") === "camera") choose(true);', block)
+        self.assertIn("else if (handheld && choice && choice.showModal) choice.showModal();", block)
+        self.assertIn("else choose(false);", block)
         self.assertIn("event.preventDefault();", block)
         self.assertIn("photo.click();", block)
+        page = pages["header"]
+        self.assertIn('<dialog class="share-dialog photo-sheet" aria-labelledby="photo-sheet-title" data-photo-sheet>', page)
+        self.assertIn('<button class="button" type="button" data-photo-take>Take a photo</button>', page)
+        self.assertIn('<button class="button button--quiet" type="button" data-photo-pick>Choose from your photos</button>',
+                      page)
         # Sent with the token and the header that asks for an answer in place of a new page.
         self.assertIn('"X-Photo": "1"', block)
         self.assertIn('"X-CSRFToken": got[0].token', block)

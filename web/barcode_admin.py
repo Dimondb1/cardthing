@@ -49,8 +49,11 @@ WHY = {
                     "two pages: merge them. A few are a shop's mistake: type the right number."),
     barcodes.DISAGREE: ("Their shops disagree",
                         "Their shops give two or more different barcodes, so none is taken. Tap the one on the box."),
+    barcodes.UNREAD: ("Being read from the shops",
+                      "Sold by a Shopify shop whose product list carries no barcode. Each product's own page data is "
+                      "read for it, a few hundred an hour, then the next hourly tidy takes it."),
     barcodes.NONE_GIVEN: ("No shop gives one",
-                          "Sold by shops whose pages carry no barcode. Type the number from the box, or it is learned "
+                          "Their shops' pages carry no barcode. Type the number from the box, or it is learned "
                           "when a shop that gives one starts to sell it."),
     barcodes.MARKETS: ("Only on eBay or Amazon",
                        "Their only prices are eBay's or Amazon's, and neither teaches a product its barcode."),

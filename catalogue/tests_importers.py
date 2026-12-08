@@ -253,6 +253,33 @@ class CheckShopTests(TestCase):
         self.assertIn("Variants with a barcode: 1 of 1", out.getvalue())
         self.assertIn("sealed TCG: 1", out.getvalue())
 
+    def test_a_shopify_list_without_barcodes_is_looked_behind(self):
+        # The owner, 8 Dec 2026: "Barcodes appear on most tcg products ... they must exist." Shopify's product list
+        # never carries them; each product's own data does. The check said "No barcodes" of every Shopify shop.
+        import json
+        from io import StringIO
+        from unittest import mock
+
+        from django.core.management import call_command
+
+        listed = shopify_page([{"handle": f"p{number}", "title": f"Surging Sparks Booster Pack {number}", "tags": [],
+                                "variants": [{"price": "4.29", "available": True}]} for number in range(7)])
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            if url.endswith(".js"):
+                code = "820650859281" if url.endswith(("p0.js", "p2.js")) else ""
+                return json.dumps({"variants": [{"barcode": code}]}).encode()
+            return listed
+
+        out = StringIO()
+        with mock.patch("catalogue.management.commands.check_shop.fetch", side_effect=fetch):
+            call_command("check_shop", "https://shop.example/", stdout=out)
+        self.assertIn("Barcodes on the products' own data: 2 of 5 looked at", out.getvalue())
+        self.assertNotIn("No barcodes", out.getvalue())
+        self.assertEqual(len([url for url in asked if url.endswith(".js")]), 5)
+
     def test_reports_a_non_shopify_shop(self):
         from io import StringIO
         from unittest import mock

@@ -59,6 +59,7 @@ TIMEOUTS = {
     "find_rrps": 1800,
     "indexnow": 300,
     "publish_weekly_wrap": 900,
+    "read_barcodes": 600,
 }
 
 
@@ -257,8 +258,29 @@ class UploadLimitTests(TestCase):
 class CronTests(TestCase):
     def test_install_sh_and_crontab_carry_identical_cron_lines(self):
         installed = install_cron()
-        self.assertEqual(len(installed), 24)
+        self.assertEqual(len(installed), 25)
         self.assertEqual(installed, file_cron())
+
+    def test_shopify_barcodes_are_read_hourly_on_their_own_lock_at_a_minute_of_their_own(self):
+        # Shopify's product list carries no barcode; each product's own data does (catalogue/shop_barcodes.py).
+        lines = [(schedule, command) for schedule, command in install_cron() if "read_barcodes" in command]
+        self.assertEqual(lines, [("35 * * * *", "timeout -k 30 600 flock -n /tmp/ripraptor-barcodes.lock "
+                                                ".venv/bin/python manage.py read_barcodes")])
+        # No other command starts at 35 past.
+
+        def minutes(field):
+            found = set()
+            for part in field.split(","):
+                span, _slash, step = part.partition("/")
+                low, high = (0, 59) if span == "*" else (int(span.split("-")[0]), int(span.split("-")[-1]))
+                if not step and span != "*" and "-" not in span:
+                    high = low
+                found |= set(range(low, high + 1, int(step or 1)))
+            return found
+
+        clash = [schedule for schedule, command in install_cron()
+                 if "read_barcodes" not in command and 35 in minutes(schedule.split()[0])]
+        self.assertEqual(clash, [])
 
     def test_delivery_is_read_weekly_for_every_shop_and_daily_where_still_unknown(self):
         lines = [(schedule, command) for schedule, command in install_cron() if "check_delivery" in command]
@@ -270,7 +292,7 @@ class CronTests(TestCase):
     def test_both_files_load_the_settings_before_every_command(self):
         for name, block in (("install.sh", install_block()), ("crontab", (DEPLOY / "crontab").read_text())):
             commands = [SCHEDULE.match(raw.strip()).group(2) for raw in block.splitlines() if "manage.py" in raw]
-            self.assertEqual(len(commands), 24, name)
+            self.assertEqual(len(commands), 25, name)
             for command in commands:
                 self.assertRegex(command, PREFIX, name)
 

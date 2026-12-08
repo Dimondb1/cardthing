@@ -2236,8 +2236,10 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
             late[product_pk] = offer
             return
         title = (offer.title or "")[:300]
-        # The shop's own barcode, to compare with ours. A marketplace's is our own, copied in.
-        shop_ean = listing.shop_ean if marketplace else (offer.ean or "")[:20]
+        # The shop's own barcode, to compare with ours. A marketplace's is our own, copied in. A read that gives none
+        # keeps the one held: Shopify's products.json never carries a barcode, so a Shopify shop's comes from each
+        # product's own data (catalogue/shop_barcodes.py), and the next whole read must not wipe it.
+        shop_ean = listing.shop_ean if marketplace else ((offer.ean or "")[:20] or listing.shop_ean or "")
         # The shop's own stock code, for a search by SKU: kept from the last read that gave one.
         shop_sku = listing.shop_sku if marketplace or not offer.sku else offer.sku
         # The shop's own publishing time is kept from the first read that gives it, so a later
@@ -2270,9 +2272,13 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
             shown = not created and listing.is_active and (deal != held or page_key(listing.url) != page_key(offer.url))
             listing.url = offer.url
             listing.title = title
-            listing.shop_ean = shop_ean
             listing.deal_quantity, listing.deal_price = deal
-            fields = ["url", "title", "shop_ean", "deal_quantity", "deal_price"]
+            fields = ["url", "title", "deal_quantity", "deal_price"]
+            # Written only when it changed: the barcode read saves one while a whole read runs, and a read that loaded
+            # the listing before it must not write the old blank back.
+            if listing.shop_ean != shop_ean:
+                listing.shop_ean = shop_ean
+                fields.append("shop_ean")
             if listing.shop_sku != shop_sku:
                 listing.shop_sku, listing.shop_sku_key = shop_sku, codes.sku_key(shop_sku)
                 fields += ["shop_sku", "shop_sku_key"]

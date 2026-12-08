@@ -3307,6 +3307,34 @@ when one name's words are all within the other's ("30th Celebration Mini Tin
 Mewtwo" within "Mini Tins Mewtwo & Scraggy 30th Celebration";
 `merge_duplicates.names_nest`), and goes to Things to check otherwise.
 
+**Shopify shops' barcodes are read from each product's own data**
+(`catalogue/shop_barcodes.py`, `manage.py read_barcodes`, cron at 35 past
+each hour on its own lock). The owner, 8 Dec 2026: "Barcodes appear on most
+tcg products they get printed on the box by the manufacturer. We need to
+find these they must exist." They did. A Shopify shop's whole read is its
+`/products.json`, and that list carries no barcode at all (Zatu's, checked
+that day: sku, price and stock, no barcode key on any variant), while the
+same product's own data, `/products/<handle>.js`, gives it (Zatu's Surging
+Sparks booster pack, 820650859281). So the Shopify shops, most of the shops
+read, had given the site no barcode. Now, for up to six minutes an hour, the
+listings of Shopify shops with no shop barcode held are read one product at a
+time: at most one request a second to a shop and two a second in all, the
+shops taking turns, products with no barcode first, up to 600 a run. What a
+page gives is the listing's shop barcode (the variant its address names, or
+the page's only one; nothing when several variants differ and none is
+named), and the hourly tidy then gives the product the barcode its shops
+agree on, as above. A page with none is asked again after 60 days. It keeps
+to Crawler settings as the delivery check does (the reader counts it as a
+job; nothing while Pause all is on; it waits while new jobs are held), leaves
+out a shop paused, off or waiting after errors, and leaves a shop that fails
+three requests in a row for the rest of the run, its listings asked again the
+next hour. A whole read keeps a shop barcode it does not carry
+(`apply_offers`), and writes the field only when it changed, so a read that
+began before the barcode was saved never writes the blank back.
+`check_shop` looks at five products' own data for barcodes when the list has
+none, where it said "No barcodes" of every Shopify shop. On the Barcodes page
+such products are **Being read from the shops** until their pages are read.
+
 **Add a barcode** (Admin, under Catalogue; `/admin/barcode/`,
 `web/barcode_admin.py`) is for the product no shop gives a barcode for: type
 the number under the bars, search for the product and tap This one. Signed
@@ -3324,6 +3352,8 @@ ever comes from a shop that gives it or from the owner, so the page says how
 many products shown have one and, for the rest, why not
 (`barcodes.gap`, three queries), each a count to tap:
 
+- **Being read from the shops**: a Shopify shop sells it and that page
+  has not yet been read for its barcode (above).
 - **Waiting for the next hourly tidy**: their shops all give one barcode
   that no other product has; exactly what `barcodes.learn` takes that hour.
 - **Another product has the same barcode**: usually one product on two

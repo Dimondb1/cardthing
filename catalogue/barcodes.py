@@ -23,8 +23,9 @@ eBay's and Amazon's listings carry our own barcode back, so they teach nothing. 
 Not every product has one, and gap() says why each without one has none. The owner, 8 Dec 2026: "Do we have a barcode
 for everything now? If not why not. And please explain how we will. Do. It." A barcode only ever comes from a shop
 that gives it or from the owner, so a product is without one because its shops' barcode is waiting for the next tidy
-(WAITING), another product has the same one (HELD), its shops give different ones (DISAGREE), its shops give none
-(NONE_GIVEN), its only prices are eBay's or Amazon's (MARKETS) or it has no price at all (NO_PRICE). Admin's Barcodes
+(WAITING), another product has the same one (HELD), its shops give different ones (DISAGREE), a Shopify shop of its
+has not had its product data read for one yet (UNREAD, catalogue/shop_barcodes.py), its shops give none (NONE_GIVEN),
+its only prices are eBay's or Amazon's (MARKETS) or it has no price at all (NO_PRICE). Admin's Barcodes
 page (web/barcode_admin.py) counts each and lists them, most looked at first, with a box to add each.
 """
 
@@ -32,8 +33,9 @@ from collections import defaultdict
 
 BATCH = 200
 # Why a product shown on the site has no barcode, in the order the Barcodes page gives them.
-WAITING, HELD, DISAGREE, NONE_GIVEN, MARKETS, NO_PRICE = "waiting", "held", "disagree", "none", "markets", "unpriced"
-REASONS = (WAITING, HELD, DISAGREE, NONE_GIVEN, MARKETS, NO_PRICE)
+WAITING, HELD, DISAGREE, UNREAD, NONE_GIVEN, MARKETS, NO_PRICE = (
+    "waiting", "held", "disagree", "unread", "none", "markets", "unpriced")
+REASONS = (WAITING, HELD, DISAGREE, UNREAD, NONE_GIVEN, MARKETS, NO_PRICE)
 
 
 def shop_barcodes():
@@ -123,10 +125,17 @@ def gap():
     given = shop_barcodes()
     one = {pk: next(iter(found.items())) for pk, found in given.items() if len(found) == 1}
     holders = holders_of(((pk, ean) for pk, ean, _slug, _name, _game in products if ean), one)
-    sold = defaultdict(set)     # product pk: the kinds of seller with a price shown
-    for pk, source in (Listing.objects.filter(is_active=True, product__is_active=True, product__ean="")
-                       .values_list("product_id", "retailer__source_type").distinct()):
+    # Product pk: the kinds of seller with a price shown, and "unread" for a Shopify page the barcode read
+    # (catalogue/shop_barcodes.py due) has still to ask.
+    sold = defaultdict(set)
+    rows = (Listing.objects.filter(is_active=True, product__is_active=True, product__ean="")
+            .values_list("product_id", "retailer__source_type", "barcode_read_at", "url", "retailer__is_active",
+                         "retailer__reading_paused"))
+    for pk, source, read_at, url, shop_on, paused in rows:
         sold[pk].add("market" if source in (Retailer.Source.AMAZON, Retailer.Source.EBAY) else "shop")
+        if (source == Retailer.Source.SHOPIFY and read_at is None and "/products/" in url and shop_on
+                and not paused):
+            sold[pk].add("unread")
     missing = []
     for pk, ean, slug, name, game in products:
         if ean:
@@ -139,7 +148,8 @@ def gap():
         elif found:
             why = DISAGREE
         else:
-            why = NONE_GIVEN if "shop" in sold[pk] else MARKETS if sold[pk] else NO_PRICE
+            why = (UNREAD if "unread" in sold[pk] else NONE_GIVEN if "shop" in sold[pk]
+                   else MARKETS if sold[pk] else NO_PRICE)
         missing.append({"pk": pk, "slug": slug, "name": name, "game": game, "why": why,
                         "given": sorted(found.values()), "others": others})
     return {"shown": len(products), "have": len(products) - len(missing), "missing": missing}

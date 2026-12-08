@@ -322,6 +322,8 @@ systemctl reload caddy
 # at most once a day, when it has stopped or never starts), and backup_db keeps five nightly copies.
 # indexnow runs hourly at 25 past on its own lock: it sends the product pages that changed to Bing and the other
 # IndexNow search engines (catalogue/indexnow.py).
+# read_barcodes runs hourly at 35 past on its own lock: for a few minutes it reads Shopify shops' barcodes from each
+# product's own data, one request a second to a shop at most (catalogue/shop_barcodes.py).
 # tidy_referrals runs hourly at 55 past on its own lock: it retries refer a friend address emails and deletes
 # details the offer no longer needs (see the Terms page).
 # warm_pages --due runs at 1 past the fives on its own lock: it builds the cached page lists again when an
@@ -369,6 +371,7 @@ RIPRAPTOR_NICE=10
 45 4 5 * * cd $DIR && set -a && . ./.env && set +a && timeout -k 60 1800 .venv/bin/python manage.py fetch_geoip >> /var/log/ripraptor-import.log 2>&1
 55 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-refer.lock .venv/bin/python manage.py tidy_referrals >> /var/log/ripraptor-import.log 2>&1
 25 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 300 flock -n /tmp/ripraptor-indexnow.lock .venv/bin/python manage.py indexnow >> /var/log/ripraptor-import.log 2>&1
+35 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-barcodes.lock .venv/bin/python manage.py read_barcodes >> /var/log/ripraptor-import.log 2>&1
 1-59/5 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 240 flock -n /tmp/ripraptor-warm.lock .venv/bin/python manage.py warm_pages --due >> /var/log/ripraptor-import.log 2>&1
 14 7 * * 1 cd $DIR && set -a && . ./.env && set +a && timeout -k 30 900 .venv/bin/python manage.py publish_weekly_wrap >> /var/log/ripraptor-import.log 2>&1" | crontab -u ripraptor -
 touch /var/log/ripraptor-import.log && chown ripraptor /var/log/ripraptor-import.log

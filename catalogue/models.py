@@ -1069,6 +1069,11 @@ class Listing(models.Model):
         help_text="The barcode the shop gives, blank when it gives none. Empty (None) until a read records it, "
         "and never recorded for eBay or Amazon, whose barcode is our own.",
     )
+    barcode_read_at = models.DateTimeField(
+        "barcode read from the shop's product data", null=True, blank=True,
+        help_text="When the shop's own data for this page was last read for its barcode (catalogue/shop_barcodes.py): "
+        "Shopify's product list carries none, each product's own data does.",
+    )
     # The shop's own stock code (SKU) for it, as the shop writes it, and the same without spaces or punctuation in
     # lower case, which a search is matched to (catalogue/codes.py). The owner, 7 Dec 2026: "You should be able to
     # search by barcode and sku". Kept from the last read that gave one; never recorded for eBay or Amazon.

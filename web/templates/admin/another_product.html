@@ -1,0 +1,55 @@
+{% extends "admin/base_site.html" %}
+{# It is another product (web/another_product.py): one shop's price, moved to several of its product sold as one, or to a product found by search. #}
+{% block title %}It is another product | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .another { display: grid; gap: 20px; max-width: 44rem; }
+  .another h2 { margin: 0 0 6px; }
+  .another p { margin: 0 0 8px; }
+  .another .note { color: var(--body-quiet-color); }
+  .another form.fields { display: grid; gap: 10px; max-width: 32rem; }
+  .another label { display: grid; gap: 4px; }
+  .another input[type="text"], .another input[type="search"], .another input[type="number"], .another select { min-height: 40px; width: 100%; box-sizing: border-box; font: inherit; }
+  .another input[type="submit"], .another button { min-height: 40px; justify-self: start; }
+  .another .found { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+  .another .found li { list-style-type: none; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 10px 12px; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .another .found form { margin: 0; }
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'checks' %}">Things to check</a> &rsaquo; It is another product</div>{% endblock %}
+{% block content %}
+<div class="another">
+  <section>
+    <p><a href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">£{{ listing.shown_price }} at {{ listing.retailer.name }}</a> is on <a href="{{ product.get_absolute_url }}" target="_blank" rel="noopener">{{ product.name }}</a>.</p>
+    {% if listing.title %}<p class="note">The shop calls it: {{ listing.title }}</p>{% endif %}
+    {% if page_says %}<p class="note">Its page says: {{ page_says }}.</p>{% endif %}
+  </section>
+  <section id="several">
+    <h2>Several sold as one</h2>
+    <p class="note">A display or case of several of {{ product.name }}. The price moves to that product, the site's own if it has one, or a new one with the name below. Leave the name empty to have it written for you.</p>
+    {% if pack %}<p class="note">For a booster pack, several is its set's booster box: the price moves to it when the set has exactly one. Otherwise search for the box below.</p>{% endif %}
+    <form method="post" class="fields">{% csrf_token %}<input type="hidden" name="action" value="several"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}">
+      <label>How many are sold as one <input type="number" name="count" value="{{ count }}" min="2" max="60" inputmode="numeric" required></label>
+      <label>Sold as a <select name="container">{% for one in containers %}<option value="{{ one }}"{% if one == container %} selected{% endif %}>{{ one }}</option>{% endfor %}</select></label>
+      <label>Name for a new product <input type="text" name="name" value="{{ several_name }}" maxlength="200" autocomplete="off" spellcheck="false"></label>
+      <input type="submit" value="Move the price there">
+    </form>
+  </section>
+  <section id="search">
+    <h2>Another product on the site</h2>
+    <form method="get" class="fields"><input type="hidden" name="listing" value="{{ listing.pk }}">
+      <label>Search for the product it is <input type="search" name="q" value="{{ words }}" autocomplete="off"></label>
+      <button type="submit" class="button">Find it</button>
+    </form>
+    {% if words %}{% if found %}
+    <ul class="found">
+      {% for other in found %}
+      <li><span><a href="{{ other.get_absolute_url }}" target="_blank" rel="noopener">{{ other.name }}</a> <span class="note">{{ other.game.name }}</span></span>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="product"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="hidden" name="target" value="{{ other.pk }}"><input type="submit" value="Move here"></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p>No product matches those words. Try fewer.</p>{% endif %}{% endif %}
+  </section>
+  <p class="note">Each move is listed under Sorted for you on Things to check, with Undo. A moved price stays on its new product at every read, whatever its title says.</p>
+</div>
+{% endblock %}

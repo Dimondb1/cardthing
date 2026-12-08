@@ -2193,6 +2193,11 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         else:
             ignored.add(url)
 
+    # Pages a standing move placed on a product (catalogue/moves.py): each comes to that product before its barcode
+    # or name is looked at, and is not refused for what its title says or leaves out.
+    from . import moves
+
+    placed = moves.placed_links(retailer)
     identities = Identities()
 
     def wrong_product(product_pk, offer, marketplace):
@@ -2377,6 +2382,10 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
                     unmatched.append(f"{offer.title} [{why}] {offer.url}")
                     continue
             product_pk = offer.product_pk
+            was_placed = False
+            if product_pk is None and placed:
+                product_pk = placed.get(link_key(offer.url))
+                was_placed = product_pk is not None
             if product_pk is None:
                 product_pk = products_by_ean.get(ean_key(offer.ean)) if offer.ean else None
                 # A barcode whose product is sold as another unit than this page (the set of four's barcode on
@@ -2436,8 +2445,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
                 unmatched.append(f"{offer.title} [link is not a web address]")
                 continue
             # A product named from this very title (create_from_offer) is the title's own product.
-            why = "" if sealed is not None and identities.name(product_pk) == sealed.name else wrong_product(
-                product_pk, offer, marketplace)
+            why = "" if was_placed or (sealed is not None and identities.name(product_pk) == sealed.name) \
+                else wrong_product(product_pk, offer, marketplace)
             if why:
                 # However the page came to this product (its link, the owner's Yes, its name, eBay's search,
                 # the stockist finder), a title that plainly names another product never prices it.

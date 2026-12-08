@@ -5520,7 +5520,10 @@ def checks_page(request):
     state = claude["state"]
     claude_counts = judge.attach_answers(doubtful, wrong, found, duplicates, may_act=bool(state and state.may_act))
     excluded = checks.excluded_prices()
-    for listing in [*doubtful, *excluded]:
+    # When two shops disagree, the other shop's price is shown under the row with buttons of its own: the dearer of
+    # the two may be the wrong one (a display of six under the single's title), and it had none.
+    checks.attach_partners(doubtful)
+    for listing in [*doubtful, *excluded, *(other for row in doubtful for other in row.partners)]:
         # Its Another language form, with the language Claude or the shop's title names chosen.
         language_move.prepare(listing, getattr(listing, "claude", None))
     release_rows = checks.release_candidates(now)

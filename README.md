@@ -1567,13 +1567,15 @@ half the single price per item, is ignored as a mistake. A read that
 cannot see the shop's collections leaves the deal as it was. Nothing to
 set up: the deal shows read-only on the listing in Django Admin.
 
-Four cleanup commands keep the catalogue honest after the rules improve
+Five cleanup commands keep the catalogue honest after the rules improve
 (`tidy_all` runs them in order; `start.bat` and `update_prices` run it
 after their import, and the server's cron runs it at five past every hour,
 when it also forgets removed product addresses older than a year):
 `tidy_catalogue` (products that no longer pass; their addresses answer 410
 Gone, and a name tidied onto another product's merges with a redirect),
-`learn_barcodes` (a product with no barcode takes the one its shops agree on),
+`sort_multiples` (a display or case of several under the single item's title
+moves to its own product), `learn_barcodes` (a product with no barcode takes
+the one its shops agree on),
 `merge_duplicates` (one product under two names) and `tidy_listings` (a shop item linked to the
 wrong product: a shop's category page, a kept shop title that plainly names another product by the
 rule every read uses (see "Wrong links" below), one shop link on several of our products where the
@@ -1678,20 +1680,109 @@ new product. The price moves to this product in that language:
   between languages. It is on the site at once and in Django Admin's
   history as the owner's.
 
-The move is every move's (`owner_edits.move_listing`): the shop's linked
-row follows, both products are judged again and the days the price set as
-the cheapest go with it. On its new product the price counts, as This price
-is right counts one. An eBay or Amazon item on one product is never taken
-for another, so the product it left is searched afresh (an Amazon item
-takes its id with it). Each move is listed under **Sorted for you** with
-**Undo** (`CheckAnswer.Kind.MOVE`): the price goes back, judged afresh, and
-a product made for it that holds no other price comes off the site.
+On its new product the price counts, as This price is right counts one. The
+move itself, and what keeps the price there, are every move's: see "A moved
+price stays put" below.
+
+**How a shop's item is sorted, and where a display of six got through**
+(the owner, 8 Dec 2026, of Kirton Games' display of six Weiss Schwarz trial
+decks at £97.15 on the single deck's page beside Zatu's single at £13.28:
+"Pack of 6 vs a single how are stopping this happening. Please study the
+full code responsible for this and map out the process"). The process:
+
+1. A read cleans the shop's title and refuses what is no sealed product
+   (`importers.apply_offers`, `classify`).
+2. It picks the product: a page a move placed, then the barcode, then a
+   link already held, then the name, every word of ours in the title
+   (`Catalogue.best_match`), else a new product.
+3. It refuses a title that plainly says another product: another set code,
+   language, condition or unit (`matching.contradiction`).
+4. Each price is judged against the other shops (`sanity.judge_product`).
+5. Every hour the tidy judges kept titles again, sorts displays of several,
+   learns barcodes and merges duplicates (`tidy_all`).
+6. Things to check lists what is left, for the owner and for Claude.
+
+Kirton's title was the single deck's, word for word (100 of 100, no word
+for a display or a count); "6 decks per display" was only in its
+description, which was read for "single card", "pre-order" and "members
+only", never for how many are sold; with two shops the price check marks
+both doubtful and cannot say which is wrong; Things to check listed only
+the cheaper of the two, the right one; Claude was asked about that one
+alone; and there was no display's page to move the other to. Four fixes,
+all chosen by the owner:
+
+**1. The count rule** (`catalogue/multiples.py`, `sort_multiples`, an hourly
+step of `tidy_all` after `tidy_listings`). A shop's price is a display or
+case of several, not the item, when both of these hold: its title or
+description names N of this kind of product to a display, case or box ("6
+decks per display", "case of 10 boxes", "each display contains 8 decks";
+never what the product itself holds, so "36 packs per display" on a booster
+box's page counts for nothing), with N from 3 to 60; and its price is about
+N times the cheapest other shop's (from half of N times, and at least
+twice, to twice N times). Neither alone is enough: makers print "6 decks
+per display" on the single deck's own page, and a dear price may only be a
+dear shop. The price then moves to the several's own product: the site's
+own when it has one, else one made for it, named "<name> Display (6 Decks)"
+or "<name> Case of 6 Boxes" (names the hourly retype and tidy leave alone;
+a bare "case" reads as an accessory and would be taken down), with the same
+game, kind and set and no barcode, picture or pack count copied. For a
+booster pack, several is a booster box: the price moves to the set's one
+box when there is exactly one, and nothing is made. Only shops' pages are
+read this way, never eBay's or Amazon's. A price the owner counted, or
+anyone answered, or that was moved before (an Undo is the owner's No), is
+left alone. `python manage.py sort_multiples --dry-run` lists what it
+would move. Not covered: a product where most shops sell the display and
+one the single, where the single is the odd one out.
+
+**2. Both prices are shown** when two shops disagree (`checks.
+attach_partners`): under the row, the other shop's price, how many times
+the row's price it is, what the count rule reads of it, and buttons of its
+own. It was on no list, being the dearer, so no button reached it.
+
+**3. It is another product** (`/admin/move/?listing=`,
+`web/another_product.py`), linked beside It is another language on every
+price there: **Several sold as one** (how many, a display or a case, and a
+name, ready filled when the shop's page names a count) finds or makes that
+product; **Another product on the site** searches and moves the price to
+the one chosen.
+
+**4. Claude** (`catalogue/judge.py`): it is asked about the other shop's
+price of a two-shop disagreement when that shop's page names a number to a
+display or case (without one it has no more to go on than for the cheaper
+price, and every such row would be asked about twice); its evidence holds
+`several_named_on_page` and `price_times_cheapest_other_shop` (neither is
+part of a row's fingerprint, and the prompt's version is unchanged, so no
+earlier answer is asked for again); rule 16 of the prompt says the words
+alone prove nothing; and a "different" naming quantity, on a page that
+names one count at a price at least twice the cheapest other shop's, moves
+the price to that product, where it was hidden before. Without a count on
+the page it is hidden, as before.
+
+**A moved price stays put** (`catalogue/moves.py`). The title rules judge a
+page by its title, every read and every hour, and would send a moved price
+straight back: a Japanese box whose eBay title does not say Japanese reads
+as the English one (the hourly tidy deleted such a price as "another
+language" within the hour of the first version of It is another language,
+and eBay's next search would have put the same item back on the English
+box), and a display whose title is the single's reads as the single. So
+every move (the owner's two buttons, the count rule's, Claude's) is kept as
+an answer (`CheckAnswer.Kind.MOVE`, under **Sorted for you** with **Undo**)
+and, while it stands: the hourly tidy does not judge the price by its title
+or address; a shop's read brings the page to that product before its
+barcode or name is looked at and does not refuse it for what its title
+leaves out; eBay's search keeps the item on the product it was put on and
+never gives it back to the one it left; an Amazon item takes its id with
+it; and the two products are kept apart, so the duplicate finder never
+pairs or merges them. Undo puts the price back, judged afresh, lifts all of
+that, and takes a product made for the move off the site when it holds no
+other price.
 
 All of this can be done from a phone, without the server console: admin
 has a **Things to check** page (`/admin/checks/`) that lists doubtful prices
 with "This price is right" (it then counts while it moves less than 10% for
-30 days), "Hide this one" and "It is another language" (below), the prices
-excluded automatically with "Show it anyway", the wrong matches with a Hide button under each price, the possible duplicates
+30 days), "Hide this one", "It is another language" and "It is another
+product" (both below), the other shop's price too where two shops disagree,
+the prices excluded automatically with "Show it anyway", the wrong matches with a Hide button under each price, the possible duplicates
 (see "Possible duplicates" below) with a Merge these button for each group
 (only the group exactly as shown is merged, the undoable kind, each pair
 listed under Sorted for you with Undo) and "Not the same" beside each

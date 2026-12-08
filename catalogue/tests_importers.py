@@ -1541,7 +1541,8 @@ class WriteSkippingTests(TestCase):
             # good price), one look for verdicts to heal and one stamp for the other two, and the
             # out-of-stock sweep. Rewriting all three would cost about thirty.
             # 20: the read also loads our products' names, languages and barcodes once, to judge titles.
-            with self.assertNumQueries(20):
+            # 21: and the pages a standing move placed on a product (catalogue/moves.py), once a read.
+            with self.assertNumQueries(21):
                 found, updated, unmatched = apply_offers(self.retailer, offers, checked_at=checked_at)
         self.assertEqual((found, updated, unmatched), (3, 3, []))
         self.assertEqual(cleared.call_count, 1)

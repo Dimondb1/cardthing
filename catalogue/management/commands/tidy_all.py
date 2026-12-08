@@ -201,7 +201,8 @@ class Command(BaseCommand):
 
     def tidy_products(self, dry_run):
         # learn_barcodes before the merge: two pages of one product that now share a barcode are paired the same hour.
-        for name in ("tidy_listings", "learn_barcodes", "merge_duplicates", "tidy_catalogue"):
+        # sort_multiples after tidy_listings: a display of several under the single's title moves to its own product.
+        for name in ("tidy_listings", "sort_multiples", "learn_barcodes", "merge_duplicates", "tidy_catalogue"):
             self.section(name)
             call_command(name, dry_run=dry_run, stdout=self.stdout)
         from django.db import transaction

@@ -93,8 +93,11 @@ class LanguageMoveTests(TestCase):
         self.assertIn(f"Moved: £87.28 at eBay is on {BOX} (Japanese), a new product.", said)
         self.assertIn(f"{BOX} no longer counts it.", said)
         answer = CheckAnswer.objects.get(kind=CheckAnswer.Kind.MOVE)
-        self.assertEqual((answer.by_owner, answer.product, answer.other, answer.listing, answer.undo_note),
-                         (True, self.box, made, self.cheap, {"made": True, "asin": ""}))
+        self.assertEqual((answer.by_owner, answer.product, answer.other, answer.listing),
+                         (True, self.box, made, self.cheap))
+        self.assertEqual((answer.undo_note["made"], answer.undo_note["ebay_item"]), (True, "v1|226512345678|0"))
+        # The two are never paired as duplicates.
+        self.assertIn(frozenset((self.box.pk, made.pk)), checks.kept_apart())
         self.assertIn(answer, checks.undoable())
         # It has left the doubtful prices: the owner said what it is, so it counts on its own product.
         self.assertNotIn(self.cheap.pk, [row.pk for row in checks.doubtful_prices()])
@@ -198,6 +201,42 @@ class LanguageMoveTests(TestCase):
         made.refresh_from_db()
         self.assertEqual((self.box.amazon_asin, made.amazon_asin), ("", "B0DOMJP001"))
         self.assertIsNotNone(self.box.amazon_checked_at)
+
+    def test_the_hourly_tidy_does_not_take_the_moved_ebay_price_off_for_its_title(self):
+        """Its title reads as the English box, which is why it was on the English product: on the Japanese one the
+        eBay rule calls that another language and removes it. A moved price is not judged by its title."""
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from . import ebay
+
+        self.tap()
+        self.cheap.refresh_from_db()
+        self.assertTrue(ebay.junk(self.cheap.product, self.cheap.title))   # what the title rule alone would say
+        call_command("tidy_listings", stdout=StringIO())
+        self.assertTrue(Listing.objects.filter(pk=self.cheap.pk).exists())
+        # Undone, the price is back on the English box, where its title fits.
+        self.client.post(self.url, {"action": "undo", "answer": CheckAnswer.objects.get(kind=CheckAnswer.Kind.MOVE).pk})
+        call_command("tidy_listings", stdout=StringIO())
+        self.assertTrue(Listing.objects.filter(pk=self.cheap.pk, product=self.box).exists())
+
+    def test_ebays_search_never_gives_the_item_back_to_the_product_it_left(self):
+        from . import ebay
+        from .tests_ebay import KEYS, FakeApi, item
+
+        self.tap()
+        made = Product.objects.get(name=f"{BOX} (Japanese)")
+        Product.objects.filter(pk=self.box.pk).update(ean="")
+        same = item(BOX, price="87.28", item_id="v1|226512345678|0")
+        another = item(f"{BOX} Factory Sealed", price="165.00", item_id="v1|226599999999|0")
+        with self.settings(**KEYS):
+            offers = ebay.ebay_offers(self.ebay, limit=10, request=FakeApi([same, another]), pause=0)
+        by_product = {offer.product_pk: offer for offer in offers}
+        # The English box takes the other item, never the one moved off it; the Japanese box keeps the one put on it.
+        self.assertIn("226599999999", by_product[self.box.pk].url)
+        self.assertIn("226512345678", by_product[made.pk].url)
+        self.assertEqual(by_product[made.pk].availability, Listing.Availability.IN_STOCK)
 
     def test_only_staff_who_are_not_editors(self):
         self.client.logout()

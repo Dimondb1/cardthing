@@ -17,23 +17,19 @@ right: the English page loses the price, and the Japanese page has it.
   Pokémon, whose sets in Japanese, Korean and Chinese are other sets with other cards. No barcode, picture, pack count
   or release date is copied: each differs between languages. Shown on the site at once, since the owner made it, and
   recorded in Django Admin's history as his.
-* The move is owner_edits.move_listing's, which every move uses: the shop's linked row and page follow, both products
-  are judged again and the days the price set as the cheapest go with it. On the product it moves to the price is
-  counted, as This price is right counts one (sanity.trust): the owner has said what it is. An eBay item on one product is never taken
-  for another (ebay.iter_ebay_offers), so the English product's next eBay search looks for another item; an Amazon
-  item takes its id with it (Product.amazon_asin).
-* Kept as an answer under Sorted for you (CheckAnswer.Kind.MOVE), with Undo: the price goes back, and a product made
-  for it that holds no other price comes off the site again.
+* The move, what keeps the price there against the title rules, and Undo are every move's (catalogue/moves.py): on
+  the product it moves to the price is counted, as This price is right counts one, since the owner has said what it
+  is.
+
 """
 
 import re
 
 from django.db import transaction
-from django.utils import timezone
 
-from . import judge, languages, owner_edits, sanity
+from . import languages, moves, owner_edits
 from .matching import match_key
-from .models import CheckAnswer, Listing, Product, Retailer
+from .models import Product
 from .search import normalise
 
 ENGLISH = "en"   # the form's code for English: a product's own language code for it is ""
@@ -47,8 +43,7 @@ LANGUAGE_IN_NAME = re.compile(rf"[\s,|/-]*[(\[]?\s*(?:{_WORDS})(?:\s+(?:language
                               re.I)
 
 
-class Refused(Exception):
-    """A rule says no. The message is the sentence the owner reads."""
+Refused = moves.Refused   # a rule says no: the message is the sentence the owner reads
 
 
 def code_of(form_code):
@@ -185,18 +180,12 @@ def make(product, language, name, user_id=None):
     return made
 
 
-def amazon_id(listing):
-    from .amazon import asin_of
-
-    return asin_of(listing.url) if listing.retailer.source_type == Retailer.Source.AMAZON else ""
-
-
 def move(listing, form_value, name="", user_id=None):
     """Move ``listing`` to its product in the language ``form_value`` (a form code), found or made. Returns (the
     answer kept, the product it is on now, whether it was made). Raises Refused."""
     if form_value not in OFFERED:
         raise Refused("Choose the language the shop's product is in.")
-    product = listing.product   # the product it leaves: move_listing points the listing at the other
+    product = listing.product   # the product it leaves: the move points the listing at the other
     language = code_of(form_value)
     if language == product.language:
         raise Refused(f"{product.name} is {languages.name(language)} already. Choose the language the shop's product "
@@ -207,51 +196,7 @@ def move(listing, form_value, name="", user_id=None):
         made = target is None
         if made:
             target = make(product, language, wanted, user_id)
-        try:
-            owner_edits.move_listing(listing, target)
-        except owner_edits.Refused as refused:
-            raise Refused(str(refused)) from refused
         # The owner has said what it is: on its own language's product its price counts, as This price is right
         # makes it (a lone eBay price is otherwise doubtful for want of a shop to compare it with).
-        sanity.trust(listing)
-        asin = amazon_id(listing)
-        if asin:
-            # Amazon's item is the other language's now: the product it left is searched again.
-            Product.objects.filter(pk=product.pk, amazon_asin=asin).update(amazon_asin="", amazon_checked_at=timezone.now())
-            Product.objects.filter(pk=target.pk, amazon_asin="").update(amazon_asin=asin)
-        answer = CheckAnswer.objects.create(
-            kind=CheckAnswer.Kind.MOVE, by_owner=True, listing=listing, product=product, other=target,
-            price=listing.price, title=(listing.title or "")[:300],
-            what=f"Moved {listing.retailer.name}'s price for {product.name} to {target.name}"[:300],
-            why=f"Another language: {languages.name(language)}"[:300],
-            undo_note={"made": made, "asin": asin},
-        )
-    # Claude is not asked about this price on that product again: the owner said it is another product.
-    judge.note_owner(f"offer:{listing.pk}", "different")
+        answer = moves.move(listing, target, why=f"Another language: {languages.name(language)}", made=made, trust=True)
     return answer, target, made
-
-
-def undo(answer):
-    """Put the price back on the product it left; a product made for it that holds no other price comes off the
-    site. Returns the message, or "" when it can no longer be undone."""
-    listing, home, there = answer.listing, answer.product, answer.other
-    if listing is None or home is None or there is None or not home.is_active:
-        return ""
-    listing = Listing.objects.select_related("retailer", "product").filter(pk=listing.pk).first()
-    if listing is None or listing.product_id != there.pk:
-        return ""
-    # Judged afresh where it goes back, as it was before the move.
-    Listing.objects.filter(pk=listing.pk).update(trusted_price=None, trusted_at=None)
-    try:
-        owner_edits.move_listing(listing, home)
-    except owner_edits.Refused:
-        return ""
-    note = answer.undo_note or {}
-    if note.get("asin"):
-        Product.objects.filter(pk=there.pk, amazon_asin=note["asin"]).update(amazon_asin="")
-        Product.objects.filter(pk=home.pk, amazon_asin="").update(amazon_asin=note["asin"])
-    off = ""
-    if note.get("made") and not Listing.objects.filter(product=there).exists():
-        Product.objects.filter(pk=there.pk).update(is_active=False, updated_at=timezone.now())
-        off = f" {there.name}, made for it, is off the site again."
-    return f"Undone: {listing.retailer.name}'s price is back on {home.name}.{off}"

@@ -759,6 +759,11 @@ def iter_ebay_offers(retailer, limit=None, request=None, pause=None, run=None, c
             if item_id:
                 taken.setdefault(item_id, pk)
         gone = list(known)
+        # Prices the owner or a rule moved to the product they really are (catalogue/moves.py): the product an item
+        # left never takes it again, however its title reads, and the product it was put on keeps it.
+        from . import moves
+
+        moved_away, moved_here = moves.ebay_items()
 
         def out_of_time():
             return clock() - began >= RUN_SECONDS
@@ -823,7 +828,12 @@ def iter_ebay_offers(retailer, limit=None, request=None, pause=None, run=None, c
             best = None
             for item in answer.get("itemSummaries", []) or []:
                 offer, reason = verdict(product, item, Offer, catalogue, specifics_for(product.game.slug), shops)
-                if reason is None and taken.get(item_id_of(offer.url) or None, product.pk) != product.pk:
+                item_id = item_id_of(offer.url) if offer is not None else None
+                if item_id and (product.pk, item_id) in moved_away:
+                    continue   # moved off this product for good
+                if reason is not None and item_id and (product.pk, item_id) in moved_here:
+                    reason = None   # placed here: its title is no test of it
+                if reason is None and taken.get(item_id or None, product.pk) != product.pk:
                     continue   # another product's listing already
                 if reason is None and (best is None or offer.price + offer.delivery < best.price + best.delivery):
                     best = offer

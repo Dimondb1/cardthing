@@ -451,7 +451,8 @@ class PageTests(TestCase):
             call_command("tidy_all", stdout=out)
         kept = tidy_all.last_run()
         names = [name for name, _seconds in kept["steps"]]
-        self.assertEqual(names[:4], ["tidy_listings", "learn_barcodes", "merge_duplicates", "tidy_catalogue"])
+        self.assertEqual(names[:5], ["tidy_listings", "sort_multiples", "learn_barcodes", "merge_duplicates",
+                                     "tidy_catalogue"])
         self.assertEqual(names[-1], "page lists")
         self.assertGreaterEqual(kept["cpu"], sum(seconds for _name, seconds in kept["steps"]) - 0.5)
         self.assertRegex(out.getvalue(), r"Tidy took \d+ s, \d+ s of processor time")

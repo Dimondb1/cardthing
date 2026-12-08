@@ -1,4 +1,5 @@
-{# Another language (catalogue/language_move.py): the shop's product is this one in another language, so its price moves to that language's own product, the site's own or one made for it. Takes listing, prepared by language_move.prepare. #}
+{# The two ways a price moves to the product it really is. Another language (catalogue/language_move.py): the shop's product is this one in another language, so its price moves to that language's own product, the site's own or one made for it. Takes listing, prepared by language_move.prepare. #}
+<div class="moves">
 <details class="lang-move">
   <summary>It is another language</summary>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="language"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}">
@@ -8,3 +9,6 @@
     <input type="submit" value="Move the price there">
   </form>
 </details>
+{# A display or case of several, or a product picked by search (web/another_product.py). #}
+<a class="another-link" href="{% url 'move_price' %}?listing={{ listing.pk }}">It is another product</a>
+</div>

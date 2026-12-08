@@ -28,7 +28,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from catalogue import languages, sanity
+from catalogue import languages, moves, sanity
 from catalogue.classify import NOT_SEALED, box_contents, find_game
 from catalogue.ebay import too_cheap_listings, wrong_listings
 from catalogue.importers import (
@@ -273,7 +273,12 @@ class Command(BaseCommand):
             # Every listing as a row of the values it is judged on, not as a whole listing: only those not yet
             # found fine on these values (Judged) are read whole and judged.
             judged = Judged()
-            rows = list(Listing.objects.values_list("pk", "retailer_id", *Judged.FIELDS).iterator())
+            # A price moved to the product it really is, by the owner or a rule that read more than its title
+            # (catalogue/moves.py), is not judged by its title or address while the move stands: the title is the
+            # reason it was on the wrong product.
+            placed = set(moves.placed())
+            rows = [row for row in Listing.objects.values_list("pk", "retailer_id", *Judged.FIELDS).iterator()
+                    if row[0] not in placed]
             marks = {row[0]: Judged.fingerprint(row[2:]) for row in rows}
             to_judge = [row[0] for row in rows if not judged.known(row[0], marks[row[0]])]
             whole = {}
@@ -331,12 +336,12 @@ class Command(BaseCommand):
             # every shop's price is hidden until eBay is searched again. Either way its price was never the
             # product's, so the days it set as the product's lowest go from the record (the Price check never
             # calls a real price dear against it) and today is worked out again from what still counts.
-            wrong = wrong_listings()
+            wrong = [listing for listing in wrong_listings() if listing.pk not in placed]
             for listing in wrong:
                 self.stdout.write(f"{'would remove' if dry_run else 'removed'}: {listing.product.name} <- eBay "
                                   f"{listing.title}")
             removed += len(wrong)
-            cheap = [listing for listing in too_cheap_listings() if listing not in wrong]
+            cheap = [listing for listing in too_cheap_listings() if listing not in wrong and listing.pk not in placed]
             for listing in cheap:
                 self.stdout.write(f"{'would hide' if dry_run else 'hidden'}: {listing.product.name} <- eBay £{listing.delivered_price}")
             if not dry_run:

@@ -14,6 +14,7 @@ evidence settles before the owner sees them.
 
 from copy import copy
 from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.db.models import Case, Count, Exists, IntegerField, OuterRef, Q, Subquery, Value, When
@@ -108,6 +109,48 @@ def doubtful_prices(now=None, limit=SANITY_ROWS):
         .select_related("product__game", "product__product_set", "retailer")
         .order_by("-clicks", "sanity_at", "pk")[:limit]
     )
+
+
+def attach_partners(rows):
+    """Set ``partners`` on each doubtful price of ``rows``: for one two shops disagree over, the other shop's price
+    (doubtful too, and never listed on its own, since it is not the cheapest), with ``times``, how many times the
+    row's price it is; and ``several`` on the row and each partner, what the count rule reads of it
+    (multiples.reading: "A display of 6: ..."), or "". Two queries, whatever the number of rows.
+
+    The owner, 8 Dec 2026, of a single deck at £13.28 listed as doubtful beside a display of six at £97.15 that had
+    no row and no button: "Pack of 6 vs a single how are stopping this happening"."""
+    from . import multiples
+
+    for row in rows:
+        row.partners, row.several, row.names_several = [], "", False
+    wanted = {row.product_id for row in rows}
+    if not wanted:
+        return rows
+    others = {}
+    for other in (Listing.objects.buyable().filter(product_id__in=wanted)
+                  .select_related("product__game", "product__product_set", "retailer").order_by("delivered_price", "pk")):
+        others.setdefault(other.product_id, []).append(other)
+    shown = {row.pk for row in rows}
+    for row in rows:
+        if row.sanity_reason.startswith("the two shops disagree"):
+            row.partners = [other for other in others.get(row.product_id, ())
+                            if other.pk != row.pk and other.pk not in shown and other.sanity == Listing.Sanity.DOUBTFUL]
+    every = [*rows, *(other for row in rows for other in row.partners)]
+    texts = dict(Listing.objects.filter(pk__in=[one.pk for one in every]).values_list("pk", "description"))
+    for one in every:
+        text = texts.get(one.pk) or ""
+        found = multiples.reading(one, others.get(one.product_id, ()), text=text)
+        one.several = found.why if found is not None else ""
+        # Whether its page names a number to a display or case at all, whatever its price: a reason to ask Claude
+        # about it (judge.open_rows).
+        one.names_several = one.retailer.source_type not in MARKETPLACES and bool(
+            multiples.named(one.product.product_type, one.title, text))
+    for row in rows:
+        mine = row.delivered_price if row.delivery_known else row.price
+        for other in row.partners:
+            theirs = other.delivered_price if other.delivery_known else other.price
+            other.times = (theirs / mine).quantize(Decimal("0.1")) if mine and mine > 0 else None
+    return rows
 
 
 def excluded_prices():

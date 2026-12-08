@@ -132,7 +132,7 @@ class OneBarcodeTests(BarcodeTestCase):
 
     def test_the_hourly_tidy_learns_before_it_merges(self):
         text = (Path(merge_duplicates.__file__).parent / "tidy_all.py").read_text()
-        self.assertIn('("tidy_listings", "learn_barcodes", "merge_duplicates", "tidy_catalogue")', text)
+        self.assertIn('("tidy_listings", "sort_multiples", "learn_barcodes", "merge_duplicates", "tidy_catalogue")', text)
 
     def test_one_barcode_is_never_enough_on_its_own(self):
         # A row of tins can share a barcode, and a shop can give one product another's: these stay two pages, and are

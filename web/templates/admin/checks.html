@@ -38,7 +38,10 @@
   .chk .claude p { margin: 0 0 8px; }
   .chk .claude select, .chk .claude input[type=number], .chk .claude input[type=password] { min-height: 36px; width: 100%; box-sizing: border-box; }
   .chk .said { display: block; margin-top: 4px; }
-  .chk .lang-move { margin-top: 8px; }
+  .chk .other { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline-color); }
+  .chk .moves { display: flex; flex-wrap: wrap; gap: 0 20px; align-items: flex-start; margin-top: 8px; }
+  .chk .lang-move[open] { flex-basis: 100%; }
+  .chk .another-link { display: inline-block; min-height: 40px; line-height: 40px; text-decoration: underline; }
   .chk .lang-move summary { display: inline-block; min-height: 40px; line-height: 40px; color: var(--link-fg); text-decoration: underline; }
   .chk .lang-move form { display: grid; gap: 8px; margin-top: 4px; max-width: 32rem; }
   .chk .lang-move label { display: grid; gap: 4px; }
@@ -229,7 +232,7 @@
 
   <section id="doubtful-prices">
     <h2>Doubtful prices ({{ doubtful_count }})</h2>
-    <p class="note">Cheapest prices far from the other shops. Open the link: if the price is right, tap This price is right; if it is another product, hide it; if it is this product in another language, tap It is another language to move the price to that language's own product. To answer several at once, tick them and tap a button at the top.{% if checked_count %} {{ checked_count }} more {{ checked_count|pluralize:"is,are" }} checked as the right product.{% endif %}</p>
+    <p class="note">Cheapest prices far from the other shops. Open the link: if the price is right, tap This price is right; if it is another product, hide it; if it is this product in another language, tap It is another language; if it is a display or case of several, or another product altogether, tap It is another product. Either moves the price to the product it really is. When two shops disagree, both prices are shown, each with its own buttons. To answer several at once, tick them and tap a button at the top.{% if checked_count %} {{ checked_count }} more {{ checked_count|pluralize:"is,are" }} checked as the right product.{% endif %}</p>
     {% if doubtful %}<form method="post" id="ticked-doubtful" class="ticked">{% csrf_token %}<input type="hidden" name="action" value="ticked">
       <label class="pick" hidden><input type="checkbox" data-all="ticked-doubtful"> Tick all</label>
       <button type="submit" class="act" name="do" value="trust">Ticked prices are right</button>
@@ -240,12 +243,24 @@
       <li class="item"><b><a href="{{ listing.product.get_absolute_url }}" target="_blank" rel="noopener">{{ listing.product.name }}</a></b>
         <a href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">£{{ listing.shown_price }} at {{ listing.retailer.name }}</a>: {{ listing.sanity_reason }}.
         {% include "admin/_claude_said.html" with ask=listing.claude %}
+        {% if listing.several %}<span class="why">{{ listing.several }}.</span>{% endif %}
         <div class="row">
           <label class="pick"><input type="checkbox" name="pick" value="{{ listing.pk }}:{{ listing.price }}" form="ticked-doubtful"> Tick</label>
           <form method="post">{% csrf_token %}<input type="hidden" name="action" value="trust"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="This price is right"></form>
           <form method="post">{% csrf_token %}<input type="hidden" name="action" value="hide"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="Hide this one"></form>
         </div>
         {% include "admin/_language_move.html" %}
+        {% for other in listing.partners %}
+        {# The other shop of a two-shop disagreement: it may be the wrong one, so it has buttons of its own. #}
+        <div class="other">
+          <span class="why">The other shop: <a href="{{ other.url }}" target="_blank" rel="noopener noreferrer">£{{ other.shown_price }} at {{ other.retailer.name }}</a>{% if other.times %}, {{ other.times }} times this price{% endif %}.{% if other.several %} {{ other.several }}.{% endif %}</span>
+          <div class="row">
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="trust"><input type="hidden" name="listing" value="{{ other.pk }}"><input type="hidden" name="price" value="{{ other.price }}"><input type="submit" value="This price is right"></form>
+            <form method="post">{% csrf_token %}<input type="hidden" name="action" value="hide"><input type="hidden" name="listing" value="{{ other.pk }}"><input type="hidden" name="price" value="{{ other.price }}"><input type="submit" value="Hide this one"></form>
+          </div>
+          {% include "admin/_language_move.html" with listing=other %}
+        </div>
+        {% endfor %}
       </li>
       {% endfor %}
     </ul>{% else %}<p class="none">Nothing to check.</p>{% endif %}

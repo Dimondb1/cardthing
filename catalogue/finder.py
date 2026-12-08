@@ -854,9 +854,11 @@ class Finder:
         offers = [offer for offer in product_offers(base, as_listing(data)) if offer.price > 0]
         if not offers or self.is_taken(shop, offers[0].url, product):
             return self.note(product, shop, StockistSearch.Outcome.NONE)
-        ours = ean_key(product.ean)
+        from .barcodes import keys_of
+
+        ours = keys_of(product)   # its own barcode and its others, one for each market
         out = Listing.Availability.OUT_OF_STOCK
-        same = [offer for offer in offers if ours and ean_key(offer.ean) == ours]
+        same = [offer for offer in offers if ours and ean_key(offer.ean) in ours]
         if same:
             return self.link(product, shop, min(same, key=lambda o: (o.availability == out, o.price)), AUTO_LINK)
         judged = []

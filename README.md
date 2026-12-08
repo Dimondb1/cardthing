@@ -3316,6 +3316,34 @@ something that's a unique identifier". A character, an edition or a number
 one name gives and the other does not ("Mega Charizard X" and "Mega
 Charizard ex Tin Artwork 1") still waits on Things to check.
 
+**A barcode for each market** (`ProductBarcode`, "other barcodes"). The
+owner, 8 Dec 2026, of the English Delta Reign booster pack, 196214144590 in
+the UK and Europe and 196214165847 in the US and Australia: "We need to be
+able to handle this as well. It's a bloody nightmare." With one barcode a
+product, the two read as its shops disagreeing and neither was learned. Now
+a product holds its own barcode and any number of others. He chose how they
+come: learned on their own when clear, otherwise asked (`barcodes.plan`).
+A barcode its shops give is clear when at least two shops give it, every
+one of those shops' titles agrees on how many the product is (a shop that
+puts the pack's barcode on its box of 36 says so in its title,
+`matching.unit_conflict`), no other product has it or is sold under it, and
+it starts with the same maker's number as the product's own (the first
+seven digits of the 13-digit form: 0196214 is the Pokémon Company's). A
+product with none takes the one most shops give as its own and the rest
+beside it, when every one is clear and from one maker. The rest wait on the
+Barcodes page under **Barcodes to confirm**: **Also this product's**, or
+**Not this product's** (kept as a refused barcode, never learned or asked
+again). A product whose shops disagree gets **Use all, one for each market**
+beside each barcode's Use. Add a barcode saves a second beside a product's
+own instead of refusing it. Every barcode a product holds is used: a shop
+page with any is matched to it (`importers.barcode_owners`), a scan of any
+opens it (`codes.by_barcode`), Claude's evidence and the stockist finder
+call it the same barcode, the duplicate finder pairs two pages by any
+barcode they share, and a merge carries the other page's barcodes to the
+kept one (Undo takes them back). The product's own page in Admin lists them
+under Other barcodes, where one can be removed or marked not its own. eBay
+is still searched by the product's own barcode only.
+
 **Shopify shops' barcodes are read from each product's own data**
 (`catalogue/shop_barcodes.py`, `manage.py read_barcodes`, cron at 35 past
 each hour on its own lock). The owner, 8 Dec 2026: "Barcodes appear on most

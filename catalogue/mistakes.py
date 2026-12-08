@@ -176,8 +176,11 @@ def why_sure(listing):
     last = listing.last_ok_price
     if last and last > 0 and listing.price <= last * DROP:
         return "dropped"
+    from .barcodes import holds
+
     ours, theirs = listing.product.ean, listing.shop_ean or ""
-    if ours and theirs and valid_gtin(theirs) and ean_key(ours) == ean_key(theirs) and names_our_kind(listing):
+    if (ours and theirs and valid_gtin(theirs) and (ean_key(ours) == ean_key(theirs) or holds(listing.product, theirs))
+            and names_our_kind(listing)):
         return "barcode"
     return ""
 

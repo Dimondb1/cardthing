@@ -24,7 +24,7 @@ from urllib.parse import urlencode
 from django.contrib import admin, messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.paginator import Paginator
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -32,7 +32,7 @@ from django.views.decorators.http import require_http_methods
 
 from catalogue import barcodes, codes
 from catalogue.importers import ean_key, valid_gtin
-from catalogue.models import DailyPageView, Listing, Product, Retailer
+from catalogue.models import DailyPageView, Listing, Product, ProductBarcode, Retailer
 from catalogue.search import apply_search
 from guides.access import not_for_editors
 
@@ -62,13 +62,19 @@ WHY = {
 
 
 def holders(code):
-    """The products shown that have this barcode as their own."""
+    """The products shown that have this barcode, as their own or as one of their others (one for each market)."""
     forms = codes.barcode_forms(code)
-    return list(Product.objects.filter(is_active=True, ean__in=forms).order_by("name")) if forms else []
+    if not forms:
+        return []
+    found = Product.objects.filter(Q(ean__in=forms) | Q(other_barcodes__key=forms[0], other_barcodes__refused=False),
+                                   is_active=True)
+    return list(found.distinct().order_by("name"))
 
 
 def save_barcode(product, code):
-    """Give ``product`` the barcode ``code``. Returns why not, or "" when it is saved."""
+    """Give ``product`` the barcode ``code``: as its own when it has none, else as another of its barcodes, one for
+    each market (the owner, 8 Dec 2026, of the Delta Reign pack's UK and US barcodes: "We need to be able to handle
+    this as well"). Returns why not, or "" when it is saved."""
     if not code or not valid_gtin(code):
         return "That is not a whole barcode: check the digits under the bars."
     if product is None:
@@ -77,12 +83,21 @@ def save_barcode(product, code):
     if others:
         return (f"{others[0].name} already has this barcode. If they are one product, use Merge two products; "
                 "if not, one of them has the wrong one.")
-    if product.ean and ean_key(product.ean) != ean_key(code):
-        return (f"{product.name} already has the barcode {product.ean}. If that one is wrong, change it on the "
-                "product's own page in Admin.")
-    product.ean = code
-    product.save(update_fields=["ean"])
+    if not product.ean:
+        product.ean = code
+        product.save(update_fields=["ean"])
+    elif ean_key(product.ean) != ean_key(code):
+        ProductBarcode.objects.update_or_create(product=product, key=ean_key(code), defaults={
+            "code": code, "refused": False, "source": ProductBarcode.Source.OWNER})
     return ""
+
+
+def saved_words(product, code):
+    """What the owner is told once ``code`` is saved to ``product``."""
+    if ean_key(product.ean) == ean_key(code):
+        return f"Saved: {code} is the barcode of {product.name}. A scan now opens it."
+    return (f"Saved: {code} is now another barcode of {product.name}, beside {product.ean}: one for each market. "
+            "A scan of either opens it.")
 
 
 @staff_member_required
@@ -98,7 +113,7 @@ def barcode_page(request):
         if problem:
             messages.error(request, problem)
             return redirect(f"{reverse('add_barcode')}?{urlencode({'code': typed, 'q': words})}")
-        messages.success(request, f"Saved: {code} is the barcode of {product.name}. A scan now opens it.")
+        messages.success(request, saved_words(product, code))
         return redirect(reverse("add_barcode"))
     found = []
     if code and words:
@@ -152,15 +167,31 @@ def barcodes_page(request):
     why = why if why in WHY else ""
     number = request.POST.get("page") or request.GET.get("page") or "1"
     if request.method == "POST":
-        typed = (request.POST.get("code") or "").strip()
         product = Product.objects.filter(pk=request.POST.get("product") or 0, is_active=True).first()
-        problem = save_barcode(product, codes.barcode(typed))
-        if problem:
-            messages.error(request, problem)
-        else:
-            messages.success(request, f"Saved: {codes.barcode(typed)} is the barcode of {product.name}. A scan now "
-                                      "opens it, and a shop that gives it is matched to it.")
-        return redirect(back_to(why, number))
+        action = request.POST.get("action") or "save"
+        if action == "not" and product is not None and codes.barcode(request.POST.get("code") or ""):
+            # Not this product's: never learned for it, and not asked about again.
+            code = codes.barcode(request.POST.get("code"))
+            ProductBarcode.objects.update_or_create(product=product, key=ean_key(code), defaults={
+                "code": code, "refused": True, "source": ProductBarcode.Source.OWNER})
+            messages.success(request, f"Noted: {code} is not {product.name}'s. It is not asked about again.")
+            return redirect(back_to(why, number) + "#confirm")
+        typed = request.POST.getlist("code") if action == "all" else [request.POST.get("code") or ""]
+        saved = []
+        for one in typed:
+            code = codes.barcode(one.strip())
+            problem = save_barcode(product, code)
+            if problem:
+                messages.error(request, problem)
+                break
+            saved.append(code)
+        if saved and product is not None:
+            if len(saved) > 1:
+                messages.success(request, f"Saved: {', '.join(saved)} are all barcodes of {product.name}, one for each "
+                                          "market. A scan of any opens it, and a shop that gives one is matched to it.")
+            else:
+                messages.success(request, saved_words(product, saved[0]) + " A shop that gives it is matched to it.")
+        return redirect(back_to(why, number) + ("#confirm" if action == "also" else ""))
     found = barcodes.gap()
     missing = found["missing"]
     counts = {reason: 0 for reason in barcodes.REASONS}
@@ -181,6 +212,16 @@ def barcodes_page(request):
         row["choices"] = [{"code": code, "shops": shops.get(row["pk"], {}).get(ean_key(code), [])}
                           for code in row["given"]]
         row["same"] = [products[pk] for pk in row["others"] if pk in products]
+    # Barcodes its shops give beside a product's own, not clear enough to learn on their own (barcodes.plan): the
+    # owner says Also this product's, or Not this product's.
+    ask = sorted(found["ask"], key=lambda row: (-views.get(row["slug"], 0), row["name"].lower(), row["pk"]))
+    asked = ask[:PER_PAGE]
+    for row in asked:
+        row["views"] = views.get(row["slug"], 0)
+    confirm_products = {product.pk: product for product in Product.objects.filter(
+        pk__in=[row["pk"] for row in asked]).select_related("game")} if asked else {}
+    for row in asked:
+        row["product"] = confirm_products.get(row["pk"])
     shown = found["shown"]
     response = render(request, "admin/barcodes.html", {
         **admin.site.each_context(request),
@@ -197,6 +238,8 @@ def barcodes_page(request):
         "rows": rows,
         "page": page,
         "view_days": VIEW_DAYS,
+        "ask": asked,
+        "ask_count": len(ask),
     })
     response["X-Robots-Tag"] = "noindex, nofollow"
     return response

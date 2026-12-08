@@ -279,6 +279,19 @@ def merge_undoable(keep, others):
             note["ean"] = other.ean
             keep.ean = other.ean
             keep.save(update_fields=["ean"])
+        # Its barcodes come too, one for each market: its own beside the kept product's, and its others.
+        from catalogue.importers import ean_key
+        from catalogue.models import ProductBarcode
+
+        kept_keys = {ean_key(keep.ean)} | set(ProductBarcode.objects.filter(product=keep).values_list("key", flat=True))
+        entry["barcode_added"] = None
+        if other.ean and ean_key(other.ean) not in kept_keys:
+            entry["barcode_added"] = ProductBarcode.objects.create(
+                product=keep, code=other.ean, source=ProductBarcode.Source.MERGE).pk
+            kept_keys.add(ean_key(other.ean))
+        moving = ProductBarcode.objects.filter(product=other).exclude(key__in=kept_keys)
+        entry["barcodes"] = list(moving.values_list("pk", flat=True))
+        moving.update(product=keep)
         aliases = ProductAlias.objects.filter(product=other)
         entry["aliases"] = list(aliases.values_list("pk", flat=True))
         aliases.update(product=keep)
@@ -350,6 +363,11 @@ def unmerge(note):
         else:
             ProductAlias.objects.filter(pk=entry["alias"]).delete()
         ProductAlias.objects.filter(pk__in=entry["aliases"], product=keep).update(product=other)
+        from catalogue.models import ProductBarcode
+
+        if entry.get("barcode_added"):
+            ProductBarcode.objects.filter(pk=entry["barcode_added"], product=keep).delete()
+        ProductBarcode.objects.filter(pk__in=entry.get("barcodes", []), product=keep).update(product=other)
         # A product the owner had hidden before he merged it stays hidden.
         Product.objects.filter(pk=other.pk).update(is_active=entry.get("active", True),
                                                    ean=entry.get("ean", "") or other.ean, updated_at=timezone.now())
@@ -461,20 +479,30 @@ def barcode_names_agree(a, b):
 
 def with_barcodes(products):
     """``products`` as a list, each given ``known_barcode``: its own barcode, else the one its shops agree on
-    (catalogue/barcodes.py), or "". One query."""
+    (catalogue/barcodes.py), or ""; and ``known_barcodes``, that with its other barcodes, one for each market. Two
+    queries."""
     from catalogue import barcodes
 
     products = list(products)
     found = barcodes.known(products)
+    every = barcodes.known_all(products)
     for product in products:
         product.known_barcode = found.get(product.pk, "")
+        product.known_barcodes = every.get(product.pk, set()) | ({product.known_barcode} - {""})
     return products
+
+
+def shared_barcodes(keep, other):
+    """The barcodes two products both hold (with_barcodes)."""
+    def held(product):
+        return getattr(product, "known_barcodes", None) or ({getattr(product, "known_barcode", "")} - {""})
+
+    return held(keep) & held(other)
 
 
 def by_barcode(keep, other):
     """Whether two products are paired by their barcode and not by their names' own keys."""
-    code = getattr(keep, "known_barcode", "")
-    if not code or code != getattr(other, "known_barcode", ""):
+    if not shared_barcodes(keep, other):
         return False
     slug = keep.game.slug
     return not (merge_key(keep.name, slug) and merge_key(keep.name, slug) == merge_key(other.name, slug)) \
@@ -509,10 +537,11 @@ def duplicate_groups(loose=False):
             if key:
                 products[product.pk] = product
                 groups[(kind, product.game_id, product.product_type, language, key)].append(product.pk)
-        if product.known_barcode:
-            # One barcode, their own or their shops': across product types, as shops file one product under two.
+        for code in sorted(product.known_barcodes):
+            # One barcode, their own, one of their others or their shops': across product types, as shops file one
+            # product under two.
             products[product.pk] = product
-            barcoded[(product.game_id, language, product.known_barcode)].append(product.pk)
+            barcoded[(product.game_id, language, code)].append(product.pk)
     # Products sharing any key are one group. With one key each (the strict rule) that is each key's group.
     parent = {}
 
@@ -668,6 +697,9 @@ def pair_keys(product, language):
         ("stems", product.game_id, family, stem_key(product.name, slug, product.product_type)),
         ("barcode", product.game_id, family, getattr(product, "known_barcode", "") or ean_key(product.ean)),
     ]
+    # Each of its other barcodes too, one for each market.
+    for code in sorted(set(getattr(product, "known_barcodes", ())) - {keys[-1][-1]}):
+        keys.append(("barcode", product.game_id, family, code))
     if product.product_set_id:
         in_set = set_key(product.name, slug, product.product_set)
         keys.append(("set", product.product_set_id, family, in_set))

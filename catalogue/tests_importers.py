@@ -1570,7 +1570,8 @@ class WriteSkippingTests(TestCase):
             # 20: the read also loads our products' names, languages and barcodes once, to judge titles.
             # 21: and the pages a standing move placed on a product (catalogue/moves.py), once a read.
             # 22: and the barcode each of the shop's pages gave before (catalogue/shop_barcodes.py), once a read.
-            with self.assertNumQueries(22):
+            # 23: and the products' other barcodes, one for each market (ProductBarcode), once a read.
+            with self.assertNumQueries(23):
                 found, updated, unmatched = apply_offers(self.retailer, offers, checked_at=checked_at)
         self.assertEqual((found, updated, unmatched), (3, 3, []))
         self.assertEqual(cleared.call_count, 1)

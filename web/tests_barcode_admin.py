@@ -74,11 +74,20 @@ class AddBarcodeTests(TestCase):
         self.assertEqual(Product.objects.get(pk=self.tin.pk).ean, "")
         self.assertContains(self.find(TIN, "mewtwo"), "Already on record")
 
-    def test_a_product_with_a_different_barcode_keeps_it(self):
+    def test_a_product_with_a_different_barcode_keeps_it_and_takes_the_new_one_beside_it(self):
+        # Makers give one product a barcode for each market (the owner, 8 Dec 2026, of the Delta Reign pack's UK and
+        # US barcodes: "We need to be able to handle this as well").
         Product.objects.filter(pk=self.tin.pk).update(ean=OTHER)
         response = self.save(TIN, self.tin)
-        self.assertIn(OTHER, self.said(response))
+        self.assertIn(f"{TIN} is now another barcode of {self.tin.name}, beside {OTHER}: one for each market",
+                      self.said(response))
         self.assertEqual(Product.objects.get(pk=self.tin.pk).ean, OTHER)
+        self.assertEqual(list(self.tin.other_barcodes.values_list("code", "refused")), [(TIN, False)])
+        self.client.logout()
+        for scanned in (TIN, OTHER):
+            with self.subTest(scanned=scanned):
+                self.assertRedirects(self.client.get(reverse("web:search"), {"q": scanned}), self.tin.get_absolute_url(),
+                                     fetch_redirect_response=False)
 
     def test_the_same_barcode_again_is_fine_and_no_product_is_an_error(self):
         self.save(TIN, self.tin)
@@ -168,7 +177,9 @@ class BarcodesPageTests(TestCase):
     def test_gap_says_why_each_product_without_a_barcode_has_none(self):
         from catalogue import barcodes
 
-        with self.assertNumQueries(3):
+        # Every product shown, its shops' barcodes and its other barcodes (plan, three); every product shown with its
+        # address and game; who sells those without one.
+        with self.assertNumQueries(5):
             found = barcodes.gap()
         self.assertEqual((found["shown"], found["have"], len(found["missing"])), (7, 1, 6))
         why = {row["pk"]: row["why"] for row in found["missing"]}
@@ -246,6 +257,42 @@ class BarcodesPageTests(TestCase):
                 self.assertEqual(Product.objects.get(pk=self.none.pk).ean, "")
         self.assertIn("Choose the product", self.said(self.client.post(self.url, {"code": OTHER}, follow=True)))
 
+    def test_use_all_saves_every_barcode_its_shops_give_one_for_each_market(self):
+        response = self.client.post(self.url, {"action": "all", "why": "disagree", "product": self.disagree.pk,
+                                               "code": [self.B, self.C]}, follow=True)
+        self.assertIn(f"Saved: {self.B}, {self.C} are all barcodes of {self.disagree.name}, one for each market",
+                      self.said(response))
+        product = Product.objects.get(pk=self.disagree.pk)
+        self.assertEqual(product.ean, self.B)
+        self.assertEqual(list(product.other_barcodes.values_list("code", flat=True)), [self.C])
+        self.assertContains(self.client.get(self.url, {"why": "disagree"}), "Use all, one for each market", count=0)
+
+    def test_a_barcode_its_shops_give_beside_its_own_is_asked_about_once(self):
+        from catalogue.models import ProductBarcode
+
+        # Mewtwo has its own; one shop sells it under another.
+        make_listing(self.has, Retailer.objects.get(slug="kestrel-cards"), price="10.49", shop_ean=self.C)
+        page = self.client.get(self.url)
+        text = self.text(page)
+        self.assertIn("1 more barcode to confirm", text)
+        self.assertIn("Barcodes to confirm", text)
+        self.assertIn(f"{self.has.name} Pokémon · its barcode {TIN}", text)
+        self.assertIn(f"{self.C} (Kestrel Cards", text)
+        also = self.client.post(self.url, {"action": "also", "product": self.has.pk, "code": self.C}, follow=True)
+        self.assertRedirects(also, self.url + "#confirm")
+        self.assertIn(f"{self.C} is now another barcode of {self.has.name}, beside {TIN}", self.said(also))
+        self.assertNotIn("Barcodes to confirm", self.text(also))
+        self.assertEqual(list(self.has.other_barcodes.values_list("code", "refused")), [(self.C, False)])
+        # Or not its: then never asked again, nor learned.
+        ProductBarcode.objects.all().delete()
+        no = self.client.post(self.url, {"action": "not", "product": self.has.pk, "code": self.C}, follow=True)
+        self.assertIn(f"Noted: {self.C} is not {self.has.name}'s. It is not asked about again.", self.said(no))
+        self.assertNotIn("Barcodes to confirm", self.text(no))
+        self.assertEqual(list(self.has.other_barcodes.values_list("code", "refused")), [(self.C, True)])
+        from catalogue import barcodes
+
+        self.assertEqual(barcodes.learn(), [(Product.objects.get(pk=self.waiting.pk), self.A)])
+
     def test_fifty_to_a_page(self):
         for number in range(55):
             make_product(self.set, name=f"30th Celebration Booster Bundle {number:02d}", product_type="bundle")
@@ -259,16 +306,15 @@ class BarcodesPageTests(TestCase):
         self.assertRedirects(saved, f"{self.url}?why=unpriced&page=2", fetch_redirect_response=False)
 
     def test_the_page_costs_the_same_however_many_products_there_are(self):
-        # The session and its user; every product shown, its shops' barcodes and who sells it (gap, three); the page
-        # views; the page's products with their games; the shops that give each barcode; the session kept alive
-        # (three).
-        with self.assertNumQueries(11):
+        # The session and its user; the plan, the products and who sells them (gap, five); the page views; the page's
+        # products with their games; the shops that give each barcode; the session kept alive (three).
+        with self.assertNumQueries(13):
             self.client.get(self.url)
         for number in range(30):
             extra = make_product(self.set, name=f"30th Celebration Booster Bundle {number:02d}", product_type="bundle")
             make_listing(extra, Retailer.objects.get(slug="harbour-games"), price="20.00",
                          shop_ean=self.B if number % 2 else "")
-        with self.assertNumQueries(11):
+        with self.assertNumQueries(13):
             response = self.client.get(self.url)
         self.assertEqual(len(response.context["rows"]), 36)
 

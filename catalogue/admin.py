@@ -13,6 +13,7 @@ from . import pricing, sanity
 from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
     PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
+    ProductBarcode,
 )
 
 # A listing field the product page shows. Changing one here stamps the listing's changed_at, the sitemap's
@@ -159,6 +160,17 @@ class ProductForm(forms.ModelForm):
         return cleaned
 
 
+class ProductBarcodeInline(admin.TabularInline):
+    """A product's other barcodes, one for each market (catalogue/barcodes.py), and those the owner said are not its."""
+
+    model = ProductBarcode
+    extra = 0
+    fields = ("code", "refused", "source", "added_at")
+    readonly_fields = ("source", "added_at")
+    verbose_name = "other barcode"
+    verbose_name_plural = "Other barcodes (one for each market)"
+
+
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductForm
@@ -179,7 +191,7 @@ class ProductAdmin(admin.ModelAdmin):
         ("What is inside", {"fields": ("packs", "cards_per_pack", "shops_contents")}),
         ("Record", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
-    inlines = [ListingInline]
+    inlines = [ProductBarcodeInline, ListingInline]
 
     def set_check_priority(self, request, queryset, priority):
         """The stock check priority (Crawler settings, catalogue/worker.py) for the products ticked. The reader uses it

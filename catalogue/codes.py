@@ -48,7 +48,9 @@ def by_barcode(digits, queryset):
     forms = barcode_forms(digits)
     if not forms:
         return []
-    ours = list(queryset.filter(ean__in=forms).values_list("pk", flat=True))
+    # Its own barcode, or one of its others (one for each market: the UK and the US Delta Reign pack).
+    ours = list(queryset.filter(Q(ean__in=forms) | Q(other_barcodes__key=digits.lstrip("0"), other_barcodes__refused=False))
+                .values_list("pk", flat=True).distinct())
     shops = queryset.filter(Q(listings__shop_ean__in=forms, listings__is_active=True)).exclude(pk__in=ours)
     return ours + list(shops.values_list("pk", flat=True).distinct())
 

@@ -2213,11 +2213,12 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         that is ours and valid settles it, all but the unit it is sold as (matching.unit_conflict: one barcode
         covers a box and the pack cut from it, a set of four and each of the four); a marketplace's barcode is
         our own, copied in, so it never does."""
-        name, game, language, ean = identities.get(product_pk)
+        name, game, language, _ean = identities.get(product_pk)
         if name is None:
             return ""
-        if (not marketplace and offer.ean and ean_key(offer.ean) == ean_key(ean) and valid_gtin(ean)
-                and products_by_ean.get(ean_key(ean)) == product_pk):
+        if (not marketplace and offer.ean and valid_gtin(offer.ean)
+                and products_by_ean.get(ean_key(offer.ean)) == product_pk):
+            # Its own barcode or one of its others (one for each market).
             return sold_as_another_unit(name, offer.title)
         return contradiction(name, offer.title, game or "", language)
 
@@ -2576,9 +2577,16 @@ def barcode_owners():
     carries it, else the one switched-off product that does. A barcode two shown products carry (144
     groups in the October 2026 export: Chaos Origins carried Glorious Gallery's) names neither, so a
     shop page is matched by its link or its name instead."""
+    from .models import ProductBarcode
+
     shown, hidden = {}, {}
     for pk, ean, active in Product.objects.exclude(ean="").values_list("pk", "ean", "is_active"):
         key = ean_key(ean)
+        if key:
+            (shown if active else hidden).setdefault(key, set()).add(pk)
+    # And each product's other barcodes, one for each market (the UK and the US Delta Reign pack).
+    for pk, key, active in ProductBarcode.objects.filter(refused=False).values_list("product_id", "key",
+                                                                                    "product__is_active"):
         if key:
             (shown if active else hidden).setdefault(key, set()).add(pk)
     owners = {key: next(iter(pks)) for key, pks in hidden.items() if len(pks) == 1}

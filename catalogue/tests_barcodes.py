@@ -202,3 +202,118 @@ class OneBarcodeTests(BarcodeTestCase):
         self.sold(first, self.harbour, TIN)
         self.sold(second, self.quay, OTHER)
         self.assertIn("0 products merged", self.merge())
+
+
+UK_PACK, US_PACK = "196214144590", "196214165847"     # the English Delta Reign booster pack, by market
+UK_BOX = "196214144606"                               # its 36-pack box
+
+
+class MarketBarcodeTests(BarcodeTestCase):
+    """One product, a barcode for each market. The owner, 8 Dec 2026, of the English Delta Reign booster pack,
+    196214144590 in the UK and Europe and 196214165847 in the US and Australia: "We need to be able to handle this as
+    well. It's a bloody nightmare." He chose: learned on its own when clear, otherwise asked."""
+
+    def setUp(self):
+        super().setUp()
+        self.pack = make_product(self.set, name="Delta Reign Booster Pack", product_type="booster_pack")
+        self.shops = [make_retailer(name) for name in ("Imperial Games", "Burbank Cards", "Kestrel Cards", "Tollgate TCG")]
+
+    def sell(self, product, shop, code, title="Pokemon TCG Mega Evolution Delta Reign Booster Pack", price="4.99"):
+        return make_listing(product, shop, price=price, shop_ean=code, title=title)
+
+    def test_two_markets_each_given_by_two_shops_are_both_learned(self):
+        harbour, quay, kestrel, tollgate = self.harbour, self.quay, self.shops[2], self.shops[3]
+        for shop in (harbour, quay, kestrel):
+            self.sell(self.pack, shop, UK_PACK)
+        self.sell(self.pack, tollgate, US_PACK)
+        self.sell(self.pack, self.shops[1], "0" + US_PACK)
+        # The fullest way a shop writes it is kept: one wrote the US pack's with its leading zero.
+        self.assertEqual(self.learned(), [(self.pack.name, UK_PACK), (self.pack.name, "0" + US_PACK)])
+        pack = Product.objects.get(pk=self.pack.pk)
+        self.assertEqual(pack.ean, UK_PACK)   # the one most shops give is its own
+        self.assertEqual(list(pack.other_barcodes.values_list("code", "source")), [("0" + US_PACK, "shops")])
+        # From then a shop page with either comes to it, whatever its title, and a scan of either opens it.
+        from .importers import barcode_owners
+
+        owners = barcode_owners()
+        self.assertEqual((owners[UK_PACK], owners[US_PACK]), (pack.pk, pack.pk))
+        self.assertEqual(barcodes.learn(), [])
+        self.assertEqual(barcodes.gap()["ask"], [])
+
+    def test_one_shop_alone_or_a_box_title_or_another_maker_is_asked_not_learned(self):
+        Product.objects.filter(pk=self.pack.pk).update(ean=UK_PACK)
+        self.sell(self.pack, self.harbour, US_PACK)                                     # one shop only
+        self.sell(self.pack, self.quay, "5012345000015")                                # another maker's number
+        self.sell(self.pack, self.shops[2], "5012345000015")
+        # A shop that puts the pack's barcode on its box says so in its title.
+        self.sell(self.pack, self.shops[0], "0820650859281", title="Delta Reign Booster Box (36 Packs)", price="144.00")
+        self.sell(self.pack, self.shops[1], "0820650859281")
+        self.assertEqual(barcodes.learn(), [])
+        [ask] = barcodes.gap()["ask"]
+        self.assertEqual(ask["pk"], self.pack.pk)
+        self.assertEqual(sorted(one.code for one in ask["given"]), ["0820650859281", "196214165847", "5012345000015"])
+
+    def test_a_barcode_another_product_has_is_left_to_the_duplicate_finder(self):
+        Product.objects.filter(pk=self.pack.pk).update(ean=UK_PACK)
+        box = make_product(self.set, name="Delta Reign Booster Box", product_type="booster_box", ean=UK_BOX)
+        self.sell(self.pack, self.harbour, UK_BOX)
+        self.sell(self.pack, self.quay, UK_BOX)
+        self.assertEqual(barcodes.learn(), [])
+        self.assertEqual(barcodes.gap()["ask"], [])
+        self.assertFalse(box.other_barcodes.exists())
+
+    def test_not_this_products_is_never_learned_or_asked_again(self):
+        from .models import ProductBarcode
+
+        Product.objects.filter(pk=self.pack.pk).update(ean=UK_PACK)
+        self.sell(self.pack, self.harbour, US_PACK)
+        self.sell(self.pack, self.quay, US_PACK)
+        ProductBarcode.objects.create(product=self.pack, code=US_PACK, refused=True, source="owner")
+        self.assertEqual(barcodes.learn(), [])
+        self.assertEqual(barcodes.gap()["ask"], [])
+        from .importers import barcode_owners
+
+        self.assertNotIn(US_PACK, barcode_owners())
+
+    def test_a_shops_page_with_the_other_markets_barcode_comes_to_the_product(self):
+        from .models import ProductBarcode
+
+        Product.objects.filter(pk=self.pack.pk).update(ean=UK_PACK)
+        ProductBarcode.objects.create(product=self.pack, code=US_PACK)
+        before = Product.objects.count()
+        apply_offers(self.quay, [Offer(title="Delta Reign Booster Pack (US Version)", price=Decimal("4.49"), ean=US_PACK,
+                                       url="https://www.quay-cards.example/products/delta-reign-pack-us")])
+        self.assertEqual(Product.objects.count(), before)
+        listing = Listing.objects.get(product=self.pack, retailer=self.quay)
+        self.assertEqual(listing.price, Decimal("4.49"))
+        # Sold as another unit, the barcode settles nothing: the box with the pack's barcode is not the pack.
+        apply_offers(self.harbour, [Offer(title="Delta Reign Booster Box 36 Packs", price=Decimal("150.00"), ean=US_PACK,
+                                          url="https://www.harbour.example/products/delta-reign-box")])
+        self.assertFalse(Listing.objects.filter(product=self.pack, retailer=self.harbour).exists())
+        from .autopilot import barcode_check
+
+        self.assertEqual(barcode_check(Product.objects.get(pk=self.pack.pk), US_PACK), "same")
+        self.assertEqual(barcode_check(Product.objects.get(pk=self.pack.pk), UK_BOX), "different")
+
+    def test_two_pages_for_two_markets_are_paired_and_a_merge_keeps_both_barcodes_until_undone(self):
+        from .management.commands.merge_duplicates import merge_with_undo, unmerge
+        from .models import ProductBarcode
+
+        uk = Product.objects.get(pk=self.pack.pk)
+        Product.objects.filter(pk=uk.pk).update(ean=UK_PACK)
+        ProductBarcode.objects.create(product=uk, code=US_PACK)
+        us = make_product(self.set, name="Delta Reign Booster Pack US Version", product_type="booster_pack", ean=US_PACK,
+                          slug="delta-reign-pack-us")
+        self.sell(uk, self.harbour, UK_PACK)
+        self.sell(us, self.quay, US_PACK)
+        paired = {frozenset((keep.pk, other.pk)) for keep, other in duplicate_pairs()}
+        self.assertIn(frozenset((uk.pk, us.pk)), paired)
+        # Merged the other way round: the kept page takes the other's barcode beside its own, and Undo takes it back.
+        uk.refresh_from_db()
+        ProductBarcode.objects.all().delete()
+        keep = Product.objects.get(pk=us.pk)
+        answer = merge_with_undo(keep, Product.objects.get(pk=uk.pk), "test")
+        self.assertEqual(list(keep.other_barcodes.values_list("code", "source")), [(UK_PACK, "merge")])
+        unmerge(answer.undo_note)
+        self.assertFalse(ProductBarcode.objects.exists())
+        self.assertEqual(Product.objects.get(pk=uk.pk).ean, UK_PACK)

@@ -81,7 +81,12 @@ def barcode_check(product, shop_ean, marketplace=False):
         return "not recorded"
     ours, theirs = ean_key(product.ean), ean_key(shop_ean)
     if ours and theirs:
-        return "same" if ours == theirs else "different"
+        if ours == theirs:
+            return "same"
+        from .barcodes import holds
+
+        # One of its other barcodes, for another market, is the same product.
+        return "same" if holds(product, shop_ean) else "different"
     return "we hold none" if theirs else "shop gives none" if ours else "neither has one"
 
 

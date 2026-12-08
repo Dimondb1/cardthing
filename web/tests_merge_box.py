@@ -229,6 +229,9 @@ class SwitchedOffTests(TestCase):
             "rrp": "", "packs": "", "cards_per_pack": "", "send_to": "", "check_priority": product.check_priority,
             "listings-TOTAL_FORMS": "0", "listings-INITIAL_FORMS": "0", "listings-MIN_NUM_FORMS": "0",
             "listings-MAX_NUM_FORMS": "1000",
+            # The product's other barcodes, one for each market (catalogue.admin.ProductBarcodeInline).
+            "other_barcodes-TOTAL_FORMS": "0", "other_barcodes-INITIAL_FORMS": "0",
+            "other_barcodes-MIN_NUM_FORMS": "0", "other_barcodes-MAX_NUM_FORMS": "1000",
         }
         if product.is_active:
             data["is_active"] = "on"

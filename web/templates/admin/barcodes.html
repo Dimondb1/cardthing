@@ -29,6 +29,7 @@
     {% if shown %}
     <p class="big">{{ have|number }} of {{ shown|number }} products have a barcode ({{ percent|floatformat:0 }}%)</p>
     <p>{% if without %}{{ without|number }} {{ without|pluralize:"does,do" }} not. A barcode only comes from a shop that gives it, or from you: nothing else knows it.{% else %}Every product shown on the site has one.{% endif %}</p>
+    {% if ask_count %}<p><a href="#confirm">{{ ask_count|number }} more barcode{{ ask_count|pluralize }} to confirm</a>: products that have one, whose shops give another.</p>{% endif %}
     {% else %}<p class="big">No products are shown on the site yet</p>{% endif %}
   </section>
 
@@ -62,6 +63,11 @@
             {% if not row.same %}<button type="submit" class="button">Use {{ choice.code }}</button>{% endif %}
           </form>
           {% endfor %}
+          {% if row.choices|length > 1 and not row.same %}
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="all"><input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="page" value="{{ page.number }}"><input type="hidden" name="product" value="{{ row.pk }}">{% for choice in row.choices %}<input type="hidden" name="code" value="{{ choice.code }}">{% endfor %}
+            <button type="submit" class="button">Use all, one for each market</button>
+          </form>
+          {% endif %}
         </span>
         {% endif %}
         <form method="post">{% csrf_token %}<input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="page" value="{{ page.number }}"><input type="hidden" name="product" value="{{ row.pk }}">
@@ -79,6 +85,27 @@
     </p>
     {% endif %}
     {% else %}<p>None.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if ask %}
+  <section id="confirm">
+    <h2>Barcodes to confirm</h2>
+    <p class="note">Each product has a barcode, and its shops give another. Makers give one product a barcode for each market (the UK and the US Delta Reign pack), so it may be the same product. One is learned on its own when two shops give it, their titles agree on how many it is, and it starts with the same maker's number. These were not clear enough. The most looked at first.</p>
+    <ul class="rows">
+      {% for row in ask %}
+      <li>
+        <span>{% if row.product %}<a href="{{ row.product.get_absolute_url }}">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %} <span class="note">{{ row.game }} · its barcode {{ row.own }} · opened {{ row.views|number }} time{{ row.views|pluralize }}</span></span>
+        {% for one in row.given %}
+        <span class="choices">{{ one.code }} <span class="note">({{ one.names|join:", " }}{% if one.titles.0 %}: "{{ one.titles.0|truncatechars:70 }}"{% endif %})</span>
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="also"><input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="page" value="{{ page.number }}"><input type="hidden" name="product" value="{{ row.pk }}"><input type="hidden" name="code" value="{{ one.code }}"><button type="submit" class="button">Also this product's</button></form>
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="not"><input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="page" value="{{ page.number }}"><input type="hidden" name="product" value="{{ row.pk }}"><input type="hidden" name="code" value="{{ one.code }}"><button type="submit" class="button">Not this product's</button></form>
+        </span>
+        {% endfor %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% if ask_count > ask|length %}<p class="note">{{ ask|length }} of {{ ask_count|number }} shown: the rest come up as these are answered.</p>{% endif %}
   </section>
   {% endif %}
 

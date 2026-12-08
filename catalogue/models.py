@@ -941,6 +941,46 @@ class Retailer(models.Model):
         return template.replace("{url}", quote(shop, safe="")).replace("{click}", str(click or ""))
 
 
+class ProductBarcode(models.Model):
+    """Another barcode of the same product, besides its own (Product.ean): makers give one product a barcode for each
+    market. The owner, 8 Dec 2026, of the English Delta Reign booster pack, 196214144590 in the UK and Europe and
+    196214165847 in the US and Australia: "We need to be able to handle this as well. It's a bloody nightmare." With
+    only one barcode a product, the two counted as its shops disagreeing and neither was learned (catalogue/barcodes.py).
+    A shop page with either is matched to the product, a scan of either opens it, and two pages one of them names are
+    one product."""
+
+    class Source(models.TextChoices):
+        SHOPS = "shops", "Learned from its shops"
+        OWNER = "owner", "Added by the owner"
+        MERGE = "merge", "From a product merged into it"
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="other_barcodes")
+    code = models.CharField("barcode", max_length=20)
+    key = models.CharField(max_length=20, db_index=True, editable=False,
+                           help_text="The barcode without leading zeros, as barcodes are compared.")
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.SHOPS)
+    refused = models.BooleanField(
+        "not this product's", default=False,
+        help_text="The owner said this barcode is not this product's: a shop that gives it is not asked about again, "
+                  "and it is never learned for this product.")
+    added_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "other barcode"
+        verbose_name_plural = "other barcodes (one per market)"
+        constraints = [models.UniqueConstraint(fields=["product", "key"], name="one_barcode_once_a_product")]
+
+    def save(self, *args, **kwargs):
+        from .importers import clean_ean
+
+        self.code = clean_ean(self.code)
+        self.key = self.code.lstrip("0")
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.code
+
+
 class ProductAlias(models.Model):
     """An old product address that now points at a merged product, so links keep working."""
 

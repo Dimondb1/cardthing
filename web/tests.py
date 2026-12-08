@@ -643,6 +643,9 @@ class AdminAddProductTests(TestCase):
             "product_type": "booster_box", "is_active": "on", "ean": "0820650859999", "image_url": "", "release_date": "",
             "check_priority": "2",
             "listings-TOTAL_FORMS": "1", "listings-INITIAL_FORMS": "0", "listings-MIN_NUM_FORMS": "0", "listings-MAX_NUM_FORMS": "1000",
+            # The product's other barcodes, one for each market (catalogue.admin.ProductBarcodeInline).
+            "other_barcodes-TOTAL_FORMS": "0", "other_barcodes-INITIAL_FORMS": "0", "other_barcodes-MIN_NUM_FORMS": "0",
+            "other_barcodes-MAX_NUM_FORMS": "1000",
             "listings-0-retailer": retailer.pk, "listings-0-url": "https://testshop.example/products/x",
             "listings-0-price": "99.99", "listings-0-delivery_cost": "0", "listings-0-availability": "in_stock",
             "listings-0-last_checked_0": "2026-09-28", "listings-0-last_checked_1": "12:00:00", "listings-0-is_active": "on",

@@ -1,5 +1,6 @@
 {% extends "admin/base_site.html" %}
-{# Search visibility (web/visibility.py): the checks manage.py visibility_proof runs, on this machine's own copy of the site as each crawler, and IndexNow's last run. One short page, so a screenshot of it says what the console would. #}
+{% load dashboard %}
+{# Search visibility (web/visibility.py): the checks manage.py visibility_proof runs, on this machine's own copy of the site as each crawler, what the bot limit is telling bots, and IndexNow's last run. One short page, so a screenshot of it says what the console would. #}
 {% block title %}Search visibility | {{ site_title }}{% endblock %}
 {% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
 {% block extrastyle %}{{ block.super }}<style>
@@ -36,6 +37,29 @@
       {% endfor %}
     </ul>
     <p class="note">A game's page: one heading that says what it compares, the cheapest of each kind in stock, 5 to 7 questions, the FAQ data matching the page word for word, a list of its products, and the same counts in its description, on the page and in llms.txt. A set's page: its intro and its list of products. The guide: its seven questions, live examples and its two dates. Every page: one main heading and structured data that parses.</p>
+  </section>
+
+  <section id="bots">
+    <h2>Bots on the website</h2>
+    {% if not bots.on %}
+    <p>The bot limit is off (RIPRAPTOR_BOT_LIMIT=0): every bot is answered, however busy the server is.</p>
+    {% else %}
+    <p>{% if bots.waiting %}<span class="bad">Some bots are being asked to come back later.</span>{% else %}<span class="good">Every bot is being answered.</span>{% endif %}
+       {% if bots.load is None %}The processors' load has not been measured yet: open the page again in half a minute.{% else %}The processors are {{ bots.load|floatformat:0 }}% busy over the last {{ bots.window }} seconds.{% endif %}</p>
+    <ul>
+      {% for group in bots.groups %}
+      <li>{{ group.name }}:
+        {% if group.busy %}<span class="bad">asked to come back later</span>, as the server is busy.
+        {% elif group.over %}<span class="bad">asked to come back later</span>, as they have used their share of the last minute.
+        {% else %}<span class="good">answered</span>.{% endif %}
+        <span class="why note">They wait from {{ group.wait_at }}% busy, and may use {{ group.share }}% of the processors: {{ group.spent|floatformat:1 }} of {{ group.allowance|floatformat:0 }} seconds used in the last minute.</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <p>Asked to come back later in the last 24 hours:
+      {% for row in bots.day %}{{ row.caller }} {% if row.requests %}{{ row.away|number }} of {{ row.requests|number }} request{{ row.requests|pluralize }} ({{ row.percent|floatformat:1 }}%){% else %}made no requests{% endif %}{% if forloop.last %}.{% else %}; {% endif %}{% endfor %}</p>
+    <p class="note">The checks above skip this limit, so they say what each page holds, not whether a bot is waiting. A bot asked to come back gets a short "busy" answer that tells it to return in two minutes; a short spell takes no pages out of search. <a href="{% url 'admin:catalogue_crawlersettings_changelist' %}">Crawler settings</a> has the limits, and <a href="{% url 'server_health' %}">Server health</a> shows who asks for what.</p>
   </section>
 
   <section>

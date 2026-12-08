@@ -85,6 +85,69 @@ class BotLimitTests(PageTestCase):
         self.assertFalse(bot_limit.always_answered("/sitemap.xml"))
         self.assertFalse(bot_limit.always_answered("/games/"))
 
+    def test_the_indexnow_key_file_is_always_answered(self):
+        # Bing reads it to check the pages sent are ours. On 8 Dec 2026 Search visibility said "Key file: not served
+        # by the site" while bots were waiting: the limit had answered for it.
+        from catalogue import indexnow
+
+        self.load = 100.0
+        key = indexnow.key()
+        served = self.get(f"/{key}.txt", "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)")
+        self.assertEqual((served.status_code, served.content.decode()), (200, key))
+        self.assertEqual(self.get(f"/{key}.txt", "").status_code, 200)
+        self.assertTrue(bot_limit.always_answered(f"/{key}.txt"))
+        # A wrong key is still no file, and no other text file gets past the limit by its ending.
+        self.assertEqual(self.get("/0123456789abcdef0123456789abcdef.txt", GOOGLE).status_code, 404)
+        self.assertFalse(bot_limit.always_answered("/llms.txt"))
+        self.assertEqual(self.get("/llms.txt", GOOGLE).status_code, 503)
+
+    def test_the_sites_own_checks_are_not_bots(self):
+        # The owner, 8 Dec 2026: Search visibility said "18 of 93 checks failed", every one "answers 200 (GPTBot,
+        # ClaudeBot, PerplexityBot): status 503, 30 bytes". The page's own reads had been told to come back later.
+        from . import proof
+
+        self.load = 100.0
+        url = self.etb.get_absolute_url()
+        self.assertEqual(len(bot_limit.come_back_later().content), 30)
+        inside = proof.inside("http://testserver")
+        with mock.patch.object(response_times, "CURRENT", response_times.Minute()) as minute:
+            for crawler in proof.CRAWLERS:
+                with self.subTest(crawler=crawler):
+                    status, html = inside(url, crawler)
+                    self.assertEqual(status, 200)
+                    self.assertIn(self.etb.name, html)
+        # Their time is nobody's share, and Server health does not count them as the crawlers'.
+        self.assertEqual(bot_limit.spent(bot_limit.SEARCH) + bot_limit.spent(bot_limit.OTHER), 0)
+        self.assertEqual((minute.pages, minute.who), (0, {}))
+        # The mark is the site's own: a request cannot carry it in as a header.
+        named = self.client.get(url, HTTP_USER_AGENT=META, HTTP_RIPRAPTOR_OWN_CHECK="1",
+                                headers={response_times.OWN_CHECK: "1", "X-Ripraptor-Own-Check": "1"})
+        self.assertEqual(named.status_code, 503)
+        self.assertEqual(self.get(url, proof.CRAWLERS["GPTBot"]).status_code, 503)
+
+    def test_state_says_what_each_group_is_told_and_by_which_figure(self):
+        with mock.patch.object(bot_limit.os, "cpu_count", return_value=2):
+            self.load = 75.0
+            found = bot_limit.state()
+            self.assertEqual((found["on"], found["load"], found["window"]), (True, 75.0, 30))
+            search, other = found["groups"]
+            self.assertEqual((search["group"], search["reason"], search["share"], search["wait_at"], search["allowance"]),
+                             (bot_limit.SEARCH, None, 25, 85, 30.0))
+            self.assertEqual((other["group"], other["reason"], other["share"], other["wait_at"], other["allowance"]),
+                             (bot_limit.OTHER, bot_limit.BUSY, 10, 70, 12.0))
+            self.load = 10.0
+            bot_limit.spend(bot_limit.OTHER, 12.5)
+            search, other = bot_limit.state()["groups"]
+            self.assertEqual((search["reason"], other["reason"], other["spent"]), (None, bot_limit.OVER, 12.5))
+            # Not measured yet holds nobody for the load.
+            self.load = None
+            self.assertIsNone(bot_limit.state()["groups"][0]["reason"])
+            with override_settings(RIPRAPTOR_BOT_LIMIT=False):
+                self.load = 100.0
+                off = bot_limit.state()
+                self.assertEqual((off["on"], off["load"], [group["reason"] for group in off["groups"]]),
+                                 (False, None, [None, None]))
+
     def test_each_group_has_its_own_share_of_the_processors(self):
         url = self.etb.get_absolute_url()
         cpus = 2

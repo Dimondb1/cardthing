@@ -919,11 +919,28 @@ A bot asked to come back gets `503` with `Retry-After: 120` and
 `Cache-Control: no-store`, answered before anything is looked up: the answer
 Google documents for slowing its crawl. It comes back, and a short spell
 does not take pages out of search. People (a browser's name) are never
-limited. `robots.txt`, the verification files, `/.well-known/`, `/static/`
-and `/media/` are always answered, as a failing `robots.txt` stops Google
-reading the whole site. Server health counts the answers as "Bots asked to
-come back later (server busy, or over their share)", by who asked. A change
-in Admin works within 15 seconds. `RIPRAPTOR_BOT_LIMIT=0` switches it off.
+limited. `robots.txt`, the verification files, the IndexNow key file,
+`/.well-known/`, `/static/` and `/media/` are always answered, as a failing
+`robots.txt` stops Google reading the whole site and a failing key file has
+Bing refuse the pages sent to it. Server health counts the answers as "Bots
+asked to come back later (server busy, or over their share)", by who asked. A
+change in Admin works within 15 seconds. `RIPRAPTOR_BOT_LIMIT=0` switches it
+off.
+
+The site's own checks are not bots. The owner, 8 Dec 2026, a day after the
+limit went on, of Search visibility saying "18 of 93 checks failed": every
+one was "answers 200 (GPTBot, ClaudeBot, PerplexityBot): status 503, 30
+bytes", the limit's answer to the page's own reads of the site as each
+crawler, and "Key file: not served by the site" was the same answer. No page
+was at fault. A read the checks make of the machine's own copy carries a mark
+no request from outside can (`response_times.OWN_CHECK`, a WSGI key, where a
+header always arrives as `HTTP_...`): the limit lets it through, its time is
+nobody's share, and Server health does not count it as the crawler's.
+Search visibility has a **Bots on the website** section instead
+(`bot_limit.state`, `visibility.turned_away`): what the limit is telling
+search engines and other bots this moment and by which figure, and how many
+of Google's, Bing's, OpenAI's, Anthropic's and Perplexity's requests were
+asked to come back in the last 24 hours.
 
 - **Priorities**: each shop has a Reading priority (High, Normal, Low;
   editable in the Retailers list beside Read every). Due reads go eBay
@@ -9366,7 +9383,10 @@ hard-coded."). In the compact layout, which is the one that is live:
   under them whether IndexNow is on, whether the site serves its key file
   and what the last accepted run sent (the owner, 10 Nov 2026: "On mobile I
   can't copy from console"). Opening it builds each page once more, a few
-  seconds; nothing is changed or sent.
+  seconds; nothing is changed or sent. The checks say what a page holds, so
+  they skip the bot limit; between the two the page says what the limit is
+  telling bots now and how often each crawler was asked to come back in the
+  last day (see "Bots on the website").
 
   **A cache file the site cannot read is a miss, not an error**
   (`ripraptor/filecache.py`, the shared cache's backend). Django's file

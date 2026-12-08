@@ -16,10 +16,19 @@ two rules, set in Crawler settings (catalogue.CrawlerSettings, "Bots on the webs
 
 A bot over either is answered at once, before anything is looked up, with 503 and Retry-After: the answer Google
 documents for slowing its crawl. It comes back later, and a short spell of them does not take pages out of its index.
-People are never limited, and robots.txt, the search engines' verification files and the site's files are always
-answered: a robots.txt that fails stops Google reading the whole site.
+People are never limited, and robots.txt, the search engines' verification files, the IndexNow key file and the site's
+files are always answered: a robots.txt that fails stops Google reading the whole site, and a key file that fails has
+Bing refuse the pages sent to it.
 
 Server health counts the answers as "Bots asked to come back later", by who asked (response_times, kind "away").
+
+The site's own checks are not bots. The owner, 8 Dec 2026, a day after the limit went on, of Search visibility in
+Admin saying "18 of 93 checks failed": every one was "answers 200 (GPTBot, ClaudeBot, PerplexityBot): status 503, 30
+bytes", this limit's answer given to the page's own read of the site as each crawler, and "Key file: not served by the
+site" was the same answer given to its read of the key file. Nothing was wrong with a page. So a read the checks make
+of this machine's own copy (response_times.OWN_CHECK) is let through and its time is nobody's share, and the page says
+in its own section what the limit is telling each group of bots now, and how often each crawler was asked to come back
+in the last day (state; web/visibility.py).
 """
 
 import fcntl
@@ -43,7 +52,8 @@ SEARCH_ENGINES = {"Google", "Bing", "Yandex", "DuckDuckGo", "Apple"}
 BUSY, OVER = "busy", "over"            # why a bot was asked to come back
 # Always answered, whoever asks.
 ALWAYS = ("/robots.txt", "/favicon.ico", "/.well-known/", "/static/", "/media/", "/BingSiteAuth.xml")
-VERIFICATION = re.compile(r"^/(?:google[0-9a-f]+|yandex_[0-9a-f]+)\.html$")
+# Google's and Yandex's files, and the IndexNow key file (catalogue/indexnow.py key: 32 hex characters).
+VERIFICATION = re.compile(r"^/(?:(?:google[0-9a-f]+|yandex_[0-9a-f]+)\.html|[0-9a-f]{32}\.txt)$")
 
 RETRY_AFTER = 120       # seconds, in the answer
 MINUTE = 60             # the share is over this many seconds
@@ -155,15 +165,35 @@ def allowance(share):
     return share / 100 * MINUTE * (os.cpu_count() or 1)
 
 
-def verdict(group):
-    """BUSY, OVER, or None when the bot may be answered."""
+def judged(group, load):
+    """BUSY, OVER, or None when the bot may be answered, with the processors ``load`` per cent busy (None: not
+    measured yet, which holds nobody)."""
     share, wait_at = limits()[group]
-    load = busy()
     if load is not None and load >= wait_at:
         return BUSY
     if spent(group) >= allowance(share):
         return OVER
     return None
+
+
+def verdict(group):
+    """BUSY, OVER, or None when the bot may be answered."""
+    return judged(group, busy())
+
+
+def state():
+    """What the limit would tell each group this moment, and the figures it goes by, for Search visibility:
+    {"on", "load" (per cent busy over BUSY_WINDOW seconds, None until this process has measured it), "window",
+    "groups": [{"group", "reason" (BUSY, OVER or None), "share", "wait_at", "spent", "allowance"}]}, search engines
+    first. Nothing is counted or changed."""
+    on = bool(getattr(settings, "RIPRAPTOR_BOT_LIMIT", False))
+    load = busy() if on else None
+    groups = []
+    for group in (SEARCH, OTHER):
+        share, wait_at = limits()[group]
+        groups.append({"group": group, "reason": judged(group, load) if on else None, "share": share,
+                       "wait_at": wait_at, "spent": spent(group), "allowance": allowance(share)})
+    return {"on": on, "load": load, "window": BUSY_WINDOW, "groups": groups}
 
 
 def come_back_later():
@@ -182,7 +212,8 @@ class BotLimitMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        if not getattr(settings, "RIPRAPTOR_BOT_LIMIT", False) or always_answered(request.path):
+        if (not getattr(settings, "RIPRAPTOR_BOT_LIMIT", False) or always_answered(request.path)
+                or response_times.own_check(request)):
             return self.get_response(request)
         group = group_of(request.headers.get("User-Agent", ""))
         if group is None:

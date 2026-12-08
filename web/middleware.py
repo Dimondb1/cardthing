@@ -126,6 +126,9 @@ class ResponseTimeMiddleware:
 
         from catalogue import response_times
 
+        if response_times.own_check(request):
+            # Search visibility reading the site as a crawler: Admin's own work, not Google's or OpenAI's.
+            return self.get_response(request)
         started = perf_counter()
         response = self.get_response(request)
         response_times.record(request.path, (perf_counter() - started) * 1000,

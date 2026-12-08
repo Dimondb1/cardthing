@@ -76,6 +76,14 @@ BETWEEN = "|"                         # between who and what in a "by" count's n
 NO_ADDRESS = "No such address"        # what Everything else was, when the site has no address like it
 SHAPE_PART = re.compile(r"<(?:\w+:)?(\w+)>")
 FINER = ("by", "other")
+# What the site's own checks put on a page they ask this machine's copy for (web/proof.py inside, as each crawler in
+# turn): a WSGI key no request from outside can carry, as a header always arrives as HTTP_SOMETHING. Such a page is
+# Admin's own work: it is not counted here as the crawler's, and the bot limit (web/bot_limit.py) lets it through.
+OWN_CHECK = "ripraptor.own_check"
+
+
+def own_check(request):
+    return bool(request.META.get(OWN_CHECK))
 
 
 def caller_of(agent):

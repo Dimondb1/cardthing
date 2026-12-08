@@ -212,14 +212,21 @@ def over_network(site):
 
 def inside(site):
     """A fetcher that asks this machine's own copy of the site, with no network: what the site serves a crawler it
-    knows, whatever address asks. ``site`` gives the host and scheme the pages are built for."""
+    knows, whatever address asks. ``site`` gives the host and scheme the pages are built for.
+
+    Each read carries the site's own mark (response_times.OWN_CHECK), so the bot limit lets it through and it is not
+    counted as the crawler's: on 8 Dec 2026, a day after the limit went on, 18 of the Admin page's 93 checks failed
+    with "status 503, 30 bytes", the limit telling the page's own GPTBot, ClaudeBot and PerplexityBot to come back
+    later. These checks say what a page holds; whether a bot is waiting is the limit's own line on that page."""
     from django.test import Client
+
+    from catalogue.response_times import OWN_CHECK
 
     parts = urlsplit(site)
 
     def fetch(path, crawler):
         client = Client(HTTP_USER_AGENT=CRAWLERS[crawler], HTTP_HOST=parts.netloc)
-        response = client.get(path, secure=parts.scheme == "https")
+        response = client.get(path, secure=parts.scheme == "https", **{OWN_CHECK: "1"})
         body = b"".join(response.streaming_content) if getattr(response, "streaming", False) else response.content
         return response.status_code, body.decode("utf-8", "replace")
 

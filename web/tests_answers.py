@@ -42,6 +42,9 @@ def of_type(html, kind):
     return [block for block in structured(html) if block.get("@type") == kind]
 
 
+BROWSER = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+
+
 def shown_text(markup):
     """What a reader sees of ``markup``: its tags gone, its entities read."""
     return " ".join(html_text.unescape(re.sub(r"<[^>]*>", "", markup)).split())
@@ -695,6 +698,118 @@ class VisibilityPageTests(ProofTests):
         self.assertIn("1 check failed", page)
         self.assertIn("answers 200 (Googlebot, Bingbot, GPTBot, ClaudeBot, PerplexityBot): status 404", shown_text(page))
         self.assertIn("llms.txt names the guide", html)
+
+    def bots_limited(self, load):
+        """The bot limit on, as on the live site, with the processors ``load`` per cent busy."""
+        import shutil
+        import tempfile
+        from unittest import mock
+
+        from django.test import override_settings
+
+        from web import bot_limit
+
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        bot_limit.forget()
+        self.addCleanup(bot_limit.forget)
+        for patch in (override_settings(RIPRAPTOR_BOT_LIMIT=True, RIPRAPTOR_CACHE_DIR=folder),
+                      mock.patch.object(bot_limit, "busy", return_value=load),
+                      mock.patch.object(bot_limit.os, "cpu_count", return_value=2)):
+            patch.enable() if hasattr(patch, "enable") else patch.start()
+            self.addCleanup(patch.disable if hasattr(patch, "disable") else patch.stop)
+
+    def opened(self):
+        """The page as the owner's browser gets it. A request with no name is a bot's, and would be asked to wait."""
+        return self.client.get(reverse("visibility"), HTTP_USER_AGENT=BROWSER).content.decode()
+
+    def test_the_checks_pass_while_bots_are_asked_to_come_back_and_the_page_says_they_are(self):
+        # The owner, 8 Dec 2026, the day after the bot limit went on: "18 of 93 checks failed", every one "answers 200
+        # (GPTBot, ClaudeBot, PerplexityBot): status 503, 30 bytes", and "Key file: not served by the site". The
+        # limit had answered the page's own reads. The checks now say what a page holds, and the limit has its own
+        # section.
+        self.staff()
+        self.bots_limited(75.0)   # over the other bots' 70%, under the search engines' 85%
+        self.assertEqual(self.client.get("/", HTTP_USER_AGENT="GPTBot/1.2").status_code, 503)
+        html = self.opened()
+        self.assertRegex(html, r'<p class="big good">All \d+ checks passed</p>')
+        self.assertNotIn("status 503", html)
+        text = shown_text(html)
+        self.assertIn("Key file: served by the site.", text)
+        bots = shown_text(section(html, '<section id="bots">', "</section>"))
+        self.assertIn("Some bots are being asked to come back later. The processors are 75% busy over the last 30 "
+                      "seconds.", bots)
+        self.assertIn("Search engines (Google, Bing and the like): answered. They wait from 85% busy, and may use 25% "
+                      "of the processors: 0.0 of 30 seconds used in the last minute.", bots)
+        self.assertIn("Other bots (GPTBot, ClaudeBot, PerplexityBot and the rest): asked to come back later, as the "
+                      "server is busy. They wait from 70% busy, and may use 10% of the processors: 0.0 of 12 seconds "
+                      "used in the last minute.", bots)
+        self.assertIn("The checks above skip this limit", bots)
+        self.assertIn(f'<a href="{reverse("server_health")}">Server health</a>', html)
+        self.assertEqual(section(html, '<section id="bots">', "</section>").count('class="bad"'), 2)
+
+    def test_a_group_past_its_share_is_named_and_a_quiet_server_answers_everyone(self):
+        from web import bot_limit
+
+        self.staff()
+        self.bots_limited(20.0)
+        bots = shown_text(section(self.opened(), '<section id="bots">',
+                                  "</section>"))
+        self.assertIn("Every bot is being answered. The processors are 20% busy over the last 30 seconds.", bots)
+        self.assertNotIn("asked to come back later,", bots)
+        bot_limit.spend(bot_limit.OTHER, 12.4)
+        html = self.opened()
+        self.assertRegex(html, r'<p class="big good">All \d+ checks passed</p>')
+        bots = shown_text(section(html, '<section id="bots">', "</section>"))
+        self.assertIn("Other bots (GPTBot, ClaudeBot, PerplexityBot and the rest): asked to come back later, as they "
+                      "have used their share of the last minute. They wait from 70% busy, and may use 10% of the "
+                      "processors: 12.4 of 12 seconds used in the last minute.", bots)
+        # The checks' own pages added nothing to anyone's share.
+        self.assertEqual((bot_limit.spent(bot_limit.SEARCH), bot_limit.spent(bot_limit.OTHER)), (0, 12.4))
+
+    def test_it_says_when_the_limit_is_off_or_the_load_is_not_measured_yet(self):
+        self.staff()
+        bots = shown_text(section(self.opened(), '<section id="bots">',
+                                  "</section>"))
+        self.assertIn("The bot limit is off (RIPRAPTOR_BOT_LIMIT=0): every bot is answered", bots)
+        self.bots_limited(None)
+        bots = shown_text(section(self.opened(), '<section id="bots">',
+                                  "</section>"))
+        self.assertIn("Every bot is being answered. The processors' load has not been measured yet: open the page "
+                      "again in half a minute.", bots)
+
+    def test_it_says_how_often_each_crawler_was_asked_to_come_back_in_the_last_day(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from catalogue.models import ServerSample
+        from web import visibility
+
+        now = timezone.now()
+
+        def sample(minutes_ago, requests):
+            ServerSample.objects.create(at=now - timedelta(minutes=minutes_ago), cpu=40.0, cpus=2, requests=requests)
+
+        sample(5, {"who": {"OpenAI": [30, 900], "Google": [800, 5000], "Anthropic": [4, 90]},
+                   "by": {"OpenAI|away": [9, 4], "OpenAI|game": [21, 896], "Google|product": [800, 5000],
+                          "Anthropic|away": [4, 2]}})
+        sample(600, {"who": {"OpenAI": [10, 300], "Google": [400, 2000]},
+                     "by": {"OpenAI|away": [1, 1], "OpenAI|game": [9, 299], "Google|away": [3, 1],
+                            "Google|product": [397, 1999]}})
+        sample(700, {"who": {"Google": [50, 100]}})                       # from before who asked for what was counted
+        sample(720, {})
+        sample(26 * 60, {"who": {"OpenAI": [500, 900]}, "by": {"OpenAI|away": [500, 900]}})   # over a day ago
+        with self.assertNumQueries(1):
+            found = {row["caller"]: (row["away"], row["requests"]) for row in visibility.turned_away(now)}
+        self.assertEqual(found, {"Google": (3, 1250), "Bing": (0, 0), "OpenAI": (10, 40), "Anthropic": (4, 4),
+                                 "Perplexity": (0, 0)})
+        self.staff()
+        bots = shown_text(section(self.opened(), '<section id="bots">',
+                                  "</section>"))
+        self.assertIn("Asked to come back later in the last 24 hours: Google 3 of 1,250 requests (0.2%); Bing made no "
+                      "requests; OpenAI 10 of 40 requests (25.0%); Anthropic 4 of 4 requests (100.0%); Perplexity made "
+                      "no requests.", bots)
 
     def test_it_says_what_indexnow_last_sent(self):
         from unittest import mock

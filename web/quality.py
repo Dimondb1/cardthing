@@ -337,6 +337,23 @@ def log_text(data):
     return "\n".join(out)
 
 
+def accuracy_view():
+    """The product accuracy section (catalogue/accuracy.py): the score, its change, its line over the last days and
+    what scores it down, each with where to put it right. None before the hourly tidy has first measured it."""
+    from django.urls import reverse
+
+    from catalogue import accuracy
+
+    found = accuracy.summary()
+    if found is None:
+        return None
+    day = found["day"]
+    reasons = [{"label": label, "count": day.counts.get(key, 0), "url": reverse(page) + anchor,
+                "share": day.counts.get(key, 0) * 100 / day.shown if day.shown else 0}
+               for key, label, page, anchor in accuracy.REASONS]
+    return {**found, "reasons": sorted(reasons, key=lambda row: -row["count"]), "line": accuracy.line(found["days"])}
+
+
 @staff_member_required
 @not_for_editors
 @require_GET
@@ -344,6 +361,7 @@ def quality_page(request):
     data = gather()
     response = render(request, "admin/catalogue_quality.html", {
         **admin.site.each_context(request), "title": "Catalogue quality", "data": data, "log": log_text(data),
+        "accuracy": accuracy_view(),
     })
     response["Cache-Control"] = "private, no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"

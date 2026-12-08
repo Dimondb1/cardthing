@@ -16,12 +16,45 @@
   .cq .rows .head b { font-weight: 600; white-space: nowrap; }
   .cq .some { margin: 4px 0 0; color: var(--body-quiet-color); font-size: 0.9em; }
   .cq .why { color: var(--body-quiet-color); display: block; }
+  .cq .score { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
+  .cq .score b { font-size: 2.4rem; line-height: 1; font-weight: 700; }
+  .cq .up { color: #1a7f37; }
+  .cq .down { color: #b42318; }
+  .cq .trend { width: 100%; max-width: 40rem; height: auto; display: block; margin: 8px 0 2px; color: var(--link-fg); }
+  .cq .trend-dates { display: flex; justify-content: space-between; max-width: 40rem; color: var(--body-quiet-color); font-size: 0.85em; }
+  .cq .bar { display: block; width: 100%; height: 6px; margin-top: 4px; }
+  .cq .bar-ground { fill: var(--hairline-color); }
+  .cq .bar-fill { fill: #b42318; }
   .cq textarea.log { display: block; width: 100%; height: 22rem; max-height: none; box-sizing: border-box; margin: 0; padding: 8px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; }
 </style>{% endblock %}
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Catalogue quality</div>{% endblock %}
 {% block content %}
 <div class="cq">
   <p class="note">What is wrong with the catalogue, counted now. This page only reads: nothing here changes a product, a price or an address. <a href="#log">Log to copy</a>: the whole page as text, at the bottom.</p>
+
+  <section id="accuracy">
+    <h2>Product accuracy</h2>
+    {% if accuracy %}
+    <p class="score"><b>{{ accuracy.day.score|floatformat:1 }}%</b><span>{{ accuracy.day.accurate }} of {{ accuracy.day.shown }} products shown have nothing wrong found{% if accuracy.change is not None %}, <span class="{% if accuracy.change > 0 %}up{% elif accuracy.change < 0 %}down{% endif %}">{% if accuracy.change > 0 %}up {{ accuracy.change|floatformat:1 }} points{% elif accuracy.change < 0 %}down {{ accuracy.change|floatformat:1|cut:"-" }} points{% else %}no change{% endif %} since yesterday</span>{% endif %}.</span></p>
+    {% if accuracy.line %}
+    <svg class="trend" viewBox="0 0 600 120" role="img" aria-label="Product accuracy over the last {{ accuracy.days|length }} days, from {{ accuracy.days.0.score|floatformat:1 }}% to {{ accuracy.day.score|floatformat:1 }}%">
+      <line x1="8" y1="8" x2="592" y2="8" stroke="currentColor" stroke-opacity="0.15"/>
+      <line x1="8" y1="112" x2="592" y2="112" stroke="currentColor" stroke-opacity="0.15"/>
+      <polyline points="{{ accuracy.line.points }}" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="{{ accuracy.line.end.0 }}" cy="{{ accuracy.line.end.1 }}" r="5" fill="currentColor"/>
+    </svg>
+    <p class="trend-dates"><span>{{ accuracy.line.first|date:"j M" }}</span><span>top 100%, bottom {{ accuracy.line.low }}%</span><span>{{ accuracy.line.last|date:"j M" }}</span></p>
+    {% endif %}
+    <p class="note">The share of products shown with nothing wrong found, measured each hour by the tidy-up (last at {{ accuracy.day.measured_at|date:"H:i" }}). A product with several problems counts once. What scores it down:</p>
+    <ul class="rows">
+      {% for reason in accuracy.reasons %}
+      <li><div class="head"><span><a href="{{ reason.url }}">{{ reason.label }}</a></span><b>{{ reason.count }}</b></div><svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" class="bar-ground"/><rect width="{{ reason.share|floatformat:"1u" }}" height="6" rx="3" class="bar-fill"/></svg></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="note">First measured at the next hourly tidy-up, at 5 past the hour: the share of products shown with nothing wrong found. Possible duplicates, doubtful prices and missing barcodes, sets or pictures score it down.</p>
+    {% endif %}
+  </section>
 
   <section>
     <h2>A real comparison</h2>
@@ -72,7 +105,7 @@
     </ul>
   </section>
 
-  <section>
+  <section id="filing">
     <h2>Filing</h2>
     <ul class="rows">{% for label, count, some in data.filing %}
       <li><div class="head"><span>{{ label }}</span><b>{{ count }}</b></div>{% if some %}<p class="some">{{ some|join:" · " }}</p>{% endif %}</li>{% endfor %}

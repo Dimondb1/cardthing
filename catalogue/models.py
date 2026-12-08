@@ -2484,6 +2484,33 @@ class OnlineCount(models.Model):
         return f"{self.at:%d %b %H:%M} {self.people}"
 
 
+class AccuracyDay(models.Model):
+    """The product accuracy score for one day, as the hourly tidy last measured it (catalogue/accuracy.py): the share of
+    the products shown on the site with nothing wrong found. The owner, 8 Dec 2026: "Can we provide a product accuracy
+    rating the higher the percentage the more accurate we are. The more duplicates products and other messed up ...
+    score it down"."""
+
+    date = models.DateField(unique=True)
+    shown = models.PositiveIntegerField("products shown", default=0)
+    accurate = models.PositiveIntegerField("products with nothing wrong", default=0)
+    counts = models.JSONField(default=dict, blank=True,
+                              help_text="{reason: products it counts} (catalogue/accuracy.py REASONS). A product with "
+                                        "several reasons counts once in the score.")
+    measured_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-date"]
+        verbose_name = "product accuracy for a day"
+        verbose_name_plural = "product accuracy by day"
+
+    @property
+    def score(self):
+        return self.accurate * 100 / self.shown if self.shown else None
+
+    def __str__(self):
+        return f"{self.date}: {self.score:.1f}%" if self.shown else f"{self.date}: no products"
+
+
 class ServerSample(models.Model):
     """One minute of the server: how busy its processors were, which programs used them, its memory and disk, as
     the background reader sampled it (catalogue/server_health.py). Kept for server_health.KEEP_DAYS."""

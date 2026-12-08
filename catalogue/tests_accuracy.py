@@ -1,0 +1,120 @@
+"""Product accuracy (catalogue/accuracy.py): the share of products shown with nothing wrong found. The owner, 8 Dec
+2026: "Can we provide a product accuracy rating the higher the percentage the more accurate we are. The more duplicates
+products and other messed up ... score it down". He chose what scores it down (possible duplicates, doubtful prices,
+missing barcodes, sets and pictures) and that only Admin shows it."""
+
+from datetime import timedelta
+from io import StringIO
+from types import SimpleNamespace
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from . import accuracy
+from .models import AccuracyDay, Listing, Product
+from .testing import make_game, make_listing, make_product, make_retailer, make_set
+
+PICTURE = "https://cdn.example/box.jpg"
+
+
+@override_settings(RIPRAPTOR_TWO_STEP_REQUIRED=False)
+class AccuracyTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.set = make_set(make_game())
+        self.harbour, self.quay = make_retailer("Harbour Games"), make_retailer("Quay Cards")
+
+        def product(name, **more):
+            more.setdefault("ean", "")
+            more.setdefault("image_url", PICTURE)
+            return make_product(self.set, name=name, slug=name.lower().replace(" ", "-"), **more)
+
+        # Two with nothing wrong.
+        self.good = product("Prismatic Evolutions Booster Box", ean="0196214105133")
+        self.also_good = product("Prismatic Evolutions Booster Bundle", ean="0196214105140", product_type="bundle")
+        # One of each fault.
+        self.no_barcode = product("Prismatic Evolutions Mini Tin", product_type="tin")
+        self.no_picture = product("Prismatic Evolutions Poster Collection", ean="0196214105157", image_url="",
+                                  product_type="collection_box")
+        self.no_set = Product.objects.create(game=self.set.game, name="Surprise Box", slug="surprise-box",
+                                             ean="0196214105164", image_url=PICTURE, product_type="collection_box")
+        self.doubtful = product("Prismatic Evolutions Elite Trainer Box", ean="0196214105171")
+        make_listing(self.doubtful, self.harbour, price="9.99", sanity=Listing.Sanity.DOUBTFUL)
+        # Two faults at once count once in the score.
+        self.twice = product("Prismatic Evolutions Binder Collection", image_url="", product_type="collection_box")
+        hidden = product("Prismatic Evolutions Old Page", is_active=False)
+        self.hidden = hidden
+
+    def pairs(self, *products):
+        """checks.duplicates()'s shape: [(keep, [others])]."""
+        return [(products[0], [SimpleNamespace(pk=other.pk) for other in products[1:]])]
+
+    def test_each_product_counts_once_and_each_reason_says_how_many(self):
+        found = accuracy.measure(groups=self.pairs(self.good, self.also_good))
+        self.assertEqual(found["shown"], 7)   # the hidden page is not counted
+        # Good and also good are a possible duplicate pair; the rest have one or two faults each.
+        self.assertEqual(found["accurate"], 0)
+        self.assertEqual(found["counts"], {"duplicates": 2, "doubtful": 1, "no_barcode": 2, "no_set": 1,
+                                           "no_picture": 2})
+        found = accuracy.measure(groups=[])
+        self.assertEqual(found["accurate"], 2)
+        self.assertAlmostEqual(found["accurate"] * 100 / found["shown"], 28.57, places=2)
+
+    def test_todays_row_is_written_over_each_hour_and_the_change_is_against_yesterday(self):
+        today = timezone.localdate()
+        AccuracyDay.objects.create(date=today - timedelta(days=1), shown=7, accurate=1, counts={})
+        first = accuracy.record(groups=[])
+        self.assertEqual((first.shown, first.accurate), (7, 2))
+        # An hour later a duplicate pair is found: today's row is written over, not added to.
+        accuracy.record(groups=self.pairs(self.good, self.also_good))
+        self.assertEqual(AccuracyDay.objects.filter(date=today).count(), 1)
+        found = accuracy.summary()
+        self.assertEqual(found["day"].accurate, 0)
+        self.assertAlmostEqual(found["change"], -100 / 7, places=3)
+        self.assertEqual([row.date for row in found["days"]], [today - timedelta(days=1), today])
+        drawn = accuracy.line(found["days"])
+        self.assertEqual(drawn["points"].count(","), 2)
+        self.assertEqual((drawn["low"], drawn["high"]), (0, 100))
+
+    def test_nothing_is_said_before_the_first_measure_and_one_day_has_no_line(self):
+        self.assertIsNone(accuracy.summary())
+        accuracy.record(groups=[])
+        found = accuracy.summary()
+        self.assertIsNone(found["change"])
+        self.assertIsNone(accuracy.line(found["days"]))
+
+    def test_the_hourly_tidy_measures_it(self):
+        call_command("tidy_all", stdout=(out := StringIO()))
+        self.assertIn("== product accuracy", out.getvalue())
+        day = AccuracyDay.objects.get(date=timezone.localdate())
+        self.assertEqual(day.shown, Product.objects.filter(is_active=True).count())
+        self.assertIn(f"Product accuracy {day.score:.1f}%: {day.accurate} of {day.shown} products shown", out.getvalue())
+
+    def test_catalogue_quality_and_the_admin_home_show_it_and_what_scores_it_down(self):
+        self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
+        page = self.client.get(reverse("catalogue_quality")).content.decode()
+        self.assertIn("First measured at the next hourly tidy-up", page)
+        AccuracyDay.objects.create(date=timezone.localdate() - timedelta(days=1), shown=7, accurate=1, counts={})
+        accuracy.record(groups=[])
+        page = self.client.get(reverse("catalogue_quality")).content.decode()
+        section = page[page.index('<section id="accuracy">'):page.index("</section>", page.index('<section id="accuracy">'))]
+        self.assertIn("<b>28.6%</b>", section)
+        self.assertIn("2 of 7 products shown have nothing wrong found", section)
+        self.assertIn('class="up">up 14.3 points since yesterday', section)
+        self.assertIn('<polyline points="', section)
+        for label, url in (("No barcode", reverse("barcodes")), ("Its cheapest price is doubtful",
+                                                                  reverse("checks") + "#doubtful-prices"),
+                           ("In a possible duplicate pair", reverse("checks") + "#duplicates"),
+                           ("No picture", reverse("catalogue_quality") + "#filing")):
+            with self.subTest(label=label):
+                self.assertIn(f'<a href="{url}">{label}</a>', section)
+        self.assertNotIn("style=", section)
+        home = self.client.get(reverse("admin:index")).content.decode()
+        self.assertIn(f'<a href="{reverse("catalogue_quality")}#accuracy"><strong>Product accuracy 28.6%</strong></a>',
+                      home)
+        self.assertIn("up 14.3 points since yesterday", home)

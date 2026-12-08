@@ -20,6 +20,7 @@
   .rr-needs .rr-stopped a { color: var(--error-fg); }
   .rr-needs .rr-calm { color: var(--body-quiet-color); }
   .rr-needs .rr-more { font-size: 0.85em; }
+  .rr-box .rr-inline { display: inline; }
   .rr-app p { margin: 0 0 6px; }
   .rr-tables > summary { cursor: pointer; padding: 10px 14px; font-weight: 600; }
   .rr-tables[open] > summary { border-bottom: 1px solid var(--hairline-color); margin-bottom: 12px; }
@@ -37,11 +38,13 @@
 {% refer_waiting as refer %}
 {% guides_due as due_guides %}
 {% guide_editor_only as editor_only %}
+{% product_accuracy as accuracy %}
 <div class="rr-home">
 {% if not editor_only %}
   <section class="rr-box rr-needs" aria-labelledby="rr-needs">
     <h2 id="rr-needs">Needs you</h2>
     <ul>
+      {% if accuracy %}<li class="rr-accuracy"><a href="{% url 'catalogue_quality' %}#accuracy"><strong>Product accuracy {{ accuracy.day.score|floatformat:1 }}%</strong></a>{% if accuracy.change is not None %} <span class="rr-note rr-inline">{% if accuracy.change > 0 %}up {{ accuracy.change|floatformat:1 }} points{% elif accuracy.change < 0 %}down {{ accuracy.change|floatformat:1|cut:"-" }} points{% else %}no change{% endif %} since yesterday</span>{% endif %}<span class="rr-note">{{ accuracy.day.accurate }} of {{ accuracy.day.shown }} products shown have nothing wrong found: duplicates, doubtful prices and missing barcodes, sets or pictures score it down.</span></li>{% endif %}
       {% if stopped %}<li class="rr-stopped"><a href="{% url 'crawl' %}"><strong>Background reader stopped at {{ stopped }}.</strong> The hourly schedule reads the shops.</a></li>{% endif %}
       {% if alerts %}<li class="rr-stopped"><a href="{% url 'server_alerts' %}"><strong>Server alert{{ alerts|length|pluralize }}: {{ alerts|join:", " }}.</strong> See what was found.</a></li>{% endif %}
       {% if server %}<li class="rr-stopped"><a href="{% url 'server_health' %}"><strong>Server busy: processors {{ server.cpu|floatformat:0 }}% for {{ server.minutes }} minutes.</strong> See what is using them.</a></li>{% endif %}

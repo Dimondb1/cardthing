@@ -438,6 +438,15 @@ def alerts_wrong():
 
 
 @register.simple_tag
+def product_accuracy():
+    """The product accuracy score for the Admin home (catalogue/accuracy.py): {"day", "change", "days"}, or None
+    before the hourly tidy has first measured it. One query."""
+    from catalogue import accuracy
+
+    return accuracy.summary()
+
+
+@register.simple_tag
 def worker_stopped():
     """The time of the background reader's last heartbeat when it is older than ten minutes, else an empty string.
 

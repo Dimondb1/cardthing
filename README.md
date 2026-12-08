@@ -2653,6 +2653,21 @@ Claude never renames a product. The new-page check's instructions name the
 same kinds (prompt version 3), so such a page is kept off before it goes
 live.
 
+**Product accuracy** (`catalogue/accuracy.py`, `AccuracyDay`). The owner,
+8 Dec 2026: "Can we provide a product accuracy rating the higher the
+percentage the more accurate we are. The more duplicates products and other
+messed up ... score it down". The score is the share of products shown on the
+site with nothing wrong found. He chose what scores it down: a possible
+duplicate pair still waiting on Things to check, a cheapest price that is
+doubtful and waiting, no barcode, no set, no picture. A product with several
+counts once. The hourly tidy measures it after it counts the duplicates
+(`tidy_all`, "product accuracy") and keeps one row a day, today's written
+over each hour. Only Admin shows it: at the top of Catalogue quality (the
+score, the change since yesterday, a line over the last 30 days, and each
+reason with how many products it counts and a link to where it is put
+right) and as the first line of Needs you on the Admin home. Until the first
+tidy after an update, the page says when it is first measured.
+
 **Catalogue quality** (Admin, **Catalogue quality**, `/admin/quality/`;
 `web/quality.py`). One page that counts what is wrong with the catalogue,
 so it is seen in days, not found by reading the live site from outside as

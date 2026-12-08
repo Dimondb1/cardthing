@@ -174,8 +174,16 @@ class Command(BaseCommand):
             from catalogue import checks
 
             self.section("possible duplicates")
-            counted = checks.note_duplicate_counts(checks.duplicates())
+            groups = checks.duplicates()
+            counted = checks.note_duplicate_counts(groups)
             self.stdout.write(f"{counted['pairs']} possible duplicate pairs wait on Things to check.")
+            # The product accuracy score (catalogue/accuracy.py), from the duplicates just found: today's row in Admin.
+            from catalogue import accuracy
+
+            self.section("product accuracy")
+            day = accuracy.record(groups)
+            self.stdout.write(f"Product accuracy {day.score or 0:.1f}%: {day.accurate} of {day.shown} products shown "
+                              "have nothing wrong found.")
             # The tidying cleared the cached page lists; build them now rather than on a visitor's request.
             from web.warming import warm_quietly
 

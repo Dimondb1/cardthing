@@ -157,6 +157,15 @@ NOT_SEALED = re.compile(
     # shop's "FANDROP Star Wars ... Display" read as a Star Wars Unlimited booster box and led Booster boxes at £13.98
     # when the owner asked Rip for cheap Korean booster boxes on 15 Nov 2026 ("Not good result").
     r"\bnanoblock\b|\bmega construx\b|\bmega bloks\b|\blego\b|\bfunko\b|\bfandrop\b|\bbuilding (?:block|set)s?\b|"
+    # Anime figures, by their makers and their lines, whose titles never say figure. The owner, 8 Dec 2026, of
+    # "Jewelry Bonney (Most Free Future Ver.) Battle Record Collection Banpresto" at £22.99 on the site and on his
+    # Christmas post as a One Piece collection box: "Shouldn't have made it on". The shop filed it under One Piece and
+    # "Collection" made it a collection box. No card product is made by a figure maker or named after a figure line.
+    r"\bbanpresto\b|\bbandai spirits\b|\bgood smile\b|\bkotobukiya\b|\bmega ?house\b|\bmax factory\b|"
+    r"\btamashii nations\b|\bfuryu\b|\bsega prize\b|\btaito prize\b|\bnendoroids?\b|\bfigma\b|\bpop up parade\b|"
+    r"\bbattle record collection\b|\bgrandista\b|\bdxf\b|\bking of artist\b|\bglitter (?:&|and) glamours\b|"
+    r"\bichibansho\b|\b(?:s\.?\s?h\.?\s?)?figuarts\b|\bsofvips\b|\bq ?posket\b|\bvibration stars\b|\bmasterlise\b|"
+    r"\bportrait of pirates\b|\bworld collectable figure\b|\bwcf\b|\bvariable action heroes\b|\bartfx\b|"
     # Star Wars miniatures and board games, which wargaming shops sell by the hundred: "Star Wars" alone would
     # make each a Star Wars Unlimited booster pack ("Star Wars: Shatterpoint ... Mission Pack", 365 Games).
     r"\bshatterpoint\b|\bstar wars\W+(?:x-?\s?wing|armada|legion|imperial assault|destiny|outer rim|villainous|"
@@ -319,6 +328,9 @@ def label_kind(label):
 NOT_SEALED_VENDORS = {"gb posters", "gb eye", "difuzed", "funko", "loungefly", "paladone", "ultra pro", "ultra-pro", "gamegenic",
                       "dragon shield", "ultimate guard", "bandai spirits", "jazwares", "mattel", "hasbro", "lego",
                       "wizkids", "games workshop", "vallejo", "the noble collection", "pyramid international", "cinereplicas",
+                      # Anime figure makers (the owner, 8 Dec 2026, of a Banpresto figure: "Shouldn't have made it on").
+                      "banpresto", "good smile company", "good smile", "kotobukiya", "megahouse", "max factory",
+                      "tamashii nations", "furyu",
                       # Sportswear (football boots named "... World Cup Pack", 9 Nov 2026).
                       "adidas", "nike", "new balance", "puma", "a bathing ape", "bape", "reebok", "asics", "mizuno"}
 # One shop listing that covers several kinds at once ("Booster Pack / Booster

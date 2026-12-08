@@ -208,6 +208,19 @@ FANDROP, Moose Toys' blind box figures, is not cards either: a shop's
 and led Booster boxes at £13.98 on 15 Nov 2026. Any name with "fandrop" in
 it is refused, and the hourly tidy-up takes off the pages already made.
 
+Anime figures are refused by their makers and lines, as their titles never
+say figure. The owner, 8 Dec 2026, of "Jewelry Bonney (Most Free Future
+Ver.) Battle Record Collection Banpresto" at £22.99 on the site and on his
+Christmas post: "Shouldn't have made it on". The shop filed it under One
+Piece, and "Collection" made it a collection box. A name with a figure
+maker (Banpresto, Bandai Spirits, Good Smile, Kotobukiya, MegaHouse, Max
+Factory, Tamashii Nations, FuRyu) or line (Battle Record Collection, DXF,
+Grandista, King of Artist, Glitter & Glamours, Ichibansho, Figuarts,
+Nendoroid, figma, Pop Up Parade, Q Posket, Portrait of Pirates, World
+Collectable Figure and others) is refused, so is anything those makers
+sell, and the hourly tidy-up takes off the pages already made. "Figure
+Collection" (a Pokémon box with a figure in it) stays a product.
+
 Football boots and trainers are left out the same way: a sports shop that
 sells cards too names them "adidas F50 ... World Cup Pack UK 10", and on 9
 Nov 2026 they were 332 pages, one for each shoe size, read as booster

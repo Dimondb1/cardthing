@@ -842,6 +842,58 @@ class ToyTests(TestCase):
             with self.subTest(title=title):
                 self.assertFalse(NOT_SEALED.search(title))
 
+    def test_anime_figures_are_not_card_products(self):
+        """The owner, 8 Dec 2026, of a Banpresto figure on the site and on his Christmas post as a One Piece collection
+        box at £22.99: "Shouldn't have made it on". The shop filed it under One Piece, its line is called "Battle
+        Record Collection", and its title never says figure."""
+        from .classify import NOT_SEALED
+
+        bonney = "Jewelry Bonney (Most Free Future Ver.) Battle Record Collection Banpresto"
+        self.assertIsNone(classify(bonney, tags=("One Piece",), price=Decimal("22.99")))
+        self.assertIsNone(classify(bonney, vendor="One Piece", price=Decimal("22.99")))
+        for title in ("One Piece Monkey D. Luffy Gear 5 Battle Record Collection", "Banpresto One Piece DXF The Grandline Men",
+                      "One Piece Nami Glitter & Glamours", "Pokemon Nendoroid Pikachu", "Dragon Ball Z S.H.Figuarts Goku",
+                      "One Piece Portrait of Pirates Zoro", "One Piece Ichibansho Sanji", "Pokemon Pop Up Parade Gengar",
+                      "Dragon Ball Super King of Artist Vegeta", "One Piece Grandista Shanks", "Pokemon figma Red",
+                      "Naruto Vibration Stars Kakashi", "One Piece World Collectable Figure Vol.1", "Kotobukiya ARTFX J Luffy"):
+            with self.subTest(title=title):
+                self.assertTrue(NOT_SEALED.search(title), title)
+                self.assertIsNone(classify(title, tags=("One Piece", "Pokemon", "Dragon Ball"), price=Decimal("25")))
+        # Made by a figure maker, whatever the title says.
+        self.assertIsNone(classify("One Piece Luffy Collection", vendor="Banpresto", price=Decimal("25")))
+        self.assertIsNone(classify("Pokemon Pikachu Collection Box", vendor="Good Smile Company", price=Decimal("25")))
+        # Card products, collections among them, are untouched.
+        for title in ("One Piece Card Game Premium Card Collection Best Selection Vol.2",
+                      "One Piece Card Game Memorial Collection Booster Box EB-01",
+                      "Pokemon TCG Charizard ex Premium Collection", "Pokemon Mega Evolution First Partners Collection",
+                      "Dragon Ball Super Card Game Fusion World Booster Box", "Bandai One Piece Card Game Starter Deck ST-21",
+                      "Pokemon TCG Holiday Calendar 2026", "Pokemon TCG Pikachu ex Figure Collection"):
+            with self.subTest(title=title):
+                self.assertFalse(NOT_SEALED.search(title), title)
+                self.assertIsNotNone(classify(title, price=Decimal("25")), title)
+        self.assertIsNotNone(classify("One Piece Card Game Premium Booster Box", vendor="Bandai", price=Decimal("90")))
+
+    def test_the_hourly_tidy_takes_a_figure_off(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from .models import Product, RemovedProduct
+        from .testing import make_game, make_listing, make_product, make_retailer, make_set
+
+        one_piece = make_set(make_game(name="One Piece", slug="one-piece"))
+        figure = make_product(one_piece, name="Jewelry Bonney (Most Free Future Ver.) Battle Record Collection Banpresto",
+                              slug="jewelry-bonney-battle-record-collection", product_type="collection_box")
+        box = make_product(one_piece, name="Premium Card Collection Best Selection Vol.2",
+                           slug="premium-card-collection-best-selection-vol-2", product_type="collection_box")
+        shop = make_retailer("Anime Shop")
+        for product in (figure, box):
+            make_listing(product, shop, price="22.99")
+        call_command("tidy_catalogue", stdout=StringIO())
+        self.assertFalse(Product.objects.filter(pk=figure.pk).exists())
+        self.assertTrue(RemovedProduct.objects.filter(slug="jewelry-bonney-battle-record-collection").exists())
+        self.assertTrue(Product.objects.filter(pk=box.pk).exists())
+
     def test_the_hourly_tidy_up_takes_fandrop_off(self):
         from io import StringIO
 

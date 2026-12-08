@@ -250,14 +250,18 @@ def strip(game=None):
     return feed.rail(game)[:STRIP]
 
 
-WORD = re.compile(r"[a-z0-9]+")
+WORD = re.compile(r"[a-z0-9é]+|&")
 
 
 def words_with_spans(text):
-    """[(word, start, end)]: the plain lowercase words of ``text`` and where each sits in it."""
+    """[(word, start, end)]: the plain lowercase words of ``text`` and where each sits in ``text`` itself. "&" is the
+    word "and", and "é" an "e". The spans were once taken after "&" became " and ", four letters longer, so the cut in
+    short_name landed four letters late after every "&": on the owner's phone, 8 Dec 2026, "Scarlet & Violet Twilight
+    Masquerade Booster Box" showed as "ster Box" and its Half Booster Box as "f Booster Box"."""
     found = []
-    for match in WORD.finditer(text.lower().replace("é", "e").replace("&", " and ")):
-        found.append((match.group(0), match.start(), match.end()))
+    for match in WORD.finditer(text.lower()):
+        word = match.group(0)
+        found.append(("and" if word == "&" else word.replace("é", "e"), match.start(), match.end()))
     return found
 
 

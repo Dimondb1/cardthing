@@ -586,6 +586,27 @@ class NamesTests(CompactCase):
         other = make_product(self.reign, name="Pokemon Delta Set 3", slug="other-2", product_type=TIN)
         self.assertEqual(compact.short_name(other), "Pokemon Delta Set 3")   # not the set's words in a row
 
+    def test_an_ampersand_or_an_accent_before_the_sets_name_never_moves_the_cut(self):
+        # The owner's phone, 8 Dec 2026: "Product name cut off?" under Twilight Masquerade, "ster Box" for the booster
+        # box and "f Booster Box" for the half box. "&" was read as " and ", four letters longer than itself.
+        masquerade = make_set(self.pokemon, name="Twilight Masquerade", slug="twilight-masquerade", code="TWM")
+        for name, short in (
+                ("Pokemon TCG: Scarlet & Violet - Twilight Masquerade Booster Box", "Booster Box"),
+                ("Scarlet & Violet Twilight Masquerade Half Booster Box", "Half Booster Box"),
+                ("Pokémon TCG Scarlet & Violet & Twilight Masquerade Elite Trainer Box", "Elite Trainer Box"),
+                ("Scarlet and Violet Twilight Masquerade FUN Pack", "FUN Pack"),
+                ("Pokémon Twilight Masquerade Booster Pack", "Booster Pack")):
+            with self.subTest(name=name):
+                product = make_product(masquerade, name=name, slug=f"masquerade-{len(short)}-{name[:3].lower()}",
+                                       product_type=BOX)
+                self.assertEqual(compact.short_name(product), short)
+        # A set whose own name has an "&" in it is found in a name that spells it either way.
+        both = make_set(self.pokemon, name="Black & White", slug="black-and-white", code="BLW")
+        for name in ("Pokemon Black & White Booster Pack", "Pokemon Black and White Booster Pack"):
+            with self.subTest(name=name):
+                product = make_product(both, name=name, slug=f"bw-{len(name)}", product_type=BOX)
+                self.assertEqual(compact.short_name(product), "Booster Pack")
+
 
 class CompactStyleTests(CompactCase):
     def test_every_compact_page_keeps_the_house_style(self):

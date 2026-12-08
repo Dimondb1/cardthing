@@ -44,6 +44,6 @@
     {% else %}<p>No product matches those words. Try fewer.</p>{% endif %}
   </section>
   {% endif %}
-  <p class="note">Products also take their barcode from the shops that sell them, every hour, when the shops agree. Two products with one barcode are merged when one name is within the other, and put on Things to check otherwise.</p>
+  <p class="note">Products also take their barcode from the shops that sell them, every hour, when the shops agree. Two products with one barcode are merged when one name is within the other, and put on Things to check otherwise. <a href="{% url 'barcodes' %}">Barcodes</a> lists every product without one, and why.</p>
 </div>
 {% endblock %}

@@ -1,0 +1,87 @@
+{% extends "admin/base_site.html" %}
+{% load dashboard %}
+{# Barcodes (web/barcode_admin.py barcodes_page): how many products shown have a barcode, why each of the rest has none (a count to tap for each reason), and the products of the reason chosen, the most looked at first, with what their shops give as buttons and a box for the number on the box. #}
+{% block title %}Barcodes | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .barcodes { display: grid; gap: 18px; max-width: 52rem; }
+  .barcodes h2 { margin: 0 0 6px; }
+  .barcodes p { margin: 0 0 6px; }
+  .barcodes .note { color: var(--body-quiet-color); }
+  .barcodes .big { font-size: 1.5rem; font-weight: 600; margin: 0 0 4px; }
+  .barcodes ul { margin: 0; padding: 0; list-style: none; }
+  .barcodes li { list-style: none; }
+  .barcodes .reasons li { padding: 8px 0; border-bottom: 1px solid var(--hairline-color); }
+  .barcodes .reasons .count { font-weight: 600; }
+  .barcodes .reasons .why { display: block; margin-top: 2px; }
+  .barcodes .reasons .chosen > a { font-weight: 600; text-decoration: underline; }
+  .barcodes .rows { display: grid; gap: 8px; }
+  .barcodes .rows li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .barcodes .rows form { margin: 0; display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .barcodes .rows input[type="text"] { width: 11rem; max-width: 100%; }
+  .barcodes .choices { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .barcodes .pages { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Barcodes</div>{% endblock %}
+{% block content %}
+<div class="barcodes">
+  <section>
+    {% if shown %}
+    <p class="big">{{ have|number }} of {{ shown|number }} products have a barcode ({{ percent|floatformat:0 }}%)</p>
+    <p>{% if without %}{{ without|number }} {{ without|pluralize:"does,do" }} not. A barcode only comes from a shop that gives it, or from you: nothing else knows it.{% else %}Every product shown on the site has one.{% endif %}</p>
+    {% else %}<p class="big">No products are shown on the site yet</p>{% endif %}
+  </section>
+
+  {% if without %}
+  <section>
+    <h2>Why the rest have none</h2>
+    <ul class="reasons">
+      {% for reason in reasons %}
+      <li{% if reason.chosen %} class="chosen"{% endif %}>
+        {% if reason.count %}<a href="{% url 'barcodes' %}?why={{ reason.key }}#list">{{ reason.heading }}</a>{% else %}{{ reason.heading }}{% endif %}: <span class="count">{{ reason.count|number }}</span>
+        <span class="why note">{{ reason.note }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <section id="list">
+    <h2>{% if why %}{{ why_heading }}{% else %}Every product without a barcode{% endif %}</h2>
+    <p class="note">The most looked at first, by times each page was opened in the last {{ view_days }} days.{% if why %} <a href="{% url 'barcodes' %}#list">Show every product without one</a>{% endif %}</p>
+    {% if rows %}
+    <ul class="rows">
+      {% for row in rows %}
+      <li>
+        <span>{% if row.product %}<a href="{{ row.product.get_absolute_url }}">{{ row.name }}</a>{% else %}{{ row.name }}{% endif %} <span class="note">{{ row.game }} · opened {{ row.views|number }} time{{ row.views|pluralize }}{% if not why %} · {{ row.heading }}{% endif %}</span></span>
+        {% if row.same %}<span>{% for other in row.same %}<a href="{{ other.get_absolute_url }}">{{ other.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %} {{ row.same|length|pluralize:"has,have" }} the same barcode. <a href="{% url 'merge_products' %}">Merge two products</a> if they are one.</span>{% endif %}
+        {% if row.choices %}
+        <span class="choices">{% if row.choices|length > 1 %}Its shops give:{% else %}Its shops give{% endif %}
+          {% for choice in row.choices %}
+          <form method="post">{% csrf_token %}<input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="page" value="{{ page.number }}"><input type="hidden" name="product" value="{{ row.pk }}"><input type="hidden" name="code" value="{{ choice.code }}">
+            <span>{{ choice.code }}{% if choice.shops %} <span class="note">({{ choice.shops|join:", " }})</span>{% endif %}</span>
+            {% if not row.same %}<button type="submit" class="button">Use {{ choice.code }}</button>{% endif %}
+          </form>
+          {% endfor %}
+        </span>
+        {% endif %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="why" value="{{ why }}"><input type="hidden" name="page" value="{{ page.number }}"><input type="hidden" name="product" value="{{ row.pk }}">
+          <label>Barcode on the box <input type="text" name="code" inputmode="numeric" autocomplete="off" aria-label="Barcode of {{ row.name }}"></label>
+          <button type="submit" class="button">Save</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if page.paginator.num_pages > 1 %}
+    <p class="pages">
+      {% if page.has_previous %}<a href="{% url 'barcodes' %}?{% if why %}why={{ why }}&amp;{% endif %}page={{ page.previous_page_number }}#list">Earlier</a>{% endif %}
+      <span class="note">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+      {% if page.has_next %}<a href="{% url 'barcodes' %}?{% if why %}why={{ why }}&amp;{% endif %}page={{ page.next_page_number }}#list">More</a>{% endif %}
+    </p>
+    {% endif %}
+    {% else %}<p>None.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <p class="note">To add one from a scan, scan it in the site's search box while signed in, or use <a href="{% url 'add_barcode' %}">Add a barcode</a>. A barcode another product has is refused, naming it.</p>
+</div>
+{% endblock %}

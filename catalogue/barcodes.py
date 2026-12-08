@@ -19,11 +19,21 @@ Now, every hour (tidy_all, before the merge):
   to check otherwise. A barcode alone never merges: shops do give one product another's barcode.
 
 eBay's and Amazon's listings carry our own barcode back, so they teach nothing. Only a listing that is shown counts.
+
+Not every product has one, and gap() says why each without one has none. The owner, 8 Dec 2026: "Do we have a barcode
+for everything now? If not why not. And please explain how we will. Do. It." A barcode only ever comes from a shop
+that gives it or from the owner, so a product is without one because its shops' barcode is waiting for the next tidy
+(WAITING), another product has the same one (HELD), its shops give different ones (DISAGREE), its shops give none
+(NONE_GIVEN), its only prices are eBay's or Amazon's (MARKETS) or it has no price at all (NO_PRICE). Admin's Barcodes
+page (web/barcode_admin.py) counts each and lists them, most looked at first, with a box to add each.
 """
 
 from collections import defaultdict
 
 BATCH = 200
+# Why a product shown on the site has no barcode, in the order the Barcodes page gives them.
+WAITING, HELD, DISAGREE, NONE_GIVEN, MARKETS, NO_PRICE = "waiting", "held", "disagree", "none", "markets", "unpriced"
+REASONS = (WAITING, HELD, DISAGREE, NONE_GIVEN, MARKETS, NO_PRICE)
 
 
 def shop_barcodes():
@@ -67,16 +77,11 @@ def learn(dry_run=False):
     sold under it. Returns [(product, barcode)] of those it learned (or would, on a dry run)."""
     from django.utils import timezone
 
-    from .importers import ean_key
     from .models import Product
     from .search import build_search_text
 
     shops = agreed()
-    holders = defaultdict(set)
-    for pk, ean in Product.objects.filter(is_active=True).exclude(ean="").values_list("pk", "ean"):
-        holders[ean_key(ean)].add(pk)
-    for pk, (key, _barcode) in shops.items():
-        holders[key].add(pk)
+    holders = holders_of(Product.objects.filter(is_active=True).exclude(ean="").values_list("pk", "ean"), shops)
     wanted = {pk: barcode for pk, (key, barcode) in shops.items() if holders[key] == {pk}}
     products = list(Product.objects.filter(is_active=True, ean="", pk__in=wanted)
                     .select_related("game", "product_set").order_by("pk"))
@@ -89,3 +94,52 @@ def learn(dry_run=False):
         for start in range(0, len(products), BATCH):
             Product.objects.bulk_update(products[start:start + BATCH], ["ean", "search_text", "updated_at"])
     return [(product, product.ean) for product in products]
+
+
+def holders_of(own, shops):
+    """{barcode key: {product pk}} of who has each barcode: as its own (``own``, (pk, barcode) pairs) or as the one
+    its shops agree on (``shops``, as agreed() gives them)."""
+    from .importers import ean_key
+
+    holders = defaultdict(set)
+    for pk, ean in own:
+        holders[ean_key(ean)].add(pk)
+    for pk, (key, _barcode) in shops.items():
+        holders[key].add(pk)
+    return holders
+
+
+def gap():
+    """Every product shown on the site, and why each one without a barcode has none:
+
+        {"shown": how many products are shown, "have": how many of them have a barcode,
+         "missing": [{"pk", "slug", "name", "game", "why": a REASONS word, "given": [the barcodes its shops give, as
+                      written], "others": [the pks of the other products that have the one barcode its shops give]}]}
+
+    WAITING is exactly what learn() takes at the next tidy. Three queries."""
+    from .models import Listing, Product, Retailer
+
+    products = list(Product.objects.filter(is_active=True).values_list("pk", "ean", "slug", "name", "game__name"))
+    given = shop_barcodes()
+    one = {pk: next(iter(found.items())) for pk, found in given.items() if len(found) == 1}
+    holders = holders_of(((pk, ean) for pk, ean, _slug, _name, _game in products if ean), one)
+    sold = defaultdict(set)     # product pk: the kinds of seller with a price shown
+    for pk, source in (Listing.objects.filter(is_active=True, product__is_active=True, product__ean="")
+                       .values_list("product_id", "retailer__source_type").distinct()):
+        sold[pk].add("market" if source in (Retailer.Source.AMAZON, Retailer.Source.EBAY) else "shop")
+    missing = []
+    for pk, ean, slug, name, game in products:
+        if ean:
+            continue
+        found = given.get(pk, {})
+        others = []
+        if len(found) == 1:
+            others = sorted(holders[next(iter(found))] - {pk})
+            why = HELD if others else WAITING
+        elif found:
+            why = DISAGREE
+        else:
+            why = NONE_GIVEN if "shop" in sold[pk] else MARKETS if sold[pk] else NO_PRICE
+        missing.append({"pk": pk, "slug": slug, "name": name, "game": game, "why": why,
+                        "given": sorted(found.values()), "others": others})
+    return {"shown": len(products), "have": len(products) - len(missing), "missing": missing}

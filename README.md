@@ -3303,6 +3303,34 @@ holding the Admin session cookie, which a visitor's never does). It refuses
 a number that is not a whole barcode, one another product has (naming it:
 merge them, or one is wrong), and a product that has a different barcode.
 
+**Barcodes** (Admin, under Catalogue; `/admin/barcodes/`,
+`barcode_admin.barcodes_page`) goes the other way, from the products to
+their barcodes. The owner, 8 Dec 2026: "Do we have a barcode for everything
+now? If not why not. And please explain how we will. Do. It." A barcode only
+ever comes from a shop that gives it or from the owner, so the page says how
+many products shown have one and, for the rest, why not
+(`barcodes.gap`, three queries), each a count to tap:
+
+- **Waiting for the next hourly tidy**: their shops all give one barcode
+  that no other product has; exactly what `barcodes.learn` takes that hour.
+- **Another product has the same barcode**: usually one product on two
+  pages (merge them), now and then a shop's mistake.
+- **Their shops disagree**: two or more different barcodes, so none is
+  taken.
+- **No shop gives one**: sold by shops whose pages carry none.
+- **Only on eBay or Amazon**: neither teaches a product its barcode. eBay's
+  listings carry our own back. Amazon's terms (the UK Associates IP licence,
+  which covers the Creators API) let a site keep its data other than ASINs
+  for 24 hours only, so a barcode from Amazon is compared and never saved.
+- **No price at the moment**.
+
+Under the counts, the products of the reason tapped (or all of them), the
+most opened in the last 30 days first, 50 to a page: each with the barcodes
+its shops give as Use buttons, naming the shops (none where another product
+has it: saving would be refused), and a box for the number on the box.
+Saving is Add a barcode's, with the same refusals. Eleven queries however
+many products there are.
+
 **The camera in a search box** asks on a phone whether to take a photo or
 choose one (`includes/photo_sheet.html`, `site.photo.*`). The owner, 1 Dec
 2026: "make it open camera or photo gallery", which the phone's own chooser

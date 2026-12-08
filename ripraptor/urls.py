@@ -49,6 +49,7 @@ urlpatterns = [
     path("admin/server/", web_server_health.server_page, name="server_health"),
     path("admin/alerts/", web_server_alerts.alerts_page, name="server_alerts"),
     path("admin/barcode/", web_barcode_admin.barcode_page, name="add_barcode"),
+    path("admin/barcodes/", web_barcode_admin.barcodes_page, name="barcodes"),
     path("admin/move/", web_another_product.move_page, name="move_price"),
     path("admin/online/", web_online.online_page, name="online"),
     path("admin/clicks/", web_click_timeline.click_timeline_page, name="click_timeline"),

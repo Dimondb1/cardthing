@@ -8,7 +8,7 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from catalogue.models import Product
+from catalogue.models import Product, Retailer
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from content.registry import REGISTRY
 from guides.apps import EDITORS
@@ -106,6 +106,191 @@ class AddBarcodeTests(TestCase):
 
     def test_admin_home_links_to_it(self):
         self.assertContains(self.client.get(reverse("admin:index")), f'href="{self.url}"')
+
+
+@override_settings(RIPRAPTOR_TWO_STEP_REQUIRED=False)
+class BarcodesPageTests(TestCase):
+    """Admin, Barcodes: how many products have one and why the rest do not. The owner, 8 Dec 2026: "Do we have a
+    barcode for everything now? If not why not. And please explain how we will. Do. It." """
+
+    A, B, C = "5012345000015", "5012345000022", "5012345000039"   # well-formed barcodes
+
+    def setUp(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from catalogue.models import DailyPageView, Retailer
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.set = make_set(make_game())
+        harbour, kestrel = make_retailer("Harbour Games"), make_retailer("Kestrel Cards")
+        ebay = make_retailer("eBay", source_type=Retailer.Source.EBAY)
+
+        def tin(name, **more):
+            return make_product(self.set, name=f"30th Celebration Mini Tin {name}", product_type="tin", **more)
+
+        self.has = tin("Mewtwo", ean=TIN)
+        self.waiting = tin("Pikachu")        # its one shop gives a barcode nobody else has
+        make_listing(self.waiting, harbour, price="9.99", shop_ean=self.A)
+        self.held = tin("Eevee")             # its shop gives the barcode Mewtwo has
+        make_listing(self.held, harbour, price="9.99", shop_ean=TIN_UPC)
+        self.disagree = tin("Gengar")        # two shops, two barcodes
+        make_listing(self.disagree, harbour, price="9.99", shop_ean=self.B)
+        make_listing(self.disagree, kestrel, price="10.49", shop_ean=self.C)
+        self.none = tin("Snorlax")           # a shop sells it and gives none (a malformed one counts for nothing)
+        make_listing(self.none, harbour, price="9.99")
+        make_listing(self.none, kestrel, price="9.99", shop_ean=WRONG)
+        self.markets = tin("Lucario")        # only eBay has it
+        make_listing(self.markets, ebay, price="12.00", shop_ean=self.A)
+        self.unpriced = tin("Dragonite")     # nobody has it
+        hidden = tin("Togepi", is_active=False)   # not shown on the site: not counted at all
+        make_listing(hidden, harbour, price="9.99")
+        today = timezone.localdate()
+        for product, day, hits in ((self.none, 1, 40), (self.none, 5, 2), (self.disagree, 2, 7), (self.unpriced, 3, 3),
+                                   (self.waiting, 45, 900)):   # 45 days ago: too long ago to count
+            DailyPageView.objects.create(date=today - timedelta(days=day), kind=DailyPageView.Kind.PRODUCT,
+                                         key=product.slug, hits=hits)
+        self.url = reverse("barcodes")
+        self.boss = get_user_model().objects.create_superuser("boss", password="x")
+        self.client.force_login(self.boss)
+
+    def text(self, response):
+        import html
+        import re
+
+        return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", response.content.decode())).split())
+
+    def said(self, response):
+        return " ".join(str(message) for message in response.context["messages"])
+
+    def test_gap_says_why_each_product_without_a_barcode_has_none(self):
+        from catalogue import barcodes
+
+        with self.assertNumQueries(3):
+            found = barcodes.gap()
+        self.assertEqual((found["shown"], found["have"], len(found["missing"])), (7, 1, 6))
+        why = {row["pk"]: row["why"] for row in found["missing"]}
+        self.assertEqual(why, {self.waiting.pk: barcodes.WAITING, self.held.pk: barcodes.HELD,
+                               self.disagree.pk: barcodes.DISAGREE, self.none.pk: barcodes.NONE_GIVEN,
+                               self.markets.pk: barcodes.MARKETS, self.unpriced.pk: barcodes.NO_PRICE})
+        rows = {row["pk"]: row for row in found["missing"]}
+        self.assertEqual(rows[self.disagree.pk]["given"], [self.B, self.C])
+        self.assertEqual(rows[self.held.pk]["others"], [self.has.pk])
+        self.assertEqual(rows[self.none.pk]["given"], [])
+        # Waiting is exactly what the hourly tidy takes.
+        self.assertEqual([(product.pk, code) for product, code in barcodes.learn(dry_run=True)],
+                         [(self.waiting.pk, self.A)])
+        barcodes.learn()
+        self.assertEqual(barcodes.gap()["have"], 2)
+
+    def test_the_page_counts_them_and_gives_each_reason_its_number(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response["X-Robots-Tag"], "noindex, nofollow")
+        text = self.text(response)
+        self.assertIn("1 of 7 products have a barcode (14%)", text)
+        self.assertIn("6 do not. A barcode only comes from a shop that gives it, or from you", text)
+        for heading in ("Waiting for the next hourly tidy", "Another product has the same barcode",
+                        "Their shops disagree", "No shop gives one", "Only on eBay or Amazon",
+                        "No price at the moment"):
+            with self.subTest(heading=heading):
+                self.assertIn(f"{heading} : 1 ", text)
+        self.assertContains(response, f'href="{self.url}?why=none#list"')
+        # Every product without one, the most looked at in the last 30 days first, then by name.
+        self.assertEqual([row["pk"] for row in response.context["rows"]],
+                         [self.none.pk, self.disagree.pk, self.unpriced.pk, self.held.pk, self.markets.pk,
+                          self.waiting.pk])
+        self.assertIn("Snorlax Pokémon · opened 42 times · No shop gives one", text)
+        self.assertIn("Dragonite Pokémon · opened 3 times · No price at the moment", text)
+        # Mewtwo has one, so it is no row of its own: it is named only beside Eevee, whose shop gives its barcode.
+        self.assertNotIn(self.has.pk, [row["pk"] for row in response.context["rows"]])
+        self.assertIn(f"{self.has.name} has the same barcode", text)
+        self.assertNotContains(response, "Togepi")
+
+    def test_a_reason_lists_only_its_products_with_what_their_shops_give(self):
+        response = self.client.get(self.url, {"why": "disagree"})
+        self.assertEqual([row["pk"] for row in response.context["rows"]], [self.disagree.pk])
+        text = self.text(response)
+        self.assertIn(f"Its shops give: {self.B} (Harbour Games) Use {self.B} {self.C} (Kestrel Cards) Use {self.C}", text)
+        self.assertIn("Tap the one on the box.", text)
+        held = self.client.get(self.url, {"why": "held"})
+        text = self.text(held)
+        self.assertIn(f"{self.has.name} has the same barcode. Merge two products if they are one.", text)
+        self.assertContains(held, f'href="{reverse("merge_products")}"')
+        self.assertNotIn(f"Use {TIN_UPC}", text)   # it would only be refused
+        self.assertEqual(self.client.get(self.url, {"why": "nonsense"}).context["why"], "")
+
+    def test_use_saves_the_barcode_its_shops_give_and_the_box_saves_one_typed(self):
+        response = self.client.post(self.url, {"why": "disagree", "page": "1", "product": self.disagree.pk,
+                                               "code": self.C}, follow=True)
+        self.assertRedirects(response, f"{self.url}?why=disagree")
+        self.assertIn(f"Saved: {self.C} is the barcode of {self.disagree.name}", self.said(response))
+        self.assertEqual(Product.objects.get(pk=self.disagree.pk).ean, self.C)
+        self.assertEqual(response.context["rows"], [])
+        typed = self.client.post(self.url, {"product": self.unpriced.pk, "code": " 5012345678900 "}, follow=True)
+        self.assertRedirects(typed, self.url)
+        self.assertEqual(Product.objects.get(pk=self.unpriced.pk).ean, OTHER)
+        self.assertIn("3 of 7 products have a barcode (43%)", self.text(typed))
+        # A search for it now opens the product.
+        self.client.logout()
+        self.assertRedirects(self.client.get(reverse("web:search"), {"q": OTHER}), self.unpriced.get_absolute_url(),
+                             fetch_redirect_response=False)
+
+    def test_a_wrong_number_or_another_products_barcode_is_refused(self):
+        for typed, words in ((WRONG, "not a whole barcode"), ("", "not a whole barcode"), (TIN, self.has.name)):
+            with self.subTest(typed=typed):
+                response = self.client.post(self.url, {"why": "none", "product": self.none.pk, "code": typed},
+                                            follow=True)
+                self.assertIn(words, self.said(response))
+                self.assertEqual(Product.objects.get(pk=self.none.pk).ean, "")
+        self.assertIn("Choose the product", self.said(self.client.post(self.url, {"code": OTHER}, follow=True)))
+
+    def test_fifty_to_a_page(self):
+        for number in range(55):
+            make_product(self.set, name=f"30th Celebration Booster Bundle {number:02d}", product_type="bundle")
+        first = self.client.get(self.url, {"why": "unpriced"})
+        self.assertEqual(len(first.context["rows"]), 50)
+        self.assertContains(first, f'href="{self.url}?why=unpriced&amp;page=2#list"')
+        self.assertIn("Page 1 of 2", self.text(first))
+        second = self.client.get(self.url, {"why": "unpriced", "page": "2"})
+        self.assertEqual(len(second.context["rows"]), 6)
+        saved = self.client.post(self.url, {"why": "unpriced", "page": "2", "product": self.unpriced.pk, "code": OTHER})
+        self.assertRedirects(saved, f"{self.url}?why=unpriced&page=2", fetch_redirect_response=False)
+
+    def test_the_page_costs_the_same_however_many_products_there_are(self):
+        # The session and its user; every product shown, its shops' barcodes and who sells it (gap, three); the page
+        # views; the page's products with their games; the shops that give each barcode; the session kept alive
+        # (three).
+        with self.assertNumQueries(11):
+            self.client.get(self.url)
+        for number in range(30):
+            extra = make_product(self.set, name=f"30th Celebration Booster Bundle {number:02d}", product_type="bundle")
+            make_listing(extra, Retailer.objects.get(slug="harbour-games"), price="20.00",
+                         shop_ean=self.B if number % 2 else "")
+        with self.assertNumQueries(11):
+            response = self.client.get(self.url)
+        self.assertEqual(len(response.context["rows"]), 36)
+
+    def test_all_with_a_barcode_and_no_products_at_all_say_so(self):
+        Product.objects.filter(is_active=True).update(ean=OTHER)
+        text = self.text(self.client.get(self.url))
+        self.assertIn("7 of 7 products have a barcode (100%) Every product shown on the site has one.", text)
+        self.assertNotIn("Why the rest have none", text)
+        Product.objects.update(is_active=False)
+        self.assertIn("No products are shown on the site yet", self.text(self.client.get(self.url)))
+
+    def test_the_page_is_for_staff_who_are_not_editors_and_admin_home_links_it(self):
+        self.assertContains(self.client.get(reverse("admin:index")), f'href="{self.url}"')
+        self.assertContains(self.client.get(reverse("add_barcode")), f'href="{self.url}"')
+        self.client.logout()
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+        editor = get_user_model().objects.create_user("writer", password="x", is_staff=True)
+        editor.groups.add(Group.objects.get_or_create(name=EDITORS)[0])
+        self.client.force_login(editor)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertEqual(self.client.post(self.url, {"product": self.none.pk, "code": OTHER}).status_code, 403)
+        self.assertEqual(Product.objects.get(pk=self.none.pk).ean, "")
 
 
 class OwnerLinkTests(TestCase):

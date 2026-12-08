@@ -2716,6 +2716,8 @@ class CheckAnswer(models.Model):
         NOT_SEALED = "not_sealed", "Kept a new page off: not sealed"
         # An RRP Claude found on a cited page (rrp_finder.act), with Undo.
         FOUND_RRP = "found_rrp", "Found an RRP"
+        # The owner's Another language: a price moved to its own language's product (language_move), with Undo.
+        MOVE = "move", "Moved to another language"
 
     kind = models.CharField(max_length=10, choices=Kind.choices)
     by_owner = models.BooleanField(default=False)

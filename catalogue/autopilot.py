@@ -522,6 +522,10 @@ def undo(answer, now=None):
             from . import rrp_finder
 
             message = rrp_finder.undo(answer, now)
+        elif answer.kind == Kind.MOVE:
+            from . import language_move
+
+            message = language_move.undo(answer)
         elif answer.kind == Kind.APART:
             message = "Undone: the two products may be suggested as duplicates again."
         elif answer.kind == Kind.HELD:

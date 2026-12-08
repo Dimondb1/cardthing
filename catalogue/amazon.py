@@ -469,6 +469,9 @@ def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE, asked=None):
     # Each product's barcode and whether Amazon's id for it is known already: a search's results may name another
     # product of ours than the one asked about.
     held = {pk: (ean, asin) for pk, ean, asin in products.values_list("pk", "ean", "amazon_asin")}
+    # One Amazon item is one product: an item already another product's is never taken for a second (a price the owner
+    # moved to its own language's product, catalogue/language_move.py, is not found again for the one it left).
+    asin_owner = {asin: pk for pk, (_ean, asin) in held.items() if asin}
     offers = []
     calls = 0
 
@@ -513,6 +516,8 @@ def amazon_offers(retailer, limit=None, call_api=None, pause=PAUSE, asked=None):
         for item in items_of(answer, "searchResult"):
             pk, _how, _nearest = which_product(item, product, catalogue)
             if pk is None or pk in found or (held.get(pk) or ("", ""))[1]:
+                continue
+            if asin_owner.get(item.get("asin"), pk) != pk:
                 continue
             offer = item_offer(item, Offer)
             if pk not in picked or offer_rank(offer) > offer_rank(picked[pk][1]):

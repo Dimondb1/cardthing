@@ -114,7 +114,7 @@ def excluded_prices():
     """Listings kept out of the comparison because they are far from every other shop, newest verdict first."""
     return list(
         judged().filter(sanity=Listing.Sanity.EXCLUDED)
-        .select_related("product", "retailer")
+        .select_related("product__game", "retailer")
         .order_by("-sanity_at", "pk")[:SANITY_ROWS]
     )
 
@@ -559,8 +559,9 @@ def stale_release_sources(now=None):
 
 def undoable():
     """The answers Sorted for you lists with Undo: the autopilot's, Claude's and the hourly merge's, and the
-    owner's own merges (Merge these), which can be undone like any other."""
-    return CheckAnswer.objects.filter(Q(by_owner=False) | Q(kind=CheckAnswer.Kind.MERGE))
+    owner's own merges (Merge these) and moves to another language (Another language), which can be undone like
+    any other."""
+    return CheckAnswer.objects.filter(Q(by_owner=False) | Q(kind__in=(CheckAnswer.Kind.MERGE, CheckAnswer.Kind.MOVE)))
 
 
 def hourly_merge(answer):

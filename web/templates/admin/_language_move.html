@@ -1,0 +1,10 @@
+{# Another language (catalogue/language_move.py): the shop's product is this one in another language, so its price moves to that language's own product, the site's own or one made for it. Takes listing, prepared by language_move.prepare. #}
+<details class="lang-move">
+  <summary>It is another language</summary>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="language"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}">
+    <label>The shop's product is in <select name="language">{% for code, name in listing.language_choices %}<option value="{{ code }}"{% if code == listing.language_guess %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label>Name for a new product, if the site has none in that language <input type="text" name="name" value="{{ listing.language_name }}" maxlength="200" autocomplete="off" spellcheck="false"></label>
+    <p class="note">The price moves to {{ listing.product.name }} in that language, the site's own page if it has one, or a new product with this name and the same kind{% if listing.product.game.slug != "pokemon" %} and set{% endif %}. {{ listing.product.name }} no longer counts it.{% if listing.product.game.slug == "pokemon" %} Pokémon's sets in other languages are other sets, so the name starts as the shop's own: tidy it.{% endif %}</p>
+    <input type="submit" value="Move the price there">
+  </form>
+</details>

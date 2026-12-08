@@ -253,6 +253,19 @@ class LookupTests(TestCase):
         self.assertEqual(search[0]["marketplace"], "www.amazon.co.uk")
         self.assertIn("offersV2.listings.merchantInfo", search[0]["resources"])
 
+    def test_an_item_another_product_is_linked_to_is_never_taken_for_a_second(self):
+        """A price the owner moved to its own language's product (catalogue/language_move.py) keeps its Amazon id there:
+        the product it left, searched again, does not take the same item back."""
+        japanese = make_product(self.set, name="Prismatic Evolutions Elite Trainer Box (Japanese)", slug="pre-etb-jp")
+        Product.objects.filter(pk=japanese.pk).update(amazon_asin="B0ETB", amazon_checked_at=timezone.now())
+        api = self.fake_api({"getItems": {}, "searchItems": {"searchResult": {"items": [
+            api_item("B0ETB", "Pokemon Scarlet and Violet Prismatic Evolutions Elite Trainer Box"),
+        ]}}})
+        offers = amazon.amazon_offers(None, limit=5, call_api=api, pause=0)
+        self.etb.refresh_from_db()
+        self.assertEqual(self.etb.amazon_asin, "")
+        self.assertEqual([offer.product_pk for offer in offers if offer.tags == ("B0ETB",)], [])
+
     def test_name_search_keeps_only_a_result_that_matches_the_product(self):
         self.etb.delete()
         api = self.fake_api({"searchItems": {"searchResult": {"items": [

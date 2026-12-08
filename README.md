@@ -1655,11 +1655,43 @@ python manage.py price_bands            # rebuild now and print the table
 python manage.py price_bands --dry-run  # print without saving
 ```
 
+**It is another language** (`catalogue/language_move.py`; the owner, 8 Dec
+2026, of a Japanese box's eBay price on the English "The Dominance Of God
+Booster Box": "the Price is Right versus hide this one doesn't actually do
+it. It just needs to be its own separate product"). This price is right
+would count a Japanese box's price against the English one, and Hide would
+lose a real price. Under each doubtful and each excluded price the form
+asks the language (chosen ready from the shop's title, else from Claude's
+reason when it named a language difference, else Japanese) and a name for a
+new product. The price moves to this product in that language:
+
+- to the site's own product when it has one: same game and kind, that
+  language, and the same set code and size (`versions.version_key`) or the
+  same naming words once the game's name and language words are left out
+  (`matching.match_key`);
+- else to a new product, made there and then: the name typed, with the
+  language in brackets when the name does not say it (so the site reads the
+  language from the name, as it does every name), the same game and kind,
+  and the same set, except for Pokémon, whose sets in other languages are
+  other sets, so the name starts as the shop's own title to tidy. No
+  barcode, picture, pack count or release date is copied: each differs
+  between languages. It is on the site at once and in Django Admin's
+  history as the owner's.
+
+The move is every move's (`owner_edits.move_listing`): the shop's linked
+row follows, both products are judged again and the days the price set as
+the cheapest go with it. On its new product the price counts, as This price
+is right counts one. An eBay or Amazon item on one product is never taken
+for another, so the product it left is searched afresh (an Amazon item
+takes its id with it). Each move is listed under **Sorted for you** with
+**Undo** (`CheckAnswer.Kind.MOVE`): the price goes back, judged afresh, and
+a product made for it that holds no other price comes off the site.
+
 All of this can be done from a phone, without the server console: admin
 has a **Things to check** page (`/admin/checks/`) that lists doubtful prices
 with "This price is right" (it then counts while it moves less than 10% for
-30 days) and "Hide this one", the prices excluded automatically with "Show it
-anyway", the wrong matches with a Hide button under each price, the possible duplicates
+30 days), "Hide this one" and "It is another language" (below), the prices
+excluded automatically with "Show it anyway", the wrong matches with a Hide button under each price, the possible duplicates
 (see "Possible duplicates" below) with a Merge these button for each group
 (only the group exactly as shown is merged, the undoable kind, each pair
 listed under Sorted for you with Undo) and "Not the same" beside each

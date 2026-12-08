@@ -4964,6 +4964,33 @@ def offer_tap(action, listing):
             f"while it moves less than {sanity.TRUST_BAND * 100:.0f}% for {sanity.TRUST_DAYS} days.")
 
 
+def language_tap(request):
+    """Another language, for one doubtful or excluded price: it moves to the same product in the language chosen, the
+    site's own or one made for it (catalogue/language_move.py). Only at the price the owner looked at."""
+    from django.contrib import messages
+
+    from catalogue import language_move
+    from catalogue.signals import clear_list_caches
+
+    listing = get_object_or_404(Listing.objects.select_related("product__game", "product__product_set", "retailer"),
+                                pk=request.POST.get("listing"), product__is_active=True)
+    if posted_price_moved(request, listing):
+        messages.warning(request, CHANGED.format("price"))
+        return
+    home, price, shop = listing.product, listing.price, listing.retailer.name
+    try:
+        _answer, target, made = language_move.move(listing, request.POST.get("language", ""),
+                                                   request.POST.get("name", ""), request.user.pk)
+    except language_move.Refused as refused:
+        messages.error(request, str(refused))
+        return
+    clear_list_caches(force=True)
+    where = (f"{target.name}, a new product. Set its pack count and picture on its Admin page if they differ"
+             if made else f"{target.name}, which the site had already")
+    messages.success(request, f"Moved: £{price} at {shop} is on {where}. {home.name} no longer counts it. Undo is "
+                              "under Sorted for you.")
+
+
 def found_tap(action, row):
     """Yes, link it or No, not this, for one page the stockist finder found. Returns what the page says."""
     from catalogue import finder, judge
@@ -5338,7 +5365,7 @@ def checks_page(request):
     from django.contrib import messages
     from django.db import transaction
 
-    from catalogue import autopilot, checks, judge, mistakes, new_pages, not_products
+    from catalogue import autopilot, checks, judge, language_move, mistakes, new_pages, not_products
     from catalogue.management.commands.merge_duplicates import merge_with_undo
     from catalogue.models import CheckAnswer
     from catalogue.signals import clear_list_caches
@@ -5346,7 +5373,9 @@ def checks_page(request):
     if request.method == "POST":
         action = request.POST.get("action", "")
         done = []
-        if action in ("hide", "trust", "show"):
+        if action == "language":
+            language_tap(request)
+        elif action in ("hide", "trust", "show"):
             listing = get_object_or_404(Listing.objects.select_related("product", "retailer"), pk=request.POST.get("listing"))
             if posted_price_moved(request, listing):
                 # Only the price the owner looked at is acted on, as with a merge.
@@ -5490,6 +5519,10 @@ def checks_page(request):
     claude = judge.page_status(now)
     state = claude["state"]
     claude_counts = judge.attach_answers(doubtful, wrong, found, duplicates, may_act=bool(state and state.may_act))
+    excluded = checks.excluded_prices()
+    for listing in [*doubtful, *excluded]:
+        # Its Another language form, with the language Claude or the shop's title names chosen.
+        language_move.prepare(listing, getattr(listing, "claude", None))
     release_rows = checks.release_candidates(now)
     set_counts = judge.attach_set_answers(release_rows, may_act=bool(state and state.may_act))
     found_count = checks.found_waiting().count()
@@ -5500,7 +5533,7 @@ def checks_page(request):
         "tally": [(CheckAnswer.Kind(kind).label, n) for kind, n in tally.most_common()],
         "doubtful": doubtful, "doubtful_count": doubtful_count,
         "doubtful_left": max(0, counts["doubtful"] - doubtful_count - checked_count), "checked_count": checked_count,
-        "excluded": checks.excluded_prices(), "counts": counts,
+        "excluded": excluded, "counts": counts,
         "wrong": wrong, "duplicates": duplicates, "duplicates_at": duplicates_at, "duplicates_wait": duplicates_wait,
         "sure_pairs": judge.sure_pairs(duplicates),
         "duplicate_sections": duplicate_sections(duplicates),

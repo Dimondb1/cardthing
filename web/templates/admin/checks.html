@@ -38,6 +38,13 @@
   .chk .claude p { margin: 0 0 8px; }
   .chk .claude select, .chk .claude input[type=number], .chk .claude input[type=password] { min-height: 36px; width: 100%; box-sizing: border-box; }
   .chk .said { display: block; margin-top: 4px; }
+  .chk .lang-move { margin-top: 8px; }
+  .chk .lang-move summary { display: inline-block; min-height: 40px; line-height: 40px; color: var(--link-fg); text-decoration: underline; }
+  .chk .lang-move form { display: grid; gap: 8px; margin-top: 4px; max-width: 32rem; }
+  .chk .lang-move label { display: grid; gap: 4px; }
+  .chk .lang-move select, .chk .lang-move input[type=text] { min-height: 40px; width: 100%; box-sizing: border-box; font: inherit; }
+  .chk .lang-move p.note { margin: 0; }
+  .chk .lang-move input[type=submit] { justify-self: start; }
   .chk .claude .now { font-weight: 600; }
   .chk .claude details { margin-top: 8px; }
   .chk .pick { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 4px; cursor: pointer; }
@@ -222,7 +229,7 @@
 
   <section id="doubtful-prices">
     <h2>Doubtful prices ({{ doubtful_count }})</h2>
-    <p class="note">Cheapest prices far from the other shops. Open the link: if the price is right, tap This price is right; if it is another product, hide it. To answer several at once, tick them and tap a button at the top.{% if checked_count %} {{ checked_count }} more {{ checked_count|pluralize:"is,are" }} checked as the right product.{% endif %}</p>
+    <p class="note">Cheapest prices far from the other shops. Open the link: if the price is right, tap This price is right; if it is another product, hide it; if it is this product in another language, tap It is another language to move the price to that language's own product. To answer several at once, tick them and tap a button at the top.{% if checked_count %} {{ checked_count }} more {{ checked_count|pluralize:"is,are" }} checked as the right product.{% endif %}</p>
     {% if doubtful %}<form method="post" id="ticked-doubtful" class="ticked">{% csrf_token %}<input type="hidden" name="action" value="ticked">
       <label class="pick" hidden><input type="checkbox" data-all="ticked-doubtful"> Tick all</label>
       <button type="submit" class="act" name="do" value="trust">Ticked prices are right</button>
@@ -238,6 +245,7 @@
           <form method="post">{% csrf_token %}<input type="hidden" name="action" value="trust"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="This price is right"></form>
           <form method="post">{% csrf_token %}<input type="hidden" name="action" value="hide"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="Hide this one"></form>
         </div>
+        {% include "admin/_language_move.html" %}
       </li>
       {% endfor %}
     </ul>{% else %}<p class="none">Nothing to check.</p>{% endif %}
@@ -254,6 +262,7 @@
           <div class="row">
             <form method="post">{% csrf_token %}<input type="hidden" name="action" value="show"><input type="hidden" name="listing" value="{{ listing.pk }}"><input type="hidden" name="price" value="{{ listing.price }}"><input type="submit" value="Show it anyway"></form>
           </div>
+          {% include "admin/_language_move.html" %}
         </li>
         {% endfor %}
       </ul>{% else %}<p class="none">Nothing excluded.</p>{% endif %}

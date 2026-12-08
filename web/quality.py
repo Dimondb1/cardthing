@@ -295,10 +295,20 @@ def gather(now=None):
     }
 
 
-def log_text(data):
+def log_text(data, accuracy=None):
     """The whole page as plain text, for the owner to copy and paste. No key, token or address of a person is in
-    it: product names and counts only."""
+    it: product names and counts only. ``accuracy`` is accuracy_view()'s section, first on the page and in the log
+    (the owner pasted the log on 8 Dec 2026 without it, having asked where the score was)."""
     out = [f"RipRaptor catalogue quality, {timezone.localtime(data['at']):%a %d %b %Y %H:%M} UK time"]
+    if accuracy:
+        day, change = accuracy["day"], accuracy["change"]
+        moved = ("" if change is None else ", no change since yesterday" if not change
+                 else f", {'up' if change > 0 else 'down'} {abs(change):.1f} points since yesterday")
+        out.extend(["", "PRODUCT ACCURACY",
+                    f"Score: {day.score:.1f}% ({day.accurate} of {day.shown} products shown have nothing wrong "
+                    f"found){moved}",
+                    "What scores it down (a product with several counts once in the score):"])
+        out.extend(f"    {reason['label']}: {reason['count']}" for reason in accuracy["reasons"])
 
     def section(title, rows):
         out.extend(["", title.upper()])
@@ -365,9 +375,10 @@ def accuracy_view():
 @require_GET
 def quality_page(request):
     data = gather()
+    accuracy = accuracy_view()
     response = render(request, "admin/catalogue_quality.html", {
-        **admin.site.each_context(request), "title": "Catalogue quality", "data": data, "log": log_text(data),
-        "accuracy": accuracy_view(),
+        **admin.site.each_context(request), "title": "Catalogue quality", "data": data, "log": log_text(data, accuracy),
+        "accuracy": accuracy,
     })
     response["Cache-Control"] = "private, no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"

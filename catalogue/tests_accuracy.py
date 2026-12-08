@@ -117,6 +117,12 @@ class AccuracyTests(TestCase):
             with self.subTest(label=label):
                 self.assertIn(f'<a href="{url}">{label}</a>', section)
         self.assertNotIn("style=", section)
+        # And first in the log to copy.
+        log = self.client.get(reverse("catalogue_quality")).context["log"]
+        self.assertIn("PRODUCT ACCURACY\nScore: 28.6% (2 of 7 products shown have nothing wrong found), up 14.3 points "
+                      "since yesterday\n", log)
+        self.assertIn("    No barcode: 2\n", log)
+        self.assertLess(log.index("PRODUCT ACCURACY"), log.index("A REAL COMPARISON"))
         home = self.client.get(reverse("admin:index")).content.decode()
         self.assertIn(f'<a href="{reverse("catalogue_quality")}#accuracy"><strong>Product accuracy 28.6%</strong></a>',
                       home)

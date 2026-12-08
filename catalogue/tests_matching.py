@@ -264,7 +264,10 @@ class ChineseDuplicateTests(TestCase):
         self.assertIn("2 products merged", out.getvalue())
         self.assertEqual(Product.objects.filter(name__startswith="Blade Awakening", is_active=True).count(), 2)
 
-    def test_a_box_without_its_code_or_with_another_name_is_suggested_not_merged(self):
+    def test_a_box_without_its_code_or_said_plain_chinese_is_merged_and_another_name_suggested(self):
+        # Until 8 Dec 2026 the first two pairs were only suggested. The owner chose to merge them, with Undo, from
+        # his Catalogue quality log: "Dark Crystal Blaze (CSV5C) Booster Box" and "Dark Crystal Blaze Booster Box"
+        # waited as "Likely", and "Chinese" against "Simplified Chinese" as "Their languages may differ".
         from . import checks
         from .management.commands.merge_duplicates import duplicate_groups
 
@@ -275,10 +278,61 @@ class ChineseDuplicateTests(TestCase):
         chasing = self.box("Chasing Glory Together CSV10 C Slim Booster Box (Simplified Chinese)", "Eterna Cards 3")
         pursue = self.box("Pursue Glory Together csv10 C Simplified Chinese Slim Booster Box", "eBay")
         self.box("Pursue Glory Together csv10 C Simplified Chinese Jumbo Booster Box", "Japan2UK 2")
-        self.assertEqual(duplicate_groups(), [])
+        groups = {frozenset([keep.pk, *(o.pk for o in others)]) for keep, others in duplicate_groups()}
+        self.assertEqual(groups, {frozenset([coded.pk, bare.pk]), frozenset([plain.pk, said.pk])})
         pairs = {frozenset([keep.pk, *(o.pk for o in others)]) for keep, others in checks.duplicates()}
-        self.assertEqual(pairs, {frozenset([coded.pk, bare.pk]), frozenset([plain.pk, said.pk]),
-                                 frozenset([chasing.pk, pursue.pk])})
+        self.assertIn(frozenset([chasing.pk, pursue.pk]), pairs)   # another name for one set: suggested only
+        out = StringIO()
+        call_command("merge_duplicates", stdout=out)
+        self.assertIn("2 products merged", out.getvalue())
+        self.assertTrue(Product.objects.filter(pk=pursue.pk, is_active=True).exists())
+        self.assertTrue(Product.objects.filter(pk=chasing.pk, is_active=True).exists())
+
+
+class SafeMergeTests(TestCase):
+    """The merges the owner chose on 8 Dec 2026 from his Catalogue quality log, each with Undo: a name that leaves its
+    set's code out, a name that only adds its set's own name, and never two codes through a third."""
+
+    def setUp(self):
+        self.game = make_game()
+
+    def make(self, name, shop, product_set=None, kind="booster_box"):
+        product = Product.objects.create(game=self.game, name=name, product_type=kind, product_set=product_set)
+        make_listing(product, make_retailer(shop))
+        return product
+
+    def merged(self):
+        out = StringIO()
+        call_command("merge_duplicates", stdout=out)
+        return out.getvalue()
+
+    def test_a_name_with_its_sets_code_meets_one_without(self):
+        coded = self.make("Dark Crystal Blaze (CSV5C) Booster Box (Simplified Chinese)", "Japan2UK")
+        bare = self.make("Dark Crystal Blaze Booster Box Simplified Chinese", "Eterna Cards")
+        self.assertIn("1 products merged", self.merged())
+        self.assertEqual(Product.objects.filter(pk__in=[coded.pk, bare.pk], is_active=True).count(), 1)
+
+    def test_two_codes_never_meet_through_a_name_without_one(self):
+        bare = self.make("Storming Emergence Simplified Chinese Jumbo Booster Box", "Eterna Cards")
+        first = self.make("Storming Emergence csm1b C Simplified Chinese Jumbo Booster Box", "Japan2UK")
+        second = self.make("Storming Emergence csm1c C Simplified Chinese Jumbo Booster Box", "Best Booster Boxes")
+        said = self.merged()
+        self.assertIn("1 products merged", said)
+        self.assertIn("their set codes differ beside", said)
+        shown = set(Product.objects.filter(pk__in=[bare.pk, first.pk, second.pk], is_active=True).values_list("pk", flat=True))
+        self.assertEqual(len(shown), 2)
+        self.assertFalse({first.pk, second.pk} <= shown and bare.pk in shown)
+
+    def test_two_of_one_set_whose_names_differ_only_in_the_sets_own_words_are_merged(self):
+        from .testing import make_set
+
+        sparks = make_set(self.game, name="Surging Sparks", slug="surging-sparks", code="SV08")
+        first = self.make("Surging Sparks Pikachu ex Collection Box", "Harbour Games", sparks, "collection_box")
+        second = self.make("SV08 Pikachu ex Collection Box", "Quay Cards", sparks, "collection_box")
+        other = self.make("Surging Sparks Raichu ex Collection Box", "Kestrel Cards", sparks, "collection_box")
+        self.assertIn("1 products merged", self.merged())
+        self.assertEqual(Product.objects.filter(pk__in=[first.pk, second.pk], is_active=True).count(), 1)
+        self.assertTrue(Product.objects.filter(pk=other.pk, is_active=True).exists())
 
 
 class GemPackTests(TestCase):

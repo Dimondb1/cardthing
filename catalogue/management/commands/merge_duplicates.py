@@ -509,13 +509,42 @@ def by_barcode(keep, other):
         and not same_letters(keep.name, other.name, slug)
 
 
+def uncoded_key(name, game_slug):
+    """``merge_key`` without the set codes the name carries ("csv5" in "Dark Crystal Blaze (CSV5C) Booster Box"), so
+    a name that gives its set's code meets one that leaves it out. Two names with different codes meet too, and are
+    kept apart by why_not_merge (codes_differ). "" when nothing identifying is left."""
+    words = merge_key(name, game_slug).split()
+    codes = set_codes(name, game_slug)
+    kept = [word for word in words if word not in codes]
+    return " ".join(kept) if identifying(kept) else ""
+
+
+def in_set_keys(product):
+    """For a product filed under a set: its words and its letters without the set's own name and code, each led by
+    the set, as certainty() compares two products of one set (compared_names). ["", ""] without a set."""
+    product_set = getattr(product, "product_set", None)
+    if product_set is None:
+        return ["", ""]
+    name, slug = without_set(product.name, product_set), product.game.slug
+    if name == product.name:
+        return ["", ""]   # the name holds nothing of its set's: the plain keys already say it
+    words, letters = merge_key(name, slug), squash_key(name, slug)
+    return [f"{product_set.pk}:{words}" if words else "", f"{product_set.pk}:{letters}" if letters else ""]
+
+
 def duplicate_groups(loose=False):
     """[(keep, [others])] for every group of products that name the same thing, the one to keep first:
     most listings, then one whose name says its language in words (the page then says it too), then one with
     an image, then the shortest name.
 
-    A product has up to three keys: its words, its letters (matching.squash_key: "Super Heroes" and "Superheroes")
-    and, under the loose rule, its Simplified Chinese code. Products sharing any are one group."""
+    A product has up to six keys: its words, its letters (matching.squash_key: "Super Heroes" and "Superheroes"),
+    under the loose rule its Simplified Chinese code, its words without set codes (uncoded_key: "Dark Crystal Blaze
+    (CSV5C) Booster Box" and "Dark Crystal Blaze Booster Box"), and, filed under a set, its words and its letters
+    without the set's own name and code (in_set_keys), as certainty() compares two of one set. Products sharing any
+    are one group. "Chinese" that says no more is Simplified Chinese here (language_family): the owner, 8 Dec 2026,
+    chose to merge them, with Undo, after 14 such pairs waited ("Chasing Glory Together Slim Booster Box Simplified
+    Chinese" and "... (Chinese)"). Two names that conflict are never merged, the group's other members checked
+    against each other too (Command)."""
     groups = defaultdict(list)
     barcoded = defaultdict(list)
     products = {}
@@ -525,14 +554,13 @@ def duplicate_groups(loose=False):
         # letters, which pair two names that differ only in where a shop put a space or a hyphen.
         keys = [loose_key(product.name, product.game.slug) if loose else merge_key(product.name, product.game.slug),
                 chinese_code_key(product.name, product.game.slug) if loose else "",
-                squash_key(product.name, product.game.slug)]
+                squash_key(product.name, product.game.slug),
+                uncoded_key(product.name, product.game.slug),
+                *in_set_keys(product)]
         # The key drops set codes and language words, so the language keeps a Japanese box (sv11B)
         # from ever being merged into the English one of the same name.
         language = said[product.pk] = product_language(product)
-        if loose and language == CHINESE:
-            # "Chinese" that says no more is nearly always Simplified at UK shops: suggested beside the
-            # Simplified boxes, never merged with them unasked.
-            language = SIMPLIFIED
+        language = language_family(language)
         for kind, key in enumerate(keys):
             if key:
                 products[product.pk] = product
@@ -550,7 +578,13 @@ def duplicate_groups(loose=False):
             pk = parent[pk]
         return pk
 
-    for pks in groups.values():
+    uncoded = 3   # the index of uncoded_key among each product's keys
+    for (kind, *_rest), pks in groups.items():
+        if kind == uncoded:
+            # Only a name with no set code meets one with a code: two different codes ("csm1b", "csm1c") are two
+            # products, and never one group through this key.
+            bare = [pk for pk in pks if not set_codes(products[pk].name, products[pk].game.slug)]
+            pks = bare + [pk for pk in pks if pk not in bare] if bare else []
         for pk in pks[1:]:
             parent[root(pk)] = root(pks[0])
     # And two with one barcode, when their names agree (barcode_names_agree): the barcode alone is never enough, and
@@ -573,8 +607,8 @@ def duplicate_groups(loose=False):
 
 
 def language_family(language):
-    """"Chinese" that says no more is nearly always Simplified at UK shops: such a box is suggested beside
-    the Simplified ones, never merged with them unasked."""
+    """"Chinese" that says no more is nearly always Simplified at UK shops. Suggested beside the Simplified ones
+    until 8 Dec 2026, when the owner chose to merge them, with Undo (duplicate_groups)."""
     return SIMPLIFIED if language == CHINESE else language
 
 
@@ -903,6 +937,14 @@ class Command(BaseCommand):
                 for other in group:
                     theirs = shops.get(other.pk, {})
                     why = why_not_merge(keep, other, apart)
+                    if not why:
+                        # Never two that conflict through a third: "Dynamax Clash cs1a" and "cs1b" each meet a
+                        # "Dynamax Clash" with no code, and are two products.
+                        for accepted, _twice in others:
+                            clash = why_not_merge(accepted, other, apart)
+                            if clash:
+                                why = f"{clash} beside {accepted.name}"
+                                break
                     twice = False
                     if not why:
                         # A shop showing both, or two of the others, sells two products, unless it has them at the

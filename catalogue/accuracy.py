@@ -1,7 +1,10 @@
 """
-Product accuracy: the share of the products shown on the site with nothing wrong found, as a percentage. The owner,
-8 Dec 2026: "Can we provide a product accuracy rating the higher the percentage the more accurate we are. The more
-duplicates products and other messed up ... score it down". He chose what scores it down and that only Admin shows it.
+Product accuracy: the share of the products with a price to quote now (in stock or on pre-order at a shop) with
+nothing wrong found, as a percentage. The owner, 8 Dec 2026: "Can we provide a product accuracy rating the higher the
+percentage the more accurate we are. The more duplicates products and other messed up ... score it down". He chose
+what scores it down and that only Admin shows it. At first it counted every product shown; his Catalogue quality log
+that evening had 10,130 of 17,421 with no price to quote, pages visitors rarely reach, and he chose to count only the
+products with a price.
 
 A product counts as wrong (REASONS) when it is in a possible duplicate pair still waiting on Things to check
 (checks.duplicates: the rules are not sure, or a shop shows both), its cheapest price is doubtful and waiting
@@ -29,21 +32,24 @@ DAYS = 30
 
 
 def measure(groups=None):
-    """{"shown", "accurate", "counts": {reason: products}} now. ``groups`` is checks.duplicates()'s answer when the
+    """{"shown": the products with a price to quote now, "accurate", "counts": {reason: products}} now. ``groups`` is checks.duplicates()'s answer when the
     caller has it (the hourly tidy has just worked it out); otherwise it is worked out here. A few queries."""
+    from django.db.models import Exists, OuterRef
+
     from . import checks
-    from .models import Product
+    from .models import Listing, Product
 
     if groups is None:
         groups = checks.duplicates()
-    products = list(Product.objects.filter(is_active=True).values_list("pk", "product_set_id", "image", "image_url",
-                                                                       "ean"))
+    priced = Exists(Listing.objects.buyable().filter(product=OuterRef("pk")))
+    products = list(Product.objects.filter(is_active=True).filter(priced)
+                    .values_list("pk", "product_set_id", "image", "image_url", "ean"))
     shown = {pk for pk, *_rest in products}
     wrong = {
         "duplicates": ({keep.pk for keep, others in groups if others}
                        | {other.pk for _keep, others in groups for other in others}) & shown,
         "doubtful": set(checks.doubtful_waiting().values_list("product_id", flat=True)) & shown,
-        "no_barcode": {pk for pk, _set, _image, _url, ean in products if not ean},
+        "no_barcode": {pk for pk, _set, _image, _url, ean in products if not ean} & shown,
         "no_set": {pk for pk, product_set, *_rest in products if not product_set},
         "no_picture": {pk for pk, _set, image, url, _ean in products if not image and not url},
     }

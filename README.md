@@ -2656,8 +2656,11 @@ live.
 **Product accuracy** (`catalogue/accuracy.py`, `AccuracyDay`). The owner,
 8 Dec 2026: "Can we provide a product accuracy rating the higher the
 percentage the more accurate we are. The more duplicates products and other
-messed up ... score it down". The score is the share of products shown on the
-site with nothing wrong found. He chose what scores it down: a possible
+messed up ... score it down". The score is the share of products with a
+price to quote now (in stock or on pre-order at a shop) with nothing wrong
+found. It first counted every product shown; his log that evening had 10,130
+of 17,421 with no price to quote, pages visitors rarely reach, and he chose
+to count only the priced ones. He chose what scores it down: a possible
 duplicate pair still waiting on Things to check, a cheapest price that is
 doubtful and waiting, no barcode, no set, no picture. A product with several
 counts once. The hourly tidy measures it after it counts the duplicates
@@ -2669,6 +2672,13 @@ right) and as the first line of Needs you on the Admin home. When today has
 no figure yet (straight after an update; the owner, 8 Dec 2026: "Can't
 find"), opening Catalogue quality measures it there and then, a few seconds,
 and the Admin home's line says "tap to measure it now".
+
+Catalogue quality also says why the hourly filing leaves each product whose
+name has a set code under no set (`quality.unfiled`, from
+`releases.choose_set_why`). The filing already files every one whose code is
+a set of its own language on the site; what is left mostly names a set the
+site lacks ("No Japanese set on the site with its code or name"), which
+comes in when that set is added under Sets.
 
 **Catalogue quality** (Admin, **Catalogue quality**, `/admin/quality/`;
 `web/quality.py`). One page that counts what is wrong with the catalogue,
@@ -3332,6 +3342,18 @@ this, of a row of duplicate tins: "can't we at least do barcode or SKU or
 something that's a unique identifier". A character, an edition or a number
 one name gives and the other does not ("Mega Charizard X" and "Mega
 Charizard ex Tin Artwork 1") still waits on Things to check.
+
+Three more merges the owner chose the same evening from his Catalogue
+quality log, each with Undo (`duplicate_groups`): a name that leaves its
+set's code out meets one that gives it ("Dark Crystal Blaze (CSV5C) Booster
+Box" and "Dark Crystal Blaze Booster Box", `uncoded_key`; a name with no
+code only, so two different codes never meet through it); two products of
+one set whose names differ only in the set's own name and code ("Surging
+Sparks Pikachu ex Collection Box" and "SV08 Pikachu ex Collection Box",
+`in_set_keys`, as certainty() already compared them); and "Chinese" that
+says no more is Simplified Chinese (`language_family`). A group's members
+are now checked against each other as well as against the page kept, so
+"cs1a" and "cs1b" never merge through a "Dynamax Clash" with no code.
 
 **A barcode for each market** (`ProductBarcode`, "other barcodes"). The
 owner, 8 Dec 2026, of the English Delta Reign booster pack, 196214144590 in

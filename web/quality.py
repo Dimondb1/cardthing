@@ -239,17 +239,59 @@ def names(products):
 
 
 def filing(products):
-    """Products with no set or no picture, each a (label, count, examples), and the products by language."""
+    """Products with no set or no picture, each a (label, count, examples), the products by language, and why the
+    hourly filing leaves each one whose name has a set code (unfiled)."""
     no_set = [product for product in products if not product.product_set_id]
     could_file = [product for product in no_set if len(set_codes(product.name, product.game.slug)) == 1]
     no_picture = [product for product in products if not product.image and not product.image_url]
     by_language = Counter(languages.name(product.language) for product in products)
     return {
         "rows": [("Filed under no set", no_set),
-                 ("Of those, with one set code in the name (could be filed)", could_file),
+                 ("Of those, with one set code in the name", could_file),
                  ("With no picture", no_picture)],
         "languages": by_language.most_common(),
+        "unfiled": unfiled(could_file),
     }
+
+
+# Why the hourly filing (catalogue/releases.py choose_set_why) leaves a product, in the owner's words.
+UNFILED_WORDS = {
+    "codes of two sets": "Two sets on the site share its code",
+    "names no set the site has": "Its code and name match no set on the site",
+    "a run of sets": "It names a run of sets",
+    "two sets fit": "Two sets fit its name",
+    "the name is in more than one set": "Its name is in more than one set",
+    "a product the publisher lists apart from its sets": "A product the publisher lists apart from its sets",
+}
+
+
+def unfiled(products, now=None):
+    """Why the hourly filing (catalogue/releases.py attach_sets, a step of tidy_all) leaves each of ``products``
+    under no set, though its name carries a set code: [(why, count, examples)], commonest first. The owner chose,
+    8 Dec 2026, to file the 1,134 his Catalogue quality log counted; the filing already files every one whose code is
+    a set of its own language on the site, so what is left says which sets the site lacks. A few queries a game."""
+    from catalogue import releases
+
+    now = now or timezone.now()
+    today = releases.local_today(now)
+    by_game = {}
+    for product in products:
+        by_game.setdefault(product.game, []).append(product)
+    found = {}
+    for game, rows in by_game.items():
+        rules, listed = releases.filing_rules(game, today)
+        for product in rows:
+            chosen, why = releases.choose_set_why(product.name, rules, game.slug) if rules else (None, "no sets")
+            if isinstance(chosen, tuple):
+                why = "A set a release source lists lately: filed once it is past the release rules"
+            elif chosen is not None:
+                why = "Filed at the next hourly tidy"
+            elif why.startswith("no set in "):
+                why = f"No {why.removeprefix('no set in ')} set on the site with its code or name"
+            else:
+                why = UNFILED_WORDS.get(why, why[:1].upper() + why[1:])
+            found.setdefault(why, []).append(product)
+    return [(why, len(rows), examples(rows)) for why, rows in sorted(found.items(), key=lambda item: -len(item[1]))]
 
 
 def not_a_product(now):
@@ -289,6 +331,7 @@ def gather(now=None):
         "duplicates": duplicates(products, now),
         "names": [(label, len(rows), examples(rows)) for label, rows in name_rows],
         "filing": [(label, len(rows), examples(rows)) for label, rows in filed["rows"]],
+        "unfiled": filed["unfiled"],
         "languages": filed["languages"],
         "not_products": not_a_product(now),
         "addresses": addresses(),
@@ -305,8 +348,8 @@ def log_text(data, accuracy=None):
         moved = ("" if change is None else ", no change since yesterday" if not change
                  else f", {'up' if change > 0 else 'down'} {abs(change):.1f} points since yesterday")
         out.extend(["", "PRODUCT ACCURACY",
-                    f"Score: {day.score:.1f}% ({day.accurate} of {day.shown} products shown have nothing wrong "
-                    f"found){moved}",
+                    f"Score: {day.score:.1f}% ({day.accurate} of {day.shown} products with a price now have nothing "
+                    f"wrong found){moved}",
                     "What scores it down (a product with several counts once in the score):"])
         out.extend(f"    {reason['label']}: {reason['count']}" for reason in accuracy["reasons"])
 
@@ -341,6 +384,11 @@ def log_text(data, accuracy=None):
             out.append(f"        {pair['shop']}: {pair['first']}  |  {pair['second']}  ({pair['kind']})")
     listed("Names", data["names"])
     listed("Filing", data["filing"])
+    if data.get("unfiled"):
+        out.append("Why the hourly filing leaves those with a set code:")
+        for why, count, some in data["unfiled"]:
+            out.append(f"    {count} x {why}")
+            out.extend(f"        {name}" for name in some)
     out.append("By language: " + ", ".join(f"{language} {count}" for language, count in data["languages"]))
     section("Not products", data["not_products"])
     section("Addresses", data["addresses"])

@@ -182,8 +182,8 @@ class Command(BaseCommand):
 
             self.section("product accuracy")
             day = accuracy.record(groups)
-            self.stdout.write(f"Product accuracy {day.score or 0:.1f}%: {day.accurate} of {day.shown} products shown "
-                              "have nothing wrong found.")
+            self.stdout.write(f"Product accuracy {day.score or 0:.1f}%: {day.accurate} of {day.shown} products with a "
+                              "price now have nothing wrong found.")
             # The tidying cleared the cached page lists; build them now rather than on a visitor's request.
             from web.warming import warm_quietly
 

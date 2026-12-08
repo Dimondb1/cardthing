@@ -29,10 +29,13 @@ class AccuracyTests(TestCase):
         self.set = make_set(make_game())
         self.harbour, self.quay = make_retailer("Harbour Games"), make_retailer("Quay Cards")
 
-        def product(name, **more):
+        def product(name, priced=True, **more):
             more.setdefault("ean", "")
             more.setdefault("image_url", PICTURE)
-            return make_product(self.set, name=name, slug=name.lower().replace(" ", "-"), **more)
+            made = make_product(self.set, name=name, slug=name.lower().replace(" ", "-"), **more)
+            if priced:
+                make_listing(made, self.quay, price="10.00")   # a price to quote now: counted
+            return made
 
         # Two with nothing wrong.
         self.good = product("Prismatic Evolutions Booster Box", ean="0196214105133")
@@ -43,12 +46,16 @@ class AccuracyTests(TestCase):
                                   product_type="collection_box")
         self.no_set = Product.objects.create(game=self.set.game, name="Surprise Box", slug="surprise-box",
                                              ean="0196214105164", image_url=PICTURE, product_type="collection_box")
-        self.doubtful = product("Prismatic Evolutions Elite Trainer Box", ean="0196214105171")
+        make_listing(self.no_set, self.quay, price="10.00")
+        self.doubtful = product("Prismatic Evolutions Elite Trainer Box", ean="0196214105171", priced=False)
         make_listing(self.doubtful, self.harbour, price="9.99", sanity=Listing.Sanity.DOUBTFUL)
         # Two faults at once count once in the score.
         self.twice = product("Prismatic Evolutions Binder Collection", image_url="", product_type="collection_box")
-        hidden = product("Prismatic Evolutions Old Page", is_active=False)
-        self.hidden = hidden
+        self.hidden = product("Prismatic Evolutions Old Page", is_active=False)
+        # Shown, but with no price to quote now (sold out everywhere): not counted. The owner, 8 Dec 2026, of
+        # 10,130 such pages of 17,421 dragging the score.
+        self.sold_out = product("Prismatic Evolutions Sold Out Tin", product_type="tin", priced=False)
+        make_listing(self.sold_out, self.quay, price="12.00", availability=Listing.Availability.OUT_OF_STOCK)
 
     def pairs(self, *products):
         """checks.duplicates()'s shape: [(keep, [others])]."""
@@ -56,7 +63,7 @@ class AccuracyTests(TestCase):
 
     def test_each_product_counts_once_and_each_reason_says_how_many(self):
         found = accuracy.measure(groups=self.pairs(self.good, self.also_good))
-        self.assertEqual(found["shown"], 7)   # the hidden page is not counted
+        self.assertEqual(found["shown"], 7)   # neither the hidden page nor the sold-out tin is counted
         # Good and also good are a possible duplicate pair; the rest have one or two faults each.
         self.assertEqual(found["accurate"], 0)
         self.assertEqual(found["counts"], {"duplicates": 2, "doubtful": 1, "no_barcode": 2, "no_set": 1,
@@ -92,8 +99,10 @@ class AccuracyTests(TestCase):
         call_command("tidy_all", stdout=(out := StringIO()))
         self.assertIn("== product accuracy", out.getvalue())
         day = AccuracyDay.objects.get(date=timezone.localdate())
-        self.assertEqual(day.shown, Product.objects.filter(is_active=True).count())
-        self.assertIn(f"Product accuracy {day.score:.1f}%: {day.accurate} of {day.shown} products shown", out.getvalue())
+        # Every product shown with a price to quote now, after the tidy has done its work.
+        priced = Product.objects.filter(is_active=True, listings__in=Listing.objects.buyable()).distinct().count()
+        self.assertEqual(day.shown, priced)
+        self.assertIn(f"Product accuracy {day.score:.1f}%: {day.accurate} of {day.shown} products with a price now", out.getvalue())
 
     def test_catalogue_quality_and_the_admin_home_show_it_and_what_scores_it_down(self):
         self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
@@ -107,7 +116,7 @@ class AccuracyTests(TestCase):
         self.assertTrue(AccuracyDay.objects.filter(date=timezone.localdate()).exists())
         section = page[page.index('<section id="accuracy">'):page.index("</section>", page.index('<section id="accuracy">'))]
         self.assertIn("<b>28.6%</b>", section)
-        self.assertIn("2 of 7 products shown have nothing wrong found", section)
+        self.assertIn("2 of 7 products with a price now have nothing wrong found", section)
         self.assertIn('class="up">up 14.3 points since yesterday', section)
         self.assertIn('<polyline points="', section)
         for label, url in (("No barcode", reverse("barcodes")), ("Its cheapest price is doubtful",
@@ -119,7 +128,7 @@ class AccuracyTests(TestCase):
         self.assertNotIn("style=", section)
         # And first in the log to copy.
         log = self.client.get(reverse("catalogue_quality")).context["log"]
-        self.assertIn("PRODUCT ACCURACY\nScore: 28.6% (2 of 7 products shown have nothing wrong found), up 14.3 points "
+        self.assertIn("PRODUCT ACCURACY\nScore: 28.6% (2 of 7 products with a price now have nothing wrong found), up 14.3 points "
                       "since yesterday\n", log)
         self.assertIn("    No barcode: 2\n", log)
         self.assertLess(log.index("PRODUCT ACCURACY"), log.index("A REAL COMPARISON"))

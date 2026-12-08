@@ -67,7 +67,13 @@ class QualityPageTests(TestCase):
                          (1, ["Heroines Edition Vol.2 Booster Pack Topaz Cards"]))
         self.assertEqual(names["Names with no word for a kind of product"], (1, ["One Piece Heroines Battle Vol.2"]))
         filing = {label: count for label, count, _some in data["filing"]}
-        self.assertEqual((filing["Filed under no set"], filing["Of those, with one set code in the name (could be filed)"]), (2, 1))
+        self.assertEqual((filing["Filed under no set"], filing["Of those, with one set code in the name"]), (2, 1))
+        # Why the hourly filing leaves it: EB-05 is the English set's code, and a Japanese box takes only a Japanese set
+        # (the owner, 8 Dec 2026, chose to file the 1,134 his log counted; most need their set on the site).
+        self.assertEqual(data["unfiled"], [("No Japanese set on the site with its code or name", 1,
+                                            ["EB-05 Heroines Edition Vol.2 Japanese Booster Box"])])
+        self.assertContains(response, "Why the hourly filing leaves those with a set code")
+        self.assertIn("Why the hourly filing leaves those with a set code:\n    1 x No Japanese set on the site", response.context["log"])
         self.assertEqual(dict(data["languages"]), {"English": 4, "Japanese": 1})
         self.assertEqual(dict(data["addresses"])["Old addresses that redirect to a live page"], 1)
         self.assertContains(response, "A shop sells both, and the names are the same product")

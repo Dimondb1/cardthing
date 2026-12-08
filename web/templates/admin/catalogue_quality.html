@@ -35,7 +35,7 @@
   <section id="accuracy">
     <h2>Product accuracy</h2>
     {% if accuracy %}
-    <p class="score"><b>{{ accuracy.day.score|floatformat:1 }}%</b><span>{{ accuracy.day.accurate }} of {{ accuracy.day.shown }} products shown have nothing wrong found{% if accuracy.change is not None %}, <span class="{% if accuracy.change > 0 %}up{% elif accuracy.change < 0 %}down{% endif %}">{% if accuracy.change > 0 %}up {{ accuracy.change|floatformat:1 }} points{% elif accuracy.change < 0 %}down {{ accuracy.change|floatformat:1|cut:"-" }} points{% else %}no change{% endif %} since yesterday</span>{% endif %}.</span></p>
+    <p class="score"><b>{{ accuracy.day.score|floatformat:1 }}%</b><span>{{ accuracy.day.accurate }} of {{ accuracy.day.shown }} products with a price now have nothing wrong found{% if accuracy.change is not None %}, <span class="{% if accuracy.change > 0 %}up{% elif accuracy.change < 0 %}down{% endif %}">{% if accuracy.change > 0 %}up {{ accuracy.change|floatformat:1 }} points{% elif accuracy.change < 0 %}down {{ accuracy.change|floatformat:1|cut:"-" }} points{% else %}no change{% endif %} since yesterday</span>{% endif %}.</span></p>
     {% if accuracy.line %}
     <svg class="trend" viewBox="0 0 600 120" role="img" aria-label="Product accuracy over the last {{ accuracy.days|length }} days, from {{ accuracy.days.0.score|floatformat:1 }}% to {{ accuracy.day.score|floatformat:1 }}%">
       <line x1="8" y1="8" x2="592" y2="8" stroke="currentColor" stroke-opacity="0.15"/>
@@ -45,7 +45,7 @@
     </svg>
     <p class="trend-dates"><span>{{ accuracy.line.first|date:"j M" }}</span><span>top 100%, bottom {{ accuracy.line.low }}%</span><span>{{ accuracy.line.last|date:"j M" }}</span></p>
     {% endif %}
-    <p class="note">The share of products shown with nothing wrong found, measured each hour by the tidy-up (last at {{ accuracy.day.measured_at|date:"H:i" }}). A product with several problems counts once. What scores it down:</p>
+    <p class="note">The share of products with a price to quote now (in stock or on pre-order) with nothing wrong found, measured each hour by the tidy-up (last at {{ accuracy.day.measured_at|date:"H:i" }}). A product with several problems counts once. What scores it down:</p>
     <ul class="rows">
       {% for reason in accuracy.reasons %}
       <li><div class="head"><span><a href="{{ reason.url }}">{{ reason.label }}</a></span><b>{{ reason.count }}</b></div><svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" class="bar-ground"/><rect width="{{ reason.share|floatformat:"1u" }}" height="6" rx="3" class="bar-fill"/></svg></li>
@@ -110,6 +110,13 @@
     <ul class="rows">{% for label, count, some in data.filing %}
       <li><div class="head"><span>{{ label }}</span><b>{{ count }}</b></div>{% if some %}<p class="some">{{ some|join:" · " }}</p>{% endif %}</li>{% endfor %}
     </ul>
+    {% if data.unfiled %}
+    <h3>Why the hourly filing leaves those with a set code</h3>
+    <p class="note">Every hour a product is filed under the set of its own language whose code or name it carries. What is left mostly needs the set itself on the site: add it under Sets, and the next hour files its products.</p>
+    <ul class="rows">{% for why, count, some in data.unfiled %}
+      <li><div class="head"><span>{{ why }}</span><b>{{ count }}</b></div>{% if some %}<p class="some">{{ some|join:" · " }}</p>{% endif %}</li>{% endfor %}
+    </ul>
+    {% endif %}
     <h3>By language</h3>
     <ul class="facts">{% for language, count in data.languages %}<li><span>{{ language }}</span><b>{{ count }}</b></li>{% endfor %}</ul>
   </section>

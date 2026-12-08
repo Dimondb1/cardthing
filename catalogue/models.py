@@ -2491,7 +2491,9 @@ class AccuracyDay(models.Model):
     score it down"."""
 
     date = models.DateField(unique=True)
-    shown = models.PositiveIntegerField("products shown", default=0)
+    shown = models.PositiveIntegerField("products with a price now", default=0,
+                                        help_text="Products shown on the site with a price to quote now (in stock or "
+                                                  "on pre-order at a shop): what the score counts.")
     accurate = models.PositiveIntegerField("products with nothing wrong", default=0)
     counts = models.JSONField(default=dict, blank=True,
                               help_text="{reason: products it counts} (catalogue/accuracy.py REASONS). A product with "

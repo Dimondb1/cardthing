@@ -3306,6 +3306,15 @@ barcode on its pack and a display's on its tin. The pair merges on its own
 when one name's words are all within the other's ("30th Celebration Mini Tin
 Mewtwo" within "Mini Tins Mewtwo & Scraggy 30th Celebration";
 `merge_duplicates.names_nest`), and goes to Things to check otherwise.
+Since 8 Dec 2026 it also merges, with Undo under Sorted for you, two of one
+kind whose names differ only in how the shop shows the box ("Surprise Box
+Random Design" and "Surprise Box Assorted Artwork";
+`barcode_names_agree`, `SHOWN_WORDS`), never two mini tins (a row of them
+can share one barcode) and never two whose names conflict. The owner chose
+this, of a row of duplicate tins: "can't we at least do barcode or SKU or
+something that's a unique identifier". A character, an edition or a number
+one name gives and the other does not ("Mega Charizard X" and "Mega
+Charizard ex Tin Artwork 1") still waits on Things to check.
 
 **Shopify shops' barcodes are read from each product's own data**
 (`catalogue/shop_barcodes.py`, `manage.py read_barcodes`, cron at 35 past
@@ -3330,7 +3339,14 @@ out a shop paused, off or waiting after errors, and leaves a shop that fails
 three requests in a row for the rest of the run, its listings asked again the
 next hour. A whole read keeps a shop barcode it does not carry
 (`apply_offers`), and writes the field only when it changed, so a read that
-began before the barcode was saved never writes the blank back.
+began before the barcode was saved never writes the blank back. And it
+matches each page by the barcode it gave before, the same at every shop,
+ahead of its link and its name: a page a shop renames, or lists again under
+a new title, still comes to its product (the owner, 8 Dec 2026, of a row of
+duplicate tins: "can't we at least do barcode or SKU or something that's a
+unique identifier that Shopify has?"). A shop's SKU is its own code, different
+at every shop, so it finds a shop's page in a search but never ties two shops
+together; the maker's barcode does.
 `check_shop` looks at five products' own data for barcodes when the list has
 none, where it said "No barcodes" of every Shopify shop. On the Barcodes page
 such products are **Being read from the shops** until their pages are read.

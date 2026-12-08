@@ -149,6 +149,47 @@ class OneBarcodeTests(BarcodeTestCase):
         paired = {frozenset((keep.pk, other.pk)) for keep, other in duplicate_pairs()}
         self.assertIn(frozenset((mewtwo.pk, pikachu.pk)), paired)
 
+    def test_names_that_differ_only_in_how_the_shop_shows_the_box_are_merged(self):
+        # The owner, 8 Dec 2026, of duplicates made by shops' names: "So can't we at least do barcode or SKU or
+        # something that's a unique identifier". He chose to merge, except mini tins and names naming something else.
+        from .management.commands.merge_duplicates import SHOWN_WHY, barcode_names_agree
+
+        first = make_product(self.set, name="30th Celebration Surprise Box Random Design", product_type="collection_box",
+                             slug="surprise-random")
+        second = make_product(self.set, name="30th Celebration Surprise Box Assorted Artwork", product_type="collection_box",
+                              ean=TIN, slug="surprise-assorted")
+        self.sold(first, self.harbour, TIN)
+        self.sold(second, self.quay, TIN)
+        self.assertFalse(names_nest(first, second))
+        self.assertTrue(barcode_names_agree(first, second))
+        [(keep, other)] = duplicate_pairs()
+        self.assertEqual(certainty(keep, other), CERTAIN)
+        self.assertIn("1 products merged", self.merge())
+        self.assertEqual(Product.objects.filter(is_active=True, name__icontains="Surprise").count(), 1)
+        self.assertEqual(CheckAnswer.objects.get(kind=CheckAnswer.Kind.MERGE).why, SHOWN_WHY)
+
+    def test_a_character_an_edition_a_number_a_mini_tin_or_another_kind_still_waits_for_someone(self):
+        from .management.commands.merge_duplicates import barcode_names_agree
+
+        from django.utils.text import slugify
+
+        made = []
+
+        def pair(a, b, kind_a="tin", kind_b="tin"):
+            for name, kind in ((a, kind_a), (b, kind_b)):
+                made.append(make_product(self.set, name=name, product_type=kind, slug=f"{slugify(name)}-{len(made)}"))
+            return made[-2], made[-1]
+
+        for a, b, kinds in (
+                ("Mega Charizard ex Tin Artwork 1", "Mega Charizard X ex Tin", ()),          # a number, an edition
+                ("Mega Charizard X ex Tin", "Mega Charizard Y ex Tin Random Design", ()),    # an edition
+                ("Mini Tin Mewtwo Random Design", "Mini Tin Pikachu", ()),                  # a character, mini tins
+                ("Mini Tin Mewtwo Artwork", "Mini Tin Mewtwo Assorted Design", ()),         # mini tins share barcodes
+                ("Gengar ex Box Random Design", "Gengar ex Tin Artwork", ("collection_box", "tin"))):   # two kinds
+            with self.subTest(a=a, b=b):
+                first, second = pair(a, b, *kinds)
+                self.assertFalse(barcode_names_agree(first, second))
+
     def test_a_number_that_differs_still_keeps_them_apart(self):
         first = self.tin("30th Celebration Booster Bundle 6 Packs", ean=TIN)
         second = self.tin("30th Celebration Booster Bundle 10 Packs Mewtwo")

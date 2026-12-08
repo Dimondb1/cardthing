@@ -136,6 +136,8 @@ def merge(keep, others):
 # Why the hourly merge joined two products, as Sorted for you on Things to check says it.
 HOURLY_WHY = "The hourly tidy merged them: their names say the same product in other words"
 BARCODE_WHY = "The hourly tidy merged them: they have the same barcode, and one name says nothing the other does not"
+SHOWN_WHY = ("The hourly tidy merged them: they have the same barcode, and their names differ only in how the shop "
+             "shows the box")
 TWICE_WHY = ("The hourly tidy merged them: the names say the same product, and the shop that lists both has them at "
              "the same price")
 
@@ -433,6 +435,30 @@ def names_nest(a, b):
     return bool(first) and bool(second) and (first <= second or second <= first)
 
 
+# Words a shop adds for how it shows a box, never what is in it ("Random Design", "Artwork", "Assorted"). As
+# naming() spells them: one word each, singular.
+SHOWN_WORDS = {"artwork", "art", "design", "style", "random", "assorted", "variant", "version", "ver", "cover", "colour",
+               "color", "picture", "image", "photo"}
+
+
+def barcode_names_agree(a, b):
+    """Whether two products with one barcode may be merged without a person or Claude. The owner, 8 Dec 2026, of a row
+    of duplicate tins: "So can't we at least do barcode or SKU or something that's a unique identifier". He chose to
+    merge them, except mini tins and names that name something different.
+
+    One name says nothing the other does not (names_nest), as before; or, two of one kind neither of which is a mini
+    tin, with nothing in their names in conflict (names_conflict), they nest once the words for how the shop shows the
+    box are left out (SHOWN_WORDS: "Surprise Box Random Design" and "Surprise Box Assorted"). A character, an edition
+    or a number one name gives and the other does not is never left out: "Mini Tin Mewtwo" and "Mini Tin Pikachu",
+    "Mega Charizard X" and "Mega Charizard ex Tin Artwork 1", stay for Things to check."""
+    if names_nest(a, b):
+        return True
+    if a.product_type != b.product_type or "mini" in naming(a) | naming(b) or names_conflict(a, b):
+        return False
+    first, second = naming(a) - SHOWN_WORDS, naming(b) - SHOWN_WORDS
+    return bool(first) and bool(second) and (first <= second or second <= first)
+
+
 def with_barcodes(products):
     """``products`` as a list, each given ``known_barcode``: its own barcode, else the one its shops agree on
     (catalogue/barcodes.py), or "". One query."""
@@ -498,12 +524,12 @@ def duplicate_groups(loose=False):
     for pks in groups.values():
         for pk in pks[1:]:
             parent[root(pk)] = root(pks[0])
-    # And two with one barcode, when one name says nothing the other does not (names_nest): the barcode alone is
-    # never enough, and the rest are left as pairs for Things to check (duplicate_pairs).
+    # And two with one barcode, when their names agree (barcode_names_agree): the barcode alone is never enough, and
+    # the rest are left as pairs for Things to check (duplicate_pairs).
     for pks in barcoded.values():
         for i, first in enumerate(pks):
             for second in pks[i + 1:]:
-                if names_nest(products[first], products[second]):
+                if barcode_names_agree(products[first], products[second]):
                     parent[root(second)] = root(first)
     members = defaultdict(list)
     for pk in products:
@@ -877,7 +903,8 @@ class Command(BaseCommand):
                     continue
                 for other, twice in others:
                     with transaction.atomic():
-                        why = TWICE_WHY if twice else BARCODE_WHY if by_barcode(keep, other) else HOURLY_WHY
+                        why = (TWICE_WHY if twice else HOURLY_WHY if not by_barcode(keep, other)
+                               else BARCODE_WHY if names_nest(keep, other) else SHOWN_WHY)
                         answer = merge_with_undo(keep, other, why)
                     moved += sum(len(entry["listings"]) for entry in answer.undo_note["others"])
             if dry_run:
@@ -909,8 +936,8 @@ def certainty(keep, other):
         return DIFFERENT
     if product_language(keep) != product_language(other):
         return DIFFERENT
-    if by_barcode(keep, other) and names_nest(keep, other):
-        return CERTAIN   # one barcode, and one name within the other: the hourly tidy merges them
+    if by_barcode(keep, other) and barcode_names_agree(keep, other):
+        return CERTAIN   # one barcode, and names that agree: the hourly tidy merges them
     if keep.product_type != other.product_type:
         return POSSIBLE
     slug = keep.game.slug

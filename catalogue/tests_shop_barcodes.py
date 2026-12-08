@@ -206,6 +206,21 @@ class ReadTests(TestCase):
                                        price=Decimal("3.99"), ean="0" + PACK)], complete=False)
         self.assertEqual(Listing.objects.get(pk=self.pack_at_zatu.pk).shop_ean, "0" + PACK)
 
+    def test_a_page_whose_barcode_is_known_goes_to_that_product_whatever_the_shop_calls_it(self):
+        # The owner, 8 Dec 2026, of a row of duplicate tins: "can't we at least do barcode or SKU or something that's a
+        # unique identifier that Shopify has?" A shop's own SKU is its own; the maker's barcode is every shop's.
+        tin = make_product(self.set, name="Mega Charizard X ex Tin", product_type="tin", ean="0196214146648")
+        url = "https://kirton.example/products/mega-charizard-tin-artwork?variant=11"
+        page = make_product(self.set, name="Mega Charizard Ex Tin ARTWORK 1", product_type="tin")
+        make_listing(page, self.kirton, price="19.99", url=url, shop_ean="196214146648")
+        # Shopify's products.json: the shop's own name for it, no barcode.
+        apply_offers(self.kirton, [Offer(title="Mega Charizard Ex Tin (ARTWORK 1)", url=url, price=Decimal("18.99"),
+                                         variant="ARTWORK 1")], complete=False)
+        listing = Listing.objects.get(product=tin, retailer=self.kirton)
+        self.assertEqual((listing.url, listing.price, listing.shop_ean), (url, Decimal("18.99"), "196214146648"))
+        # A page that never gave one is matched as before, by its link.
+        self.assertEqual(Listing.objects.get(pk=self.pack_at_kirton.pk).product_id, self.pack.pk)
+
     def test_the_command_says_what_it_read(self):
         out = StringIO()
         with mock.patch.object(shop_barcodes, "read", return_value=shop_barcodes.Run(asked=4, found=3, none=1)):

@@ -2198,6 +2198,14 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
     from . import moves
 
     placed = moves.placed_links(retailer)
+    # The barcode each of this shop's pages gave before, for a read that carries none: Shopify's products.json never
+    # does, so a Shopify shop's come from each product's own data (catalogue/shop_barcodes.py). With it the page is
+    # matched by its barcode, the same at every shop, before its link or its name: a page a shop renames, or lists
+    # again under a new title, still comes to its product. The owner, 8 Dec 2026, of duplicates made by shops' names:
+    # "can't we at least do barcode or SKU or something that's a unique identifier that Shopify has?"
+    held_barcodes = {} if marketplace else {
+        link_key(url): code for url, code in Listing.objects.filter(retailer=retailer, shop_ean__gt="")
+        .values_list("url", "shop_ean") if valid_gtin(code)}
     identities = Identities()
 
     def wrong_product(product_pk, offer, marketplace):
@@ -2387,6 +2395,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
                 if why:
                     unmatched.append(f"{offer.title} [{why}] {offer.url}")
                     continue
+            if not offer.ean and held_barcodes:
+                offer.ean = held_barcodes.get(link_key(offer.url), "")
             product_pk = offer.product_pk
             was_placed = False
             if product_pk is None and placed:

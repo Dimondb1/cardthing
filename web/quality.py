@@ -341,12 +341,18 @@ def accuracy_view():
     """The product accuracy section (catalogue/accuracy.py): the score, its change, its line over the last days and
     what scores it down, each with where to put it right. None before the hourly tidy has first measured it."""
     from django.urls import reverse
+    from django.utils import timezone
 
     from catalogue import accuracy
 
     found = accuracy.summary()
-    if found is None:
-        return None
+    if found is None or found["day"].date != timezone.localdate():
+        # Not measured today yet (just after an update, before the hourly tidy): measured now, a few seconds. The
+        # owner, 8 Dec 2026, looking for it straight after updating: "Can't find".
+        accuracy.record()
+        found = accuracy.summary()
+        if found is None:
+            return None   # no products shown on the site
     day = found["day"]
     reasons = [{"label": label, "count": day.counts.get(key, 0), "url": reverse(page) + anchor,
                 "share": day.counts.get(key, 0) * 100 / day.shown if day.shown else 0}

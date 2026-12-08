@@ -97,11 +97,14 @@ class AccuracyTests(TestCase):
 
     def test_catalogue_quality_and_the_admin_home_show_it_and_what_scores_it_down(self):
         self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
-        page = self.client.get(reverse("catalogue_quality")).content.decode()
-        self.assertIn("First measured at the next hourly tidy-up", page)
+        # Before anything is measured (straight after an update): the Admin home says where to measure it now.
+        home = self.client.get(reverse("admin:index")).content.decode()
+        self.assertIn(f'<a href="{reverse("catalogue_quality")}#accuracy"><strong>Product accuracy: tap to measure it '
+                      'now</strong></a>', home)
+        # Opening Catalogue quality measures it when today has no figure yet. The owner, 8 Dec 2026: "Can't find".
         AccuracyDay.objects.create(date=timezone.localdate() - timedelta(days=1), shown=7, accurate=1, counts={})
-        accuracy.record(groups=[])
         page = self.client.get(reverse("catalogue_quality")).content.decode()
+        self.assertTrue(AccuracyDay.objects.filter(date=timezone.localdate()).exists())
         section = page[page.index('<section id="accuracy">'):page.index("</section>", page.index('<section id="accuracy">'))]
         self.assertIn("<b>28.6%</b>", section)
         self.assertIn("2 of 7 products shown have nothing wrong found", section)

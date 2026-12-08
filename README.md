@@ -2665,8 +2665,10 @@ counts once. The hourly tidy measures it after it counts the duplicates
 over each hour. Only Admin shows it: at the top of Catalogue quality (the
 score, the change since yesterday, a line over the last 30 days, and each
 reason with how many products it counts and a link to where it is put
-right) and as the first line of Needs you on the Admin home. Until the first
-tidy after an update, the page says when it is first measured.
+right) and as the first line of Needs you on the Admin home. When today has
+no figure yet (straight after an update; the owner, 8 Dec 2026: "Can't
+find"), opening Catalogue quality measures it there and then, a few seconds,
+and the Admin home's line says "tap to measure it now".
 
 **Catalogue quality** (Admin, **Catalogue quality**, `/admin/quality/`;
 `web/quality.py`). One page that counts what is wrong with the catalogue,

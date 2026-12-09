@@ -111,11 +111,16 @@ class Game(models.Model):
         help_text="Used where space is tight, for example “Magic”. Optional.",
     )
     slug = models.SlugField(max_length=80, unique=True)
-    search_aliases = models.CharField(
-        max_length=200,
+    # No limit on its length (the owner, 9 Dec 2026, who had to cut Sports cards' words to save a picture: "remove the
+    # character limit"). The words the site files the game's products by (classify.GAMES) are searched as well,
+    # whatever is here (search_words), so cutting this never takes them out of search.
+    search_aliases = models.TextField(
         blank=True,
-        help_text="Other words people search for, separated by commas. For example: mtg, magic",
+        help_text="Other words people search for, separated by commas. For example: mtg, magic. No limit on length. "
+        "The words the site files this game's products by are always searched as well, whatever is here.",
     )
+    # The words its products' search text was last built from (catalogue/signals.py refresh_search_words).
+    search_words_built = models.TextField(blank=True, editable=False)
     sort_order = models.PositiveSmallIntegerField(
         default=0, help_text="Lower numbers are listed first."
     )
@@ -154,6 +159,19 @@ class Game(models.Model):
         elif not getattr(self.banner_picture, "_committed", True) or (self.icon_from_banner and not self.banner_icon):
             self.banner_icon = ContentFile(uploads.icon(uploads.read(self.banner_picture)), name=f"{self.slug}-banner.png")
         super().save(*args, **kwargs)
+
+    def search_words(self):
+        """The words a search for this game reads: the owner's (search_aliases), then the words the site files its
+        products by (classify.GAMES), each once."""
+        from .classify import filing_words
+
+        seen, words = set(), []
+        for word in [*self.search_aliases.split(","), *filing_words(self.slug)]:
+            word = word.strip()
+            if word and word.lower() not in seen:
+                seen.add(word.lower())
+                words.append(word)
+        return words
 
     def icon_url(self):
         """The address of the game's own icon picture: its upload, else its banner's with the box ticked, else ""

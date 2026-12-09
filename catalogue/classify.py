@@ -382,6 +382,14 @@ def find_game(*texts):
     return None
 
 
+def filing_words(slug):
+    """Every word find_game files the game ``slug``'s products by, or () for a game it does not know."""
+    for game, _name, _short, words in GAMES:
+        if game == slug:
+            return words
+    return ()
+
+
 def game_word(slug):
     """A word find_game reads as the game ``slug``, or "" for one it does not know."""
     for game, _name, _short, words in GAMES:

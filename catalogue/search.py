@@ -74,7 +74,7 @@ def build_search_text(product):
     if product_set is not None:
         parts += [product_set.name, product_set.code, compact(product_set.code)]
     game = product.game
-    parts += [game.name, game.short_name, game.search_aliases.replace(",", " ")]
+    parts += [game.name, game.short_name, " ".join(game.search_words())]
     parts += [product.get_product_type_display(), TYPE_ALIASES.get(product.product_type, "")]
     if getattr(product, "language", ""):
         # So "japanese 151" finds a box whose name only says sv2a.
@@ -223,7 +223,7 @@ def set_index():
     games = {}
     for game in Game.objects.filter(is_active=True):
         names = [words_of(game.name), words_of(game.short_name)]
-        names += [words_of(alias) for alias in game.search_aliases.split(",")]
+        names += [words_of(alias) for alias in game.search_words()]
         names = [name for name in names if name]
         games[game.pk] = {"pk": game.pk, "name": game.name, "short": game.display_short, "slug": game.slug,
                           "url": game.get_absolute_url(), "names": names, "words": frozenset().union(*names)}

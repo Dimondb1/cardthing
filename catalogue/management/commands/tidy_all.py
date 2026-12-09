@@ -242,6 +242,12 @@ class Command(BaseCommand):
             self.stdout.write(f"{len(codes)} set codes from product names {'would wait' if dry_run else 'wait'} "
                               "under Announced sets to check.")
 
+        from catalogue.signals import refresh_search_words
+
+        self.section("search words")
+        rebuilt = refresh_search_words(dry_run=dry_run)
+        self.stdout.write(f"{rebuilt} games' search words {'would be rebuilt' if dry_run else 'rebuilt'}.")
+
         from catalogue.languages import refresh_languages
 
         self.section("languages")

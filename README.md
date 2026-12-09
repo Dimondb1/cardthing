@@ -3256,6 +3256,18 @@ vanish... the new top card flashes faded for a frame".
 
 ## Search results
 
+**A game's search words.** A game's **Search aliases** in Admin (Games) take
+any length (a text box since 9 December 2026: the owner had to cut Sports
+cards' words to save a picture, as the old box took 200 characters and the
+site had stored more). Search always reads those words and also the words
+the site files the game's products by (`classify.GAMES`, `Game.search_words`),
+so cutting the box never takes those out of search. Which products are a
+game's, and their sets, never came from this box: that is `classify.GAMES`
+and, for Sports cards, the product lines in `catalogue/sports.py`. The hourly
+tidy-up ("search words") rebuilds a game's products' search text whenever
+its words change (`refresh_search_words`, `Game.search_words_built`), as
+does saving the game.
+
 **Best match.** The words as typed first (a name that starts with them, then
 one that holds them), then the products with more of the words whole, so "set
 3" leads with Set 3 and not Set 30, then products with a price, then everyday products ahead

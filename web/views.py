@@ -1189,7 +1189,7 @@ def interest_lexicon(games):
     search or a viewed product's name can be matched to its game in the browser."""
     lexicon = []
     for game in games:
-        words = [game.name, game.short_name, *game.search_aliases.split(",")]
+        words = [game.name, game.short_name, *game.search_words()]
         lexicon.append([game.slug, *dict.fromkeys(w.strip().lower() for w in words if w.strip())])
     return lexicon
 

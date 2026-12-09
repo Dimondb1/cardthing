@@ -290,7 +290,7 @@ class InterestScriptTests(TestCase):
         make_listing(product, make_retailer(), price="49.99", availability=Listing.Availability.PREORDER)
         html = self.client.get(reverse("web:home")).content.decode()
         self.assertIn('<script id="interest-games" type="application/json">', html)
-        self.assertIn('["pokemon", "pok\\u00e9mon", "ptcg", "pkmn"]', html)
+        self.assertIn('["pokemon", "pok\\u00e9mon", "ptcg", "pkmn", "pokemon"]', html)
         script = html.index("const read = (key)")
         self.assertLess(html.index('class="coming__list"'), script)
         self.assertLess(script, html.index('id="watch-title"'))

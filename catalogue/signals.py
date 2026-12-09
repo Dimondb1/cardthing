@@ -111,6 +111,23 @@ def _refresh(products):
 def game_saved(sender, instance, raw=False, **kwargs):
     if not raw:
         _refresh(Product.objects.filter(game=instance))
+        Game.objects.filter(pk=instance.pk).update(search_words_built=", ".join(instance.search_words()))
+
+
+def refresh_search_words(dry_run=False):
+    """Rebuild the search text of every game's products whose search words changed since it was last built (a new
+    word in the site's filing list, or a game never rebuilt since search_words began, 9 Dec 2026). From tidy_all.
+    How many games were rebuilt."""
+    rebuilt = 0
+    for game in Game.objects.all():
+        words = ", ".join(game.search_words())
+        if words == game.search_words_built:
+            continue
+        rebuilt += 1
+        if not dry_run:
+            _refresh(Product.objects.filter(game=game))
+            Game.objects.filter(pk=game.pk).update(search_words_built=words)
+    return rebuilt
 
 
 @receiver(post_save, sender=ProductSet)

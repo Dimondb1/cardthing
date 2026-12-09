@@ -4942,6 +4942,14 @@ address, which is how new products still find it. The hourly tidy files new
 products, and `python manage.py file_sports_cards`, which `install.sh` runs
 once after an update, files them straight away.
 
+Its sets (the "Pick a set or collection" row and the list on its page) stand
+with stock first, most in stock first as every game's undated sets do, but
+never more than two in a row from one maker while another's set is still to
+come (`compact.mixed_makers`, `MOST_FROM_ONE_MAKER`; the maker is the brand
+the set's name starts with). The owner, 9 Dec 2026, saw eleven Topps sets
+in the first twelve, as Topps had the most in stock: "everything is topps on
+collections now". He chose "Mix the makers".
+
 The game was Football cards at `/games/football/` until 22 Oct 2026.
 `file_sports_cards` moves it to its sports address and name (a name you give
 it in Admin stays) and moves its page view counts with it. `install.sh` runs

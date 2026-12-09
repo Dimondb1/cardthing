@@ -143,9 +143,40 @@ def newest_first(rows):
                                                                            if row["set"].release_date else 0)))
 
 
+# The most sets in a row from one maker in Sports cards' sets (mixed_makers).
+MOST_FROM_ONE_MAKER = 2
+
+
+def mixed_makers(rows, most=MOST_FROM_ONE_MAKER):
+    """``rows`` (set_rows) in their order, but never more than ``most`` in a row by one maker (the brand its name
+    starts with, catalogue/sports.py brand_of) while another's set is still to come: that one comes forward. Sets with
+    stock or a pre-order stay ahead of those with neither. The owner, 9 Dec 2026, of Sports cards' first row, eleven
+    Topps sets out of twelve as Topps had the most in stock: he chose "Mix the makers"."""
+    from catalogue import sports
+
+    maker = {row["set"].pk: sports.brand_of(row["set"].name) for row in rows}
+    out = []
+    for stocked in (True, False):
+        left = [row for row in rows if bool(row["in_stock"] or row["preorder"]) == stocked]
+        while left:
+            run = [maker[row["set"].pk] for row in out[-most:]]
+            blocked = run[0] if len(run) == most and run[0] and len(set(run)) == 1 else None
+            pick = left[0] if blocked is None else next(
+                (row for row in left if maker[row["set"].pk] != blocked), left[0])
+            out.append(pick)
+            left.remove(pick)
+    return out
+
+
 def game_sets(game, fresh=False):
-    """The game's sets for its page, newest first, cached (kept)."""
-    return kept(f"sets/{game.pk}", lambda: newest_first(set_rows(game)), fresh)
+    """The game's sets for its page, newest first (Sports cards' with their makers mixed), cached (kept)."""
+    from catalogue import sports
+
+    def build():
+        rows = newest_first(set_rows(game))
+        return mixed_makers(rows) if game.slug == sports.GAME else rows
+
+    return kept(f"sets/{game.pk}", build, fresh)
 
 
 def set_row(game, current=None, kind="", rows=None, sport=""):

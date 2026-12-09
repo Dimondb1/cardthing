@@ -5554,10 +5554,16 @@ unchanged, pixel for pixel.
   its name; the row shows All and the first five games, `feed.DESK_BAR`, and
   the less popular ones (marked `data-later`) open under More, a fold that
   needs no script. Where the row has room for more of them (a wide screen, or
-  Ask Rip folded away), `feed.js` measures each button's own width and brings
-  in as many as fit with every name whole, and drops More once none are left
-  (the owner, 9 Dec 2026: "if they can be shown they should be"); without
-  script the row is as before. A phone's bar scrolls through every game as
+  Ask Rip folded away), `games-fit.js` measures each button's own width and
+  brings in as many as fit with every name whole, and drops More once none
+  are left (the owner, 9 Dec 2026: "if they can be shown they should be").
+  It is inlined straight after the row (`inline_static`), so the row is laid
+  out before the page is first drawn and never opens with five games that
+  then grow (the owner, the same day: "really clunky changes between games");
+  the buttons' widths are kept in the browser (`ripraptor.gamesFit`) so the
+  next page fits from them before its fonts are in, and the row is fitted
+  again when the fonts arrive or its width changes. Without script the row is
+  as before. A phone's bar scrolls through every game as
   before), 2. Pick a set or collection
   (`compact_set_row.html`: All sets, then the game's newest 12 sets with their
   pictures, the one in view marked, each keeping the product type in view),
@@ -5651,7 +5657,11 @@ unchanged, pixel for pixel.
   owner: "I think it cheapens it", and he chose this from three mock-ups. It
   is the one sentence allowed an exclamation mark: the copy tests take it
   out, word for word, before they look, so every other sentence is still
-  held to the rule.
+  held to the rule. Since 9 December 2026 the slogan is at the small text
+  size (14px, was 11px) and the refresh dots are half as big again
+  (`--pulse-dot`; the owner: "Logo dots and slogan could be bigger"); the
+  slogan runs on under the search box's column, below it, so it never
+  narrows the search box.
 - **The header lines up on the logo**: from a tablet up, the menu and the
   search box share the logo's own middle, not the middle of the logo with
   the dots and slogan under it (the owner, 2 Dec 2026: "It doesn't look

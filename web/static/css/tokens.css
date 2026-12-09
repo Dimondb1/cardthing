@@ -522,7 +522,7 @@
   --feed-ring: 2px;                /* the ring round the chosen type tile */
   --shadow-search: 0 2px 10px rgb(31 36 48 / 0.08);
   /* The refresh dots under the logo (web/refresh.py). */
-  --pulse-dot: 0.3rem;
+  --pulse-dot: 0.45rem;            /* half as big again (the owner, 9 Dec 2026: "Logo dots and slogan could be bigger") */
   --pulse-gap: 0.3rem;
   --pulse-note: 18rem;             /* the widest the tapped line grows */
 }

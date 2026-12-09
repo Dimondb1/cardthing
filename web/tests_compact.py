@@ -251,7 +251,14 @@ class DeskTests(CompactCase):
         self.assertIn(".brand { display: contents; }", tablet)
         self.assertIn('grid-template-areas: "brand . nav" "under . ." "search search search";', tablet)
         desktop = css[css.index("/* The row of places:") - 2000:]
-        self.assertIn('grid-template-areas: "brand search nav" "under . ." "more more more";', desktop)
+        self.assertIn('grid-template-areas: "brand search nav" "under under ." "more more more";', desktop)
+        # The owner, 9 Dec 2026: "Logo dots and slogan could be bigger". The slogan runs on under the search box's
+        # column rather than widening the logo's, so the search box keeps its width.
+        self.assertIn('.masthead--home .masthead__inner { grid-template-areas: "brand . nav" "under under ." '
+                      '"more more more"; }', desktop)
+        self.assertIn("font-size: var(--text-sm); font-weight: var(--weight-strong); letter-spacing: "
+                      "var(--tracking-caps); text-transform: uppercase;", css)
+        self.assertIn("--pulse-dot: 0.45rem;", static_text("css/tokens.css"))
         self.assertIn(".brand__under { margin-top: calc((var(--masthead-logo-wide) - var(--desk-search-height)) / 2); }",
                       desktop)
 

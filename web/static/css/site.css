@@ -292,10 +292,11 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 /* The logo keeps its proportions however crowded the row. When a narrow screen or very large text leaves less room
    than its full width beside the menu, it draws smaller inside its own box rather than pushing the page sideways. */
 .wordmark__img { height: var(--masthead-logo-wide); width: auto; max-width: 100%; object-fit: contain; object-position: left center; }
-/* The owner's slogan under the logo (header.html): a desktop screen only, in small capitals, quiet beside the logo. */
+/* The owner's slogan under the logo (header.html): a desktop screen only, in small capitals, quiet beside the logo, at
+   the small text size (the owner, 9 Dec 2026: "Logo dots and slogan could be bigger"). */
 .brand__slogan { display: none; }
 @media (min-width: 64rem) {
-  .brand__slogan { display: block; margin: 0; font-size: var(--text-2xs); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; line-height: var(--leading-tight); color: var(--color-ink-subtle); white-space: nowrap; }
+  .brand__slogan { display: block; margin: 0; font-size: var(--text-sm); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; line-height: var(--leading-tight); color: var(--color-ink-subtle); white-space: nowrap; }
 }
 .masthead__search { grid-area: search; position: relative; }
 .masthead__nav { grid-area: nav; justify-self: end; display: flex; gap: var(--space-4); font-size: var(--text-sm); font-weight: var(--weight-strong); }
@@ -3781,8 +3782,9 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
    changes them is inside the one query, and the row is hidden below it. */
 .masthead__more { display: none; }
 @media (min-width: 64rem) {
-  .masthead__inner { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand search nav" "under . ." "more more more"; gap: 0 var(--space-6); padding-top: var(--space-3); padding-bottom: 0; }
-  .masthead--home .masthead__inner { grid-template-areas: "brand . nav" "under . ." "more more more"; }
+  /* The dots and the slogan run on under the search box's column, so a slogan wider than the logo never narrows it. */
+  .masthead__inner { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "brand search nav" "under under ." "more more more"; gap: 0 var(--space-6); padding-top: var(--space-3); padding-bottom: 0; }
+  .masthead--home .masthead__inner { grid-template-areas: "brand . nav" "under under ." "more more more"; }
   .masthead__search { margin-top: 0; }
   /* The search box is the row's tallest part, so the logo sits in its middle: the dots and the slogan rise into the
      room left under the logo, keeping their place just under it. */

@@ -1523,19 +1523,19 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   /* A golden split: the picture takes the larger share, and the name and the price box are a narrow rail beside it,
      so the price and the buttons read at a comfortable width however wide the screen (the owner, 27 Nov 2026, of a
      small picture beside a price box three times its width: "still looks unbalnced, look an ebay product page it is
-     all in far better proprotion"). The picture's well is as wide as its column and no taller than the first screen
-     allows; it never follows the height of the rail (the owner, the same day, of a well that grew as tall as Ask
-     Rip's conversation: "the layout on a product is crazy"). Ask Rip's conversation sits under the picture, not in
-     the rail, so the two columns end near each other with no empty column beside the price.
-     The two columns are independent: each part goes to the top of its own side, whatever the height of the other
-     side, which the rows of a grid cannot do. So the parts float, the picture and the conversation to the left, the
-     name and the price box to the right, in the order the page gives them. */
-  .product-head { display: flow-root; }
-  .product-intro, .buybox { float: right; clear: right; width: calc(var(--split-minor-share) - var(--split-gap) / 2); }
-  .product-media, .product-head > .ask { float: left; clear: left; width: calc(var(--split-major-share) - var(--split-gap) / 2); }
+     all in far better proprotion"). Ask Rip's conversation sits under the picture, not in the rail, so the two
+     columns end near each other with no empty column beside the price.
+     The picture's well spans the name and the price box, so its foot is level with the price box's (the owner, 9 Dec
+     2026, with a red line under a picture that ended above the price box). It is never shorter than a square as wide
+     as its column, or than the first screen allows (the spacer below): where the rail is shorter than that, the price
+     box's row takes the difference and the box stretches to it, so the two still end together. The conversation has a
+     row of its own under them, so the well never grows with it (the owner, 27 Nov 2026, of a well that grew as tall as
+     Ask Rip's conversation: "the layout on a product is crazy"). */
+  .product-head { display: grid; grid-template-columns: calc(var(--split-major-share) - var(--split-gap) / 2) calc(var(--split-minor-share) - var(--split-gap) / 2); grid-template-rows: auto 1fr auto; grid-template-areas: "media intro" "media buy" "ask ."; gap: 0 var(--split-gap); align-items: start; }
   .buybox, .product-head > .ask { margin-top: var(--space-4); }
-  .product-media { aspect-ratio: 1; max-height: var(--product-media-desk); }
-  .product-media .product-image--large { position: absolute; inset: 0; margin: auto; height: 100%; aspect-ratio: 1; }
+  .buybox, .product-media { align-self: stretch; }
+  .product-media::before { content: ""; width: 100%; aspect-ratio: 1; max-height: var(--product-media-desk); }
+  .product-media .product-image--large { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; max-width: none; }
   /* Under the picture the conversation needs no rule over it: the picture's own edge parts them. */
   .product-head > .ask { padding-top: 0; border-top: 0; }
 }
@@ -1550,7 +1550,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .ask-open { display: none; }
 @media (min-width: 80rem) {
   html.has-js .product-head--side > .ask, html.has-js .product-head--side .product-intro .ask-strip { display: none; }
-  html.has-js:not(.rip-side) .product-head--side > .ask-open { float: left; clear: left; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); margin-top: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-brand-line); border-radius: var(--radius-pill); background: var(--color-rip-warm); color: var(--color-ink); font-size: var(--text-sm); font-weight: var(--weight-strong); text-decoration: none; transition: border-color var(--motion-fast) var(--ease-standard); }
+  html.has-js:not(.rip-side) .product-head--side > .ask-open { grid-area: ask; justify-self: start; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); margin-top: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-brand-line); border-radius: var(--radius-pill); background: var(--color-rip-warm); color: var(--color-ink); font-size: var(--text-sm); font-weight: var(--weight-strong); text-decoration: none; transition: border-color var(--motion-fast) var(--ease-standard); }
   html.has-js:not(.rip-side) .product-head--side > .ask-open:hover { border-color: var(--color-brand); }
   /* The tabs straight under the picture and the price box, then All prices close under them. */
   .page--product .product-head ~ .chips .chips__list { justify-content: flex-start; }
@@ -1938,7 +1938,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 }
 .history .fair-facts { margin-top: var(--space-4); }
 .buybox__amazon { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--color-line); }
-.buybox__amazon-button { flex: none; }
+.buybox__amazon-button { flex: none; max-width: 100%; }   /* a narrow rail wraps its words rather than spill out */
 .buybox__amazon--lead { border-top: 0; padding-top: 0; }
 .buybox__amazon--lead .buybox__amazon-button { width: 100%; }
 @media (min-width: 48rem) { .buybox__amazon--lead .buybox__amazon-button { width: auto; } }
@@ -3572,7 +3572,8 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 @media (min-width: 60rem) {
   .product-head:has(.chase-deck) { position: relative; }
   .product-intro--deck { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
-  .chase-deck { position: absolute; z-index: 1; top: var(--space-4); left: calc(var(--split-major-share) - var(--split-gap) / 2 - var(--space-4)); padding: 0; transform: translateX(-100%); }
+  /* Placed in the head's grid, so the corner is the picture's own (grid-area: media), whatever the head's width. */
+  .chase-deck { position: absolute; z-index: 1; grid-area: media; top: var(--space-4); right: var(--space-4); padding: 0; }
   .chase-deck__stack { width: var(--chase-card-wide); }
 }
 /* A card tapped open: as large as the screen allows, its name, number, rarity and price under it on the page's paper,
@@ -4216,4 +4217,8 @@ a.hub-answer__kind { color: var(--color-brand); }
 @media (min-width: 80rem) {
   html.rip-side .ask-sheet__head { padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--rip-size-tight) + 2 * var(--space-2)); border-radius: var(--radius); background: var(--color-rip-warm); }
   html.rip-side .ask-sheet__rip { top: var(--space-2); left: var(--space-2); }
+  /* A long answer scrolls inside the column, between the product and the questions, so the column is never taller
+     than the screen and the questions and the box stay in reach (the owner, 9 Dec 2026: "rip went off the page"). */
+  html.rip-side [data-ask-view="product"] > * { flex: none; }
+  html.rip-side [data-ask-view="product"] > .ask-sheet__chat { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 }

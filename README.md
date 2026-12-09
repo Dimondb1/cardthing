@@ -673,16 +673,19 @@ easily available to read").
 - **The desktop layout** follows the proportions of a marketplace product
   page (the owner, 27 Nov 2026, with an eBay page beside ours: "still looks
   unbalnced ... it is all in far better proprotion"). The picture takes the
-  larger share of the golden split and its well fits the first screen
-  (`--product-media-desk`); it no longer runs the height of the column
-  beside it. The name and the price box are a narrow rail, so the price and
-  the buttons read at a comfortable width on any screen. Ask Rip's
+  larger share of the golden split. The name and the price box are a narrow
+  rail, so the price and the buttons read at a comfortable width on any
+  screen. Since 9 December 2026 the picture's well spans the name and the
+  price box and ends level with the price box (the owner, with a red line
+  under a picture that ended above it): it is never smaller than the square
+  that fits the first screen (`--product-media-desk`), and where the rail is
+  shorter than that the price box stretches down to it instead. Ask Rip's
   conversation is the last part of the head, outside the price box: under
-  the price box on a phone, under the picture on a desktop, so the two
-  columns end near each other. The columns are independent (the parts
-  float, each to the top of its own side), which the rows of a grid cannot
-  do. With Ask Rip's side column open, the rail does not repeat the
-  questions that column already gives.
+  the price box on a phone, and on a desktop in a row of its own under the
+  picture, so the well never grows with it. The chase cards sit in the
+  picture's top right corner (placed in the head's grid). With Ask Rip's side
+  column open, the rail does not repeat the questions that column already
+  gives.
 - **Jump chips** (`web/includes/page_jumps.html`): a row of the shared chips
   under the price box, again under the price list and at the foot of the
   page: Prices, Price history, Details, Our promise, More like this, and Top
@@ -5588,8 +5591,13 @@ unchanged, pixel for pixel.
   its heading, the questions, what was asked in the tab, the box that asks Rip
   anything, then Quick insights and the ways in. The questions are quiet rows
   (neutral ground, a thin border); orange is kept for the button that sends and
-  for what is chosen. Only the part under the box scrolls, and only on a screen
-  too short to show it all, so the box is always in reach. It is the same popup
+  for what is chosen. The column is never taller than the screen: on a product
+  page Rip's answers scroll in their own space between the product and the
+  questions (since 9 December 2026, when a long answer pushed the box under
+  the screen and over the footer), and each new answer opens at its question
+  with the whole column brought into view; elsewhere only the part under the
+  box scrolls, and only on a screen too short to show it all. Either way the
+  box is always in reach. It is the same popup
   (`ask_sheet.html`, now in the frame after `<main>`) and the same Rip: the
   page holds its parts in a phone's order and `site.css` orders them beside the
   page, nothing new is asked of Claude, and nothing is fetched ahead while it

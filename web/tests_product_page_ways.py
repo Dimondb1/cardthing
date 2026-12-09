@@ -93,18 +93,27 @@ class DesktopLayoutTests(Base):
 
     def test_the_picture_takes_the_larger_share_and_the_name_and_price_box_are_a_narrow_rail(self):
         desk = self.desk()
-        self.assertIn(".product-media, .product-head > .ask { float: left; clear: left; "
-                      "width: calc(var(--split-major-share) - var(--split-gap) / 2); }", desk)
-        self.assertIn(".product-intro, .buybox { float: right; clear: right; "
-                      "width: calc(var(--split-minor-share) - var(--split-gap) / 2); }", desk)
-        self.assertIn(".product-head { display: flow-root; }", desk)
+        self.assertIn(".product-head { display: grid; grid-template-columns: calc(var(--split-major-share) - "
+                      "var(--split-gap) / 2) calc(var(--split-minor-share) - var(--split-gap) / 2); grid-template-rows: "
+                      'auto 1fr auto; grid-template-areas: "media intro" "media buy" "ask ."; gap: 0 var(--split-gap); '
+                      "align-items: start; }", desk)
+        self.assertNotIn("float", desk)
 
-    def test_the_picture_fits_the_first_screen_and_never_follows_the_rail(self):
+    def test_the_picture_ends_level_with_the_price_box(self):
+        """The owner, 9 Dec 2026, with a red line under a picture that ended above the price box: its well spans the
+        name and the price box and stretches to them; never smaller than the square that fits the first screen, and
+        where the rail is shorter than that the price box stretches instead, so the two always end together."""
         desk = self.desk()
-        self.assertIn(".product-media { aspect-ratio: 1; max-height: var(--product-media-desk); }", desk)
-        self.assertNotIn("stretch", desk)
+        self.assertIn(".buybox, .product-media { align-self: stretch; }", desk)
+        self.assertIn('.product-media::before { content: ""; width: 100%; aspect-ratio: 1; '
+                      "max-height: var(--product-media-desk); }", desk)
         tokens = (Path(settings.BASE_DIR) / "web" / "static" / "css" / "tokens.css").read_text()
         self.assertIn("--product-media-desk: clamp(20rem, 100vh - 14rem, 42rem);", tokens)
+        # The conversation has a row of its own under the picture, so the well never grows with it.
+        self.assertIn('"ask ."', desk)
+        # The chase cards keep the picture's corner, placed by the head's grid rather than a share of its width.
+        self.assertIn(".chase-deck { position: absolute; z-index: 1; grid-area: media; top: var(--space-4); "
+                      "right: var(--space-4); padding: 0; }", CSS)
 
     def test_ask_rips_conversation_is_the_last_part_of_the_head_not_part_of_the_price_box(self):
         # Under the price box on a phone, under the picture on a desktop: so the rail stays short and the two

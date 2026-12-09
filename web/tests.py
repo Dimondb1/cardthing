@@ -3413,11 +3413,11 @@ class GoldenLayoutTests(PageTestCase):
         tokens = self.css("tokens.css")
         self.assertIn("--rhythm-home: calc(1.25rem * var(--density));", tokens)
         self.assertIn("--rhythm-home: calc(1.5rem * var(--density));", tokens)
-        # Side by side columns use the golden split. A product page's two columns are independent, so they take the
-        # same split as shares of the width (web/tests_product_page_ways.py).
+        # Side by side columns use the golden split. A product page's head takes the same split as shares of its
+        # width, so the picture can span the name and the price box (web/tests_product_page_ways.py).
         self.assertEqual(css.count("minmax(0, var(--split-major)) minmax(0, var(--split-minor))"), 2)
-        self.assertIn("width: calc(var(--split-major-share) - var(--split-gap) / 2);", css)
-        self.assertIn("width: calc(var(--split-minor-share) - var(--split-gap) / 2);", css)
+        self.assertIn("grid-template-columns: calc(var(--split-major-share) - var(--split-gap) / 2) "
+                      "calc(var(--split-minor-share) - var(--split-gap) / 2);", css)
         self.assertIn("--split-major-share: 61.8%;", tokens)
         self.assertIn("--split-minor-share: 38.2%;", tokens)
 

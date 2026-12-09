@@ -8,6 +8,7 @@ from unittest import mock
 from django.conf import settings
 
 from django.core.cache import cache
+from django.test import SimpleTestCase
 
 from catalogue.models import SiteLook
 
@@ -63,7 +64,7 @@ class AskRipOnePlaceTests(Base):
         self.assertIn(".ask-open { display: none; }", CSS)
         self.assertIn("html.has-js .product-head--side > .ask, html.has-js .product-head--side .product-intro .ask-strip "
                       "{ display: none; }", CSS)
-        self.assertIn("html.has-js:not(.rip-side) .product-head--side > .ask-open { float: left; clear: left; "
+        self.assertIn("html.has-js:not(.rip-side) .product-head--side > .ask-open { grid-area: ask; justify-self: start; "
                       "display: inline-flex;", CSS)
         # In the column only the conversation shows, once there is one.
         self.assertIn(".ask-sheet .ask--intro, .ask-sheet .ask__title, .ask-sheet .ask__form, .ask-sheet .ask__chips, "
@@ -130,3 +131,24 @@ class ColourAndLayoutTests(Base):
         self.assertIn(".page--product .product-head ~ .offers-section { margin-top: var(--space-5); }", CSS)
         html = self.page()
         self.assertLess(html.index('<nav class="chips"'), html.index('id="offers-title"'))
+
+
+class RipColumnFitsTests(SimpleTestCase):
+    """The owner, 9 Dec 2026, of a long answer that pushed the box under the screen and over the footer: "rip went off
+    the page". The answer scrolls in its own space in the column, between the product and the questions."""
+
+    def test_the_answer_scrolls_and_the_rest_of_the_column_keeps_its_size(self):
+        self.assertIn('html.rip-side [data-ask-view="product"] > * { flex: none; }', CSS)
+        self.assertIn('html.rip-side [data-ask-view="product"] > .ask-sheet__chat { flex: 0 1 auto; min-height: 0; '
+                      "overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }", CSS)
+        # The column itself is never taller than the screen.
+        self.assertIn("max-height: calc(100vh - 2 * var(--space-3));", CSS)
+
+    def test_a_new_answer_opens_at_its_question_with_the_whole_column_in_view(self):
+        script = (Path(settings.BASE_DIR) / "web" / "static" / "js" / "ask.js").read_text()
+        self.assertIn('const slot = fresh.closest("[data-ask-slot]");', script)
+        self.assertIn("slot.scrollTop = 0;", script)
+        self.assertIn('if (column) column.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });', script)
+
+    def test_a_long_amazon_button_wraps_inside_a_narrow_price_box(self):
+        self.assertIn(".buybox__amazon-button { flex: none; max-width: 100%; }", CSS)

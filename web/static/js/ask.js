@@ -175,6 +175,15 @@
         if (window.ripVoice) window.ripVoice(fresh);   // its microphone (ask-input.js)
         const answer = fresh.querySelector("[data-ask-answer]");
         if (answer) answer.focus({ preventScroll: true });
+        // In the column beside the page the answer scrolls in its own space (site.css): it opens at the question, and
+        // the whole column, its box included, comes into view if the top of the page had left its foot under the screen.
+        const slot = fresh.closest("[data-ask-slot]");
+        if (slot) {
+          slot.scrollTop = 0;
+          const column = slot.closest("[data-ask-panel]");
+          const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (column) column.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });
+        }
       })
       .catch(() => {
         // Let the browser post it the plain way, which always works, carrying the suggested question if one was tapped.

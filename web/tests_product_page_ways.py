@@ -115,8 +115,9 @@ class DesktopLayoutTests(Base):
         buybox = head[head.index('<section class="buybox'):]
         buybox = buybox[:buybox.index("</section>") + len("</section>")]
         self.assertNotIn('id="ask"', buybox)
-        self.assertEqual(head.count('<section class="ask" id="ask"'), 1)
-        self.assertLess(head.index('<section class="buybox'), head.index('<section class="ask" id="ask"'))
+        # ask--intro until a first question: Ask Rip's column shows the conversation only once there is one.
+        self.assertEqual(head.count('<section class="ask ask--intro" id="ask"'), 1)
+        self.assertLess(head.index('<section class="buybox'), head.index('<section class="ask ask--intro" id="ask"'))
         self.assertIn('.product-head { display: grid; grid-template-columns: minmax(0, 1fr); '
                       'grid-template-areas: "intro" "media" "buy" "ask";', CSS)
         self.assertIn(".product-head > .ask { grid-area: ask; min-width: 0; }", CSS)

@@ -245,9 +245,10 @@ a, button, summary, select, input, label { touch-action: manipulation; }
    (the outline when there is no photo, a badge on the photo, a partner's logo) keeps its light colours too. */
 .product-image, .product-media, .swipe__image, .feed-tile__well, .feed-card__well, .find__picture,
 .cx-sethead__pic, .cx-deal__pic, .cx-set__pic, .partners__link, .spotlight__thumb { color-scheme: light; }
-/* The ink panels (the drop spotlight, the watchlist poster, Amazon's button, the dark badge preview) are dark with
-   white words in both modes: left to follow the page they would turn into white slabs on a dark one. */
-.spotlight__panel, .poster--watch, .amazon-cta, .badge-offer__preview--dark { color-scheme: light; }
+/* The ink panels (the drop spotlight, the watchlist poster, the dark badge preview) are dark with white words in both
+   modes: left to follow the page they would turn into white slabs on a dark one. Amazon's button follows the page now
+   it is a neutral outline (the owner, 9 Dec 2026). */
+.spotlight__panel, .poster--watch, .badge-offer__preview--dark { color-scheme: light; }
 /* The deals poster is the brand's orange with ink words in both modes: light words on orange are 2.7:1. */
 .poster--deals { color-scheme: light; }
 .placeholder__face, .placeholder__top, .placeholder__side { fill: var(--color-paper); }
@@ -1541,6 +1542,21 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 /* With Ask Rip's column open beside the page, its first rows are these same questions about this product, so the
    rail does not repeat them: the name is followed by the price, which then shows on the first screen. */
 @media (min-width: 80rem) { html.rip-side .product-intro .ask-strip { display: none; } }
+/* Ask Rip in one place at a time (the owner's brief of 9 Dec 2026). From 80rem, with script, his column beside the page
+   holds the questions, the one box and the conversation (ask-input.js moves it there; hidden here from the first paint,
+   so it never shows twice), so none of him is left in the page: the questions under the name go, and the space the
+   conversation took under the picture closes up. While the column is closed the picture has one compact button that
+   opens it, in the warm charcoal of the column's own head, so the two states read as one thing. */
+.ask-open { display: none; }
+@media (min-width: 80rem) {
+  html.has-js .product-head--side > .ask, html.has-js .product-head--side .product-intro .ask-strip { display: none; }
+  html.has-js:not(.rip-side) .product-head--side > .ask-open { float: left; clear: left; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--tap); margin-top: var(--space-3); padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3); border: var(--border-width) solid var(--color-brand-line); border-radius: var(--radius-pill); background: var(--color-rip-warm); color: var(--color-ink); font-size: var(--text-sm); font-weight: var(--weight-strong); text-decoration: none; transition: border-color var(--motion-fast) var(--ease-standard); }
+  html.has-js:not(.rip-side) .product-head--side > .ask-open:hover { border-color: var(--color-brand); }
+  /* The tabs straight under the picture and the price box, then All prices close under them. */
+  .page--product .product-head ~ .chips .chips__list { justify-content: flex-start; }
+  .page--product .product-head ~ .offers-section { margin-top: var(--space-5); }
+}
+.ask-open__mark { --mark-size: var(--mark-sm); color: var(--color-brand); }
 
 .buybox {
   --buybox-pad: var(--card-pad);   /* the same inner edge as every other card */
@@ -1633,44 +1649,17 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .compare-jump__arrow { display: inline-block; margin-left: var(--space-1); transition: transform var(--motion-fast) var(--ease-standard); }
 @media (hover: hover) { .compare-jump:hover .compare-jump__arrow { transform: translateY(2px); } }
 .compare-jump__note { font-size: var(--text-xs); color: var(--color-ink-muted); }
-/* Amazon under Compare prices, as the owner drew it (16 Nov 2026, "That button doesn't look inviting"): an ink button
-   in an orange and gold ring that turns, with a band of light sweeping across, a glow that swells and an arrow that
-   nudges. The ring is a conic gradient on a square wider than the button, turned behind an ink face and clipped to
-   the rim, so only transforms and opacity move; the glow is a shadow whose opacity swells. */
+/* Amazon under Compare prices: the second place to look, so a neutral outline the width of the box, its words and
+   arrow in the middle (the owner's brief of 9 Dec 2026, in place of the turning orange ring of 16 Nov). Orange is
+   kept for Buy now. */
 .buybox__amazon-few { margin: 0; font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--color-ink); text-align: center; }
-.amazon-cta {
-  position: relative; isolation: isolate; display: block; border-radius: var(--radius-card);
-  color: var(--color-paper); text-decoration: none; -webkit-tap-highlight-color: transparent;
-  transition: transform var(--motion-fast) var(--ease-standard);
-}
-.amazon-cta::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; box-shadow: var(--amazon-glow); opacity: var(--amazon-glow-low); pointer-events: none; }
+.amazon-cta { display: block; border-radius: var(--radius); color: var(--color-ink); text-decoration: none; -webkit-tap-highlight-color: transparent; transition: transform var(--motion-fast) var(--ease-standard); }
 .amazon-cta:active { transform: scale(var(--amazon-press)); }
-.amazon-cta__ring { position: relative; isolation: isolate; display: block; overflow: hidden; padding: var(--amazon-ring-width); border-radius: inherit; background: var(--color-brand); }
-.amazon-cta__ring::before {
-  content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: var(--amazon-ring-size); aspect-ratio: 1;
-  background: var(--amazon-ring); transform: translate(-50%, -50%);
-}
-.amazon-cta__ring::after {
-  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  background: linear-gradient(105deg, transparent 36%, var(--amazon-gleam) 50%, transparent 64%); transform: translateX(-115%);
-}
-.amazon-cta__face {
-  display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: calc(var(--amazon-height) - 2 * var(--amazon-ring-width));
-  padding: var(--space-2) var(--space-3); border-radius: calc(var(--radius-card) - var(--amazon-ring-width)); background: var(--color-ink);
-  font-size: var(--text-lg); font-weight: var(--weight-price); line-height: var(--leading-tight); text-align: center;
-}
+.amazon-cta__ring { display: block; border: var(--border-width) solid var(--color-line-strong); border-radius: inherit; background: var(--color-panel); transition: border-color var(--motion-fast) var(--ease-standard); }
+@media (hover: hover) { .amazon-cta:hover .amazon-cta__ring { border-color: var(--color-ink-subtle); } }
+.amazon-cta__face { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--compare-height); padding: var(--space-2) var(--space-4); font-size: var(--text-lg); font-weight: var(--weight-heading); line-height: var(--leading-tight); text-align: center; }
 .amazon-cta__go { flex: none; width: var(--amazon-arrow); height: var(--amazon-arrow); }
-@media (prefers-reduced-motion: no-preference) {
-  .amazon-cta::before { animation: amazon-glow var(--amazon-beat) ease-in-out infinite; }
-  .amazon-cta__ring::before { animation: amazon-turn var(--amazon-turn) linear infinite; }
-  .amazon-cta__ring::after { animation: amazon-sweep var(--amazon-beat) var(--amazon-ease-sweep) infinite; }
-  .amazon-cta__go { animation: amazon-nudge var(--amazon-beat) ease-in-out infinite; }
-}
-@media (prefers-reduced-motion: reduce) { .amazon-cta__ring::after { display: none; } .amazon-cta { transition: none; } }
-@keyframes amazon-turn { to { transform: translate(-50%, -50%) rotate(1turn); } }
-@keyframes amazon-sweep { 0%, 52% { transform: translateX(-115%); } 84%, 100% { transform: translateX(115%); } }
-@keyframes amazon-glow { 0%, 50%, 100% { opacity: var(--amazon-glow-low); } 72% { opacity: 1; } }
-@keyframes amazon-nudge { 0%, 70%, 100% { transform: none; } 84% { transform: translate(var(--amazon-nudge), calc(-1 * var(--amazon-nudge))); } }
+@media (prefers-reduced-motion: reduce) { .amazon-cta, .amazon-cta__ring { transition: none; } }
 .buybox__fine { margin: 0; font-size: var(--text-xs); color: var(--color-ink-muted); text-align: center; }
 .buybox__fine-line { display: block; }
 .ask__amazon { margin: var(--space-2) 0 0; font-size: var(--text-sm); }
@@ -2070,6 +2059,35 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .chart__summary { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-ink-muted); }
 .history__empty { margin-top: var(--space-4); color: var(--color-ink-muted); }
 .restock-note { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-ink-muted); }
+
+/* The product page's parts each on their own colour (the owner's brief of 9 Dec 2026): the price box, the shops' table
+   and Product details graphite, Price history slate blue, on the page's own ground. */
+.buybox { border-color: var(--color-line); background: var(--color-panel); }
+.offers { background: var(--color-panel); }
+.compare-jump { background: var(--color-panel); }
+/* The price box lines up on one left edge: the price, what delivery adds, the stock line and the guide link under the
+   tools. The price and "delivered" share a baseline. Buy now, Compare prices and Amazon are the full width of the box
+   with their words in the middle; Buy now's raptor and arrow take columns of the same width, so its words are centred
+   on the button, not on the room between them. */
+.buybox__amount { align-items: last baseline; }
+.buybox__price .money, .buybox__price .delivered { line-height: 1; }
+.buybox__summary, .buybox__guide, .buybox__delivered, .buybox__packs { justify-content: flex-start; text-align: left; }
+.buy-now, .compare-jump, .amazon-cta { box-sizing: border-box; width: 100%; }
+.buy-now { grid-template-columns: var(--buy-side) minmax(0, 1fr) var(--buy-side); --buy-surface: var(--color-buy); }
+.buy-now__arrow { justify-self: end; }
+@media (hover: hover) { .buy-now:hover { --buy-surface: var(--color-buy); filter: brightness(1.06); } }
+/* The cheapest shop's row stays graphite with a narrow green line down its left edge; its Cheapest badge, stock and
+   delivered price are green, and its Buy the owner's orange. */
+.offer--cheapest { background: none; box-shadow: inset var(--offer-stripe) 0 0 var(--color-price); }
+.offer--cheapest .offer__action .button:not(.button--quiet) { border-color: var(--color-buy); background: var(--color-buy); }
+/* Price history and Product details side by side, each its own panel: tops and headings level, 16px inside and between. */
+.product-lower { gap: var(--panel-gap); }
+@media (min-width: 60rem) { .product-lower { column-gap: var(--panel-gap); } }
+.product-lower > .history, .product-lower > .details { padding: var(--panel-gap); border-radius: var(--radius-card); }
+.product-lower > .history { background: var(--color-panel-history); }
+.product-lower > .details { background: var(--color-panel); }
+.product-lower > * > .section-title { margin-top: 0; }
+.history .chart__marker { border-color: var(--color-panel-history); }
 
 /* A shop's discount code (discount_code.html): a saving, so green, the code itself in a fixed-width face so it reads
    exactly, with Copy beside it once site.js can copy. Beside the shop's prices, never taken off them. */
@@ -4186,4 +4204,16 @@ a.hub-answer__kind { color: var(--color-brand); }
   html.rip-side .ask-sheet__way .icon-tool { flex: none; width: var(--desk-icon); height: var(--desk-icon); }
   html.rip-side .ask-sheet__way-name { font-size: var(--text-xs); }
   .ask-side__count { font-size: var(--text-xs); font-weight: var(--weight-strong); color: var(--color-price); white-space: nowrap; }
+}
+
+/* Ask Rip's column on a product page (the owner's brief of 9 Dec 2026): the page's conversation comes in under the
+   product (ask-input.js), so the questions, the one box and the conversation are together beside the page. Only the
+   conversation shows: the column has its own questions and box, and says who Rip is, so before a first question
+   (ask--intro) there is nothing to show. The head of the column wears the warm charcoal of the button that opens it. */
+.ask-sheet__chat:empty { display: none; }
+.ask-sheet .ask { margin: 0; padding: 0; border: 0; }
+.ask-sheet .ask--intro, .ask-sheet .ask__title, .ask-sheet .ask__form, .ask-sheet .ask__chips, .ask-sheet .ask__fold { display: none; }
+@media (min-width: 80rem) {
+  html.rip-side .ask-sheet__head { padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--rip-size-tight) + 2 * var(--space-2)); border-radius: var(--radius); background: var(--color-rip-warm); }
+  html.rip-side .ask-sheet__rip { top: var(--space-2); left: var(--space-2); }
 }

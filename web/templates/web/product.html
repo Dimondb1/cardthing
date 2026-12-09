@@ -11,7 +11,7 @@
   </ol>
 </nav>
 
-<div class="product-head{% if heading_name|length > 60 %} product-head--long{% endif %}{% if cheapest and not cheapest.delivery_known %} product-head--note{% endif %}{% if ask.open and ask.left %} product-head--rip{% endif %}" data-viewed-slug="{{ product.slug }}" data-viewed-name="{{ product.name }}" data-viewed-game="{{ product.game.slug }}">
+<div class="product-head{% if heading_name|length > 60 %} product-head--long{% endif %}{% if cheapest and not cheapest.delivery_known %} product-head--note{% endif %}{% if ask.open and ask.left %} product-head--rip{% if ask.suggestions and find_link %} product-head--side{% endif %}{% endif %}" data-viewed-slug="{{ product.slug }}" data-viewed-name="{{ product.name }}" data-viewed-game="{{ product.game.slug }}">
   <div class="product-intro{% if deck_cards %} product-intro--deck{% endif %}">
     <h1 class="product-title">{{ heading_name }}</h1>
     {% if deck_cards %}{% include "web/includes/chase_deck.html" %}{% endif %}
@@ -110,7 +110,10 @@
     {% if guide_door %}<p class="buybox__guide"><a href="{{ guide_door.url }}">{{ guide_door.line }}</a></p>{% endif %}
   </section>
   {# Ask Rip's conversation: after the price box in the page, so it reads in that order; on a desktop screen it sits under the picture, so the price box stays a short rail and the two columns end together (site.css). #}
-  {% if ask %}{% include "web/includes/ask_rip.html" %}{% endif %}
+  {% if ask.open and ask.left and ask.suggestions and find_link %}{# Ask Rip in one place at a time (the owner, 9 Dec 2026): from 80rem, with script, his column beside the page holds his questions, the one box and the conversation, and while it is closed the picture has this button to open it (after the price box in the page, as a part floated under the picture can sit no higher than the parts before it), Continue Ask Rip once a conversation has started (ask-input.js). Without script, or narrower, or where the site has no Ask Rip column (find_link), the conversation is under the picture as before and this is not shown. #}
+  <a class="ask-open" href="#ask" data-ask-also data-ask-side-button data-start="{% copy 'product.ask.side_open' %}" data-continue="{% copy 'product.ask.side_continue' %}"><span class="mark ask-open__mark" aria-hidden="true"></span><span class="ask-open__label">{% copy "product.ask.side_open" %}</span></a>
+  {% endif %}
+  {% if ask %}<span data-ask-home hidden></span>{% include "web/includes/ask_rip.html" %}{% endif %}
 </div>
 {% if fair %}{% include "web/includes/fair_sheet.html" %}{% endif %}
 {% include "web/includes/page_jumps.html" with top=False %}

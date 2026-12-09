@@ -25,6 +25,8 @@ Hidden until the script opens it; without script the Ask button opens the Find p
           {% if cheapest %}<span class="ask-pick__meta"><span class="ask-pick__basis">{% if cheapest.delivery_known %}{% copy "browse.price.label" %}{% else %}{% copy "browse.price.plus" %}{% endif %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span></span><span class="ask-pick__shop">{{ cheapest.retailer.name }}</span><span class="ask-pick__checked"><span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% copy "product.compare.checked_ago" time=cheapest.last_checked|ago %}</span></span>{% endif %}
         </span>
       </div>
+      {# The product page's conversation (ask_rip.html), moved here from 80rem by ask-input.js, so it is with the questions and the box. #}
+      <div class="ask-sheet__chat" data-ask-slot></div>
       <form class="ask-sheet__questions" method="post" action="{% url 'web:ask_rip' product.slug %}" data-ask-form data-ask-strip aria-label="{% copy 'product.ask.suggest.label' %}">
         {% csrf_token %}
         {% for line in ask.suggestions %}<button class="chip ask-sheet__chip" type="submit" name="suggested" value="{{ line }}">{{ line }}</button>{% endfor %}

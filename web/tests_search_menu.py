@@ -36,7 +36,7 @@ class SearchMenuTests(TestCase):
         # Lighter than the dark page it sits on, where a shadow barely shows; white over the light page.
         self.assertIn("--color-raised: light-dark(#ffffff, #252a35);", tokens)
         self.assertIn("--color-raised-hover: light-dark(#f1f2f5, #303643);", tokens)
-        self.assertIn("--color-paper: light-dark(#ffffff, #14161c);", tokens)
+        self.assertIn("--color-paper: light-dark(#ffffff, #141519);", tokens)
         rule = re.search(r"\n\.live \{(.*?)\}", css, re.S).group(1)
         self.assertIn("background: var(--color-raised);", rule)
         self.assertIn("border: 1px solid var(--color-line-strong);", rule)

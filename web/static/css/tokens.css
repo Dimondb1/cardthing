@@ -383,6 +383,7 @@
   --fair-word: 4.75em;              /* the verdict wraps onto two lines beside the icon */
   --fair-chart: 8rem;               /* the price chart's height in the Price check sheet */
   --buy-mark: 3.25rem;              /* the raptor and bag inside it */
+  --buy-side: calc(var(--buy-mark) + var(--space-3) + var(--border-width));   /* Buy now's raptor, and the same room for its arrow */
   --buy-mark-head: 2.75rem;         /* the raptor head, leaving room for the bag below its jaw */
   --buy-mark-card: 2rem;            /* the same mark on the Buy now and Pre-order buttons of cards and watchlist rows */
   --buy-mark-head-card: 1.75rem;
@@ -393,23 +394,8 @@
   --buy-bag-rim-svg: 3;             /* the same gap in the bag drawing's own units */
   --buy-arrow: 1.5rem;              /* the arrow at its right end */
   --compare-height: 3rem;           /* the outlined Compare prices button under it */
-  /* The Amazon button under it, drawn by the owner (16 Nov 2026): ink, with an orange and gold ring that turns, a band
-     of light that sweeps across, a glow that swells and an arrow that nudges. Its loops run longer than the motion
-     tokens and never stop, at the owner's ask; only transforms and opacity change, and reduced motion stills it all. */
-  --amazon-gold: #ffc24a;           /* the ring's highlight */
-  --amazon-ember: #b83a0a;          /* the ring's shadow */
-  --amazon-ring: conic-gradient(var(--color-brand), var(--amazon-gold) 25%, var(--color-brand-soft) 40%, var(--color-brand) 60%, var(--amazon-ember) 82%, var(--color-brand));
-  --amazon-ring-width: 3px;
-  --amazon-ring-size: 150%;         /* the turning square behind the ring, wider than the button's diagonal */
-  --amazon-height: 3.75rem;
+  /* The Amazon button under it: a neutral outline (the owner's brief of 9 Dec 2026; the turning ring of 16 Nov gone). */
   --amazon-arrow: 1.375rem;
-  --amazon-gleam: rgb(255 255 255 / 0.42);
-  --amazon-glow: 0 8px 26px rgb(255 90 31 / 0.48);
-  --amazon-glow-low: 0.42;          /* the glow's opacity between swells */
-  --amazon-turn: 4s;                /* one turn of the ring */
-  --amazon-beat: 3.6s;              /* one sweep, swell and nudge */
-  --amazon-ease-sweep: cubic-bezier(0.4, 0, 0.2, 1);
-  --amazon-nudge: 4px;
   --amazon-press: 0.975;
   --buy-bar-space: calc(var(--tap) + 2 * var(--space-2) + var(--border-width));   /* the bar at the foot of a phone's product page: its height, which the footer leaves clear */
   --pulse-gap: 3px;                 /* how far outside Buy now its arrival ring starts */
@@ -486,6 +472,14 @@
   --tile-lead-well: 12.5rem;       /* the first tile's, the width of a phone */
   --cx-set-pic: 6rem;              /* a set's picture in its row on a phone (4rem until 28 Nov 2026) */
   --cx-sethead-pic: 7rem;          /* the well with a set's picture at the top of its page */
+  /* The product page's parts, each on its own colour (the owner's brief of 9 Dec 2026, "Separate sections with colour",
+     given for the dark page; the light page has the same parts in pale tints of the same hues). */
+  --color-panel: #f6f6f8;          /* graphite: the price box, the shops' table and Product details */
+  --color-panel-history: #eef3f9;  /* slate blue: Price history */
+  --color-rip-warm: #fff1ea;       /* warm charcoal: the Ask Rip button and the head of his column, one look in both states */
+  --color-buy: #ff6c36;            /* RipRaptor orange for the main Buy buttons, as the owner gave it */
+  --offer-stripe: 4px;             /* the green line down the cheapest shop's row */
+  --panel-gap: var(--space-4);     /* 16px: inside a panel and between two side by side */
   --set-banner-from: #fafafa;       /* a set's banner (compact/set.html): from near the page's white at the set's name */
   --set-banner-to: #fcc0a8;         /* to a soft orange at its end, from the owner's picture of 9 Dec 2026 */
   --set-banner-hold: 60%;          /* how far along the banner stays pale, so its words are read on near white: a
@@ -634,7 +628,7 @@
     --color-ink: light-dark(#1f2430, #eef0f4);
     --color-ink-muted: light-dark(#545b68, #b4bac6);
     --color-ink-subtle: light-dark(#667085, #98a0b0);   /* 6.6:1 on the dark page */
-    --color-paper: light-dark(#ffffff, #14161c);
+    --color-paper: light-dark(#ffffff, #141519);         /* the owner's page colour of 9 Dec 2026 (#14161c before) */
     --color-shelf: light-dark(#f6f6f8, #1d2028);
     /* A panel over the dark page is lighter than the page, as shadows barely show there: the search box's menu was
        the page's own colour and read as part of it (the owner, 29 Nov 2026). */
@@ -653,6 +647,9 @@
     --color-cyber-line: light-dark(#bcd6ff, #23457a);
     --color-cyber-text: light-dark(#0b55b3, #7cc0ff);    /* 8.5:1 on the dark tint */
     --color-brand-pill: light-dark(#ffdccb, #4a2a1b);
+    --color-panel: light-dark(#f6f6f8, #20232b);         /* graphite (the owner, 9 Dec 2026) */
+    --color-panel-history: light-dark(#eef3f9, #1a2532); /* slate blue */
+    --color-rip-warm: light-dark(#fff1ea, #2b211d);      /* warm charcoal */
     --set-banner-from: light-dark(#fafafa, #1d2028);     /* a set's banner: the dark page's shelf ... */
     --set-banner-to: light-dark(#fcc0a8, #6b3420);       /* ... to the brown of the owner's dark picture, 9 Dec 2026 */
 

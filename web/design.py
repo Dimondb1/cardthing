@@ -38,6 +38,13 @@ The rules, each with its test:
 6. A template styles nothing itself: no style attributes or style blocks beyond the few listed in TEMPLATE_STYLES,
    each of which sets a figure only the page knows (a chart bar's height) or switches on a browser feature.
 
+The product page (a standard page) has its parts on colours of their own, the owner's brief of 9 Dec 2026 ("Separate
+sections with colour"): the price box, the shops' table and Product details graphite (--color-panel), Price history
+slate blue (--color-panel-history), the Ask Rip button and his column's head warm charcoal (--color-rip-warm), the
+main Buy buttons the owner's orange (--color-buy) and Amazon's a neutral outline. From 80rem Ask Rip is in one place at
+a time: his column beside the page holds the questions, the one box and the conversation, and the page has only the
+button that opens it while it is closed.
+
 Still to bring over (LIST_LATER): pages that list products but keep the usual shell in every look, as they did before
 these rules. They are named here so they are not forgotten, and move to LIST with the owner's say.
 """

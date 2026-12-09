@@ -331,14 +331,47 @@
       panel.setAttribute("role", "dialog");
       opener.setAttribute("aria-expanded", "false");
       keep("closed");
+      askLabel();
       opener.focus({ preventScroll: true });
+    };
+    // A product page from 80rem (the owner, 9 Dec 2026: "Show Ask Rip in one place at a time"): the page's
+    // conversation (ask.js) moves into the column's product view, under the product, so his questions, the one box to
+    // type in and the conversation are together beside the page. Under the picture there is then only, while the
+    // column is closed, the button that opens it (site.css), which says Continue Ask Rip once a question has been asked
+    // or words typed. Closing the column keeps all of it, the words not yet sent too. Narrower, the conversation goes
+    // back under the picture.
+    var askHome = document.querySelector("[data-ask-home]");
+    var askSlot = productView && productView.querySelector("[data-ask-slot]");
+    var askButton = document.querySelector("[data-ask-side-button]");
+    var askTyped = productView && productView.querySelector("[data-ask-sheet-question] input[name=question]");
+    var conversation = function () { return document.querySelector("[data-ask]"); };   // ask.js swaps it for each answer
+    var placeAsk = function () {
+      var chat = conversation();
+      if (!askHome || !askSlot || !chat) return;
+      if (wide && wide.matches) {
+        if (chat.parentNode !== askSlot) askSlot.appendChild(chat);
+      } else if (chat.parentNode === askSlot) {
+        askHome.after(chat);
+      }
+    };
+    var askLabel = function () {
+      if (!askButton) return;
+      var chat = conversation();
+      var started = (chat && chat.querySelector("[data-ask-you]")) || (askTyped && askTyped.value.trim());
+      askButton.querySelector(".ask-open__label").textContent = started ? askButton.dataset.continue : askButton.dataset.start;
     };
     if (beside()) {
       opener.setAttribute("aria-expanded", "true");
       startExamples();
     }
+    placeAsk();
+    // An answer the page opened with (a shared answer, or one asked without script) is shown in the column.
+    var opened = conversation();
+    if (askSlot && wide && wide.matches && !beside() && opened && opened.querySelector("[data-ask-you]")) openBeside(false);
+    askLabel();
     if (wide && wide.addEventListener) {
       wide.addEventListener("change", function (event) {
+        placeAsk();
         var closed = false;
         try { closed = localStorage.getItem("ripraptor.rip") === "closed"; } catch (e) { /* open */ }
         if (event.matches && !closed && sheet.hidden) openBeside(false);
@@ -390,7 +423,9 @@
         event.preventDefault();
         if (wide && wide.matches) {
           if (!beside()) openBeside(true);
-          box.focus();
+          // On a product page the box to type in is the one about this product.
+          var typing = productView && !productView.hidden && productView.querySelector("[data-ask-sheet-question] input[name=question]");
+          (typing || box).focus();
         } else if (sheet.hidden) open();
       });
     });
@@ -578,16 +613,19 @@
         box.focus();
       });
     }
+    // Beside the page the conversation is in the column itself (placeAsk), so it stays open and answers there.
     var questions = sheet.querySelector("form[data-ask-strip]");
-    if (questions) questions.addEventListener("submit", close);
+    if (questions) questions.addEventListener("submit", function () { if (!beside()) close(); });
     var typed = sheet.querySelector("[data-ask-sheet-question]");
     if (typed) {
       typed.addEventListener("submit", function (event) {
         var target = document.getElementById("ask-question");
         if (!target || !target.form) return;   // no box on the page: the form posts the plain way
         event.preventDefault();
-        target.value = typed.querySelector("[name=question]").value;
-        close();
+        var words = typed.querySelector("[name=question]");
+        target.value = words.value;
+        if (beside()) words.value = "";   // it shows as the question in the conversation above
+        else close();
         if (target.form.requestSubmit) target.form.requestSubmit();
         else target.form.submit();
       });

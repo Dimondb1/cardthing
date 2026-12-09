@@ -4655,7 +4655,7 @@ def remove_shop_thanks(request):
 # first colour of the site's opening after it (--launch-ground in tokens.css, site.css The app's opening), so one hands
 # over to the other with nothing to see. The site's dark page: the owner, 23 Nov 2026, wanted the launch screen to
 # "match the site: dark background". The icons on it have no background of their own, so no box shows round the raptor.
-LAUNCH_GROUND = "#14161c"
+LAUNCH_GROUND = "#14161c"   # the installed app's own colour (android/twa-manifest.json); the page is #141519 since 9 Dec 2026, a shade apart
 # The places a long press on the app's icon offers: (the label's key, the page, the icon drawn by android/art.py).
 APP_SHORTCUTS = (("site.nav.deals", "deals", "deals"), ("site.nav.drops", "drops", "drops"),
                  ("site.nav.watchlist", "watchlist", "watchlist"), ("site.nav.swipe", "deck", "swipe"))

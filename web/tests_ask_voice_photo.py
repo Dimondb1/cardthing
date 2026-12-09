@@ -1319,7 +1319,8 @@ class AskSheetTests(ListCase):
 
     def test_a_product_question_goes_to_the_box_in_the_price_box(self):
         sheet = self.script()
-        self.assertIn('if (questions) questions.addEventListener("submit", close);', sheet)
+        # Over the page the popup closes first; beside it the conversation is in the column, which stays open.
+        self.assertIn('if (questions) questions.addEventListener("submit", function () { if (!beside()) close(); });', sheet)
         self.assertIn('var target = document.getElementById("ask-question");', sheet)
         self.assertIn('if (!target || !target.form) return;   // no box on the page: the form posts the plain way', sheet)
 

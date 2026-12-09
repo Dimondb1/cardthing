@@ -755,27 +755,19 @@ class AmazonPlacingTests(PageTestCase):
         for gone in ("Prime delivery", "button--amazon", "Compare on Amazon", "compare-jump--amazon"):
             self.assertNotIn(gone, html)
 
-    def test_the_amazon_button_moves_as_the_owner_drew_it_with_transforms_and_opacity_only(self):
-        # The owner, 16 Nov 2026: "That button doesn't look inviting", with a drawing of an ink button in a turning
-        # orange and gold ring, a sweep of light, a swelling glow and a nudging arrow.
+    def test_the_amazon_button_is_a_neutral_outline_the_width_of_the_box(self):
+        # The owner's brief of 9 Dec 2026: "a neutral outline for the secondary Amazon button", in place of the
+        # turning orange and gold ring he drew on 16 Nov 2026. Orange is kept for Buy now.
         from django.contrib.staticfiles import finders
 
         css = open(finders.find("css/site.css"), encoding="utf-8").read()
         tokens = open(finders.find("css/tokens.css"), encoding="utf-8").read()
         block = css[css.index(".amazon-cta {"):css.index(".buybox__fine {")]
-        self.assertNotRegex(block, r"#[0-9a-fA-F]{3,8}\b|rgb\(|\d+px")
-        for name in ("--amazon-ring:", "--amazon-turn:", "--amazon-beat:", "--amazon-glow:", "--amazon-gleam:"):
-            self.assertIn(name, tokens)
-        keyframes = re.findall(r"@keyframes (amazon-[\w-]+) \{(.*?)\}\s*$", block, re.M)
-        self.assertEqual(sorted(name for name, _ in keyframes), ["amazon-glow", "amazon-nudge", "amazon-sweep", "amazon-turn"])
-        for _, frames in keyframes:
-            for prop in re.findall(r"([a-z-]+):", frames):
-                self.assertIn(prop, ("opacity", "transform"))
-        # Only when motion is allowed; with reduced motion the button is still and the band of light is gone.
-        moving = block[block.index("@media (prefers-reduced-motion: no-preference) {"):block.index("@media (prefers-reduced-motion: reduce)")]
-        self.assertEqual(len(re.findall(r"animation: amazon-", moving)), 4)
-        self.assertEqual(len(re.findall(r"animation: amazon-", block)), 4)
-        self.assertIn("@media (prefers-reduced-motion: reduce) { .amazon-cta__ring::after { display: none; }", block)
+        self.assertNotRegex(block, r"#[0-9a-fA-F]{3,8}\b|rgb\(|\d+px|color-brand|animation|@keyframes")
+        self.assertIn(".amazon-cta__ring { display: block; border: var(--border-width) solid var(--color-line-strong);", block)
+        self.assertIn(".buy-now, .compare-jump, .amazon-cta { box-sizing: border-box; width: 100%; }", css)
+        for gone in ("--amazon-ring:", "--amazon-turn:", "--amazon-beat:", "--amazon-glow:", "--amazon-gleam:"):
+            self.assertNotIn(gone, tokens)
 
     def test_a_priced_amazon_offer_uses_the_same_button(self):
         from catalogue.models import Retailer

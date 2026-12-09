@@ -693,7 +693,7 @@ document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail 
   if (window.CSS && CSS.supports && CSS.supports("color", "light-dark(#000, #fff)")) {
     const KEY = "ripraptor.theme";
     const root = document.documentElement;
-    const bars = { light: "#ffffff", dark: "#14161c" };
+    const bars = { light: "#ffffff", dark: "#141519" };
     const box = document.querySelector("[data-theme-choice]");
     const show = () => {
       if (!box) return;

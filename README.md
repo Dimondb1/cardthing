@@ -9058,6 +9058,30 @@ so the file is a fixed address in `web/urls.py`. The visitor check never
 stops it (`botcheck.OPEN_PATHS`), since Yandex reads it from abroad. The
 code is not a secret: anyone can read it at that address.
 
+**Product page brief** (the owner, 9 Dec 2026). Ask Rip is in one place at a
+time: from 80rem, with script, `ask-input.js` moves the page's conversation
+(`ask_rip.html`) into his column under the product (`data-ask-slot`), so the
+questions, the one box and the conversation are together, and nothing of him
+is left in the page but, while the column is closed, a compact **Ask Rip
+about this product** button under the picture (**Continue Ask Rip** once a
+question has been asked or words typed). Closing the column keeps the
+conversation and any words not yet sent; a narrower screen puts the
+conversation back under the picture (`data-ask-home`). Without script, or
+in the classic look (no column, `find_link`), the page is as before. The
+tabs follow the picture and the price box with no gap for the old chat, then
+All prices. Each part has its own colour (`--color-panel` graphite for the
+price box, the shops' table and Product details; `--color-panel-history`
+slate blue for Price history; `--color-rip-warm` warm charcoal for the Ask
+Rip button and his column's head; the dark page `#141519`), with pale tints
+of the same hues in the light look. The price box lines up on one edge, the
+price and "delivered" share a baseline, Buy now, Compare prices and Amazon are
+one width with Buy now's words centred (`--buy-side`). The cheapest shop's
+row is graphite with a green line down its left edge (`--offer-stripe`), and
+its Buy and Buy now are the owner's orange (`--color-buy`, `#ff6c36`).
+Amazon's button is a neutral outline, in place of the turning ring of
+16 Nov. Price history and Product details are two panels side by side, level
+at the top, 16px inside and between (`--panel-gap`).
+
 **Set page banner, chase deck and fuller rows** (the owner, 9 Dec 2026, with
 four screenshots of the desktop site). A set's page opens with a banner
 (`compact/set.html`, `.cx-sethead`): the set's picture, name and figures on

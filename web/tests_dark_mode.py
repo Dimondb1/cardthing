@@ -102,7 +102,7 @@ class PageTests(TestCase):
         html = self.client.get(reverse("web:about")).content.decode()
         head = html[:html.index("</head>")]
         self.assertIn('<meta name="color-scheme" content="light dark">', head)
-        self.assertIn('<meta name="theme-color" content="#14161c" media="(prefers-color-scheme: dark)">', head)
+        self.assertIn('<meta name="theme-color" content="#141519" media="(prefers-color-scheme: dark)">', head)
         script = re.search(r'<script nonce="([^"]+)">\(function \(\) \{ if \(window\.CSS && CSS\.supports && '
                            r'CSS\.supports\("color", "light-dark\(#000, #fff\)"\)\) document\.documentElement\.classList'
                            r'\.add\("can-theme"\); try \{ var t = localStorage\.getItem\("ripraptor\.theme"\)', head)

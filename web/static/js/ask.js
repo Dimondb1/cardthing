@@ -119,8 +119,11 @@
     event.preventDefault();
     if (!form.closest(BOX)) {
       const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      box.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+      // In Ask Rip's column beside the page (ask-input.js) it is already in view: only the column moves, if at all.
+      const side = !!box.closest("[data-ask-sheet]");
+      box.scrollIntoView({ behavior: still ? "auto" : "smooth", block: side ? "nearest" : "start" });
     }
+    box.classList.remove("ask--intro");   // a conversation now, so it shows in the column too (site.css)
     const input = box.querySelector("input[name=question]");
     const chosen = event.submitter && event.submitter.name === "suggested" ? event.submitter : null;
     const question = (chosen ? chosen.value : input ? input.value : "").trim();

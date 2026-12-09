@@ -38,8 +38,10 @@ class LaunchScreenTests(TestCase):
         data = self.client.get(reverse("web:manifest")).json()
         self.assertEqual((data["background_color"], data["theme_color"]), (LAUNCH_GROUND, LAUNCH_GROUND))
         self.assertIn(f"  --launch-ground: {LAUNCH_GROUND};", TOKENS)
-        # The site's dark page, and the same in either look: the launch screen cannot follow the device.
-        self.assertIn(f"--color-paper: light-dark(#ffffff, {LAUNCH_GROUND});", TOKENS)
+        # The site's dark page, and the same in either look: the launch screen cannot follow the device. The page is a
+        # shade off it since the owner's page colour of 9 Dec 2026 (#141519), too little to see; the installed app's
+        # colour (android/twa-manifest.json) changes only with a new release of the app.
+        self.assertIn("--color-paper: light-dark(#ffffff, #141519);", TOKENS)
         self.assertNotIn("light-dark", re.search(r"  --launch-ground: [^;]+;", TOKENS).group(0))
         head = (TEMPLATES / "includes" / "launch_head.html").read_text(encoding="utf-8")
         self.assertIn(f'm.setAttribute("content", "{LAUNCH_GROUND}");', head)

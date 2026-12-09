@@ -306,7 +306,8 @@ class SwitchTests(AskRipCase):
         self.assertLess(buybox, page.index('id="ask"'))
         self.assertLess(page.index('id="ask"'), page.index('id="offers-title"'))
         self.assertEqual(page.count('id="ask"'), 1)
-        self.assertNotIn('href="#ask"', page)
+        # The one link to it is the button that opens Ask Rip's column on a wide screen (the owner, 9 Dec 2026).
+        self.assertEqual(page.count('href="#ask"'), page.count('<a class="ask-open" href="#ask"'))
 
     def test_the_claude_page_says_whether_shoppers_see_it(self):
         owner = get_user_model().objects.create_superuser("owner", "o@example.com", "pw")

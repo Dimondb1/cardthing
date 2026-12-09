@@ -659,6 +659,39 @@ class DeckTests(PictureCase):
         self.assertIn("No pack is sure to hold any of them.", intro)
         self.assertIn('data-of="{n} of {total}"', intro)
 
+    def test_a_sets_banner_carries_the_deck_and_each_page_loads_its_script_only_with_one(self):
+        """The owner, 9 Dec 2026, of the room beside a set's name: "Chase cards could go here". He chose the deck in
+        the set's banner, from a tablet up; a phone keeps the list at the foot, which the deck links to."""
+        from django.core.cache import cache
+
+        from catalogue.models import SiteLook
+        from web import look
+
+        SiteLook.objects.update_or_create(pk=1, defaults={"compact": True})
+        cache.clear()
+        self.addCleanup(cache.clear)   # the switch is read from the cache: never left on for the tests after
+        look.remember()
+        html = self.client.get(self.set.get_absolute_url()).content.decode()
+        head = html[html.index('<header class="cx-sethead">'):html.index("</header>", html.index('<header class="cx-sethead">'))]
+        self.assertLess(head.index('<h1 class="cx-sethead__title">'), head.index("data-chase-deck"))
+        self.assertIn('<a class="chase-deck__stack" href="#chase-cards" aria-label="See the 2 chase cards"', head)
+        self.assertIn('<section class="cx-section" id="chase-cards" aria-labelledby="top-cards-title">', html)
+        self.assertIn("js/chase.js", html)
+        self.assertIn("js/chase.js", self.page())   # the product page's deck, from the same file
+        from django.contrib.staticfiles import finders
+
+        with open(finders.find("css/site.css"), encoding="utf-8") as handle:
+            css = handle.read()
+        self.assertIn(".cx-sethead .chase-deck { display: none; }", css)                       # a phone: the list
+        self.assertIn("  .cx-sethead .chase-deck { display: grid; grid-column: auto; grid-row: auto; position: static;", css)
+        CardmarketTopCards.objects.all().delete()
+        cache.clear()
+        look.remember()
+        html = self.client.get(self.set.get_absolute_url()).content.decode()
+        self.assertNotIn("data-chase-deck", html)
+        self.assertNotIn("js/chase.js", html)
+        self.assertNotIn("js/chase.js", self.page())
+
     def test_cards_past_the_third_wait_to_load(self):
         CardmarketTopCards.objects.filter(pk=5000).update(cards=[
             {"name": f"Card {n}", "trend": "10.00", "picture": f"cards/sv8pt5-{n}.webp"} for n in range(5)])
@@ -688,7 +721,7 @@ class DeckTests(PictureCase):
     def test_the_script_swipes_by_transform_and_honours_less_motion(self):
         from django.contrib.staticfiles import finders
 
-        with open(finders.find("js/product.js"), encoding="utf-8") as handle:
+        with open(finders.find("js/chase.js"), encoding="utf-8") as handle:
             script = handle.read()
         deck = script[script.index("// The set's chase cards as a small deck"):]
         self.assertIn('front.style.transform = `translateX(${across}px) rotate(${across / TURN}deg)`', deck)
@@ -817,7 +850,7 @@ class OtherLanguageTests(PictureCase):
     def test_the_script_hides_an_empty_price(self):
         from django.contrib.staticfiles import finders
 
-        with open(finders.find("js/product.js"), encoding="utf-8") as handle:
+        with open(finders.find("js/chase.js"), encoding="utf-8") as handle:
             self.assertIn('words("price").hidden = card.dataset.price === "";', handle.read())
 
     def test_an_unmatched_japanese_product_has_its_matched_siblings_cards_with_prices(self):

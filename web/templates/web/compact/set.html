@@ -1,11 +1,11 @@
 {% extends "web/base.html" %}
 {% load sitecopy ripraptor %}
-{% block scripts %}{% include "web/compact/_scripts.html" %}{% endblock %}
+{% block scripts %}{% include "web/compact/_scripts.html" %}{% if deck_cards %}{% load static %}<script nonce="{{ csp_nonce }}" src="{% static 'js/chase.js' %}" defer></script>{% endif %}{% endblock %}
 {% block body_class %}feed-look compact-look{% endblock %}
 {% block page_class %}page--feed page--compact{% endblock %}
 
 {% block content %}
-{# A set's page in the compact layout (web/compact.py): the numbers, back to the game's sets, the set's picture and figures, a sentence or two on what it holds (the whole set only), its types as small tiles, the In stock switch, then each product as a row, in stock first. #}
+{# A set's page in the compact layout (web/compact.py): the numbers, back to the game's sets, the set's banner (its picture and figures, its chase cards as a small deck from a tablet up, and the picture chosen in Admin for the set or its game: ProductSet.banner), a sentence or two on what it holds (the whole set only), its types as small tiles, the In stock switch, then each product as a row, in stock first. The owner, 9 Dec 2026: "Could we add a banner like this ... where the image can be customised in admin", and of the room beside the set's name, "Chase cards could go here". #}
 {% include "web/includes/feed_sprite.svg" %}
 {% include "web/includes/feed_dock.html" with feed=dock %}
 {% include "web/includes/compact_status.html" %}
@@ -17,6 +17,8 @@
     {% if set_intro %}{# The whole set: the intro under the header counts its products and stock, so this line gives the price a pack alone. #}{% if totals.pack %}<p class="cx-sethead__meta"><span class="cx-sethead__pack">{% copy "compact.set.from_pack" each=totals.pack|gbp %}</span></p>{% endif %}{% else %}<p class="cx-sethead__meta">{% copy_count "browse.count" totals.products %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% copy_count "browse.game.set_stock" totals.in_stock %}{% if totals.pack %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span><span class="cx-sethead__pack">{% copy "compact.set.from_pack" each=totals.pack|gbp %}</span>{% endif %}</p>{% endif %}
     {% if set_facts %}<p class="cx-sethead__facts">{% for fact in set_facts %}{{ fact }}{% if not forloop.last %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% endif %}{% endfor %}</p>{% endif %}
   </div>
+  {% if deck_cards %}{% include "web/includes/chase_deck.html" %}{% endif %}
+  {% if banner %}<img class="cx-sethead__art" src="{{ banner.url }}" alt=""{% if banner.width %} width="{{ banner.width }}" height="{{ banner.height }}"{% endif %} decoding="async">{% endif %}
 </header>
 {% if set_intro %}<p class="cx-setintro">{{ set_intro }}</p>{% endif %}
 {% include "web/includes/compact_set_row.html" %}
@@ -29,7 +31,7 @@
 <p class="cx-empty">{% copy "browse.no_filtered_results" %} <a href="{{ product_set.get_absolute_url }}">{% copy "browse.filters.clear" %}</a></p>
 {% endif %}
 {% if top_cards %}{# After the products, as the words that explain a list come after it. #}
-<section class="cx-section" aria-labelledby="top-cards-title">
+<section class="cx-section" id="chase-cards" aria-labelledby="top-cards-title">
   <div class="cx-section__head"><h2 id="top-cards-title" class="cx-section__title">{% copy "compact.set.top_cards" %}</h2></div>
   {% include "web/includes/top_cards.html" with brief=False %}
 </section>

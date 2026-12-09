@@ -73,6 +73,23 @@ def shown_change(at):
     return Case(When(is_active=True, then=Value(at)), default=F("changed_at"))
 
 
+# A picture for the right-hand end of a set page's banner (web/templates/web/compact/set.html), uploaded in Admin on a
+# game for all its sets, or on a set for itself alone. The owner, 9 Dec 2026, with a banner and the same banner with a
+# Pikachu at its end: "Could we add a banner like this ... where the image can be customised in admin a png for
+# instance". Kept small, as every visit to a set's page loads it.
+BANNER_PICTURE_MAX_BYTES = 2 * 1024 * 1024
+
+
+def validate_banner_picture(file):
+    """A banner picture: at most 2 MB, so a set's page stays quick to open."""
+    if file.size > BANNER_PICTURE_MAX_BYTES:
+        raise ValidationError("The picture is over 2 MB. Use a smaller file.")
+
+
+BANNER_PICTURE_HELP = ("Shown at the right-hand end of the banner at the top of {whose} page. A PNG with a see-through "
+                       "background suits it best. Under 2 MB. Only use a picture you have the right to use.")
+
+
 class Game(models.Model):
     name = models.CharField(max_length=80, unique=True)
     short_name = models.CharField(
@@ -90,6 +107,13 @@ class Game(models.Model):
         default=0, help_text="Lower numbers are listed first."
     )
     is_active = models.BooleanField("show on site", default=True)
+    banner_picture = models.ImageField(
+        upload_to="banners/", blank=True, width_field="banner_width", height_field="banner_height",
+        validators=[validate_banner_picture],
+        help_text=BANNER_PICTURE_HELP.format(whose="each of this game's set") + " A set with its own picture shows "
+        "that instead.")
+    banner_width = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    banner_height = models.PositiveIntegerField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["sort_order", "name"]
@@ -138,6 +162,12 @@ class ProductSet(models.Model):
     cardmarket_expansion = models.PositiveIntegerField(
         null=True, blank=True, editable=False,
         help_text="Cardmarket's number for the English set this is, for its top cards. Worked out daily.")
+    banner_picture = models.ImageField(
+        upload_to="banners/", blank=True, width_field="banner_width", height_field="banner_height",
+        validators=[validate_banner_picture],
+        help_text=BANNER_PICTURE_HELP.format(whose="this set's") + " Leave empty to show its game's picture.")
+    banner_width = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    banner_height = models.PositiveIntegerField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["game", F("release_date").desc(nulls_last=True), "name"]
@@ -149,7 +179,7 @@ class ProductSet(models.Model):
 
     # Fields the set's page and its products' pages show. Saving one with update_fields moves updated_at;
     # saving only where a date came from does not.
-    PAGE_FIELDS = {"game", "name", "slug", "code", "release_date", "not_in_shops"}
+    PAGE_FIELDS = {"game", "name", "slug", "code", "release_date", "not_in_shops", "banner_picture"}
 
     def save(self, *args, **kwargs):
         update_fields = kwargs.get("update_fields")
@@ -161,6 +191,14 @@ class ProductSet(models.Model):
 
     def get_absolute_url(self):
         return reverse("web:set", args=[self.game.slug, self.slug])
+
+    def banner(self):
+        """The picture at the end of its page's banner: {"url", "width", "height"} from its own picture, else its
+        game's, else None."""
+        for owner in (self, self.game):
+            if owner.banner_picture:
+                return {"url": owner.banner_picture.url, "width": owner.banner_width, "height": owner.banner_height}
+        return None
 
 
 def listing_delivered_price(prefix=""):

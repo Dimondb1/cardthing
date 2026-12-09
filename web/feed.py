@@ -55,8 +55,10 @@ ICONS = {"pokemon": "pokemon", "magic": "magic", "one-piece": "one-piece", "lorc
          "dragon-ball": "dragon-ball", "flesh": "flesh-and-blood", "union-arena": "union-arena", "vanguard": "vanguard",
          "weiss": "weiss-schwarz"}
 # A desktop screen's row of games shows this many as buttons after All; the less popular ones (the bar's order) wait
-# behind More (feed_dock.html, site.css: the row's seventh child on). Seven buttons fit a laptop's row with Ask Rip
-# beside it, each name whole. A phone's bar scrolls through them all.
+# behind More (feed_dock.html marks them data-later, site.css hides them). Seven buttons fit a laptop's row with Ask
+# Rip beside it, each name whole. Where the row has room for more (a wider screen, or Ask Rip folded away), feed.js
+# brings in as many as fit at their own width and drops More once none are left (the owner, 9 Dec 2026: "if they can
+# be shown they should be"). A phone's bar scrolls through them all.
 DESK_BAR = 5
 # The tiles' short labels, one a product type (a data label, so in code, as the stock states are).
 TYPE_LABELS = {
@@ -326,7 +328,7 @@ def games_bar(games=None):
     if games is None:
         games = games_with_products()
     return [{"slug": game.slug, "label": game.display_short, "icon": icon_for(game.slug),
-             "url": game.get_absolute_url()} for game in games]
+             "url": game.get_absolute_url(), "later": index >= DESK_BAR} for index, game in enumerate(games)]
 
 
 def context(request, game=None, kind="", keep=None, list_title="", product_set=None):

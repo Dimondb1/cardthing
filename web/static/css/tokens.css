@@ -486,6 +486,14 @@
   --tile-lead-well: 12.5rem;       /* the first tile's, the width of a phone */
   --cx-set-pic: 6rem;              /* a set's picture in its row on a phone (4rem until 28 Nov 2026) */
   --cx-sethead-pic: 7rem;          /* the well with a set's picture at the top of its page */
+  --set-banner-from: #fafafa;       /* a set's banner (compact/set.html): from near the page's white at the set's name */
+  --set-banner-to: #fcc0a8;         /* to a soft orange at its end, from the owner's picture of 9 Dec 2026 */
+  --set-banner-hold: 60%;          /* how far along the banner stays pale, so its words are read on near white: a
+                                       phone's words run further across */
+  --set-banner-hold-wide: 45%;     /* from a tablet, where the deck and the picture take the warm end */
+  --set-banner-art: 4.5rem;         /* the picture chosen in Admin at the banner's end: its height on a phone */
+  --set-banner-art-wide: 6.5rem;    /* from a tablet */
+  --set-banner-art-most: 10rem;     /* the widest it may be, so a wide picture leaves the name its room */
   --cx-deal: 15rem;                /* a card in the deals strip */
   --cx-deal-pic: 3rem;             /* its picture */
   --botcheck-logo: 10rem;          /* the logo on the visitor check page */
@@ -645,6 +653,8 @@
     --color-cyber-line: light-dark(#bcd6ff, #23457a);
     --color-cyber-text: light-dark(#0b55b3, #7cc0ff);    /* 8.5:1 on the dark tint */
     --color-brand-pill: light-dark(#ffdccb, #4a2a1b);
+    --set-banner-from: light-dark(#fafafa, #1d2028);     /* a set's banner: the dark page's shelf ... */
+    --set-banner-to: light-dark(#fcc0a8, #6b3420);       /* ... to the brown of the owner's dark picture, 9 Dec 2026 */
 
     --color-price: light-dark(#107a32, #3fd07a);         /* 8.8:1 on the dark page */
     --color-price-soft: light-dark(#e7f7ec, #12311f);

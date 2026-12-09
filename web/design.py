@@ -15,7 +15,13 @@ The rules, each with its test:
    with three steps, each a shared part with its label (the dock's games, compact_set_row.html, compact_tiles.html),
    and the compact rows are shown as cards in a grid whose columns follow the space, or as rows with List chosen. The
    markup is the same row on every screen: only site.css lays it out, so a phone is unchanged. The games are a row
-   of bordered buttons the width of the page, the less popular behind More (web/feed.py DESK_BAR). From 80rem Ask
+   of bordered buttons the width of the page, the less popular behind More (web/feed.py DESK_BAR); where the row has
+   room, as many of those as fit join it, each name whole, and More goes once none are left (feed.js; the owner,
+   9 Dec 2026: "if they can be shown they should be"). Today's best deals on a desktop screen are two full rows
+   however many columns the width gives (feed.js; the same day: "missing deals for no reason leaving a gap"). A
+   set's page opens with its banner (cx-sethead): the set's picture and figures on a band warming to a soft orange,
+   its chase cards as a small deck from a tablet up, and the picture chosen in Admin for the set or its game at its
+   end (ProductSet.banner; the owner, 9 Dec 2026, with a picture of it). From 80rem Ask
    Rip sits beside the page as a column that is part of it (questions, the box, Quick insights), never a card over
    it, and its questions are neutral rows: orange is for what sends and what is chosen.
    A list that sells an event (the Black Friday pages; the owner, 27 Nov 2026, of a head that was a paragraph and a
@@ -94,7 +100,8 @@ PRODUCT_PARTS = {
 # single cards by Cardmarket's price, on its product pages and its page (top_cards.html; 2 Dec 2026), and the same
 # cards as a small deck of pictures beside a product's name, swiped through and tapped open (chase_deck.html; the
 # owner, 2 Dec 2026, with a screenshot: "card images that can swiped through like a deck keep them small tap they
-# expand and tap gain it makes them small").
+# expand and tap gain it makes them small"), and in a set's banner from a tablet up (the owner, 9 Dec 2026: "Chase
+# cards could go here").
 CARD_PARTS = {"top-cards", "chase-deck"}
 # Shared parts that lead to lists of products rather than show one (the owner agreed each first): Christmas gifts on a
 # home page and each game's page, three tabs (By budget, Who's it for?, Gift ideas) over panels of four tiles that
@@ -102,7 +109,8 @@ CARD_PARTS = {"top-cards", "chase-deck"}
 # owner's brief of 3 Dec 2026, "Implement the approved Christmas gifts concept"). Its heading is the one heading on
 # the site drawn as a banner: a band of its own colour (--gift-band) with a present between two sparks at its right
 # (the owner, the same day, with a picture: "The Christmas gifts header looks sad, can you do this"). It is still a
-# section-head with a section-head__title; no other heading takes the band without the owner's say.
+# section-head with a section-head__title. The one other heading on a band is a set's page's own (cx-sethead: the
+# owner, 9 Dec 2026, with a picture: "Could we add a banner like this"); no other takes one without the owner's say.
 LIST_PARTS = {"gifts"}
 # A product named in a sentence: a plain link in running text.
 PROSE = {"hub-about__text", "browse-head__intro", "cx-setintro", "hub-faq__a", "prose", "guide"}

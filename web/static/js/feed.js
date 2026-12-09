@@ -349,4 +349,88 @@
     });
   })();
 
+  // A desktop screen's row of games (feed_dock.html): All, the first five games and More. Where the row has room for
+  // more of the games More holds (a wide screen, or Ask Rip folded away), they join it, as many as fit at their own
+  // width with every name whole, and More goes once none are left. The owner, 9 Dec 2026: "if they can be shown they
+  // should be". Measured once the fonts are in, laid out again only when the row's width changes. Without this file
+  // the row shows the first five and More.
+  Array.prototype.forEach.call(document.querySelectorAll(".compact-look .feed-games"), function (row) {
+    var more = row.querySelector(".feed-games__more");
+    var waiting = Array.prototype.filter.call(row.children, function (item) {
+      return item.hasAttribute("data-later") && !item.hasAttribute("aria-current");
+    });
+    if (!more || !waiting.length || !window.ResizeObserver) return;
+    var widths = null;
+    // Each button's own width: a copy of the row in one line, out of sight, every button in it.
+    var measure = function () {
+      var copy = row.cloneNode(true);
+      copy.setAttribute("aria-hidden", "true");
+      copy.style.cssText = "position:absolute;left:0;top:0;visibility:hidden;display:flex;width:max-content;";
+      Array.prototype.forEach.call(copy.children, function (item) {
+        item.removeAttribute("data-later");
+        item.style.flex = "none";
+      });
+      row.parentNode.appendChild(copy);
+      var found = new Map();
+      Array.prototype.forEach.call(copy.children, function (item, index) {
+        found.set(row.children[index], Math.ceil(item.getBoundingClientRect().width));
+      });
+      copy.remove();
+      return found;
+    };
+    var least = function () {
+      var size = getComputedStyle(document.documentElement);
+      return parseFloat(size.getPropertyValue("--desk-game")) * parseFloat(size.fontSize) || 0;
+    };
+    var fit = function () {
+      var style = getComputedStyle(row);
+      if (style.display !== "grid" || more.open) return;   // a phone's bar scrolls; an open More shows them all
+      if (!widths) widths = measure();
+      var gap = parseFloat(style.columnGap) || 0;
+      var shown = Array.prototype.filter.call(row.children, function (item) {
+        return item !== more && waiting.indexOf(item) < 0;
+      });
+      // The most of the waiting games that fit, in their order, each column as wide as the widest button in the row.
+      var take = waiting.length;
+      for (; take >= 0; take -= 1) {
+        var items = shown.concat(waiting.slice(0, take), take < waiting.length ? [more] : []);
+        var widest = Math.max(least(), Math.max.apply(null, items.map(function (item) { return widths.get(item) || 0; })));
+        if ((row.clientWidth - gap * (items.length - 1)) / items.length >= widest) break;
+      }
+      take = Math.max(take, 0);
+      waiting.forEach(function (item, index) {
+        if (index < take) item.removeAttribute("data-later"); else item.setAttribute("data-later", "");
+      });
+      more.hidden = take === waiting.length;
+    };
+    var start = function () {
+      fit();
+      new ResizeObserver(fit).observe(row);
+    };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(start); else start();
+  });
+
+  // Today's best deals in a desktop grid (compact_strip.html): two full rows, however many columns the width gives,
+  // from the deals the page carries beyond the ten it shows without this file (data-extra). Fewer than two rows' worth:
+  // one full row, or every one when they do not fill a row. A phone's strip keeps its ten. The owner, 9 Dec 2026, of
+  // seven across and three under: "missing deals for no reason leaving a gap".
+  Array.prototype.forEach.call(document.querySelectorAll(".cx-strip__row"), function (row) {
+    if (!row.querySelector("[data-extra]") || !window.ResizeObserver) return;
+    var cards = Array.prototype.slice.call(row.children);
+    var fill = function () {
+      var style = getComputedStyle(row);
+      var count = cards.length;
+      if (style.display === "grid") {
+        var columns = style.gridTemplateColumns.split(" ").filter(Boolean).length || 1;
+        var rows = Math.min(2, Math.floor(cards.length / columns));
+        count = rows ? rows * columns : cards.length;
+      } else {
+        count = cards.filter(function (card) { return !card.hasAttribute("data-extra"); }).length;
+      }
+      cards.forEach(function (card, index) { card.hidden = index >= count; });
+    };
+    fill();
+    new ResizeObserver(fill).observe(row);
+  });
+
 })();

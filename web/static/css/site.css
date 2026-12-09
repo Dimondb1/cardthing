@@ -3637,7 +3637,15 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .cx-back { margin: 0 0 var(--space-2); font-size: var(--text-sm); }
 .cx-back a { color: var(--color-ink-muted); text-decoration: none; }
 .cx-back a:hover { color: var(--color-ink); text-decoration: underline; }
-.cx-sethead { display: grid; grid-template-columns: var(--cx-sethead-pic) minmax(0, 1fr); align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+/* A set's page opens with its banner (the owner, 9 Dec 2026, with a picture: "Could we add a banner like this"): the
+   set's picture, its name and figures on a band that warms from near the page's own colour to a soft orange, the set's
+   chase cards as a small deck from a tablet up (chase_deck.html; "Chase cards could go here"), and at its end the
+   picture chosen in Admin for the set or its game (ProductSet.banner). Each part takes the next column. The band stays
+   pale under the words (--set-banner-hold), so the green price and the grey lines keep 4.5:1, and warms past them. */
+.cx-sethead { display: grid; grid-template-columns: var(--cx-sethead-pic) minmax(0, 1fr); grid-auto-flow: column; grid-auto-columns: auto; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border-radius: var(--radius-card); background: linear-gradient(to right, var(--set-banner-from) var(--set-banner-hold), var(--set-banner-to)); }
+.cx-sethead__art { display: block; width: auto; height: var(--set-banner-art); max-width: var(--set-banner-art-most); object-fit: contain; }
+.cx-sethead .chase-deck { display: none; }
+.cx-sethead .chase-deck__label { color: var(--color-ink-muted); }   /* on the warm end: 4.8:1 where the subtle grey is not */
 .cx-sethead__pic { display: block; width: var(--cx-sethead-pic); aspect-ratio: 4 / 3; border-radius: var(--radius); background: var(--color-well); overflow: hidden; }
 .cx-sethead__pic .product-image { width: 100%; height: 100%; aspect-ratio: auto; background: none; }
 .cx-sethead__title { margin: 0; font-size: var(--text-xl); line-height: var(--leading-tight); }
@@ -3721,6 +3729,11 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
 }
 @media (min-width: 40rem) { html:not(.view-list) .crows--tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (min-width: 48rem) {
+  /* The banner's deck, in its own column: none of the product page's placing. */
+  .cx-sethead .chase-deck { display: grid; grid-column: auto; grid-row: auto; position: static; gap: var(--space-3); padding: var(--chase-shift) calc(2 * var(--chase-shift)) 0 0; transform: none; }
+  .cx-sethead .chase-deck__stack { width: var(--chase-card); }
+  .cx-sethead { --set-banner-hold: var(--set-banner-hold-wide); }
+  .cx-sethead__art { height: var(--set-banner-art-wide); }
   .page--compact { padding-top: var(--space-4); }
   .page--compact .cx-status { margin-top: var(--space-4); }
   .cx-hero__title { font-size: var(--text-page-title); }
@@ -4009,9 +4022,10 @@ a.hub-answer__kind { color: var(--color-brand); }
   .compact-look .cx-step { display: block; margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--color-ink); }
   /* Step one: the games as a row of buttons the width of the page, each with its icon beside its name, the one in
      view marked (the owner, 26 Nov 2026: "evenly spaced, bordered rectangular buttons with the existing game icons
-     and readable labels"). The row shows All and the first five games (web/feed.py DESK_BAR); the rest wait behind
-     More, a fold: open, the games it held back join the row. The game in view is never held back. Where the browser
-     cannot tell the fold is open, every game shows and there is no More. */
+     and readable labels"). The row shows All and the first five games (web/feed.py DESK_BAR); the rest (data-later)
+     wait behind More, a fold: open, the games it held back join the row. feed.js brings in as many as the row has
+     room for, and drops More once none are left. The game in view is never held back. Where the browser cannot tell
+     the fold is open, every game shows and there is no More. */
   .compact-look .feed-dock { display: block; }
   .compact-look .cx-step--games { margin-top: var(--space-1); }
   .compact-look .feed-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--desk-game), 1fr)); gap: var(--space-2); margin-bottom: var(--space-3); padding: 0; border-bottom: 0; overflow: visible; }
@@ -4029,7 +4043,7 @@ a.hub-answer__kind { color: var(--color-brand); }
   .feed-games__more[open] .feed-game--more .feed-ic { transform: rotate(-90deg); }
   @supports selector(:has(*)) {
     .compact-look .feed-games__more { display: block; }
-    .compact-look .feed-games:has(.feed-games__more:not([open])) > a:nth-child(n + 7):not([aria-current="page"]) { display: none; }
+    .compact-look .feed-games:has(.feed-games__more:not([open])) > a[data-later]:not([aria-current="page"]) { display: none; }
   }
   /* The lines between the steps and the list sit closer on a desktop screen, so the products start higher. */
   .compact-look .cx-status { margin: 0 0 var(--space-1); }
@@ -4094,7 +4108,8 @@ a.hub-answer__kind { color: var(--color-brand); }
 }
 @media (min-width: 80rem) {
   .frame > .page:not(.page--compact):not(.page--wide) { max-width: calc(var(--page-standard) + 2 * var(--gutter-wide)); }
-  /* On the wider page the deals and the sets take as many columns as fit, as the products do, every deal shown. */
+  /* On the wider page the deals and the sets take as many columns as fit, as the products do: without script every
+     one of the first ten shows; feed.js shows two full rows of the deals the page carries, however many columns. */
   .cx-strip__row, .cx-sets, .dt-sets .cx-sets { grid-template-columns: repeat(auto-fill, minmax(var(--desk-card), 1fr)); }
   .cx-strip__row > li:nth-child(n + 7), .cx-strip__row > li:nth-child(n + 9) { display: block; }
 }

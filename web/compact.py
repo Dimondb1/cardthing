@@ -31,7 +31,9 @@ from content import service as copy
 
 from . import feed, navigation, pagecache
 
-STRIP = 10          # cards in the deals strip
+STRIP = 10          # cards in the deals strip without script, and on a phone or a tablet
+STRIP_MOST = 24     # cards it carries, so feed.js can fill two rows of a desktop grid however wide (the feed's
+                    # rail and its spares; the owner, 9 Dec 2026: "missing deals for no reason leaving a gap")
 POPULAR = 24        # sets on the home page
 DESK_SETS = 12      # sets in each game's tab on a desktop screen
 DESK_GAMES = 5      # games with a tab of their own beside All
@@ -246,8 +248,9 @@ def dock(request, game=None, hints="", games=None):
 
 
 def strip(game=None):
-    """Today's best deals for the strip: the feed's rail for ``game`` (or every game), from its cache."""
-    return feed.rail(game)[:STRIP]
+    """Today's best deals for the strip: the feed's rail for ``game`` (or every game), from its cache. The first STRIP
+    show; the rest (compact_strip.html data-extra) wait for feed.js to fill a desktop grid's two rows."""
+    return feed.rail(game)[:STRIP_MOST]
 
 
 WORD = re.compile(r"[a-z0-9é]+|&")
@@ -389,6 +392,7 @@ def home(request, extra):
         **extra,
         "numbers": numbers(),
         "strip": strip(),
+        "strip_shown": STRIP,
         "sets": groups[0],
         "dock": dock(request, hints="home", games=games),
         "desk": desk(tab_games, groups[1:]),
@@ -416,7 +420,7 @@ def game_page(request, game, extra, answer):
     all_url = f"{reverse('web:search')}?game={game.slug}"
     words, stats, facts, page_url = answer["words"], answer["stats"], answer["facts"], answer["page_url"]
     faq = answers.game_faq(words, game, stats, facts, len(sets))
-    listed = answers.listed_products(facts["picks"], [card.product for card in deals])
+    listed = answers.listed_products(facts["picks"], [card.product for card in deals[:STRIP]])
     structured = [answer["crumbs"], answers.faq_json(page_url, faq)]
     if listed:
         structured.insert(1, hubs.item_list_json(request, page_url, extra["meta_title"], extra["meta_description"],
@@ -426,6 +430,7 @@ def game_page(request, game, extra, answer):
         "game": game,
         "numbers": numbers(),
         "strip": deals,
+        "strip_shown": STRIP,
         "sets": sets,
         "stock_line": answers.stock_line(words, game, stats, len(sets)),
         "picks": facts["picks"],
@@ -501,6 +506,7 @@ def set_page(request, product_set, extra, answer):
         "rows": rows,
         "totals": totals,
         "cover": cover,
+        "banner": product_set.banner(),
         "tiles": type_tiles(request, in_game_order(product_set.game, feed.set_tile_rows(product_set)), chosen,
                             copy.get("compact.types.all", store=store), base=product_set.get_absolute_url()),
         "type_chosen": chosen,

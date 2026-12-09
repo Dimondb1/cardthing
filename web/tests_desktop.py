@@ -251,8 +251,11 @@ class RefinementTests(DesktopCase):
         self.assertIn('<span class="feed-game__label">More</span></summary></details>', bar)
         css = self.css()
         # The row holds All and the first DESK_BAR games; the fold shows the rest, and never hides the game in view.
-        self.assertIn(f'.compact-look .feed-games:has(.feed-games__more:not([open])) > a:nth-child(n + {feed.DESK_BAR + 2})'
+        self.assertIn('.compact-look .feed-games:has(.feed-games__more:not([open])) > a[data-later]'
                       ':not([aria-current="page"]) { display: none; }', css)
+        # The games after the first DESK_BAR are the ones marked to wait.
+        self.assertEqual(bar.count(" data-later>"), 1)
+        self.assertIn(f'<span class="feed-game__label">Game {feed.DESK_BAR - 1}</span></a>', bar)
         self.assertIn("@supports selector(:has(*)) {", css)
         hidden = css[css.index(".cx-step, .cx-setrow"):]
         self.assertIn(".feed-games__more { display: none; }", hidden[:hidden.index("\n")])    # a phone has no More

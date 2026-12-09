@@ -5549,8 +5549,13 @@ unchanged, pixel for pixel.
   from the registry (`compact.step.*`): 1. Choose a game (the dock's game bar
   as a row of bordered buttons the width of the page, each game's icon beside
   its name; the row shows All and the first five games, `feed.DESK_BAR`, and
-  the less popular ones open under More, a fold that needs no script; a phone's
-  bar scrolls through every game as before), 2. Pick a set or collection
+  the less popular ones (marked `data-later`) open under More, a fold that
+  needs no script. Where the row has room for more of them (a wide screen, or
+  Ask Rip folded away), `feed.js` measures each button's own width and brings
+  in as many as fit with every name whole, and drops More once none are left
+  (the owner, 9 Dec 2026: "if they can be shown they should be"); without
+  script the row is as before. A phone's bar scrolls through every game as
+  before), 2. Pick a set or collection
   (`compact_set_row.html`: All sets, then the game's newest 12 sets with their
   pictures, the one in view marked, each keeping the product type in view),
   3. Choose a product type (the type tiles; on a game's own page they link to
@@ -9052,6 +9057,29 @@ folder of files at its top level, as Caddy hands every address to Django,
 so the file is a fixed address in `web/urls.py`. The visitor check never
 stops it (`botcheck.OPEN_PATHS`), since Yandex reads it from abroad. The
 code is not a secret: anyone can read it at that address.
+
+**Set page banner, chase deck and fuller rows** (the owner, 9 Dec 2026, with
+four screenshots of the desktop site). A set's page opens with a banner
+(`compact/set.html`, `.cx-sethead`): the set's picture, name and figures on
+a band that stays near white under the words and warms to a soft orange at
+its end (`--set-banner-from`, `--set-banner-to`, `--set-banner-hold`; near
+black to brown in dark mode), so the green price and grey lines keep
+4.5:1. At its end is a picture chosen in Admin: **Games** and **Sets** each
+have a **Banner picture** (a PNG with a see-through background suits it,
+under 2 MB). A set shows its own picture, else its game's, else none
+(`ProductSet.banner`); saving either shows on the pages at once. Only use a
+picture you have the right to use: character art belongs to its publisher.
+From a tablet up the banner also holds the set's chase cards as the small
+deck from the product page, left of the picture; a phone keeps the list at
+the foot of the page, which the deck links to. The deck's script is its own
+file now (`js/chase.js`), loaded only on a page with a deck.
+Today's best deals on a desktop screen were every one of ten in as many
+columns as fit, so seven across left three on a second row ("missing deals
+for no reason leaving a gap"). The strip now carries up to 24 deals
+(`compact.STRIP_MOST`, the rail and its spares); without script the first
+ten show as before, and `feed.js` shows two full rows for the columns the
+width gives (fourteen at seven across), or one full row when there are not
+enough for two.
 
 **Listed on (directory badges).** Directories that list the site for free
 ask for a badge or a link back. They are one list, `LISTED_ON` in

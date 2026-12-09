@@ -1,0 +1,145 @@
+"""A set's page opens with its banner, and a desktop screen's lists use the room they have. The owner, 9 Dec 2026, with
+four screenshots: the home page's deals "missing deals for no reason leaving a gap"; the row of games, where "if they
+can be shown they should be"; the room beside a set's name, "Chase cards could go here"; and a banner, "Could we add a
+banner like this ... where the image can be customised in admin a png for instance". He chose two full rows of deals,
+the deck in the banner, and a picture for each game that a set can override."""
+
+import io
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.contrib.staticfiles import finders
+from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
+from django.urls import reverse
+
+from catalogue import models as catalogue_models
+from catalogue.models import Game, ProductSet
+from web import compact, feed
+
+from .tests_compact import CompactCase
+
+
+def png(name="picture.png", size=(40, 30)):
+    from PIL import Image
+
+    buffer = io.BytesIO()
+    Image.new("RGBA", size, (255, 200, 0, 0)).save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+
+def static_text(path):
+    return Path(finders.find(path)).read_text(encoding="utf-8")
+
+
+class BannerCase(CompactCase):
+    def setUp(self):
+        self.addCleanup(cache.clear)   # the compact switch is read from the cache: never left on for later tests
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        moved = override_settings(MEDIA_ROOT=folder.name)
+        moved.enable()
+        self.addCleanup(moved.disable)
+        super().setUp()
+
+    def head(self, product_set=None):
+        html = self.page((product_set or self.reign).get_absolute_url())
+        return html[html.index('<header class="cx-sethead">'):html.index("</header>", html.index('<header class="cx-sethead">'))]
+
+
+class BannerTests(BannerCase):
+    def test_a_sets_page_opens_with_its_banner_and_no_picture_until_one_is_chosen(self):
+        head = self.head()
+        self.assertIn('<h1 class="cx-sethead__title">Mega Evolution—Delta Reign</h1>', head)
+        self.assertNotIn("cx-sethead__art", head)
+        css, tokens = static_text("css/site.css"), static_text("css/tokens.css")
+        self.assertIn("background: linear-gradient(to right, var(--set-banner-from) var(--set-banner-hold), "
+                      "var(--set-banner-to)); }", css)
+        # Near white to the soft orange of the owner's picture; the dark page's shelf to its brown.
+        self.assertIn("--set-banner-from: light-dark(#fafafa, #1d2028);", tokens)
+        self.assertIn("--set-banner-to: light-dark(#fcc0a8, #6b3420);", tokens)
+
+    def test_the_games_picture_shows_on_each_of_its_sets_and_a_sets_own_wins(self):
+        self.pokemon.banner_picture = png("pikachu.png", (120, 90))
+        self.pokemon.save()
+        for product_set in (self.reign, self.older):
+            with self.subTest(set=product_set.name):
+                head = self.head(product_set)
+                self.assertRegex(head, r'<img class="cx-sethead__art" src="/media/banners/pikachu[^"]*\.png" alt="" '
+                                       r'width="120" height="90" decoding="async">')
+        self.older.banner_picture = png("sparks.png")
+        self.older.save()
+        self.assertRegex(self.head(self.older), r'src="/media/banners/sparks[^"]*\.png"')
+        self.assertRegex(self.head(self.reign), r'src="/media/banners/pikachu[^"]*\.png"')
+        # Taken away again, the set shows its game's.
+        self.older.banner_picture = ""
+        self.older.save()
+        self.assertRegex(self.head(self.older), r'src="/media/banners/pikachu[^"]*\.png"')
+
+    def test_a_picture_over_2_mb_is_refused(self):
+        big = SimpleUploadedFile("huge.png", b"0" * (catalogue_models.BANNER_PICTURE_MAX_BYTES + 1))
+        with self.assertRaisesMessage(ValidationError, "The picture is over 2 MB. Use a smaller file."):
+            catalogue_models.validate_banner_picture(big)
+        catalogue_models.validate_banner_picture(png())
+
+    def test_admin_takes_the_picture_on_a_game_and_on_a_set(self):
+        self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
+        with self.settings(RIPRAPTOR_TWO_STEP_REQUIRED=False):
+            for url in (reverse("admin:catalogue_game_change", args=[self.pokemon.pk]),
+                        reverse("admin:catalogue_productset_change", args=[self.reign.pk])):
+                html = self.client.get(url).content.decode()
+                with self.subTest(url=url):
+                    self.assertIn('enctype="multipart/form-data"', html)
+                    self.assertIn('name="banner_picture"', html)
+                    self.assertIn("Only use a picture you have the right to use.", html)
+
+    def test_a_changed_picture_shows_without_waiting(self):
+        self.head()
+        game = Game.objects.get(pk=self.pokemon.pk)
+        game.banner_picture = png("new.png")
+        game.save()
+        self.assertRegex(self.head(), r'src="/media/banners/new[^"]*\.png"')
+        product_set = ProductSet.objects.get(pk=self.reign.pk)
+        self.assertIn("banner_picture", ProductSet.PAGE_FIELDS)   # its page's date for the sitemap moves too
+        self.assertIsNotNone(product_set.updated_at)
+
+
+class GameRowTests(CompactCase):
+    def setUp(self):
+        self.addCleanup(cache.clear)
+        super().setUp()
+
+    def test_the_games_past_the_first_five_are_marked_to_wait_and_the_script_fits_more(self):
+        games = feed.games_bar([self.pokemon] * (feed.DESK_BAR + 2))
+        self.assertEqual([game["later"] for game in games], [False] * feed.DESK_BAR + [True, True])
+        script = static_text("js/feed.js")
+        fit = script[script.index("// A desktop screen's row of games (feed_dock.html)"):]
+        self.assertIn('if (style.display !== "grid" || more.open) return;', fit)
+        self.assertIn("if ((row.clientWidth - gap * (items.length - 1)) / items.length >= widest) break;", fit)
+        self.assertIn("more.hidden = take === waiting.length;", fit)
+        self.assertIn("new ResizeObserver(fit).observe(row);", fit)
+
+
+class DealsTests(CompactCase):
+    def setUp(self):
+        self.addCleanup(cache.clear)
+        super().setUp()
+
+    def test_the_strip_carries_more_deals_for_a_wide_screen_and_shows_ten_without_script(self):
+        cards = compact.strip()
+        self.assertTrue(cards)
+        with mock.patch.object(compact.feed, "rail", return_value=cards * 30):
+            html = self.page("/")
+        strip = html[html.index('<ul class="cx-strip__row">'):html.index("</ul>", html.index('<ul class="cx-strip__row">'))]
+        self.assertEqual(strip.count("<li"), compact.STRIP_MOST)
+        self.assertEqual(strip.count("<li data-extra hidden>"), compact.STRIP_MOST - compact.STRIP)
+        self.assertTrue(strip.startswith('<ul class="cx-strip__row">\n    <li><a class="cx-deal"'))
+        script = static_text("js/feed.js")
+        fill = script[script.index("// Today's best deals in a desktop grid (compact_strip.html)"):]
+        self.assertIn("var rows = Math.min(2, Math.floor(cards.length / columns));", fill)
+        self.assertIn("count = rows ? rows * columns : cards.length;", fill)
+        self.assertIn("new ResizeObserver(fill).observe(row);", fill)

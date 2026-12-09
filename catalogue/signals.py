@@ -82,6 +82,7 @@ def clear_list_caches_now(force=False, hard=False):
 @receiver([post_save, post_delete], sender=Product)
 @receiver([post_save, post_delete], sender=Listing)
 @receiver([post_save, post_delete], sender=ProductSet)
+@receiver([post_save, post_delete], sender=Game)   # a game's banner picture shows on its sets' pages at once
 def clear_home_lists(sender, **kwargs):
     clear_list_caches()
 

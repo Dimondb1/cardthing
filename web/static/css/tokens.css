@@ -489,6 +489,9 @@
   --cx-deal: 15rem;                /* a card in the deals strip */
   --cx-deal-pic: 3rem;             /* its picture */
   --botcheck-logo: 10rem;          /* the logo on the visitor check page */
+  --botcheck-screen: 100vh;        /* the visitor check's own part fills the first screen, so the directories' badges
+                                      sit below it: in the page for their checkers, out of a person's way (the owner,
+                                      9 Dec 2026) */
   --feed-spark: 1rem;              /* the fairy's spark on a lit pill or tile */
   --feed-tile-icon: 2.25rem;       /* 36px: the All types tile's icon in its well */
   --feed-tile-mini: 2.25rem;       /* 36px: the tile's picture once a type is chosen and the row is a line of pills */
@@ -520,6 +523,12 @@
   --pulse-dot: 0.3rem;
   --pulse-gap: 0.3rem;
   --pulse-note: 18rem;             /* the widest the tapped line grows */
+}
+
+/* The screen with the browser's bars showing, where the browser knows it: the badges start just under what a phone
+   shows first. */
+@supports (height: 100svh) {
+  :root { --botcheck-screen: 100svh; }
 }
 
 /* The desktop layout, from 64rem (the owner, 9 Nov 2026: the desktop site "looks like a mobile interface stretched across

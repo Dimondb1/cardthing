@@ -9053,7 +9053,11 @@ picture. Two things are added: the picture loads only as the footer nears
 the screen, and a screen reader hears that the link opens a new tab. The
 visitor check shows a first visit from abroad its own page instead of the one
 asked for, and a directory's checker is such a visit, so the check page
-carries the same row and its robots line is `noindex` without `nofollow`.
+carries the same row and its robots line is `noindex` without `nofollow`. There the
+check's own part fills the first screen (`--botcheck-screen`, the screen
+with the browser's bars showing), so the row sits just below it: in the
+page for the checkers, out of a person's way (the owner, 9 Dec 2026:
+"Showing badges is not right at this page").
 Twelve Tools, Startup Fame, Neeed, Aura++, builtbyindies, EasyLaunch,
 DeepLaunch and Show My Sites are in (5 and 6 Dec 2026), none of them
 nofollow; builtbyindies' picture is the one its own Copy

@@ -3728,9 +3728,10 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
 }
 
 /* The visitor check (web/botcheck.py, botcheck.html): a quiet page in the middle of the screen while the browser works
-   for a second, then the page asked for. The line under it breathes while it works. */
+   for a second, then the page asked for. The line under it breathes while it works. Its own part fills the first
+   screen, so the directories' badges under it are there for their checkers but out of a person's way. */
 .botcheck-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; background: var(--color-paper); }
-.botcheck { display: grid; justify-items: center; gap: var(--space-3); max-width: var(--measure); padding: var(--space-6) var(--gutter); text-align: center; }
+.botcheck { display: grid; justify-items: center; align-content: center; gap: var(--space-3); min-height: var(--botcheck-screen); max-width: var(--measure); padding: var(--space-6) var(--gutter); text-align: center; }
 .botcheck__logo { width: var(--botcheck-logo); height: auto; margin-bottom: var(--space-2); }
 .botcheck__title { margin: 0; font-size: var(--text-xl); }
 .botcheck__body { margin: 0; color: var(--color-ink-muted); }

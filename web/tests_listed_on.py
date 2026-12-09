@@ -3,9 +3,12 @@ visitor check page (web/listed_on.py). The owner, 5 Dec 2026: "Build it as one c
 directory, so a redesign carries it over in one place", and "Every badge and link must stay live, because listings
 are checked and can be pulled if a badge goes down"."""
 
+import re
+from pathlib import Path
 from unittest import mock
 from urllib.parse import urlsplit
 
+from django.conf import settings
 from django.core.cache import cache
 from django.urls import reverse
 
@@ -74,6 +77,22 @@ class ListedOnTests(PageTestCase):
         self.assertEqual(response["X-Robots-Tag"], "noindex")
         self.assertIn('<meta name="robots" content="noindex">', html)
         self.assertNotIn("nofollow", html)
+
+    def test_on_the_visitor_check_they_sit_below_the_first_screen(self):
+        """The owner, 9 Dec 2026: "Showing badges is not right at this page". They stay in it, visible, for the
+        checkers; the check's own part fills the first screen, so a person sees only the logo, the line and the
+        button."""
+        with mock.patch("catalogue.geo.country_of", return_value="US"):
+            html = self.client.get("/", REMOTE_ADDR=ABROAD, HTTP_USER_AGENT=CHECKER).content.decode()
+        self.assertLess(html.index("</main>"), html.index('class="botcheck__foot"'))
+        css = (Path(settings.BASE_DIR) / "web/static/css/site.css").read_text()
+        rule = re.search(r"^\.botcheck \{([^}]*)\}", css, re.M).group(1)
+        self.assertIn("min-height: var(--botcheck-screen)", rule)
+        self.assertIn("align-content: center", rule)
+        tokens = (Path(settings.BASE_DIR) / "web/static/css/tokens.css").read_text()
+        self.assertIn("--botcheck-screen: 100vh;", tokens)
+        # The screen with the browser's bars showing, set after the fallback so it wins where it is known.
+        self.assertLess(tokens.index("--botcheck-screen: 100vh;"), tokens.index("--botcheck-screen: 100svh;"))
 
     def test_every_link_is_one_the_directories_count(self):
         for site in listed_on.LISTED_ON:

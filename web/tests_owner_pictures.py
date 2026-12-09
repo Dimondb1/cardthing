@@ -137,8 +137,12 @@ class SetPictureTests(BannerCase):
 class BannerFitsAPhoneTests(BannerCase):
     def test_the_picture_gives_way_to_the_name(self):
         sheet = css()
+        # The picture's column is only as wide as the picture shows, never its full natural width: a wide logo's
+        # column took the room and broke "Yu-Gi-Oh!" into three lines (the owner, 9 Dec 2026: "That looks awful").
         self.assertIn(".cx-sethead { display: grid; grid-template-columns: var(--cx-sethead-pic) minmax(min-content, "
-                      "1fr); grid-auto-flow: column; grid-auto-columns: minmax(0, auto);", sheet)
+                      "1fr); grid-auto-flow: column; grid-auto-columns: fit-content(var(--set-banner-art-phone-most));",
+                      sheet)
+        self.assertIn("  .cx-sethead { grid-auto-columns: fit-content(var(--set-banner-art-most)); ", sheet)
         self.assertIn(".cx-sethead__art { display: block; width: auto; height: var(--set-banner-art); "
                       "max-width: min(100%, var(--set-banner-art-phone-most)); object-fit: contain; }", sheet)
         tokens = Path(finders.find("css/tokens.css")).read_text(encoding="utf-8")

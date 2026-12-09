@@ -3682,7 +3682,7 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
    chase cards as a small deck from a tablet up (chase_deck.html; "Chase cards could go here"), and at its end the
    picture chosen in Admin for the set or its game (ProductSet.banner). Each part takes the next column. The band stays
    pale under the words (--set-banner-hold), so the green price and the grey lines keep 4.5:1, and warms past them. */
-.cx-sethead { display: grid; grid-template-columns: var(--cx-sethead-pic) minmax(min-content, 1fr); grid-auto-flow: column; grid-auto-columns: minmax(0, auto); align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border-radius: var(--radius-card); background: linear-gradient(to right, var(--set-banner-from) var(--set-banner-hold), var(--set-banner-to)); }
+.cx-sethead { display: grid; grid-template-columns: var(--cx-sethead-pic) minmax(min-content, 1fr); grid-auto-flow: column; grid-auto-columns: fit-content(var(--set-banner-art-phone-most)); align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border-radius: var(--radius-card); background: linear-gradient(to right, var(--set-banner-from) var(--set-banner-hold), var(--set-banner-to)); }
 /* The name is never narrower than its longest word, and the picture gives way first (its column can shrink to
    nothing), so the picture never lies over the name. */
 .cx-sethead__art { display: block; width: auto; height: var(--set-banner-art); max-width: min(100%, var(--set-banner-art-phone-most)); object-fit: contain; }
@@ -3774,7 +3774,7 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
   /* The banner's deck, in its own column: none of the product page's placing. */
   .cx-sethead .chase-deck { display: grid; grid-column: auto; grid-row: auto; position: static; gap: var(--space-3); padding: var(--chase-shift) calc(2 * var(--chase-shift)) 0 0; transform: none; }
   .cx-sethead .chase-deck__stack { width: var(--chase-card); }
-  .cx-sethead { --set-banner-hold: var(--set-banner-hold-wide); }
+  .cx-sethead { grid-auto-columns: fit-content(var(--set-banner-art-most)); --set-banner-hold: var(--set-banner-hold-wide); }
   .cx-sethead__art { height: var(--set-banner-art-wide); max-width: min(100%, var(--set-banner-art-most)); }
   .page--compact { padding-top: var(--space-4); }
   .page--compact .cx-status { margin-top: var(--space-4); }

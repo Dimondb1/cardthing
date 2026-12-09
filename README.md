@@ -9167,7 +9167,10 @@ at the top).
 On a phone the picture is at most 3rem tall and 5rem wide, and its column
 gives way first: the name is never narrower than its longest word, so the
 picture can never lie over it (the owner, of a game's logo on his phone:
-"Logo still in front and massive").
+"Logo still in front and massive"). Its column is only as wide as the
+picture shows (5rem at most on a phone, 10rem from a tablet), never the
+picture's full natural width, which left a wide logo's column half empty
+and broke "Yu-Gi-Oh!" into three lines ("That looks awful").
 
 **The owner's own pictures** (`catalogue/uploads.py`; the owner, 9 Dec 2026:
 "Could the game icons be replaced with the png upload, if we tick a box ...

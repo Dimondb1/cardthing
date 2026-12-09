@@ -48,7 +48,8 @@ class BannerCase(CompactCase):
 
     def head(self, product_set=None):
         html = self.page((product_set or self.reign).get_absolute_url())
-        return html[html.index('<header class="cx-sethead">'):html.index("</header>", html.index('<header class="cx-sethead">'))]
+        start = html.index('<header class="cx-sethead')   # a set in colours of its own has more classes
+        return html[start:html.index("</header>", start)]
 
 
 class BannerTests(BannerCase):
@@ -58,7 +59,9 @@ class BannerTests(BannerCase):
         self.assertNotIn("cx-sethead__art", head)
         css, tokens = static_text("css/site.css"), static_text("css/tokens.css")
         self.assertIn("background: linear-gradient(to right, var(--set-banner-from) var(--set-banner-hold), "
-                      "var(--set-banner-to)); }", css)
+                      "var(--set-banner-mid, var(--set-banner-to)) var(--set-banner-mid-at), var(--set-banner-to)); }",
+                      css)
+        self.assertIn("--set-banner-mid-at: 100%;", tokens)   # a set without colours of its own: as it was
         # Near white to the soft orange of the owner's picture; the dark page's shelf to its brown.
         self.assertIn("--set-banner-from: light-dark(#fafafa, #1d2028);", tokens)
         self.assertIn("--set-banner-to: light-dark(#fcc0a8, #6b3420);", tokens)

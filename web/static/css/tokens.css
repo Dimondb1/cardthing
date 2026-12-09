@@ -485,6 +485,21 @@
   --set-banner-hold: 60%;          /* how far along the banner stays pale, so its words are read on near white: a
                                        phone's words run further across */
   --set-banner-hold-wide: 45%;     /* from a tablet, where the deck and the picture take the warm end */
+  /* A set whose picture has colours of its own runs to them instead (catalogue/set_colours.py; the owner, 9 Dec 2026,
+     of White Flare: "take colour accents from the design of the collection in this case black and pink"): its main
+     colour at the end, a second one at --set-banner-turn. Each keeps the banner's grey words at 4.6:1 or more. */
+  --set-banner-red: #fbd0d0;
+  --set-banner-orange: #fdccb8;      /* a shade paler than the default end, for the grey words */
+  --set-banner-gold: #f5d784;
+  --set-banner-green: #ace7bb;
+  --set-banner-teal: #a4e5e2;
+  --set-banner-blue: #c6ddfa;
+  --set-banner-purple: #e7d5fc;
+  --set-banner-pink: #fbcbe5;
+  --set-banner-black: #d2d4da;
+  --set-banner-mid-at: 100%;        /* one colour: no second stop before the end */
+  --set-banner-turn: 80%;           /* two colours: where the second is at its fullest, on a phone */
+  --set-banner-turn-wide: 72%;      /* from a tablet */
   --set-banner-art: 3rem;           /* the picture chosen in Admin at the banner's end: its height on a phone */
   --set-banner-art-phone-most: 5rem; /* and the widest it may be there, so the name keeps the row (the owner, 9 Dec
                                        2026, of a game's logo over its name on a phone: "in front and massive") */
@@ -654,6 +669,15 @@
     --color-rip-warm: light-dark(#fff1ea, #2b211d);      /* warm charcoal */
     --set-banner-from: light-dark(#fafafa, #1d2028);     /* a set's banner: the dark page's shelf ... */
     --set-banner-to: light-dark(#fcc0a8, #6b3420);       /* ... to the brown of the owner's dark picture, 9 Dec 2026 */
+    --set-banner-red: light-dark(#fbd0d0, #7e2525);      /* a set's own colours: deep shades on the dark page */
+    --set-banner-orange: light-dark(#fdccb8, #6b3420);
+    --set-banner-gold: light-dark(#f5d784, #534318);
+    --set-banner-green: light-dark(#ace7bb, #174f25);
+    --set-banner-teal: light-dark(#a4e5e2, #164b49);
+    --set-banner-blue: light-dark(#c6ddfa, #224777);
+    --set-banner-purple: light-dark(#e7d5fc, #5b2a92);
+    --set-banner-pink: light-dark(#fbcbe5, #7b2452);
+    --set-banner-black: light-dark(#d2d4da, #08090c);
 
     --color-price: light-dark(#107a32, #3fd07a);         /* 8.8:1 on the dark page */
     --color-price-soft: light-dark(#e7f7ec, #12311f);

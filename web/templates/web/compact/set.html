@@ -5,12 +5,12 @@
 {% block page_class %}page--feed page--compact{% endblock %}
 
 {% block content %}
-{# A set's page in the compact layout (web/compact.py): the numbers, back to the game's sets, the set's banner (its picture and figures, its chase cards as a small deck from a tablet up, and the picture chosen in Admin for the set or its game: ProductSet.banner), a sentence or two on what it holds (the whole set only), its types as small tiles, the In stock switch, then each product as a row, in stock first. The owner, 9 Dec 2026: "Could we add a banner like this ... where the image can be customised in admin", and of the room beside the set's name, "Chase cards could go here". #}
+{# A set's page in the compact layout (web/compact.py): the numbers, back to the game's sets, the set's banner (its picture and figures, its chase cards as a small deck from a tablet up, and the picture chosen in Admin for the set or its game: ProductSet.banner; in the set's own colours where its picture has them, ProductSet.colours), a sentence or two on what it holds (the whole set only), its types as small tiles, the In stock switch, then each product as a row, in stock first. The owner, 9 Dec 2026: "Could we add a banner like this ... where the image can be customised in admin", and of the room beside the set's name, "Chase cards could go here". #}
 {% include "web/includes/feed_sprite.svg" %}
 {% include "web/includes/feed_dock.html" with feed=dock %}
 {% include "web/includes/compact_status.html" %}
 <p class="cx-back"><a href="{{ game.get_absolute_url }}"><span aria-hidden="true">← </span>{% copy "compact.set.back" game=game.display_short %}</a></p>
-<header class="cx-sethead">
+{% with colours=product_set.colours %}<header class="cx-sethead{% if colours %} cx-sethead--{{ colours.0 }}{% if colours.1 %} cx-sethead--two cx-sethead--mid-{{ colours.1 }}{% endif %}{% endif %}">{% endwith %}
   <span class="cx-sethead__pic">{% set_picture product_set cover "tile" %}</span>
   <div class="cx-sethead__text">
     <h1 class="cx-sethead__title">{{ product_set.name }}</h1>

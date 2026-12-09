@@ -52,7 +52,7 @@ class ProductSetAdmin(admin.ModelAdmin):
     search_fields = ("name", "code")
     prepopulated_fields = {"slug": ("name",)}
     date_hierarchy = "release_date"
-    readonly_fields = ("release_date_source",)
+    readonly_fields = ("release_date_source", "colours_found")
 
     def save_model(self, request, obj, form, change):
         if "release_date" in form.changed_data:

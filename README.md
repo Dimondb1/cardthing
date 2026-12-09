@@ -9197,6 +9197,29 @@ From a tablet up the banner also holds the set's chase cards as the small
 deck from the product page, left of the picture; a phone keeps the list at
 the foot of the page, which the deck links to. The deck's script is its own
 file now (`js/chase.js`), loaded only on a page with a deck.
+
+**A set's banner in its own colours** (`catalogue/set_colours.py`; the owner,
+9 Dec 2026, of White Flare: "could the gradient bar take colour accents from
+the design of the collection in this case black and pink"). The banner runs
+from near the page's white to one or two of nine colours (red, orange, gold,
+green, teal, blue, purple, pink, black) read from the picture the set's page
+shows: its own picture from Admin, else its cover product's photo. The white
+a shop's photo stands on and see-through edges are left out; a colour counts
+when a tenth of the rest is it, black when a fifth is, and black always comes
+second to a colour. The main colour sits at the end, the second before it.
+Each colour is a pair of tokens (`--set-banner-<colour>` in `tokens.css`): a
+pale tint on the light page and a deep shade on the dark one, each keeping
+the banner's grey words at 4.5:1 or more (the tests check). A set with no
+colour of its own, and every game's page, keeps the orange.
+The hourly tidy (`tidy_all`, "set colours") reads a set's picture only when
+it has changed since it was last read (`ProductSet.colours_from`), at most
+150 a run in a minute, a shop's photo at 200 pixels wide where its host can
+send one that small. A shop that does not answer is asked again the next
+hour. Uploading a set's own picture reads its colours at once. In Admin,
+**Banner colours** on a set overrides them: one or two colour names, the
+main one first ("pink black"), or "orange" for the site's own; empty takes
+them from the picture again. **Colours from its picture** shows what was
+found.
 Today's best deals on a desktop screen were every one of ten in as many
 columns as fit, so seven across left three on a second row ("missing deals
 for no reason leaving a gap"). The strip now carries up to 24 deals

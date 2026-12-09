@@ -12,6 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.text import slugify
 
+from . import set_colours
 from .languages import product_language
 from .search import build_search_text
 from .sports import GAME as SPORTS_GAME, described
@@ -98,6 +99,10 @@ ICON_PICTURE_HELP = ("A picture for this game's button in the row of games, in p
                      "right to use.")
 ICON_FROM_BANNER_HELP = ("With no icon uploaded above, use the banner picture, made small and square the same way, as "
                          "this game's icon.")
+BANNER_COLOURS_HELP = ("The colours the banner at the top of its page runs to. Leave empty to take them from its picture "
+                       "(found within the hour). Or type one or two of red, orange, gold, green, teal, blue, purple, "
+                       "pink and black, the main one first: \"pink black\". \"orange\" keeps the site's own.")
+
 SET_PICTURE_HELP = ("Your own picture for this set, shown in place of a shop's product photo wherever the set is shown: "
                     "its tile in the game's sets, the row of sets, and the top of its page and its game's page. Made "
                     "smaller when saved. Under 2 MB. Only use a picture you have the right to use.")
@@ -240,6 +245,13 @@ class ProductSet(models.Model):
                                 help_text=SET_PICTURE_HELP)
     picture_width = models.PositiveIntegerField(null=True, blank=True, editable=False)
     picture_height = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    banner_colours = models.CharField(
+        "banner colours", max_length=30, blank=True, validators=[set_colours.validate_banner_colours],
+        help_text=BANNER_COLOURS_HELP)
+    # The colours read from the picture its page shows (catalogue/set_colours.py), and that picture's name or address,
+    # so it is read again only when it changes. Hourly, never typed.
+    colours_found = models.CharField("colours from its picture", max_length=30, blank=True, editable=False)
+    colours_from = models.CharField(max_length=1000, blank=True, editable=False)
 
     class Meta:
         ordering = ["game", F("release_date").desc(nulls_last=True), "name"]
@@ -258,17 +270,30 @@ class ProductSet(models.Model):
 
         from . import uploads
 
-        if self.picture and not getattr(self.picture, "_committed", True):
-            self.picture = ContentFile(uploads.smaller(uploads.read(self.picture)), name=f"{self.slug}.webp")
+        fresh_picture = bool(self.picture) and not getattr(self.picture, "_committed", True)
+        if fresh_picture:
+            data = uploads.smaller(uploads.read(self.picture))
+            self.picture = ContentFile(data, name=f"{self.slug}.webp")
+            # Its banner takes the new picture's colours now, not in the next hour.
+            self.colours_found = " ".join(set_colours.colours_of(data))
         update_fields = kwargs.get("update_fields")
         if update_fields is None or set(update_fields) & self.PAGE_FIELDS:
             self.updated_at = timezone.now()
             if update_fields is not None:
                 kwargs["update_fields"] = [*update_fields, "updated_at"]
         super().save(*args, **kwargs)
+        if fresh_picture:
+            self.colours_from = self.picture.name[:1000]
+            ProductSet.objects.filter(pk=self.pk).update(colours_found=self.colours_found,
+                                                         colours_from=self.colours_from)
 
     def get_absolute_url(self):
         return reverse("web:set", args=[self.game.slug, self.slug])
+
+    def colours(self):
+        """Its banner's colours (set_colours.PALETTE), the main one first, at most two: the owner's, else those read
+        from its picture, else [] (the site's orange)."""
+        return set_colours.parse(self.banner_colours) or set_colours.parse(self.colours_found)
 
     def banner(self):
         """The picture at the end of its page's banner: {"url", "width", "height"} from its own picture, else its

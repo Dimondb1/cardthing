@@ -3682,7 +3682,27 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
    chase cards as a small deck from a tablet up (chase_deck.html; "Chase cards could go here"), and at its end the
    picture chosen in Admin for the set or its game (ProductSet.banner). Each part takes the next column. The band stays
    pale under the words (--set-banner-hold), so the green price and the grey lines keep 4.5:1, and warms past them. */
-.cx-sethead { display: grid; grid-template-columns: var(--cx-sethead-pic) minmax(min-content, 1fr); grid-auto-flow: column; grid-auto-columns: fit-content(var(--set-banner-art-phone-most)); align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border-radius: var(--radius-card); background: linear-gradient(to right, var(--set-banner-from) var(--set-banner-hold), var(--set-banner-to)); }
+.cx-sethead { display: grid; grid-template-columns: var(--cx-sethead-pic) minmax(min-content, 1fr); grid-auto-flow: column; grid-auto-columns: fit-content(var(--set-banner-art-phone-most)); align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3); border-radius: var(--radius-card); background: linear-gradient(to right, var(--set-banner-from) var(--set-banner-hold), var(--set-banner-mid, var(--set-banner-to)) var(--set-banner-mid-at), var(--set-banner-to)); }
+/* A set's own colours (catalogue/set_colours.py, ProductSet.colours): the main one at the end, a second before it. */
+.cx-sethead--red { --set-banner-to: var(--set-banner-red); }
+.cx-sethead--orange { --set-banner-to: var(--set-banner-orange); }
+.cx-sethead--gold { --set-banner-to: var(--set-banner-gold); }
+.cx-sethead--green { --set-banner-to: var(--set-banner-green); }
+.cx-sethead--teal { --set-banner-to: var(--set-banner-teal); }
+.cx-sethead--blue { --set-banner-to: var(--set-banner-blue); }
+.cx-sethead--purple { --set-banner-to: var(--set-banner-purple); }
+.cx-sethead--pink { --set-banner-to: var(--set-banner-pink); }
+.cx-sethead--black { --set-banner-to: var(--set-banner-black); }
+.cx-sethead--two { --set-banner-mid-at: var(--set-banner-turn); }
+.cx-sethead--mid-red { --set-banner-mid: var(--set-banner-red); }
+.cx-sethead--mid-orange { --set-banner-mid: var(--set-banner-orange); }
+.cx-sethead--mid-gold { --set-banner-mid: var(--set-banner-gold); }
+.cx-sethead--mid-green { --set-banner-mid: var(--set-banner-green); }
+.cx-sethead--mid-teal { --set-banner-mid: var(--set-banner-teal); }
+.cx-sethead--mid-blue { --set-banner-mid: var(--set-banner-blue); }
+.cx-sethead--mid-purple { --set-banner-mid: var(--set-banner-purple); }
+.cx-sethead--mid-pink { --set-banner-mid: var(--set-banner-pink); }
+.cx-sethead--mid-black { --set-banner-mid: var(--set-banner-black); }
 /* The name is never narrower than its longest word, and the picture gives way first (its column can shrink to
    nothing), so the picture never lies over the name. */
 .cx-sethead__art { display: block; width: auto; height: var(--set-banner-art); max-width: min(100%, var(--set-banner-art-phone-most)); object-fit: contain; }
@@ -3775,6 +3795,7 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
   .cx-sethead .chase-deck { display: grid; grid-column: auto; grid-row: auto; position: static; gap: var(--space-3); padding: var(--chase-shift) calc(2 * var(--chase-shift)) 0 0; transform: none; }
   .cx-sethead .chase-deck__stack { width: var(--chase-card); }
   .cx-sethead { grid-auto-columns: fit-content(var(--set-banner-art-most)); --set-banner-hold: var(--set-banner-hold-wide); }
+  .cx-sethead--two { --set-banner-mid-at: var(--set-banner-turn-wide); }
   .cx-sethead__art { height: var(--set-banner-art-wide); max-width: min(100%, var(--set-banner-art-most)); }
   .page--compact { padding-top: var(--space-4); }
   .page--compact .cx-status { margin-top: var(--space-4); }

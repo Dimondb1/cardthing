@@ -177,6 +177,22 @@ class Command(BaseCommand):
                               f"{'would be ' if dry_run else ''}taken off ({done['replaced']} given another shop's "
                               "picture).")
 
+        # Each set's banner colours from its picture (catalogue/set_colours.py), read only when the picture changes. The
+        # sets and their cover products come from the game pages' kept lists, so this costs a query or two an hour; a
+        # shop's picture is asked for only where pictures are checked (never in the tests).
+        from catalogue import set_colours
+        from catalogue.models import Game, ProductSet
+        from web import compact
+
+        self.section("set colours")
+        groups = compact.with_covers_all([compact.game_sets(game) for game in Game.objects.filter(is_active=True)])
+        sets = ProductSet.objects.in_bulk([row["set"].pk for rows in groups for row in rows])
+        rows = [(sets[row["set"].pk], row["cover"]) for rows in groups for row in rows if row["set"].pk in sets]
+        done = set_colours.refresh(rows, fetch=set_colours.fetch if settings.RIPRAPTOR_CHECK_PICTURES else None,
+                                   dry_run=dry_run)
+        self.stdout.write(f"{done['read']} sets' pictures read for their banner colours, {done['coloured']} with "
+                          f"colours of their own, {done['failed']} not answered, {done['cleared']} cleared.")
+
         # Counted here, never while the Insights page waits: a big shop's list runs to thousands of lines.
         from catalogue.insights import count_left_out
 

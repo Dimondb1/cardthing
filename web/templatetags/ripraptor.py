@@ -349,6 +349,15 @@ def product_image(product, size="thumb"):
 
 
 @register.simple_tag
+def set_picture(product_set, cover, size="tile"):
+    """A set's picture for the slot ``size``: the owner's own upload for it (ProductSet.picture) when there is one,
+    else its cover product's (product_image), else nothing."""
+    if product_set is not None and getattr(product_set, "picture", None):
+        return render_to_string("web/includes/set_picture.html", {"product_set": product_set, "size": size})
+    return product_image(cover, size) if cover is not None else ""
+
+
+@register.simple_tag
 def picture_outlines():
     """Every product type's outline, once a page, in a template for site.js (picture_outlines.html). The same on every
     page, so it is drawn once a process."""

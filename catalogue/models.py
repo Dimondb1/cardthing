@@ -89,6 +89,19 @@ def validate_banner_picture(file):
 BANNER_PICTURE_HELP = ("Shown at the right-hand end of the banner at the top of {whose} page. A PNG with a see-through "
                        "background suits it best. Under 2 MB. Only use a picture you have the right to use.")
 
+# The owner's own pictures for a game's icon and a set (catalogue/uploads.py; the owner, 9 Dec 2026: "Could the game
+# icons be replaced with the png upload, if we tick a box ... or keep the option to upload an icon file also can we
+# override set or collection images with our own uploads too?"). Made the size they are shown when saved.
+ICON_PICTURE_HELP = ("A picture for this game's button in the row of games, in place of its line icon. When saved its "
+                     "empty edges are trimmed and it is made a small square, the same size as every other game's. A "
+                     "PNG with a see-through background suits it best. Under 2 MB. Only use a picture you have the "
+                     "right to use.")
+ICON_FROM_BANNER_HELP = ("With no icon uploaded above, use the banner picture, made small and square the same way, as "
+                         "this game's icon.")
+SET_PICTURE_HELP = ("Your own picture for this set, shown in place of a shop's product photo wherever the set is shown: "
+                    "its tile in the game's sets, the row of sets, and the top of its page and its game's page. Made "
+                    "smaller when saved. Under 2 MB. Only use a picture you have the right to use.")
+
 
 class Game(models.Model):
     name = models.CharField(max_length=80, unique=True)
@@ -114,12 +127,42 @@ class Game(models.Model):
         "picture shows that instead.")
     banner_width = models.PositiveIntegerField(null=True, blank=True, editable=False)
     banner_height = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    icon_picture = models.ImageField("icon", upload_to="icons/", blank=True, validators=[validate_banner_picture],
+                                     help_text=ICON_PICTURE_HELP)
+    icon_from_banner = models.BooleanField("use the banner picture as its icon", default=False,
+                                           help_text=ICON_FROM_BANNER_HELP)
+    # The banner picture made into an icon (catalogue/uploads.py icon), kept for when icon_from_banner is ticked.
+    banner_icon = models.ImageField(upload_to="icons/", blank=True, editable=False)
 
     class Meta:
         ordering = ["sort_order", "name"]
 
     def __str__(self):
         return self.name
+
+    def save(self, *args, **kwargs):
+        """An icon uploaded is made the small square every icon is; the banner picture is made one too, for the tick
+        box, when it is uploaded or the box is ticked before it has one."""
+        from django.core.files.base import ContentFile
+
+        from . import uploads
+
+        if self.icon_picture and not getattr(self.icon_picture, "_committed", True):
+            self.icon_picture = ContentFile(uploads.icon(uploads.read(self.icon_picture)), name=f"{self.slug}.png")
+        if not self.banner_picture:
+            self.banner_icon = ""
+        elif not getattr(self.banner_picture, "_committed", True) or (self.icon_from_banner and not self.banner_icon):
+            self.banner_icon = ContentFile(uploads.icon(uploads.read(self.banner_picture)), name=f"{self.slug}-banner.png")
+        super().save(*args, **kwargs)
+
+    def icon_url(self):
+        """The address of the game's own icon picture: its upload, else its banner's with the box ticked, else ""
+        (the line icon)."""
+        if self.icon_picture:
+            return self.icon_picture.url
+        if self.icon_from_banner and self.banner_icon:
+            return self.banner_icon.url
+        return ""
 
     @property
     def display_short(self):
@@ -174,6 +217,11 @@ class ProductSet(models.Model):
         help_text=BANNER_PICTURE_HELP.format(whose="this set's") + " Leave empty to show its game's picture.")
     banner_width = models.PositiveIntegerField(null=True, blank=True, editable=False)
     banner_height = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    picture = models.ImageField("own picture", upload_to="sets/", blank=True, width_field="picture_width",
+                                height_field="picture_height", validators=[validate_banner_picture],
+                                help_text=SET_PICTURE_HELP)
+    picture_width = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    picture_height = models.PositiveIntegerField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["game", F("release_date").desc(nulls_last=True), "name"]
@@ -185,9 +233,15 @@ class ProductSet(models.Model):
 
     # Fields the set's page and its products' pages show. Saving one with update_fields moves updated_at;
     # saving only where a date came from does not.
-    PAGE_FIELDS = {"game", "name", "slug", "code", "release_date", "not_in_shops", "banner_picture"}
+    PAGE_FIELDS = {"game", "name", "slug", "code", "release_date", "not_in_shops", "banner_picture", "picture"}
 
     def save(self, *args, **kwargs):
+        from django.core.files.base import ContentFile
+
+        from . import uploads
+
+        if self.picture and not getattr(self.picture, "_committed", True):
+            self.picture = ContentFile(uploads.smaller(uploads.read(self.picture)), name=f"{self.slug}.webp")
         update_fields = kwargs.get("update_fields")
         if update_fields is None or set(update_fields) & self.PAGE_FIELDS:
             self.updated_at = timezone.now()

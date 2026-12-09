@@ -485,7 +485,9 @@
   --set-banner-hold: 60%;          /* how far along the banner stays pale, so its words are read on near white: a
                                        phone's words run further across */
   --set-banner-hold-wide: 45%;     /* from a tablet, where the deck and the picture take the warm end */
-  --set-banner-art: 4.5rem;         /* the picture chosen in Admin at the banner's end: its height on a phone */
+  --set-banner-art: 3rem;           /* the picture chosen in Admin at the banner's end: its height on a phone */
+  --set-banner-art-phone-most: 5rem; /* and the widest it may be there, so the name keeps the row (the owner, 9 Dec
+                                       2026, of a game's logo over its name on a phone: "in front and massive") */
   --set-banner-art-wide: 6.5rem;    /* from a tablet */
   --set-banner-art-most: 10rem;     /* the widest it may be, so a wide picture leaves the name its room */
   --cx-deal: 15rem;                /* a card in the deals strip */

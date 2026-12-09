@@ -9129,7 +9129,32 @@ under 2 MB). A set shows its own picture, else its game's, else none
 name and its counts (products, in stock), and the game's picture at its end.
 The name there is not the page's heading, which stays the one for search
 engines and screen readers (the owner asked on 15 Nov for no visible waffle
-at the top). Only use a
+at the top).
+On a phone the picture is at most 3rem tall and 5rem wide, and its column
+gives way first: the name is never narrower than its longest word, so the
+picture can never lie over it (the owner, of a game's logo on his phone:
+"Logo still in front and massive").
+
+**The owner's own pictures** (`catalogue/uploads.py`; the owner, 9 Dec 2026:
+"Could the game icons be replaced with the png upload, if we tick a box ...
+or keep the option to upload an icon file also can we override set or
+collection images with our own uploads too?"):
+
+- A game's **Icon** (Admin, Games) takes the place of its line icon in the
+  row of games and the bar at the foot of a phone. Its empty edges are
+  trimmed (see-through ones, or a plain background the colour of its corner)
+  and it is centred in a see-through square 96 pixels across, so every icon
+  is the same size whatever was uploaded. Without one, **Use the banner
+  picture as its icon** makes the banner picture into the icon the same way
+  (`Game.banner_icon`, made when the banner is uploaded or the box ticked).
+- A set's **Own picture** (Admin, Sets) takes the place of the shop's
+  product photo that stands for the set: its tile in the game's sets, the
+  row of sets on a desktop screen, the top of its page, and the game's
+  banner when it is the newest set with a picture. It is made no larger
+  than 640 pixels on its longest side, as WebP, when saved
+  (`set_picture` tag, `includes/set_picture.html`).
+- Both take a picture under 2 MB. Only use a picture you have the right to
+  use. Only use a
 picture you have the right to use: character art belongs to its publisher.
 From a tablet up the banner also holds the set's chase cards as the small
 deck from the product page, left of the picture; a phone keeps the list at

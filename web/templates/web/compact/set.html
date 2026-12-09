@@ -11,7 +11,7 @@
 {% include "web/includes/compact_status.html" %}
 <p class="cx-back"><a href="{{ game.get_absolute_url }}"><span aria-hidden="true">← </span>{% copy "compact.set.back" game=game.display_short %}</a></p>
 <header class="cx-sethead">
-  <span class="cx-sethead__pic">{% if cover %}{% product_image cover "tile" %}{% endif %}</span>
+  <span class="cx-sethead__pic">{% set_picture product_set cover "tile" %}</span>
   <div class="cx-sethead__text">
     <h1 class="cx-sethead__title">{{ product_set.name }}</h1>
     {% if set_intro %}{# The whole set: the intro under the header counts its products and stock, so this line gives the price a pack alone. #}{% if totals.pack %}<p class="cx-sethead__meta"><span class="cx-sethead__pack">{% copy "compact.set.from_pack" each=totals.pack|gbp %}</span></p>{% endif %}{% else %}<p class="cx-sethead__meta">{% copy_count "browse.count" totals.products %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% copy_count "browse.game.set_stock" totals.in_stock %}{% if totals.pack %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span><span class="cx-sethead__pack">{% copy "compact.set.from_pack" each=totals.pack|gbp %}</span>{% endif %}</p>{% endif %}

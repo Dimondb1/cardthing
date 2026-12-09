@@ -327,7 +327,7 @@ def games_bar(games=None):
     """The bar's items for ``games`` (games_with_products): All is the template's."""
     if games is None:
         games = games_with_products()
-    return [{"slug": game.slug, "label": game.display_short, "icon": icon_for(game.slug),
+    return [{"slug": game.slug, "label": game.display_short, "icon": icon_for(game.slug), "picture": game.icon_url(),
              "url": game.get_absolute_url(), "later": index >= DESK_BAR} for index, game in enumerate(games)]
 
 

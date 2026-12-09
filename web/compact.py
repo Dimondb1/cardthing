@@ -436,7 +436,9 @@ def game_page(request, game, extra, answer):
         # The banner its sets' pages have (cx-sethead; the owner chose it for the game's own page, 9 Dec 2026): the
         # newest set's picture, the game's figures, and the picture chosen for the game in Admin at its end.
         "banner": game.banner(),
-        "cover": next((row["cover"] for row in sets if row["cover"]), None),
+        # The newest set with a picture: the owner's own for it (ProductSet.picture), else its cover product's.
+        **next(({"cover_set": row["set"], "cover": row["cover"]} for row in sets if row["cover"] or row["set"].picture),
+               {"cover_set": None, "cover": None}),
         "game_stats": stats,
         "picks": facts["picks"],
         # Each kind named in the cheapest list links its own page (web/type_pages.py): a Search Console review, 3 Dec

@@ -8,10 +8,14 @@ duplicates and why each still waits, names that need tidying, products filed und
 pages that may be no product, and the old addresses. Each count comes with a few examples, and the whole page is
 also plain text in a box to copy and paste.
 
-It only reads: nothing here changes a product, a price or an address. It reads every product on the site once and
-pairs the possible duplicates, as Things to check does, so it takes a few seconds; it is opened when wanted, never
-on a visitor's request. Staff only, never for editors, never indexed or cached. A dozen queries, whatever the
-number of products.
+It only reads: nothing here changes a product, a price or an address. Working it out reads every product on the site
+and pairs the possible duplicates, as Things to check does: seconds of processor time on a fast machine at the live
+site's size, many more on the server beside the reader. So the hourly tidy works it out (tidy_all, "catalogue
+quality") and keeps it in the shared cache (keep), and the page opens from that copy (kept), saying when it was
+worked out, with Work it out again now (?fresh=1) for figures as they are this minute. The owner, 9 Dec 2026:
+"Product accuracy takes ages to load". With no copy (an update empties the cache) or one over KEPT_OLD, the page
+works it out while it waits and keeps it. Staff only, never for editors, never indexed. A dozen queries to work out,
+whatever the number of products.
 """
 
 from collections import Counter
@@ -20,6 +24,7 @@ from decimal import Decimal
 
 from django.contrib import admin
 from django.contrib.admin.views.decorators import staff_member_required
+from django.core.cache import cache
 from django.db.models import Count, Exists, OuterRef, Q
 from django.shortcuts import render
 from django.utils import timezone
@@ -46,6 +51,11 @@ CHUNK = 400                # ids in one query, well inside SQLite's limit
 CLOSE_PRICE = Decimal("0.10")   # two prices within a tenth of the dearer one are about the same price
 LONG_NAME = 80             # characters past which a name is called long
 RECENT_DAYS = 30
+# The page's figures as the hourly tidy last worked them out, in the shared cache. A copy older than KEPT_OLD means
+# that job has not run, and the page works them out again; the cache drops one after KEPT_SECONDS.
+KEPT_KEY = "quality:page:v1"
+KEPT_OLD = timedelta(hours=2)
+KEPT_SECONDS = 3 * 3600
 
 GAME_WORDING = ("tcg", "trading card game")
 
@@ -338,6 +348,24 @@ def gather(now=None):
     }
 
 
+def keep(now=None):
+    """Work the page's figures out now (gather) and keep them in the shared cache for the page to open from. Returns
+    them. The hourly tidy calls it, and the page when it has no usable copy."""
+    data = gather(now)
+    cache.set(KEPT_KEY, data, KEPT_SECONDS)
+    return data
+
+
+def kept(now=None, fresh=False):
+    """(the page's figures, whether they were worked out just now): the copy the hourly tidy kept, or, with no copy,
+    one older than KEPT_OLD or ``fresh``, worked out now and kept. One cache read when the copy is there."""
+    now = now or timezone.now()
+    data = None if fresh else cache.get(KEPT_KEY)
+    if data is None or now - data["at"] > KEPT_OLD:
+        return keep(now), True
+    return data, False
+
+
 def log_text(data, accuracy=None):
     """The whole page as plain text, for the owner to copy and paste. No key, token or address of a person is in
     it: product names and counts only. ``accuracy`` is accuracy_view()'s section, first on the page and in the log
@@ -399,15 +427,17 @@ def accuracy_view():
     """The product accuracy section (catalogue/accuracy.py): the score, its change, its line over the last days and
     what scores it down, each with where to put it right. None before the hourly tidy has first measured it."""
     from django.urls import reverse
-    from django.utils import timezone
 
     from catalogue import accuracy
 
     found = accuracy.summary()
-    if found is None or found["day"].date != timezone.localdate():
-        # Not measured today yet (just after an update, before the hourly tidy): measured now, a few seconds. The
-        # owner, 8 Dec 2026, looking for it straight after updating: "Can't find".
-        accuracy.record()
+    if found is None:
+        # Never measured (just after the update that brought it, before the hourly tidy): measured now, from the
+        # duplicates the site keeps found (checks.kept_duplicates), so the page does not find them all again. The owner,
+        # 8 Dec 2026, looking for it straight after updating: "Can't find". Measured once, the latest is shown, with
+        # when (the owner, 9 Dec 2026: "Product accuracy takes ages to load").
+        groups, _found_at = checks.kept_duplicates()
+        accuracy.record(groups)
         found = accuracy.summary()
         if found is None:
             return None   # no products shown on the site
@@ -422,11 +452,11 @@ def accuracy_view():
 @not_for_editors
 @require_GET
 def quality_page(request):
-    data = gather()
+    data, worked_now = kept(fresh=request.GET.get("fresh") == "1")
     accuracy = accuracy_view()
     response = render(request, "admin/catalogue_quality.html", {
         **admin.site.each_context(request), "title": "Catalogue quality", "data": data, "log": log_text(data, accuracy),
-        "accuracy": accuracy,
+        "accuracy": accuracy, "worked_now": worked_now,
     })
     response["Cache-Control"] = "private, no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"

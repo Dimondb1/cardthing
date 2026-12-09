@@ -184,6 +184,13 @@ class Command(BaseCommand):
             day = accuracy.record(groups)
             self.stdout.write(f"Product accuracy {day.score or 0:.1f}%: {day.accurate} of {day.shown} products with a "
                               "price now have nothing wrong found.")
+            # The Catalogue quality page's figures, worked out here so the page opens from them (web/quality.py).
+            from web import quality
+
+            self.section("catalogue quality")
+            kept = quality.keep()
+            self.stdout.write(f"Catalogue quality worked out for its page: {kept['duplicates']['pairs']} possible "
+                              "duplicate pairs.")
             # The tidying cleared the cached page lists; build them now rather than on a visitor's request.
             from web.warming import warm_quietly
 

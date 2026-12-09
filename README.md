@@ -2668,10 +2668,28 @@ counts once. The hourly tidy measures it after it counts the duplicates
 over each hour. Only Admin shows it: at the top of Catalogue quality (the
 score, the change since yesterday, a line over the last 30 days, and each
 reason with how many products it counts and a link to where it is put
-right) and as the first line of Needs you on the Admin home. When today has
-no figure yet (straight after an update; the owner, 8 Dec 2026: "Can't
-find"), opening Catalogue quality measures it there and then, a few seconds,
-and the Admin home's line says "tap to measure it now".
+right) and as the first line of Needs you on the Admin home. Before it has
+ever been measured (the owner, 8 Dec 2026: "Can't find"), opening Catalogue
+quality measures it there and then, from the duplicates the site keeps
+found, and the Admin home's line says "tap to measure it now". After that
+the page shows the latest figure with when it was measured (just after
+midnight, yesterday's last, until the tidy's next run) and never measures
+while it waits.
+
+**Catalogue quality opens from an hourly copy** (the owner, 9 Dec 2026:
+"Product accuracy takes ages to load"). Working the page out reads every
+product on the site and pairs the possible duplicates: on a made-up copy
+at half the live site's size that was 4.2 seconds on a fast machine on
+every open, more when the score was measured too, and far longer on the
+server beside the reader. From the copy it opens in 0.2 seconds. Now the
+hourly tidy works it out (`tidy_all`, "catalogue quality",
+`quality.keep`) and keeps it in the shared cache; the page opens from that
+copy (`quality.kept`) and says when it was worked out. **Work it out again
+now** (`?fresh=1`) counts everything as it is that minute, at the old wait,
+and keeps it for the next open. With no copy (an update empties the cache)
+or one over 2 hours old (the tidy has not run), the page works it out
+while it waits and keeps it, so the first open after an update is slow
+once.
 
 Catalogue quality also says why the hourly filing leaves each product whose
 name has a set code under no set (`quality.unfiled`, from

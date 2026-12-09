@@ -2,12 +2,16 @@
 copy. The audit of 17 Nov 2026 found duplicates, pages that were no product and shop wording in names from
 outside, because nothing inside showed them in one place; the owner approved this page."""
 
+from datetime import timedelta
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from catalogue.models import Listing, Product, ProductAlias
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
@@ -155,6 +159,40 @@ class QualityPageTests(TestCase):
             quality.gather()
         self.assertEqual(len(first), len(second))
         self.assertLess(len(first), 40)
+
+    def test_the_page_opens_from_the_hourly_copy_and_says_when_it_was_worked_out(self):
+        """Working the page out reads every product: the hourly tidy does it and the page opens from its copy. The
+        owner, 9 Dec 2026: "Product accuracy takes ages to load"."""
+        quality.keep()
+        # A product added since is not in the copy: the page says when it was worked out.
+        extra = make_product(self.set, name="Heroines Edition Vol.2 Sleeves", product_type=PACK)
+        make_listing(extra, self.harbour, price="5.00", url="https://harbour.example/sleeves")
+        with mock.patch.object(quality, "gather", side_effect=AssertionError("worked out while the page waits")):
+            response = self.client.get(self.url)
+        self.assertEqual(dict(response.context["data"]["comparison"])["Products on the site"], 5)
+        self.assertFalse(response.context["worked_now"])
+        page = response.content.decode()
+        self.assertIn("What is wrong with the catalogue, worked out at ", page)
+        self.assertIn("The hourly tidy-up works it out again each hour", page)
+        self.assertIn('<p><a class="button" href="?fresh=1">Work it out again now</a></p>', page)
+        # Work it out again now: as it is this minute, and kept for the next open.
+        response = self.client.get(self.url + "?fresh=1")
+        self.assertEqual(dict(response.context["data"]["comparison"])["Products on the site"], 6)
+        self.assertContains(response, "What is wrong with the catalogue, worked out just now.")
+        with mock.patch.object(quality, "gather", side_effect=AssertionError("worked out while the page waits")):
+            response = self.client.get(self.url)
+        self.assertEqual(dict(response.context["data"]["comparison"])["Products on the site"], 6)
+
+    def test_with_no_copy_or_an_old_one_the_page_works_it_out_and_keeps_it(self):
+        """An update empties the cache; a copy over KEPT_OLD means the hourly tidy has not run."""
+        response = self.client.get(self.url)
+        self.assertTrue(response.context["worked_now"])
+        self.assertIsNotNone(cache.get(quality.KEPT_KEY))
+        old = timezone.now() - quality.KEPT_OLD - timedelta(minutes=1)
+        cache.set(quality.KEPT_KEY, {**cache.get(quality.KEPT_KEY), "at": old}, quality.KEPT_SECONDS)
+        response = self.client.get(self.url)
+        self.assertTrue(response.context["worked_now"])
+        self.assertGreater(cache.get(quality.KEPT_KEY)["at"], old)
 
     def test_admin_home_links_to_it(self):
         self.assertContains(self.client.get(reverse("admin:index")), reverse("catalogue_quality"))

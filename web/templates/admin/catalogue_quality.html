@@ -30,7 +30,8 @@
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Catalogue quality</div>{% endblock %}
 {% block content %}
 <div class="cq">
-  <p class="note">What is wrong with the catalogue, counted now. This page only reads: nothing here changes a product, a price or an address. <a href="#log">Log to copy</a>: the whole page as text, at the bottom.</p>
+  <p class="note">What is wrong with the catalogue, {% if worked_now %}worked out just now{% else %}worked out at {{ data.at|date:"H:i" }}, {{ data.at|timesince }} ago{% endif %}. The hourly tidy-up works it out again each hour, and Work it out again now counts everything as it is this minute, which takes a while. This page only reads: nothing here changes a product, a price or an address. <a href="#log">Log to copy</a>: the whole page as text, at the bottom.</p>
+  <p><a class="button" href="?fresh=1">Work it out again now</a></p>
 
   <section id="accuracy">
     <h2>Product accuracy</h2>
@@ -45,7 +46,7 @@
     </svg>
     <p class="trend-dates"><span>{{ accuracy.line.first|date:"j M" }}</span><span>top 100%, bottom {{ accuracy.line.low }}%</span><span>{{ accuracy.line.last|date:"j M" }}</span></p>
     {% endif %}
-    <p class="note">The share of products with a price to quote now (in stock or on pre-order) with nothing wrong found, measured each hour by the tidy-up (last at {{ accuracy.day.measured_at|date:"H:i" }}). A product with several problems counts once. What scores it down:</p>
+    <p class="note">The share of products with a price to quote now (in stock or on pre-order) with nothing wrong found, measured each hour by the tidy-up (last {{ accuracy.day.measured_at|date:"j M \a\t H:i" }}). A product with several problems counts once. What scores it down:</p>
     <ul class="rows">
       {% for reason in accuracy.reasons %}
       <li><div class="head"><span><a href="{{ reason.url }}">{{ reason.label }}</a></span><b>{{ reason.count }}</b></div><svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" class="bar-ground"/><rect width="{{ reason.share|floatformat:"1u" }}" height="6" rx="3" class="bar-fill"/></svg></li>

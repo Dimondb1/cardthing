@@ -6,6 +6,7 @@ missing barcodes, sets and pictures) and that only Admin shows it."""
 from datetime import timedelta
 from io import StringIO
 from types import SimpleNamespace
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -103,6 +104,25 @@ class AccuracyTests(TestCase):
         priced = Product.objects.filter(is_active=True, listings__in=Listing.objects.buyable()).distinct().count()
         self.assertEqual(day.shown, priced)
         self.assertIn(f"Product accuracy {day.score:.1f}%: {day.accurate} of {day.shown} products with a price now", out.getvalue())
+        # And it works out Catalogue quality's figures, for the page to open from (the owner, 9 Dec 2026: "Product
+        # accuracy takes ages to load").
+        from web import quality
+
+        self.assertIn("== catalogue quality", out.getvalue())
+        self.assertIsNotNone(cache.get(quality.KEPT_KEY))
+
+    def test_once_measured_the_page_shows_the_latest_and_never_measures_while_it_waits(self):
+        """The hourly tidy measures it. Opening the page only reads the latest, with when it was measured: just after
+        midnight that is yesterday's last, until the tidy's next run. The owner, 9 Dec 2026: "Product accuracy takes
+        ages to load"."""
+        self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
+        late = timezone.localtime().replace(hour=23, minute=5) - timedelta(days=1)
+        AccuracyDay.objects.create(date=late.date(), shown=7, accurate=1, counts={}, measured_at=late)
+        with mock.patch.object(accuracy, "measure", side_effect=AssertionError("measured while the page waits")):
+            page = self.client.get(reverse("catalogue_quality")).content.decode()
+        self.assertFalse(AccuracyDay.objects.filter(date=timezone.localdate()).exists())
+        self.assertIn("<b>14.3%</b>", page)
+        self.assertIn(f"measured each hour by the tidy-up (last {late:%-d %b} at 23:05)", page)
 
     def test_catalogue_quality_and_the_admin_home_show_it_and_what_scores_it_down(self):
         self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
@@ -110,10 +130,11 @@ class AccuracyTests(TestCase):
         home = self.client.get(reverse("admin:index")).content.decode()
         self.assertIn(f'<a href="{reverse("catalogue_quality")}#accuracy"><strong>Product accuracy: tap to measure it '
                       'now</strong></a>', home)
-        # Opening Catalogue quality measures it when today has no figure yet. The owner, 8 Dec 2026: "Can't find".
+        # Opening Catalogue quality measures it when it has never been measured. The owner, 8 Dec 2026: "Can't find".
+        self.client.get(reverse("catalogue_quality"))
+        self.assertTrue(AccuracyDay.objects.filter(date=timezone.localdate()).exists())
         AccuracyDay.objects.create(date=timezone.localdate() - timedelta(days=1), shown=7, accurate=1, counts={})
         page = self.client.get(reverse("catalogue_quality")).content.decode()
-        self.assertTrue(AccuracyDay.objects.filter(date=timezone.localdate()).exists())
         section = page[page.index('<section id="accuracy">'):page.index("</section>", page.index('<section id="accuracy">'))]
         self.assertIn("<b>28.6%</b>", section)
         self.assertIn("2 of 7 products with a price now have nothing wrong found", section)

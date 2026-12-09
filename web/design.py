@@ -59,7 +59,7 @@ PAGES = {
     # Everything else keeps the usual shell in every look.
     "product": STANDARD, "deals": STANDARD, "drops": STANDARD, "prices": STANDARD, "prices_game": STANDARD,
     "games": STANDARD, "deck": STANDARD, "find": STANDARD, "find_list": STANDARD, "search_photo": STANDARD,
-    "watchlist": STANDARD, "shopping_list": STANDARD, "about": STANDARD, "ask_rip_about": STANDARD,
+    "watchlist": STANDARD, "about": STANDARD, "ask_rip_about": STANDARD,
     "guides": STANDARD, "fair_price": STANDARD, "guide_compare": STANDARD, "guide": STANDARD,
     "guide_checklist": STANDARD, "contact": STANDARD, "contact_thread": STANDARD, "list_shop": STANDARD,
     "list_shop_thanks": STANDARD, "remove_shop": STANDARD, "remove_shop_thanks": STANDARD, "terms": STANDARD,
@@ -77,12 +77,13 @@ NOT_PAGES = {
     "search_api", "deck_api", "recent_api", "picks_api", "note_api", "product_prices_api", "voice_search", "search_help",
     "product_post_image", "product_story_image", "ask_rip_card", "robots", "sitemap", "sitemap_index", "sitemap_section", "llms", "indexnow_key", "product_old",
     "manifest", "service_worker", "feed_deals", "feed_game", "feed_chatgpt", "dashboard_report", "dashboard_layout", "guide_feedback",
-    "list_add", "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",
+    "shopping_list", "watchlist_save", "watchlist_unsave", "watchlist_save_all",
+    "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",
     "push_on", "push_off", "yandex_verification",
 }
 
 # Pages that list products but keep the usual shell for now (see the notes above).
-LIST_LATER = {"deals", "drops", "prices_game", "watchlist", "shopping_list"}
+LIST_LATER = {"deals", "drops", "prices_game", "watchlist"}
 
 # The shared parts a product may be shown through, by the class on the part: the link to a product's page sits
 # inside one of these on every page, in every look.
@@ -100,7 +101,7 @@ PRODUCT_PARTS = {
     "hub-answer__row",  # a game page's cheapest of each kind
     "result",           # a related product on a product page (product_row.html)
     "cheapest-card",    # a set's cheapest product, under its heading
-    "watch__item",      # a watchlist or shopping list row
+    "watch__item",      # a watchlist row
     "drop-card",        # a drop's card on the Drops page, with its shops' offers
 }
 # Shared parts that show something other than our products (the owner agreed each first): a set's most valuable

@@ -36,12 +36,15 @@ urlpatterns = [
     path("weekly/<str:day>/", weekly_views.weekly_wrap, name="weekly_wrap"),
     path("prices/", price_list.prices_index, name="prices"),
     path("prices/<slug:game_slug>/", price_list.prices_for_game, name="prices_game"),
+    # The Watchlist (web/shopping.py): the visitor's cookie, changed only by these. One list since 9 Dec 2026, when the
+    # shopping list joined it: its old address sends people here, and its forms keep their addresses.
     path("watchlist/", views.watchlist, name="watchlist"),
     path("watchlist/alert/", views.search_alert_ask, name="search_alert_ask"),
     path("watchlist/manage/", views.manage_ask, name="manage_ask"),
-    # The shopping list (web/shopping.py): the visitor's cookie, changed only by these forms.
+    path("watchlist/save/<slug:slug>/", views.watchlist_save, name="watchlist_save"),
+    path("watchlist/unsave/<slug:slug>/", views.watchlist_unsave, name="watchlist_unsave"),
+    path("watchlist/save-all/", views.watchlist_save_all, name="watchlist_save_all"),
     path("shopping-list/", views.shopping_list, name="shopping_list"),
-    path("shopping-list/add/<slug:slug>/", views.list_add, name="list_add"),
     path("shopping-list/remove/<slug:slug>/", views.list_remove, name="list_remove"),
     path("shopping-list/clear/", views.list_clear, name="list_clear"),
     path("shopping-list/quantity/<slug:slug>/", views.list_quantity, name="list_quantity"),

@@ -80,7 +80,7 @@ Hidden until the script opens it; without script the Ask button opens the Find p
           {% include "web/includes/ask_insights.html" %}
           <nav class="ask-sheet__ways" aria-label="{% copy 'askrip.sheet.ways' %}">
             <a class="ask-sheet__way" href="{% url 'web:find_list' %}">{% include "web/includes/icons/list-add.svg" %}<span class="ask-sheet__way-name">{% copy "askrip.sheet.build" %}</span></a>
-            <a class="ask-sheet__way" href="{% url 'web:shopping_list' %}" rel="nofollow">{% include "web/includes/icons/list.svg" %}<span class="ask-sheet__way-name">{% copy "askrip.sheet.list" %} <span data-list-count></span></span></a>
+            <a class="ask-sheet__way" href="{% url 'web:watchlist' %}" rel="nofollow">{% include "web/includes/icons/list.svg" %}<span class="ask-sheet__way-name">{% copy "askrip.sheet.list" %} <span data-list-count></span></span></a>
             <a class="ask-sheet__way" href="{% url 'web:find' %}?go=find">{% include "web/includes/icons/steps.svg" %}<span class="ask-sheet__way-name">{% copy "askrip.sheet.steps" %}</span></a>
           </nav>
         </div>

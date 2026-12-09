@@ -282,7 +282,13 @@
     card.addEventListener("transitionend", (e) => { if (e.target === card && e.propertyName === "transform") gone(); });
     setTimeout(gone, ms + 100);
     seen.add(item.id); store(SEEN, [...seen].slice(-500));
-    if (dir > 0 && !saved.some((s) => s.id === item.id)) { saved.push(item); store(STORE, saved); renderSaved(); }
+    if (dir > 0 && !saved.some((s) => s.id === item.id)) {
+      // On the watchlist itself (watch.js), which keeps this browser's copy that the Saved list below shows.
+      if (window.ripWatch) window.ripWatch.save(item).catch(() => {}).then(() => { saved = window.ripWatch.saved(); renderSaved(); });
+      else { saved.push(item); store(STORE, saved); }
+      saved = load(STORE, []);
+      renderSaved();
+    }
     if (dir > 0 && window.ripKeen) window.ripKeen();   // interest, for the cards that wait for it (site.js)
     if (hint) hint.hidden = true;
     render();
@@ -340,7 +346,12 @@
       savedList.append(li);
     });
   }
-  savedClear.addEventListener("click", () => { saved = []; store(STORE, saved); renderSaved(); });
+  savedClear.addEventListener("click", () => {
+    if (window.ripWatch) window.ripWatch.clear().catch(() => {});
+    else store(STORE, []);
+    saved = [];
+    renderSaved();
+  });
 
   renderSaved();
   render();

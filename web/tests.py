@@ -180,12 +180,10 @@ class PageTests(PageTestCase):
 
     def test_the_header_marks_the_page_you_are_on(self):
         response = self.client.get(reverse("web:watchlist"))
-        self.assertContains(response, 'class="masthead__watch" href="/watchlist/" data-watch-link="/watchlist/" '
-                                      'aria-current="page"')
+        self.assertContains(response, 'class="masthead__watch" href="/watchlist/" rel="nofollow" aria-current="page"')
         css = (Path(settings.BASE_DIR) / "web" / "static" / "css" / "site.css").read_text()
-        # On a phone both icons are always orange, so the current one gets the soft orange well too.
-        self.assertIn('.masthead__watch[aria-current="page"], .masthead__list[aria-current="page"] { background: '
-                      'var(--color-brand-soft);', css)
+        # On a phone the icon is always orange, so the current one gets the soft orange well too.
+        self.assertIn('.masthead__watch[aria-current="page"] { background: var(--color-brand-soft);', css)
 
     def test_deals_page_carries_what_left_the_home_page(self):
         response = self.client.get(reverse("web:deals"))
@@ -1078,17 +1076,18 @@ class RestockRecordPageTests(PageTestCase):
 class WatchlistTests(PageTestCase):
     HUMAN = {"HTTP_USER_AGENT": "Mozilla/5.0 (iPhone) Safari/605.1"}
 
-    def test_lists_the_named_products_in_order_with_live_prices(self):
+    def test_a_link_shows_its_products_to_save_in_order_with_live_prices(self):
         url = reverse("web:watchlist") + f"?p={self.sold_out.slug},{self.etb.slug},no-such-product"
         response = self.client.get(url)
         body = response.content.decode()
-        self.assertLess(body.index(f'data-watch-row="{self.sold_out.slug}"'), body.index(f'data-watch-row="{self.etb.slug}"'))
+        shared = body[body.index('<section class="plan-order watch-shared"'):body.index("</section>")]
+        self.assertIn("Not on your watchlist yet", shared)
+        self.assertLess(shared.index(self.sold_out.name), shared.index(self.etb.name))
         self.assertNotIn("no-such-product", body)
-        self.assertIn('data-now="54.99"', body)
-        self.assertIn("delivered at Harbour Games", body)
-        self.assertIn(f'href="{self.cheap.get_outbound_url()}?b=watchlist" data-click="watchlist"', body)
-        self.assertIn("Last seen at £140.00", body)
-        self.assertIn("Saved on this device only.", body)
+        self.assertIn("delivered at Harbour Games", shared)
+        self.assertIn("Last seen at £140.00", shared)
+        self.assertIn(f'name="p" value="{self.sold_out.slug},{self.etb.slug}"', shared)
+        self.assertIn("Save all 2 to your watchlist", shared)
         self.assertIn('<meta name="robots" content="noindex, follow">', body)
         self.assertIn("<title>Your watchlist | RipRaptor</title>", body)
 
@@ -1097,7 +1096,12 @@ class WatchlistTests(PageTestCase):
 
         ProductAlias.objects.create(slug="old-etb-address", product=self.etb)
         body = self.client.get(reverse("web:watchlist") + "?p=old-etb-address").content.decode()
+        self.assertIn(f'name="p" value="{self.etb.slug}"', body)
+        self.client.cookies["rr_list"] = "old-etb-address"
+        body = self.client.get(reverse("web:watchlist")).content.decode()
         self.assertIn(f'data-watch-row="{self.etb.slug}"', body)
+        self.assertIn(reverse("web:list_remove", args=["old-etb-address"]), body)
+        self.assertIn(f'data-list-slugs="{self.etb.slug}"', body)
 
     def test_an_empty_list_explains_itself(self):
         response = self.client.get(reverse("web:watchlist"))
@@ -1117,8 +1121,10 @@ class WatchlistTests(PageTestCase):
         # On a card the button is the bookmark alone; its words stay for screen readers and the script.
         self.assertIn(f'button--save button--icon" href="/watchlist/?p={self.etb.slug}"', results)
         self.assertIn('<span data-watch-label class="visually-hidden">Save</span>', results)
-        self.assertIn('data-watch-link="/watchlist/"', page)
-        self.assertIn('<span data-watch-count></span>', page)
+        # The header's count is the list cookie's, as site.js reads it; no page carries the old browser-only hooks.
+        self.assertIn('<span data-list-count></span>', page)
+        self.assertNotIn("data-watch-link", page)
+        self.assertNotIn("data-watch-count", page)
 
     def test_clicks_from_a_watchlist_are_marked_by_the_page_they_came_from(self):
         page = {"HTTP_USER_AGENT": "Mozilla/5.0 Firefox/130.0", "HTTP_REFERER": "http://testserver/watchlist/"}
@@ -1128,10 +1134,11 @@ class WatchlistTests(PageTestCase):
         self.assertEqual(list(OutboundClick.objects.order_by("-pk").values_list("source", "button")[:2]),
                          [("search", "card"), ("watchlist", "watchlist")])
 
-    def test_each_product_on_a_loaded_list_is_counted_and_the_page_is_too(self):
+    def test_each_product_on_the_list_is_counted_and_the_page_is_too(self):
         from catalogue.models import DailyPageView
 
-        url = reverse("web:watchlist") + f"?p={self.etb.slug},{self.sold_out.slug}"
+        self.client.cookies["rr_list"] = f"{self.etb.slug}.{self.sold_out.slug}"
+        url = reverse("web:watchlist")
         self.client.get(url, **self.HUMAN)
         self.client.get(url, **self.HUMAN)
         self.client.get(url, HTTP_USER_AGENT="Googlebot/2.1")
@@ -3451,8 +3458,7 @@ class GoldenLayoutTests(PageTestCase):
         # At very large text the menu keeps its icons, the words go to screen readers, and the empty column goes.
         narrow = css[css.index("@media (max-width: 14.99rem) {"):]
         self.assertIn('grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand nav" "search search";', narrow)
-        self.assertIn(".masthead__theme > span, .masthead__watch > span, .masthead__list > span { position: absolute; "
-                      "width: 1px;", narrow)
+        self.assertIn(".masthead__theme > span, .masthead__watch > span { position: absolute; width: 1px;", narrow)
         self.assertIn('.body--deck .masthead__inner { grid-template-areas: "brand nav"; }', css)
         # Cards, the price box and the product head are one column no wider than themselves.
         self.assertIn("position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--card-pad);", css)

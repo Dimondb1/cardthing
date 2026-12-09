@@ -1,4 +1,4 @@
-"""The shopping list (web/shopping.py): the products a visitor means to buy and the cheapest way to buy the lot, each
+"""The Watchlist's plan (web/shopping.py): the products a visitor saved and the cheapest way to buy the lot, each
 shop's delivery charged once under its own rules, against buying each product on its own."""
 
 import itertools
@@ -165,41 +165,52 @@ class CookieTests(ListCase):
 
 
 class PageTests(ListCase):
+    """The Watchlist is the list since 9 Dec 2026 (the owner: "Watchlist and shopping list should be combined")."""
+    SAME_SITE = {"HTTP_SEC_FETCH_SITE": "same-origin"}
+
     def setUp(self):
         super().setUp()
         self.harbour = self.shop("Harbour Games", delivery="3.99", free_over="150.00")
         self.box_offer = self.offer(self.box, self.harbour, "140.00")
         self.offer(self.etb, self.harbour, "45.00")
 
-    def test_add_to_list_works_without_script(self):
+    def test_save_works_without_script(self):
         page = self.client.get(self.box.get_absolute_url())
-        self.assertContains(page, reverse("web:list_add", args=[self.box.slug]))
-        self.assertContains(page, "Add to list")
-        response = self.client.post(reverse("web:list_add", args=[self.box.slug]))
-        self.assertEqual(response.status_code, 303)
-        self.assertEqual(response["Location"], self.box.get_absolute_url())
-        self.assertEqual(response.cookies[shopping.COOKIE].value, self.box.slug)
+        # Save is a link to the watchlist with the product, which offers to save it with a form.
+        self.assertContains(page, f'href="/watchlist/?p={self.box.slug}" rel="nofollow" data-watch="{self.box.slug}"')
+        self.assertNotContains(page, "Add to list")
+        offered = self.client.get(reverse("web:watchlist"), {"p": self.box.slug})
+        self.assertContains(offered, "Not on your watchlist yet")
+        self.assertContains(offered, f'action="{reverse("web:watchlist_save_all")}"')
+        self.assertContains(offered, f'name="p" value="{self.box.slug}"')
+        self.assertContains(offered, "Save it to your watchlist")
+        response = self.client.post(reverse("web:watchlist_save_all"), {"p": self.box.slug},
+                                    HTTP_REFERER="http://testserver/watchlist/?p=ss-box")
+        self.assertRedirects(response, reverse("web:watchlist"), status_code=303, fetch_redirect_response=False)
+        # Saved with its cheapest delivered price now, £140 and £3.99 delivery, in pence.
+        self.assertEqual(response.cookies[shopping.COOKIE].value, f"{self.box.slug}@14399")
         self.assertTrue(response.cookies[shopping.COOKIE]["httponly"])
-        page = self.client.get(self.box.get_absolute_url())
-        self.assertContains(page, "Your list (1)")
-        self.assertNotContains(page, reverse("web:list_add", args=[self.box.slug]))
+        self.assertEqual(response.cookies[shopping.COUNT_COOKIE].value, "1")
+        page = self.client.get(reverse("web:watchlist"))
+        self.assertContains(page, "Saved at £143.99")
+        self.assertNotContains(page, "Not on your watchlist yet")
 
-    def test_add_to_list_with_script_gets_the_new_button(self):
+    def test_save_with_script_answers_with_the_list(self):
         self.on_list(self.etb)
-        response = self.client.post(reverse("web:list_add", args=[self.box.slug]), HTTP_X_LIST="1")
-        self.assertEqual(response.json()["count"], 2)
-        self.assertIn("Your list (2)", response.json()["html"])
-        self.assertEqual(response.cookies[shopping.COOKIE].value, f"{self.etb.slug}.{self.box.slug}")
+        response = self.client.post(reverse("web:watchlist_save", args=[self.box.slug]), HTTP_ACCEPT="application/json",
+                                    **self.SAME_SITE)
+        self.assertEqual(response.json(), {"slugs": [self.etb.slug, self.box.slug], "count": 2, "full": False})
+        self.assertEqual(response.cookies[shopping.COOKIE].value, f"{self.etb.slug}.{self.box.slug}@14399")
 
     def test_the_list_page_shows_the_plan_and_the_saving(self):
         self.on_list(self.box, self.etb)
-        page = self.client.get(reverse("web:shopping_list"))
+        page = self.client.get(reverse("web:watchlist"))
         self.assertContains(page, "Cheapest way to buy the lot")
         self.assertContains(page, "from 1 shop, delivery included")
         # £185 with free delivery over £150, against £143.99 + £48.99 one at a time.
         self.assertContains(page, "£185.00 with free delivery.")
         self.assertContains(page, "the same would cost £192.98. You save £7.98.")
-        self.assertContains(page, f"/go/{self.box_offer.pk}/?b=list")
+        self.assertContains(page, f"/go/{self.box_offer.pk}/?b=watchlist")
         self.assertContains(page, 'rel="sponsored nofollow noopener"')
         self.assertContains(page, "Prices on this list were checked between")
         self.assertEqual(page["Cache-Control"], "private, no-store")
@@ -209,37 +220,42 @@ class PageTests(ListCase):
         self.on_list(self.box, self.etb)
         response = self.client.post(reverse("web:list_remove", args=[self.box.slug]))
         self.assertEqual(response.cookies[shopping.COOKIE].value, self.etb.slug)
-        response = self.client.post(reverse("web:list_clear"))
+        response = self.client.post(reverse("web:list_clear"), **self.SAME_SITE)
         self.assertEqual(response.cookies[shopping.COOKIE].value, "")
-        self.assertContains(self.client.get(reverse("web:shopping_list")), "Your list is empty")
+        self.assertContains(self.client.get(reverse("web:watchlist")), "Nothing saved yet")
 
     def test_an_empty_list_says_how_to_fill_it(self):
-        self.assertContains(self.client.get(reverse("web:shopping_list")), "Tap Add to list on any product")
+        self.assertContains(self.client.get(reverse("web:watchlist")), "Press Save on any product")
 
     def test_the_page_costs_the_same_queries_however_long_the_list(self):
         self.on_list(self.box)
         with CaptureQueriesContext(connection) as one:
-            self.client.get(reverse("web:shopping_list"))
+            self.client.get(reverse("web:watchlist"))
         more = [make_product(self.product_set, name=f"Extra {n}", slug=f"extra-{n}") for n in range(6)]
         for product in more:
             self.offer(product, self.harbour, "30.00")
         self.on_list(self.box, self.etb, *more)
         with CaptureQueriesContext(connection) as many:
-            self.client.get(reverse("web:shopping_list"))
+            self.client.get(reverse("web:watchlist"))
         self.assertEqual(len(many), len(one))
 
-    def test_a_buy_click_is_saved_as_from_the_list(self):
+    def test_a_buy_click_is_saved_as_from_the_watchlist(self):
         from catalogue.models import OutboundClick
 
         self.on_list(self.box)
-        self.client.get(f"/go/{self.box_offer.pk}/?b=list", HTTP_REFERER="http://testserver/shopping-list/",
+        self.client.get(f"/go/{self.box_offer.pk}/?b=watchlist", HTTP_REFERER="http://testserver/watchlist/",
                         HTTP_USER_AGENT="Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Mobile Safari/604.1",
                         HTTP_SEC_FETCH_SITE="same-origin", HTTP_SEC_FETCH_MODE="navigate", HTTP_SEC_FETCH_DEST="document")
         click = OutboundClick.objects.get()
-        self.assertEqual(click.button, "list")
+        self.assertEqual(click.button, "watchlist")
 
     def test_the_terms_say_what_the_list_keeps(self):
-        self.assertContains(self.client.get(reverse("web:terms")), "Your shopping list is kept in a small cookie")
+        terms = self.client.get(reverse("web:terms"))
+        self.assertContains(terms, "Your watchlist is kept in a small cookie")
+        self.assertContains(terms, "the price each was when you saved it")
+        self.assertNotContains(terms, "Your shopping list")
 
     def test_the_list_stays_out_of_search_engines(self):
-        self.assertContains(self.client.get("/robots.txt"), "Disallow: /shopping-list/")
+        robots = self.client.get("/robots.txt")
+        self.assertContains(robots, "Disallow: /watchlist/")
+        self.assertContains(robots, "Disallow: /shopping-list/")

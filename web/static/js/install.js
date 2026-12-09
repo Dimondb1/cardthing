@@ -1,5 +1,5 @@
 // Offer the site for the phone's home screen. The card asks on a phone once the visitor has shown interest, saving a
-// product, adding one to the list, asking for an alert or going to a shop (ripraptor.keen, site.js; a review, 1 Dec
+// product to the watchlist, asking for an alert or going to a shop (ripraptor.keen, site.js; a review, 1 Dec
 // 2026: "delay PWA and referral banners until after a high-intent action"), on a page after that; a Get the app link
 // in the footer is there whenever the site can be added and is not already, on any screen. Each step is counted in
 // Insights with no record of who.
@@ -18,7 +18,7 @@ function offer() {
   const link = document.querySelector("[data-install-open]");
   if (!card) return;
   const STATE = "ripraptor.install";
-  const KEEN = "ripraptor.keen";        // the day of the visitor's first save, list, alert or shop (site.js)
+  const KEEN = "ripraptor.keen";        // the day of the visitor's first save, alert or shop (site.js)
   const WAIT_DAYS = 30;
   const get = (key) => { try { return localStorage.getItem(key); } catch (e) { return null; } };
   const set = (key, value) => { try { localStorage.setItem(key, value); } catch (e) { /* private mode */ } };

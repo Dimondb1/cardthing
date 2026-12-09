@@ -4,7 +4,7 @@ Find with Rip: the guided search, one question a screen, for a visitor who does 
 series? What matters most? ... and then it just takes them to that list".
 
 It opens with a choice (start): find something to buy, build a shopping list with Rip (web/rip_list.py), or the
-visitor's shopping list when there is one. The owner, 14 Nov 2026: "when you get on to find, here will say what you're
+visitor's watchlist when there is one. The owner, 14 Nov 2026: "when you get on to find, here will say what you're
 looking for, or you're looking to build a shopping list, and or any other options".
 
 Finding something is four steps, each a page of plain links (so it works without script, and Back works): the game,
@@ -102,7 +102,7 @@ def start(request, text):
     ]
     count = len(shopping.read(request))
     if count:
-        found.options.append(Option(text("find.start.your_list"), reverse("web:shopping_list"), icon="shop",
+        found.options.append(Option(text("find.start.your_list"), reverse("web:watchlist"), icon="shop",
                                     note=text("find.start.your_list_note", count=count)))
     return found
 

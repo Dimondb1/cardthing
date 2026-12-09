@@ -1120,10 +1120,10 @@ class AskSheetTests(ListCase):
                                     (reverse("web:find") + "?go=find", "Shop with Rip")):
                     self.assertIn(f'href="{href}"', ways)
                     self.assertIn(f'<span class="ask-sheet__way-name">{words}</span>', ways)
-                # Your list's count is the header's (site.js, from the cookie that holds only the number), so a cached
-                # page shows no one's: "Your list (2)".
-                self.assertIn(f'href="{reverse("web:shopping_list")}" rel="nofollow">', ways)
-                self.assertIn('<span class="ask-sheet__way-name">Your list <span data-list-count></span></span>', ways)
+                # The watchlist's count is the header's (site.js, from the cookie that holds only the number), so a
+                # cached page shows no one's: "Your watchlist (2)".
+                self.assertIn(f'href="{reverse("web:watchlist")}" rel="nofollow">', ways)
+                self.assertIn('<span class="ask-sheet__way-name">Your watchlist <span data-list-count></span></span>', ways)
                 self.assertNotIn("ask-sheet__way-sub", ways)   # one line each, so it all fits a phone
                 listen = sheet[sheet.index('<div class="ask-sheet__listen" data-ask-listen hidden>'):]
                 self.assertIn('<button class="ask-sheet__stop" type="button" data-ask-stop aria-label="Stop listening">',

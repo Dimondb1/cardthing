@@ -1,10 +1,12 @@
 """
-The shopping list: products a visitor means to buy, and the cheapest way to buy the lot, delivery included.
+The watchlist: the products a visitor saved, and the cheapest way to buy the lot, delivery included.
 
-The owner, 11 Nov 2026, on a shopping list: "But shopping list does sound good as well."
+The owner, 11 Nov 2026, on a shopping list: "But shopping list does sound good as well." On 9 Dec 2026 the watchlist
+and the shopping list became one list, the Watchlist ("Watchlist and shopping list should be combined"): one Save
+button adds to it, and its page leads with this plan.
 
-* The list is a cookie holding only the products' addresses (COOKIE): no account, nothing about the visitor, and it
-  works with script off, since Add to list is a form the server answers. The Terms page says so.
+* The list is a cookie holding only the products' addresses, how many of each, and the price each was saved at
+  (COOKIE): no account, nothing about the visitor, and it works with script off. The Terms page says so.
 * The plan buys each product from one seller and pays each shop's delivery once, on the whole order, under the shop's
   own rules: free over its threshold, its standard charge below it (Retailer.delivery_for). A charge we do not know is
   never guessed: such an offer is used only when nothing else has the product, and the plan says delivery is extra.
@@ -36,9 +38,14 @@ COOKIE = "rr_list"
 # The number of products on the list alone, which the header's script reads (the list's cookie is the server's only).
 COUNT_COOKIE = "rr_list_n"
 COOKIE_DAYS = 90
-MAX_ITEMS = 20
+MAX_ITEMS = 40
 MAX_QUANTITY = 10
+# A browser keeps a cookie of about 4,000 characters: a list that would pass this is full, however few it holds.
+COOKIE_BUDGET = 3800
 SLUG = re.compile(r"^[-a-z0-9_]{1,200}$")
+# One product in the cookie: its address, ~ and how many when more than one, @ and the price it was saved at in pence.
+# A quantity that is not a number reads as one, as it always has.
+ENTRY = re.compile(r"^(?P<slug>[-a-z0-9_]{1,200})(?:~(?P<count>[^@]{0,6}))?(?:@(?P<pence>\d{1,7}))?$")
 # Candidates kept per product, cheapest first, and the most plans tried one by one.
 CANDIDATES = 8
 EXACT_LIMIT = 6000
@@ -56,16 +63,28 @@ def quantity(raw):
         return 1
 
 
-def read_items(request):
-    """The list as (slug, quantity) in the order added, at most MAX_ITEMS. A cookie from before quantities holds
-    slugs alone, each one of."""
-    seen, items = set(), []
+def entries(request):
+    """The list as (slug, quantity, saved price or None) in the order added, at most MAX_ITEMS. A cookie from before
+    quantities holds slugs alone, each one of; one from before saved prices has none."""
+    seen, found = set(), []
     for entry in (request.COOKIES.get(COOKIE) or "").split("."):
-        slug, _tilde, count = entry.partition("~")
-        if SLUG.match(slug) and slug not in seen:
-            seen.add(slug)
-            items.append((slug, quantity(count) if count else 1))
-    return items[:MAX_ITEMS]
+        match = ENTRY.match(entry)
+        if match and match["slug"] not in seen:
+            seen.add(match["slug"])
+            pence = int(match["pence"]) if match["pence"] else None
+            found.append((match["slug"], quantity(match["count"]) if match["count"] is not None else 1,
+                          Decimal(pence) / 100 if pence else None))
+    return found[:MAX_ITEMS]
+
+
+def read_items(request):
+    """The list as (slug, quantity) in the order added."""
+    return [(slug, count) for slug, count, _saved in entries(request)]
+
+
+def saved_prices(request):
+    """{slug: the price it was saved at} for the products saved with one."""
+    return {slug: saved for slug, _count, saved in entries(request) if saved is not None}
 
 
 def read(request):
@@ -77,14 +96,25 @@ def quantities(request):
     return dict(read_items(request))
 
 
-def write(response, slugs, secure=False, counts=None):
-    """Keep ``slugs`` as the list, each with its quantity in ``counts`` (1 when not given), or forget it when empty.
-    A second cookie holds only how many products, for the header's count."""
-    counts = counts or {}
+def entry_for(slug, count=1, saved=None):
+    """One product as the cookie holds it."""
+    text = slug if quantity(count) == 1 else f"{slug}~{quantity(count)}"
+    if saved is not None and Decimal("0") < saved < Decimal("100000"):
+        text += f"@{int((saved * 100).to_integral_value())}"
+    return text
+
+
+def value_for(slugs, counts=None, saved=None):
+    counts, saved = counts or {}, saved or {}
+    return ".".join(entry_for(slug, counts.get(slug, 1), saved.get(slug)) for slug in slugs)
+
+
+def write(response, slugs, secure=False, counts=None, saved=None):
+    """Keep ``slugs`` as the list, each with its quantity in ``counts`` (1 when not given) and the price it was saved
+    at in ``saved``, or forget it when empty. A second cookie holds only how many products, for the header's count."""
     slugs = slugs[:MAX_ITEMS]
     if slugs:
-        value = ".".join(slug if quantity(counts.get(slug, 1)) == 1 else f"{slug}~{quantity(counts[slug])}"
-                         for slug in slugs)
+        value = value_for(slugs, counts, saved)
         response.set_cookie(COOKIE, value, max_age=COOKIE_DAYS * 86400, samesite="Lax", httponly=True, secure=secure)
         response.set_cookie(COUNT_COOKIE, str(len(slugs)), max_age=COOKIE_DAYS * 86400, samesite="Lax",
                             secure=secure)
@@ -94,15 +124,37 @@ def write(response, slugs, secure=False, counts=None):
     return response
 
 
-def added(slugs, slug):
-    """The list with ``slug`` on it (last), or unchanged when it is there or the list is full."""
+def added(slugs, slug, counts=None, saved=None):
+    """The list with ``slug`` on it (last), or unchanged when it is there or the list is full: MAX_ITEMS products, or
+    as many as the cookie has room for (COOKIE_BUDGET)."""
     if slug in slugs or len(slugs) >= MAX_ITEMS:
         return list(slugs)
-    return [*slugs, slug]
+    grown = [*slugs, slug]
+    if len(value_for(grown, counts, saved)) > COOKIE_BUDGET:
+        return list(slugs)
+    return grown
+
+
+def is_full(slugs, counts=None, saved=None):
+    """Whether the list takes no more: as many products as it holds, or no room in the cookie for a long address."""
+    return len(slugs) >= MAX_ITEMS or len(value_for([*slugs, "x" * 80], counts, saved)) > COOKIE_BUDGET
 
 
 def removed(slugs, slug):
     return [kept for kept in slugs if kept != slug]
+
+
+def listed_as(slugs, product):
+    """The address the list holds ``product`` by: its own, or an old one (its alias) from before it was renamed, or
+    None when it is not on the list."""
+    from catalogue.models import ProductAlias
+
+    if product.slug in slugs:
+        return product.slug
+    if not slugs:
+        return None
+    old = set(ProductAlias.objects.filter(product=product, slug__in=slugs).values_list("slug", flat=True))
+    return next((slug for slug in slugs if slug in old), None)
 
 
 # The plan ------------------------------------------------------------------------------------------------------------
@@ -318,9 +370,31 @@ class Plan:
 def plan(slugs, counts=None):
     """The Plan for the products ``slugs`` name, ``counts`` of each (slug: quantity, 1 when not given). Two queries:
     the products, and every offer for them."""
-    counts = counts or {}
+    from catalogue.models import ProductAlias
+
+    counts = dict(counts or {})
     found = {product.slug: product for product in Product.objects.for_lists().filter(slug__in=slugs)}
-    products = [found[slug] for slug in slugs if slug in found]
+    missing = [slug for slug in slugs if slug not in found]
+    if missing:
+        # A product renamed since it was saved is found by its old address (its alias), as its old page is.
+        moved = dict(ProductAlias.objects.filter(slug__in=missing, product__is_active=True)
+                     .values_list("slug", "product__slug"))
+        if moved:
+            renamed = {product.slug: product for product in Product.objects.for_lists().filter(slug__in=moved.values())}
+            for old, new in moved.items():
+                if new in renamed:
+                    found[old] = renamed[new]
+                    counts.setdefault(old, counts.get(new, 1))
+    products = []
+    for slug in slugs:
+        if slug in found and found[slug] not in products:
+            products.append(found[slug])
+    for slug in slugs:
+        if slug in found and found[slug].slug != slug:
+            counts.setdefault(found[slug].slug, counts.get(slug, 1))
+            found[slug].listed_as = slug   # the address the list holds it by, for its forms
+    for product in products:
+        product.listed_as = getattr(product, "listed_as", product.slug)
     result = Plan(products=products, counts={product.pk: quantity(counts.get(product.slug, 1)) for product in products})
     result.many = any(count > 1 for count in result.counts.values())
     if not products:
@@ -335,6 +409,9 @@ def plan(slugs, counts=None):
             listing.product = product   # the row needs no query of its own
             listing.qty = result.counts[product.pk]
         listed = usable_offers(by_product.get(product.pk, []))
+        # One of it at its cheapest on its own, delivered where that is known: what its saved price is set against.
+        alone_costs = [listing.delivered_price for listing in listed if listing.delivery_known]
+        product.now_single = min(alone_costs) if alone_costs else None
         if listed:
             options.append(listed[:CANDIDATES])
             every.append(listed)

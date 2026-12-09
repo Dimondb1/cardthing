@@ -53,7 +53,7 @@ SECTIONS = [
     ("discord", "Discord posts"),
     ("alerts", "Back in stock emails"),
     ("watchlist", "Watchlist page"),
-    ("list", "Shopping list"),
+    ("list", "Watchlist: the cheapest way to buy it"),
     ("browse", "Search results and browsing"),
     ("product", "Product page"),
     ("info", "Info cards (the ⓘ buttons)"),
@@ -320,10 +320,6 @@ ENTRIES = [
         "Games",
         "Header link to the list of games and sets.",
     ),
-    Entry("site.nav.shopping_list", B, "Shopping list link", "Shopping list",
-          "Footer link to the visitor's shopping list."),
-    Entry("site.nav.list", B, "Header: shopping list link", "List",
-          "The header's link to the shopping list, under its icon on a phone. One short word; the count follows it."),
     Entry(
         "site.nav.watchlist", B, "Watchlist link",
         "Watchlist",
@@ -803,7 +799,7 @@ ENTRIES = [
     Entry("askrip.sheet.ways", T, "Ask Rip popup: the ways in", "Other ways to shop", "Names the row of three icons for screen readers."),
     Entry("askrip.sheet.build", B, "Ask Rip popup: build a list", "Build a shopping list",
           "Opens the list builder, where Rip turns words or a photo into a list."),
-    Entry("askrip.sheet.list", B, "Ask Rip popup: your list", "Your list", "Opens the shopping list, to see or change it."),
+    Entry("askrip.sheet.list", B, "Ask Rip popup: your watchlist", "Your watchlist", "Opens the watchlist, to see or change it."),
     Entry("askrip.sheet.steps", B, "Ask Rip popup: Shop with Rip", "Shop with Rip",
           "Opens Find with Rip's guided steps: pick a game, then a kind of product."),
     Entry("askrip.sheet.opening", H, "Ask Rip popup: opening a link", "Opening {what}",
@@ -870,10 +866,10 @@ ENTRIES = [
     Entry("find.start.list_note", T, "Find with Rip: build a list, note",
           "Type what you want and see the cheapest way to buy it all",
           "Under the Build a shopping list choice."),
-    Entry("find.start.your_list", B, "Find with Rip: your list", "Your shopping list",
-          "The choice that opens the visitor's shopping list, shown when it has something on it."),
-    Entry("find.start.your_list_note", T, "Find with Rip: your list, note", "{count} on it",
-          "Under the Your shopping list choice: how many products.", placeholders=("count",)),
+    Entry("find.start.your_list", B, "Find with Rip: your watchlist", "Your watchlist",
+          "The choice that opens the visitor's watchlist, shown when it has something on it."),
+    Entry("find.start.your_list_note", T, "Find with Rip: your watchlist, note", "{count} on it",
+          "Under the Your watchlist choice: how many products.", placeholders=("count",)),
     # Build a shopping list with Rip (web/rip_list.py, find_list.html).
     Entry("find.photo.title", H, "Search by photo: page title", "Search by photo",
           "The Search by photo page's title, for the browser tab and screen readers. The camera in every search box "
@@ -957,8 +953,8 @@ ENTRIES = [
           "When the site's search finds nothing for one thing asked for."),
     Entry("find.list.item.search", B, "List builder: search for it", "Search for it",
           "After I couldn't find this: opens the search with those words."),
-    Entry("find.list.add", B, "List builder: add button", "Add to my list",
-          "The button that puts the chosen products on the shopping list."),
+    Entry("find.list.add", B, "List builder: add button", "Add to my watchlist",
+          "The button that puts the chosen products on the watchlist."),
     Entry("find.list.browse", B, "List builder: the rest of the request", "See the other products you asked about",
           "Under the products found, when the request also asked for a kind of product in general (cheap booster "
           "packs): opens the site's own list for it."),
@@ -4158,15 +4154,6 @@ ENTRIES = [
         "sold out again",
         "After a restock in the log whose shop has since sold out.",
     ),
-    Entry("list.title", H, "Shopping list heading", "Your shopping list", "Heading of the shopping list page."),
-    Entry("list.intro", T, "Shopping list introduction",
-          "The cheapest way to buy everything on your list, with each shop's delivery charged once.",
-          "Under the shopping list heading."),
-    Entry("list.add", B, "Add to list button", "Add to list", "In a product's price box: puts it on the shopping list."),
-    Entry("list.see", B, "See your list button", "Your list ({count})",
-          "In a product's price box once it is on the shopping list: opens the list.", placeholders=("count",)),
-    Entry("list.full", B, "Full list button", "List full ({count})",
-          "In a product's price box when the list holds as many as it can: opens the list.", placeholders=("count",)),
     Entry("list.remove", B, "Remove from list button", "Remove", "Beside each product on the shopping list."),
     Entry("list.quantity", T, "How many label", "How many of",
           "Read out by screen readers before a product's name, for its number box on the shopping list."),
@@ -4187,7 +4174,7 @@ ENTRIES = [
     Entry("list.ways.extra", T, "Way: costs more", "{extra} more",
           "After the fewest shops way's total: what it costs over the cheapest.", placeholders=("extra",)),
     Entry("list.clear", B, "Clear list button", "Clear the list", "Under the shopping list: removes everything."),
-    Entry("list.plan.title", H, "Cheapest way heading", "Cheapest way to buy the lot", "Above the shopping list's total."),
+    Entry("list.plan.title", H, "Cheapest way heading", "Cheapest way to buy the lot", "Above the watchlist's total."),
     Entry("list.plan.shops.one", T, "Total: one shop", "from 1 shop, delivery included", "Beside the total."),
     Entry("list.plan.shops.other", T, "Total: several shops", "from {count} shops, delivery included",
           "Beside the total.", placeholders=("count",)),
@@ -4217,28 +4204,34 @@ ENTRIES = [
           "Under a shop's name on the shopping list.", placeholders=("subtotal",)),
     Entry("list.order.free_over", T, "Free delivery threshold", "Free delivery over {threshold}.",
           "After an order's delivery charge, when the shop delivers free over an amount.", placeholders=("threshold",)),
-    Entry("list.missing.title", H, "Not in stock heading", "Not in stock now",
+    Entry("list.missing.title", H, "Waiting for stock heading", "Waiting for stock",
           "Above the products on the list that nobody has to buy now."),
     Entry("list.missing.note", T, "Not in stock note",
-          "No shop we compare has these in stock. They stay on your list.", "Under the Not in stock now heading."),
+          "No shop we compare has these in stock now. They stay on your watchlist while we keep checking.",
+          "Under the Waiting for stock heading."),
     Entry("list.note", T, "Shopping list small print",
-          "Your list is kept in this browser and holds up to {count} products. Delivery is each shop's standard charge "
-          "for one order to a UK address.",
+          "Your watchlist is kept in this browser and holds up to {count} products. Delivery is each shop's standard "
+          "charge for one order to a UK address.",
           "Under the shopping list.", placeholders=("count",)),
-    Entry("list.empty.title", H, "Empty list heading", "Your list is empty", "Heading when the shopping list is empty."),
-    Entry("list.empty.raptor", T, "Empty list: the raptor's line", "Add a few and I'll find the cheapest way to buy them.",
-          "Beside the raptor head on the empty shopping list, in its own words. Empty hides it.", optional=True),
-    Entry("list.empty.body", T, "Empty list text",
-          "Tap Add to list on any product and it will show here, with the cheapest way to buy everything on it, "
-          "delivery included.",
-          "Text when the shopping list is empty."),
     Entry("watchlist.title", H, "Watchlist heading", "Your watchlist", "Heading of the watchlist page."),
     Entry(
         "watchlist.intro", T, "Watchlist introduction",
-        "Live prices for the products you saved.",
+        "Live prices for the products you saved, and the cheapest way to buy them all, each shop's delivery charged "
+        "once.",
         "Under the watchlist heading.",
     ),
     Entry("watchlist.save", B, "Save button", "Save", "On product pages and cards. Adds the product to the watchlist."),
+    Entry("watchlist.shared.title", H, "Watchlist: a link's products", "Not on your watchlist yet",
+          "Above the products in a link someone shared, or one chosen with Save where the page could not save it."),
+    Entry("watchlist.shared.note", T, "Watchlist: a link's products, note",
+          "From the link you opened. Save them to keep them on your watchlist.",
+          "Under the Not on your watchlist yet heading."),
+    Entry("watchlist.shared.save.one", B, "Watchlist: save a link's product", "Save it to your watchlist",
+          "Under one product from a link."),
+    Entry("watchlist.shared.save.other", B, "Watchlist: save a link's products", "Save all {count} to your watchlist",
+          "Under several products from a link.", placeholders=("count",)),
+    Entry("watchlist.full", T, "Watchlist full", "Your watchlist is full. Remove something to save more.",
+          "Where a link's products cannot be saved because the list holds as many as it can."),
     Entry("watchlist.saved", B, "Saved state", "Saved", "The Save button once the product is on the watchlist."),
     Entry("watchlist.remove", B, "Remove button", "Remove", "On the watchlist page. Takes the product off the list."),
     Entry("watchlist.open", B, "Open watchlist link", "Open watchlist", "On the swipe page, above the saved products."),
@@ -4260,8 +4253,8 @@ ENTRIES = [
         "Small print on the watchlist page.",
     ),
     Entry(
-        "watchlist.share", T, "Address holds the list",
-        "This page's address holds your list, so bookmark it or paste it into a chat to keep it or share it.",
+        "watchlist.share", T, "Link to the list",
+        "To share your watchlist, or save it on another device, send this link:",
         "Small print on the watchlist page.",
     ),
     Entry("watchlist.empty.title", H, "Empty watchlist heading", "Nothing saved yet", "Heading when the watchlist is empty."),
@@ -4269,7 +4262,8 @@ ENTRIES = [
           "Beside the raptor head on the empty watchlist, in its own words. Empty hides it.", optional=True),
     Entry(
         "watchlist.empty.body", T, "Empty watchlist text",
-        "Press Save on any product and it will show here with its current price. The list stays in this browser only.",
+        "Press Save on any product and it will show here with its price now and the cheapest way to buy everything "
+        "you saved, delivery included. The list stays in this browser.",
         "Text when the watchlist is empty.",
     ),
     Entry("watchlist.empty.button", B, "Empty watchlist button", "See today's deals", "Button when the watchlist is empty."),
@@ -5412,11 +5406,12 @@ ENTRIES = [
         legal=True,
     ),
     Entry(
-        "terms.data.list", P, "Shopping list data",
-        "Your shopping list is kept in a small cookie of ours in your browser. It holds only the products on it and "
-        "how many of each, and a second cookie holds only how many products, for the menu. Both are deleted 90 days "
-        "after you last change the list, or when you clear it.",
-        "Data section of the terms page, after Ask Rip: what the shopping list keeps.",
+        "terms.data.list", P, "Watchlist data",
+        "Your watchlist is kept in a small cookie of ours in your browser. It holds only the products on it, how many "
+        "of each and the price each was when you saved it, and a second cookie holds only how many products, for the "
+        "menu. Both are deleted 90 days after you last change the list, or when you clear it. A copy of the products "
+        "on it is kept in your browser too, so each Save button shows whether it is saved.",
+        "Data section of the terms page, after Ask Rip: what the watchlist keeps.",
         legal=True,
     ),
     Entry(
@@ -5448,7 +5443,7 @@ ENTRIES = [
         "Anything else, such as a message to us, a refer a friend sign-up or a request to list your shop: "
         "send us a message from Contact us with the email address you used. We delete it within a month and "
         "tell you when it is done.\n\n"
-        "What is kept in your browser, such as saved products, recent searches and your shopping list, you can "
+        "What is kept in your browser, such as your watchlist and recent searches, you can "
         "clear from the home page or your browser's settings. Our visit counts and Rip's questions are kept "
         "without anything that says who you are, so they cannot be traced to you.",
         "Data section of the terms page, last: how to have your data deleted. Google Play shows a link to it "
@@ -5695,8 +5690,6 @@ ENTRIES = [
         placeholders=("product", "price", "retailer", "count", "shops", "preorder_price", "preorder_retailer",
                       "checked"),
     ),
-    Entry("meta.shopping_list.title", T, "Shopping list page title", "Your shopping list",
-          "Browser tab title for the shopping list page. The site name is added after it."),
     Entry(
         "meta.watchlist.title", T, "Watchlist page title",
         "Your watchlist",

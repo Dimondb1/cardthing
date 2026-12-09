@@ -57,10 +57,10 @@ class StepTests(FindCase):
         self.assertEqual(self.options(html), [(f"{FIND}?go=find", "Find something to buy"),
                                               ("/find/list/", "Build a shopping list with Rip")])
         self.assertNotIn("find__steps", html)
-        # With something on the shopping list, it is offered too.
+        # With something on the watchlist, it is offered too.
         self.client.cookies["rr_list"] = f"{self.box.slug}.{self.etb.slug}~2"
         html = self.page().content.decode()
-        self.assertIn(("/shopping-list/", "Your shopping list"), self.options(html))
+        self.assertIn(("/watchlist/", "Your watchlist"), self.options(html))
         self.assertIn("2 on it", html)
 
     def test_the_first_question_is_the_game(self):

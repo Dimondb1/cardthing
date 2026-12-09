@@ -717,7 +717,7 @@ match.
 **Discount codes** (Admin, a shop's page, Discount code: `discount_code`,
 `discount_terms`, `discount_ends`; `Retailer.discount`): a code a shop gives
 for RipRaptor shoppers is shown beside its prices in the price list, in the
-price box when it leads and on the shopping list, with a
+price box when it leads and on the watchlist, with a
 Copy button where the browser can copy. It disappears after its last day.
 The prices compared stay without it, since the shop decides who it applies
 to (a first order only, say); the Terms say so, and Ask Rip is told the
@@ -1179,7 +1179,7 @@ on its row, as Amazon's rules ask. With no current Amazon price, a "Price
 not tracked" row links to Amazon instead (`offer_amazon.html`).
 
 Everywhere else Amazon's price still never counts (`models.fresh`): not in
-lists, cards, the shopping list, the price history, the Price check's
+lists, cards, the watchlist's plan, the price history, the Price check's
 record, deals, alerts or Ask Rip. Amazon's Associates policies allow its
 prices in a comparison but forbid price tracking and alerting without its
 written agreement, and only the product page has room for Amazon's notice
@@ -5672,7 +5672,7 @@ rules and should be implemented and enforced".
   line (the home page: its numbers) and compact rows, never cards or a
   standard page's big heading. In the classic look, none of those.
 - **A standard page keeps the usual shell** in every look. Deals, Drops, UK
-  prices, the watchlist and the shopping list list products but are standard
+  prices and the watchlist list products but are standard
   pages for now (`LIST_LATER`): moving one over is the owner's call.
 - **Products only through shared parts.** On every page, in every look, a
   link to a product's page must sit inside one of the parts in
@@ -7680,7 +7680,7 @@ drawn one.
 **The refer a friend card.** While the offer is advertised, a small card ("Raptors save in packs.", the keyring
 picture, Get my link and No thanks) now and then invites visitors to refer a friend
 (`web/static/js/refer-card.js`, `web/templates/web/includes/refer_card.html`). It shows only once the visitor
-has shown interest (saved a product, added one to the shopping list, asked for an alert or gone to a shop; the
+has shown interest (saved a product, asked for an alert or gone to a shop; the
 browser notes the day as `ripraptor.keen`, `site.js`; a review, 1 Dec 2026), on a page after that, at most once a
 day, after 8 seconds or once the visitor has scrolled halfway. It waits while the analytics or home screen card is up, and the home screen card waits for it. No
 thanks hides it for good in that browser, and so does reaching the "Check your inbox" or share page; Escape
@@ -8051,24 +8051,53 @@ asks, set it to Do not email: the page then shows no drafts and Mark as
 sent records nothing. Rows cannot be deleted, so that answer is kept.
 Only a business address is stored, typed by you or found on the shop's own site (Update and badge emails, below), and only to write to them.
 
-## Shopping list
+## Watchlist
 
-A product page's price box has **Add to list** (`web/shopping.py`,
-`/shopping-list/`, `web:shopping_list`), and Rip can build a list on Find
-(below and in "Find with Rip"). The list is a cookie of ours (`rr_list`,
-the products' addresses and how many of each as `slug~2`, HttpOnly, 90
-days, up to 20 products, 1 to 10 of each; an older cookie of addresses alone
-still reads), so it works with JavaScript off: Add to list is a form, and
-the button then reads "Your list (3)". `list.js` sends it without a reload.
-A second cookie, `rr_list_n`, holds only how many products, so the header's
-List link (beside the Watchlist, an icon with "List" on a phone) can show
-the count from script on pages cached for everyone. Each row has a number
-box with Update (`/shopping-list/quantity/<slug>/`); with more than one of
-something the page says shops do not say how many they have.
-The page shows the cheapest way to buy the lot, delivery included, against
-buying each product on its own at its page's cheapest delivered price, and
-the saving in green when there is one.
+The Watchlist and the shopping list are one list since 9 December 2026
+(`web/shopping.py`, `/watchlist/`, `web:watchlist`; the owner: "Watchlist
+and shopping list should be combined"). Every product page, card and row
+has one **Save** button; the old `/shopping-list/` address sends people to
+`/watchlist/` for good (301, keeping `?way=fewest`).
 
+The list is a cookie of ours (`rr_list`: each product's address, how many
+and the price it was saved at in pence, as `slug~2@4599`, HttpOnly, 90 days,
+up to 40 products and about 3.8 KB, 1 to 10 of each; older cookies without
+quantities or prices still read), so the page and its plan work with
+JavaScript off. A second cookie, `rr_list_n`, holds only how many products,
+so the header's Watchlist link can show "Watchlist (3)" from script on pages
+cached for everyone.
+
+- **Save.** Without JavaScript the Save link opens `/watchlist/?p=slug`,
+  which shows that product under "Not on your watchlist yet" with a Save
+  button (a form to `/watchlist/save-all/`). With JavaScript, `watch.js`
+  posts to `/watchlist/save/<slug>/` or `/watchlist/unsave/<slug>/` and
+  the button changes in place. The saved price is the product's cheapest
+  delivered price at that moment, worked out by the server, never taken
+  from the page. Save is sent from pages kept in the shared cache, which
+  cannot carry a form token, so these endpoints (and Clear) instead refuse
+  any request that does not come from the site itself (`Sec-Fetch-Site`,
+  else `Origin`, else `Referer`).
+- **The copy in the browser.** `watch.js` keeps the saved products in
+  localStorage (`ripraptor.saved`) as well, so a Save button on a cached
+  page shows whether it is saved, and the swipe page, Recently viewed and
+  the home page's interests can read them. The server's list is the one
+  that counts: the copy follows each answer and the watchlist page
+  (`data-list-slugs`). A watchlist kept only in the browser before
+  9 December 2026 is moved onto the cookie once, with its saved prices
+  (`ripraptor.saved.moved` marks it done).
+- **The page.** A shared link's products not on the list yet come first,
+  with Save these. Then the cheapest way to buy everything saved, delivery
+  included, against buying each product on its own at its page's cheapest
+  delivered price, and the saving in green when there is one. Each row has
+  its price in that plan, "Saved at £X" in green when cheaper now and red
+  when dearer (against its cheapest delivered price alone), Buy, a number
+  box with Update (`/shopping-list/quantity/<slug>/`) and Remove. Products
+  nobody has are listed under Waiting for stock. Then a link holding the
+  list (`/watchlist/?p=slug,slug`) to share it or open it on another
+  device; opening it never changes the visitor's own list. Then Clear.
+- The swipe page saves to the same list (`window.ripWatch` in `watch.js`),
+  and Rip's list builder (Find with Rip) adds its products with their
+  quantities (`/shopping-list/add-many/`).
 - Each shop's delivery is charged once on the whole order under its own
   rules: free over its threshold, otherwise its standard charge
   (`Retailer.delivery_for` on the order's total). A shop with no standard
@@ -8076,7 +8105,7 @@ the saving in green when there is one.
   charges, never less than it will ask.
 - eBay and Amazon offers are each their own order. Only in-stock offers
   count, or pre-orders for a product nobody has in stock; doubtful prices
-  are left out. Products nobody has are listed under Not in stock now.
+  are left out.
 - An offer whose delivery is unknown is used only when nothing else has the
   product; the total then says delivery at that shop is extra, and no
   saving is claimed.
@@ -8085,36 +8114,23 @@ the saving in green when there is one.
 - Quantities: a shop's delivery is worked out on the whole order's value,
   so two of something can reach free delivery; an eBay or Amazon offer's
   delivery is counted once for each one bought, never less than it can
-  ask. Bought separately is each product alone in the quantity wanted.
+  ask. Bought separately is each product alone in the quantity wanted. With
+  more than one of something the page says shops do not say how many they
+  have.
 - Fewest shops (`shopping.fewest`): next to the cheapest way, when it takes
   more than one shop, the way with the fewest shops: all from one shop when
   one has everything (the cheapest such), otherwise shops are taken most
   products first and the cheapest plan among them is found. Both show as two
   cards with their totals and how much more the fewer shops cost;
   `?way=fewest` lists that way's orders (plain links, no script).
-- Buy links go through `/go/` with the button "list", so the Shop
-  performance report and Insights count them. The page is private, `no-store`,
-  `noindex` and disallowed in robots.txt. Three queries, however long the
-  list.
-
-## Watchlist
-
-Every product page and card has a Save link. With JavaScript it adds the
-product to a list kept in the browser's localStorage (the same store the
-swipe page uses, so swipe saves land there too), and the header link
-becomes "Watchlist (3)" pointing at `/watchlist/?p=slug,slug`. That page
-is rendered by the server from the slugs in the address, with each
-product's live cheapest price, shop and check time, a Buy button and a
-Remove link; the script adds "Saved at £X" in green when the price is
-lower now and red when higher. Nothing is stored on the server, which is
-why the address carries the list: it can be bookmarked or pasted into a
-chat, and without JavaScript a Save link simply opens the watchlist page
-for that one product. Old product addresses resolve through
-`ProductAlias`. The page is `noindex` and `/watchlist/` is disallowed in
-robots.txt. Its Buy clicks are saved with the page "watchlist" (see
-Clicks to shops), and each product on a loaded list is counted as a
-"watchlist row" page view by slug, so Insights shows clicks from
-watchlists and the stock watcher can put watched products first.
+- Old product addresses resolve through `ProductAlias`, and Save and Remove
+  treat a product saved by its old address as the same product.
+- Buy links go through `/go/` with the button "watchlist", so the Shop
+  performance report and Insights count them, and each product on the list
+  is counted as a "watchlist row" page view by slug, so the stock watcher
+  can put watched products first. The page is private, `no-store`,
+  `noindex` and disallowed in robots.txt (as `/shopping-list/` still is).
+  The same queries however long the list.
 
 ### Alert me (search alerts)
 
@@ -8125,11 +8141,9 @@ form: a game (required), and optionally a product type, a language
 reads the alert back in plain English, for example "English Pokémon
 booster packs up to £5.00 delivered, in stock". It posts to
 `/watchlist/alert/` (`web:search_alert_ask`). Without JavaScript a good
-request goes back to the watchlist page (the saved list kept), which says
+request goes back to the watchlist page, which says
 "Check your inbox" with the alert read back; a mistake shows the page
-again at `/watchlist/alert/#alert` with the field marked and in view
-(`watch.js` only rewrites the list's address on `/watchlist/` itself,
-never on that POST-only address). With JavaScript (`web/static/js/search-alert.js`)
+again at `/watchlist/alert/#alert` with the field marked and in view. With JavaScript (`web/static/js/search-alert.js`)
 the form is sent in place and the answer replaces it. Search, game and set
 pages with a game chosen link to it ("Email me when products like these
 are in stock"), filled in with their game, type, language and price band

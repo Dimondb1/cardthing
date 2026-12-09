@@ -121,11 +121,12 @@ class FormTests(AlertData):
     @mock.patch("catalogue.mail.send")
     def test_js_off_flow_then_confirm_then_stop(self, send):
         response = self.client.post(reverse("web:search_alert_ask"), {
-            "game": "pokemon", "type": PACK, "lang": "en", "max": "5", "email": "ben@example.com", "p": "a-slug,b-slug",
+            "game": "pokemon", "type": PACK, "lang": "en", "max": "5", "email": "ben@example.com",
         })
         self.assertEqual(response.status_code, 302)
+        # The watchlist itself is the visitor's cookie, so the address carries only the alert.
         self.assertEqual(response.url, reverse("web:watchlist")
-                         + "?p=a-slug,b-slug&alert=sent&game=pokemon&lang=en&type=booster_pack&max=5.00#alert")
+                         + "?alert=sent&game=pokemon&lang=en&type=booster_pack&max=5.00#alert")
         page = self.client.get(response.url).content.decode()
         self.assertIn("Check your inbox", page)
         self.assertIn("English Pokémon booster packs up to £5.00 delivered, in stock", page)
@@ -187,11 +188,11 @@ class FormTests(AlertData):
     def test_a_mistake_comes_back_at_the_form(self):
         html = self.client.get(reverse("web:watchlist")).content.decode()
         self.assertIn(f'action="{reverse("web:search_alert_ask")}#alert"', html)
-        # watch.js rewrites the list's address only on the watchlist's own address, never the form's.
-        self.assertIn(f'data-watchlist-url="{reverse("web:watchlist")}"', html)
-        response = self.ask(max="0.10", p="a-slug")
-        self.assertContains(response, f'data-watchlist-url="{reverse("web:watchlist")}"', status_code=400)
-        self.assertContains(response, 'name="p" value="a-slug"', status_code=400)
+        # The list is the visitor's cookie, so the page shown again after a mistake still has it.
+        self.client.cookies["rr_list"] = "a-slug"
+        response = self.ask(max="0.10")
+        self.assertEqual(response.status_code, 400)
+        self.assertNotContains(response, 'name="p"', status_code=400)
 
     @mock.patch("catalogue.mail.send")
     def test_confirming_cannot_pass_ten_alerts(self, send):

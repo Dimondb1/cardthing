@@ -1,5 +1,5 @@
 // The refer a friend card: while the keyring offer is open, a small card invites the visitor to refer a friend. Only
-// once the visitor has shown interest, saving a product, adding one to the list, asking for an alert or going to a
+// once the visitor has shown interest, saving a product to the watchlist, asking for an alert or going to a
 // shop (ripraptor.keen, site.js; a review, 1 Dec 2026: "delay PWA and referral banners until after a high-intent
 // action"), on a page after that, at most once a day, and only after a few seconds or once the visitor has scrolled
 // halfway. "No thanks" means never again in this
@@ -8,7 +8,7 @@
 // Without JavaScript the card never shows and the footer link is still there.
 (() => {
   const DONE = "ripraptor.refer";          // "done" once dismissed or once a link was asked for
-  const KEEN = "ripraptor.keen";           // the day of the visitor's first save, list, alert or shop (site.js)
+  const KEEN = "ripraptor.keen";           // the day of the visitor's first save, alert or shop (site.js)
   const SHOWN = "ripraptor.refer.shown";   // the day it last showed, so at most once a day
   const DELAY = 8000;
   const get = (key) => {

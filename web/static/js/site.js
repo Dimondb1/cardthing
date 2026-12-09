@@ -650,7 +650,7 @@ document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail 
   });
 })();
 
-// The shopping list's count in the header (web/shopping.py): a cookie that holds only the number, so the header,
+// The watchlist's count in the header (web/shopping.py): a cookie that holds only the number, so the header,
 // cached for everyone, shows each visitor their own.
 (() => {
   const found = document.cookie.match(/(?:^|; )rr_list_n=(\d+)/);
@@ -660,8 +660,8 @@ document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail 
 
 // Interest, for the cards that ask something of the visitor (install.js, refer-card.js): a review, 1 Dec 2026, asked
 // to "delay PWA and referral banners until after a high-intent action", and the owner agreed. This browser notes the
-// day of the first such action, saving a product, adding one to the shopping list, asking for an alert or going to a
-// shop, and the cards wait until it has. It never leaves the browser.
+// day of the first such action, saving a product (a Save button, a swipe right or Save these on a shared watchlist),
+// asking for an alert or going to a shop, and the cards wait until it has. It never leaves the browser.
 {
   const KEEN = "ripraptor.keen";
   const keen = () => {

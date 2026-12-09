@@ -303,7 +303,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .masthead__nav a:hover, .masthead__nav a[aria-current="page"] { color: var(--color-brand-text); text-decoration: underline; }
 .wordmark__img { transition: transform var(--motion-normal) var(--ease-out); }
 @media (hover: hover) { .wordmark:hover .wordmark__img { transform: scale(1.03) rotate(-1deg); } }
-.masthead__theme-icon, .masthead__watch-icon, .masthead__list-icon { display: none; width: var(--icon-nav); height: var(--icon-nav); }
+.masthead__theme-icon, .masthead__watch-icon { display: none; width: var(--icon-nav); height: var(--icon-nav); }
 /* Light or dark in a phone's header (header.html), where Swipe was: a plain button dressed as the icons beside it, the
    one for the look the page is not in. Hidden from a tablet up, and wherever the browser cannot switch. */
 .masthead__theme { display: none; border: 0; background: none; font-family: inherit; cursor: pointer; }
@@ -315,18 +315,18 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .masthead__nav .masthead__find:hover, .masthead__nav .masthead__find[aria-current="page"] { background: var(--color-brand-pill); text-decoration: none; }
 @media (max-width: 47.99rem) {
   .masthead__nav { gap: var(--space-1); }
-  .masthead__nav a:not(.masthead__watch):not(.masthead__list):not(.masthead__find) { display: none; }
+  .masthead__nav a:not(.masthead__watch):not(.masthead__find) { display: none; }
   .masthead__find { flex-direction: column; gap: 1px; min-width: var(--tap); padding: var(--space-1); border-radius: var(--radius-sm); font-size: var(--text-2xs); font-weight: var(--weight-medium); letter-spacing: 0.01em; }
   .masthead__find-full { display: none; }
   .masthead__find-brief { display: inline; line-height: 1; }
   .masthead__find:active { transform: scale(0.94); }
-  .masthead__theme, .masthead__watch, .masthead__list { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: var(--tap); padding: var(--space-1); color: var(--color-brand-text); border-radius: var(--radius-sm); font-size: var(--text-2xs); font-weight: var(--weight-medium); letter-spacing: 0.01em; }
-  .masthead__list { margin-right: calc(-1 * var(--space-1)); }
-  .masthead__theme span, .masthead__watch span, .masthead__list span { line-height: 1; }
-  .masthead__watch [data-watch-count], .masthead__list [data-list-count] { display: none; }
-  .masthead__theme-icon, .masthead__watch-icon, .masthead__list-icon { display: block; }
-  .masthead__theme:active, .masthead__watch:active, .masthead__list:active { transform: scale(0.94); }
-  .masthead__watch[aria-current="page"], .masthead__list[aria-current="page"] { background: var(--color-brand-soft); text-decoration: none; }
+  .masthead__theme, .masthead__watch { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; min-width: var(--tap); padding: var(--space-1); color: var(--color-brand-text); border-radius: var(--radius-sm); font-size: var(--text-2xs); font-weight: var(--weight-medium); letter-spacing: 0.01em; }
+  .masthead__watch { margin-right: calc(-1 * var(--space-1)); }
+  .masthead__theme span, .masthead__watch span { line-height: 1; }
+  .masthead__watch [data-list-count] { display: none; }
+  .masthead__theme-icon, .masthead__watch-icon { display: block; }
+  .masthead__theme:active, .masthead__watch:active { transform: scale(0.94); }
+  .masthead__watch[aria-current="page"] { background: var(--color-brand-soft); text-decoration: none; }
   :root:not(.can-theme) .masthead__theme, :root[data-theme="dark"] .masthead__theme--dark,
   :root:not([data-theme="dark"]) .masthead__theme--light { display: none; }
   /* Compact on phones: the page under it, not the header, should fill the first screen. */
@@ -343,7 +343,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 @media (max-width: 14.99rem) {
   .masthead__inner { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "brand nav" "search search"; column-gap: var(--space-2); }
   .masthead--home .masthead__inner { grid-template-areas: "brand nav"; }
-  .masthead__theme > span, .masthead__watch > span, .masthead__list > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .masthead__theme > span, .masthead__watch > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .masthead__find-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (min-width: 48rem) {
@@ -2101,16 +2101,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .buybox__code { margin-top: var(--space-2); }
 .plan-order__code { display: block; }
 
-/* Add to list in the price box: a form, laid out as the buttons beside it are. */
-.list-button { display: flex; flex: 1 1 auto; }
-.list-button__form { display: flex; flex: 1 1 auto; }
-.list-button .button { flex: 1 1 auto; padding-inline: var(--space-3); color: var(--color-ink-muted); }
-.list-button .is-listed { color: var(--color-brand-text); border-color: var(--color-brand-line); background: var(--color-brand-soft); }
-@media (prefers-reduced-motion: no-preference) {
-  .list-button .is-added { animation: fade-in var(--motion-normal) var(--ease-out) both; }
-}
-
-/* The shopping list (web/shopping.py): the total and saving first, then one plain list per shop's order. */
+/* The Watchlist (web/shopping.py): the total and saving first, then one plain list per shop's order. */
 .plan { display: grid; gap: var(--space-2); padding: var(--space-4) var(--card-pad); border: 1px solid var(--color-brand-line); border-radius: var(--radius-card); background: var(--color-brand-soft); }
 .plan .section-title { margin: 0; }
 .plan__total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); font-weight: var(--weight-strong); }
@@ -2125,6 +2116,11 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 /* A product's price in the plan is what that shop asks, not always its cheapest alone, so it is not green. */
 .plan-order .price { color: var(--color-ink); }
 .plan-clear { margin-top: var(--space-4); }
+/* A shared link's products not on the visitor's list yet: first on the page, then Save them all. */
+.watch-shared { margin-top: 0; margin-bottom: var(--rhythm-section); }
+.watch-shared__save { margin-top: var(--space-3); }
+/* The list's own link, to share it or open it on another device: long, so it wraps anywhere. */
+.watch-share { margin-top: var(--rhythm-section); overflow-wrap: anywhere; }
 /* The two ways to buy the list: the cheapest, and the fewest shops (all from one shop when one has everything). Plain
    links, so it works without script; the chosen one has the brand border. */
 .plan-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-2); margin-top: var(--space-3); }
@@ -2364,7 +2360,11 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .watch__checked { font-size: var(--text-sm); color: var(--color-ink-subtle); }
 .watch__actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 @media (min-width: 48rem) {
-  .watch__item { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "link prices actions"; align-items: center; gap: var(--space-4); }
+  /* The product on the left; its prices on the right, with Buy, how many and Remove under them, so the name keeps its
+     room beside four buttons. */
+  .watch__item { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "link prices" "link actions"; align-items: center; gap: var(--space-2) var(--space-4); }
+  .watch__prices { align-self: end; }
+  .watch__actions { align-self: start; justify-content: flex-end; }
   .watch__prices { justify-items: end; text-align: right; }
   .watch__now { justify-content: flex-end; }
 }

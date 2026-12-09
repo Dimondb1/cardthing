@@ -133,7 +133,7 @@ class PageTests(TestCase):
         css = (CSS / "site.css").read_text()
         phone = css[css.index("@media (max-width: 47.99rem) {"):]
         phone = phone[:phone.index("\n}\n")]
-        self.assertIn(".masthead__nav a:not(.masthead__watch):not(.masthead__list):not(.masthead__find) { display: none; }", phone)
+        self.assertIn(".masthead__nav a:not(.masthead__watch):not(.masthead__find) { display: none; }", phone)
         # The one for the look the page is not in, from the choice or the device, before the first paint; none where
         # the browser cannot switch (can-theme) and none from a tablet up.
         self.assertIn(':root:not(.can-theme) .masthead__theme, :root[data-theme="dark"] .masthead__theme--dark,\n'

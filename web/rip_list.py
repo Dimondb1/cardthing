@@ -1,7 +1,7 @@
 """
 Build a shopping list with Rip, on Find: a shopper types what they want ("2 Surging Sparks ETBs and a booster box"),
 Claude turns it into one short search a product, with how many, and the site's own search finds the products. The
-shopper ticks the right ones and they go on the shopping list (web/shopping.py), which works out the cheapest way to
+shopper ticks the right ones and they go on the watchlist (web/shopping.py), which works out the cheapest way to
 buy the lot, delivery included, and the way with the fewest shops. The owner, 14 Nov 2026: "can we build in ask rip
 but he is able to build a shopping list ... and provide the most convenient purchase based on availability,
 delivery".

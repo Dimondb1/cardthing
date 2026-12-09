@@ -54,9 +54,9 @@ class ShownTests(CodeCase):
         Retailer.objects.filter(pk=self.topaz.pk).update(discount_ends=timezone.localdate())
         self.assertContains(self.client.get(self.box.get_absolute_url()), "RIPRAPTOR5")
 
-    def test_on_the_shopping_list(self):
+    def test_on_the_watchlist(self):
         self.client.cookies[shopping.COOKIE] = self.box.slug
-        self.assertContains(self.client.get(reverse("web:shopping_list")), "RIPRAPTOR5")
+        self.assertContains(self.client.get(reverse("web:watchlist")), "RIPRAPTOR5")
 
     def test_a_shop_with_no_code_shows_none(self):
         Retailer.objects.filter(pk=self.topaz.pk).update(discount_code="", discount_terms="")

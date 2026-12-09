@@ -8,39 +8,111 @@
   {% if alerts_on %}<p class="page-jump"><a href="#manage">{% copy "watchlist.manage.jump" %}</a></p>{% endif %}
 </div>
 
-<div data-watchlist data-watchlist-url="{% url 'web:watchlist' %}" data-saved-at="{% copy 'watchlist.saved_at' price='{price}' %}">
-{% if rows %}
-<ul class="watch">
-  {% for product, summary in rows %}
-  <li class="watch__item" data-watch-row="{{ product.slug }}">
-    <a class="watch__link" href="{{ product.get_absolute_url }}">
-      {% product_image product "row" %}
-      <span class="watch__body">
-        <span class="watch__name">{{ product.name }}</span>
-        <span class="watch__meta">{{ product.game.display_short }} · {{ product.type_name }}</span>
-      </span>
-    </a>
-    <div class="watch__prices">
-      {% if summary.best %}
-        <p class="watch__now"{% if summary.best.delivery_known %} data-now="{{ summary.best.delivered_price }}"{% endif %}>{% price summary.best.shown_price size="md" %} <span class="watch__at">{% if summary.best.delivery_known %}{% copy "watchlist.now" retailer=summary.best.retailer.name %}{% else %}{% copy "browse.price.plus" %} {% copy "product.rank.at" retailer=summary.best.retailer.name %}{% endif %}</span></p>
-        <p class="watch__saved" data-saved-for="{{ product.slug }}" hidden></p>
-        <p class="watch__checked">{% copy "product.last_checked" time=summary.best.last_checked|ago %}</p>
-      {% else %}
-        {% include "web/includes/availability.html" %}
-        {% if product.last_price %}<p class="watch__checked">{% copy "product.last_seen" price=product.last_price|gbp %}</p>{% endif %}
-        <p class="watch__saved" data-saved-for="{{ product.slug }}" hidden></p>
-      {% endif %}
-    </div>
-    <div class="watch__actions">
-      {% if summary.best %}<a class="button button--buy button--card" {% go_link summary.best "watchlist" product %} target="_blank" rel="sponsored nofollow noopener">{% include "web/includes/buy_mark.svg" %}{% if summary.best.availability == "preorder" %}{% copy "product.preorder.button" %}{% else %}{% copy "product.buy.button" %}{% endif %}<span class="visually-hidden"> {{ product.name }} at {{ summary.best.retailer.name }} (opens in a new tab)</span></a>{% endif %}
-      {% include "web/includes/save_link.html" with price=summary.best.shown_price small=True %}
-    </div>
-  </li>
-  {% endfor %}
-</ul>
-<p class="small-print">{% copy "watchlist.device_note" %} {% copy "watchlist.share" %}</p>
-<p class="small-print">{% copy "product.small_print" %} <a href="{% url 'web:terms' %}">{% copy "site.nav.terms" %}</a></p>
-{% else %}
+{# The Watchlist (web/shopping.py; the owner, 9 Dec 2026: "Watchlist and shopping list should be combined"): a link's products not on the list yet, with Save these; then the cheapest way to buy everything saved, each shop's delivery charged once, every product with the price it was saved at and whether it is lower or higher now; then the products no shop has now; then the link to share it. The list is the visitor's cookie, so all of it works without script; watch.js keeps the Save buttons elsewhere in step with it (data-list-slugs). #}
+<div data-watchlist data-list-slugs="{{ list_slugs }}">
+{% if shared %}
+<section class="plan-order watch-shared" aria-labelledby="shared-title">
+  <div class="plan-order__head">
+    <h2 class="plan-order__shop" id="shared-title">{% copy "watchlist.shared.title" %}</h2>
+    <p class="plan-order__sum">{% copy "watchlist.shared.note" %}</p>
+  </div>
+  <ul class="watch">
+    {% for product, summary in shared %}
+    <li class="watch__item">
+      <a class="watch__link" href="{{ product.get_absolute_url }}">
+        {% product_image product "row" %}
+        <span class="watch__body"><span class="watch__name">{{ product.name }}</span><span class="watch__meta">{{ product.game.display_short }} · {{ product.type_name }}</span></span>
+      </a>
+      <div class="watch__prices">
+        {% if summary.best %}<p class="watch__now">{% price summary.best.shown_price size="md" %} <span class="watch__at">{% if summary.best.delivery_known %}{% copy "watchlist.now" retailer=summary.best.retailer.name %}{% else %}{% copy "browse.price.plus" %}{% endif %}</span></p>
+        <p class="watch__checked">{% copy "product.last_checked" time=summary.best.last_checked|ago %}</p>{% else %}{% include "web/includes/availability.html" %}{% if product.last_price %}<p class="watch__checked">{% copy "product.last_seen" price=product.last_price|gbp %}</p>{% endif %}{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if full %}<p class="plan__note">{% copy "watchlist.full" %}</p>{% else %}<form class="watch-shared__save" method="post" action="{% url 'web:watchlist_save_all' %}" data-list-form>{% csrf_token %}<input type="hidden" name="p" value="{% for product, summary in shared %}{{ product.slug }}{% if not forloop.last %},{% endif %}{% endfor %}"><button class="button" type="submit">{% copy_count "watchlist.shared.save" shared|length %}</button></form>{% endif %}
+</section>
+{% endif %}
+{% if plan.products %}
+{% if plan.orders %}
+<section class="plan" aria-labelledby="plan-title">
+  <h2 id="plan-title" class="section-title">{% copy "list.plan.title" %}</h2>
+  <p class="plan__total">{% price plan.total size="lg" %} <span class="plan__shops">{% copy_count "list.plan.shops" plan.shops %}</span></p>
+  {% if plan.saving %}<p class="plan__saving">{% copy "list.plan.saving" saving=plan.saving|gbp was=plan.separately|gbp %}</p>
+  {% elif plan.separately is not None %}<p class="plan__note">{% copy "list.plan.same" %}</p>{% endif %}
+  {% if plan.unknown %}<p class="plan__note">{% copy_count "list.plan.unknown" plan.unknown %}</p>{% endif %}
+  <p class="plan__note">{% copy "list.plan.checked" start=plan.oldest|stamp end=plan.newest|stamp %}</p>
+  {% if plan.many %}<p class="plan__note">{% copy "list.plan.how_many" %}</p>{% endif %}
+</section>
+{% if plan.fewest %}
+<nav class="plan-ways" aria-label="{% copy 'list.ways.label' %}">
+  <a class="plan-ways__way" href="{% url 'web:watchlist' %}"{% if way == "cheapest" %} aria-current="true"{% endif %}>
+    <span class="plan-ways__name">{% copy "list.ways.cheapest" %}</span>
+    <span class="plan-ways__sum">{{ plan.total|gbp }}, {% copy_count "list.plan.shops" plan.shops %}</span>
+  </a>
+  <a class="plan-ways__way" href="{% url 'web:watchlist' %}?way=fewest"{% if way == "fewest" %} aria-current="true"{% endif %}>
+    <span class="plan-ways__name">{% if plan.fewest.shops == 1 %}{% copy "list.ways.one_shop" %}{% else %}{% copy "list.ways.fewest" %}{% endif %}</span>
+    <span class="plan-ways__sum">{{ plan.fewest.total|gbp }}, {% copy_count "list.plan.shops" plan.fewest.shops %}{% if plan.fewest.extra %} <span class="plan-ways__extra">{% copy "list.ways.extra" extra=plan.fewest.extra|gbp %}</span>{% endif %}</span>
+  </a>
+</nav>
+{% endif %}
+{% for order in orders %}
+<section class="plan-order" aria-labelledby="order-{{ forloop.counter }}">
+  <div class="plan-order__head">
+    <h2 class="plan-order__shop" id="order-{{ forloop.counter }}">{{ order.retailer.name }}{% if order.marketplace %} <span class="plan-order__seller">{% copy "list.order.seller" %}</span>{% endif %}</h2>
+    <p class="plan-order__sum">{% if order.delivery is None %}{% copy "list.order.unknown" subtotal=order.subtotal|gbp %}{% elif order.delivery %}{% copy "list.order.delivery" subtotal=order.subtotal|gbp delivery=order.delivery|gbp price=order.total|gbp %}{% else %}{% copy "list.order.free" subtotal=order.subtotal|gbp %}{% endif %}{% if order.delivery and order.retailer.free_delivery_over and not order.marketplace %} {% copy "list.order.free_over" threshold=order.retailer.free_delivery_over|gbp %}{% endif %}</p>
+    {% with code=order.retailer.discount %}{% if code %}<p class="plan-order__code">{% include "web/includes/discount_code.html" %}</p>{% endif %}{% endwith %}
+  </div>
+  <ul class="watch">
+    {% for listing in order.listings %}{% with product=listing.product %}
+    <li class="watch__item" data-watch-row="{{ product.slug }}" data-watch-id="{{ product.pk }}" data-watch-name="{{ product.name }}" data-watch-url="{{ product.get_absolute_url }}">
+      <a class="watch__link" href="{{ product.get_absolute_url }}">
+        {% product_image product "row" %}
+        <span class="watch__body">
+          <span class="watch__name">{{ product.name }}</span>
+          <span class="watch__meta">{{ product.game.display_short }} · {{ product.type_name }}{% if listing.availability == "preorder" %} · {{ listing.get_availability_display }}{% endif %}</span>
+        </span>
+      </a>
+      <div class="watch__prices">
+        <p class="watch__now">{% price listing.price size="md" %}{% if listing.qty > 1 %} <span class="watch__times">{% copy "list.times" count=listing.qty %}</span>{% endif %}</p>
+        {% if product.saved_at %}<p class="watch__saved{% if product.saved_change == "down" %} is-down{% elif product.saved_change == "up" %} is-up{% endif %}">{% copy "watchlist.saved_at" price=product.saved_at|gbp %}</p>{% endif %}
+        <p class="watch__checked">{% copy "product.last_checked" time=listing.last_checked|ago %}</p>
+      </div>
+      <div class="watch__actions">
+        <a class="button button--buy button--card" {% go_link listing "watchlist" product %} target="_blank" rel="sponsored nofollow noopener">{% include "web/includes/buy_mark.svg" %}{% if listing.availability == "preorder" %}{% copy "product.preorder.button" %}{% else %}{% copy "product.buy.button" %}{% endif %}<span class="visually-hidden"> {{ product.name }} at {{ listing.retailer.name }} (opens in a new tab)</span></a>
+        <form class="list-qty" method="post" action="{% url 'web:list_quantity' product.listed_as %}">{% csrf_token %}<input type="hidden" name="way" value="{{ way }}"><label class="visually-hidden" for="qty-{{ product.pk }}">{% copy "list.quantity" %} {{ product.name }}</label><input class="list-qty__input" id="qty-{{ product.pk }}" type="number" name="quantity" min="1" max="{{ max_quantity }}" value="{{ listing.qty }}" inputmode="numeric"><button class="button button--quiet button--small" type="submit">{% copy "list.quantity.update" %}</button></form>
+        <form method="post" action="{% url 'web:list_remove' product.listed_as %}">{% csrf_token %}<input type="hidden" name="way" value="{{ way }}"><button class="button button--quiet button--small" type="submit">{% copy "watchlist.remove" %}<span class="visually-hidden"> {{ product.name }}</span></button></form>
+      </div>
+    </li>{% endwith %}
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% endif %}
+{% if plan.missing %}
+<section class="plan-order" aria-labelledby="missing-title">
+  <div class="plan-order__head">
+    <h2 class="plan-order__shop" id="missing-title">{% copy "list.missing.title" %}</h2>
+    <p class="plan-order__sum">{% copy "list.missing.note" %}</p>
+  </div>
+  <ul class="watch">
+    {% for product in plan.missing %}
+    <li class="watch__item" data-watch-row="{{ product.slug }}" data-watch-id="{{ product.pk }}" data-watch-name="{{ product.name }}" data-watch-url="{{ product.get_absolute_url }}">
+      <a class="watch__link" href="{{ product.get_absolute_url }}">
+        {% product_image product "row" %}
+        <span class="watch__body"><span class="watch__name">{{ product.name }}</span><span class="watch__meta">{{ product.game.display_short }} · {{ product.type_name }}</span></span>
+      </a>
+      <div class="watch__prices">{# Not the stock line: an offer the plan leaves out (a doubtful price) would read as in stock under Waiting for stock. #}{% if not product.listing_count %}<p class="stock stock--none">{% copy "browse.no_prices" %}</p>{% endif %}{% if product.last_price %}<p class="watch__checked">{% copy "product.last_seen" price=product.last_price|gbp %}</p>{% endif %}{% if product.saved_at %}<p class="watch__saved">{% copy "watchlist.saved_at" price=product.saved_at|gbp %}</p>{% endif %}</div>
+      <div class="watch__actions"><form method="post" action="{% url 'web:list_remove' product.listed_as %}">{% csrf_token %}<button class="button button--quiet button--small" type="submit">{% copy "watchlist.remove" %}<span class="visually-hidden"> {{ product.name }}</span></button></form></div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<p class="small-print watch-share">{% copy "watchlist.share" %} <a href="{{ share_url }}" rel="nofollow">{{ share_url }}</a></p>
+<form class="plan-clear" method="post" action="{% url 'web:list_clear' %}">{% csrf_token %}<button class="button button--quiet button--small" type="submit">{% copy "list.clear" %}</button></form>
+<p class="small-print">{% copy "list.note" count=max_items %} {% copy "product.small_print" %} <a href="{% url 'web:terms' %}">{% copy "site.nav.terms" %}</a></p>
+{% elif not shared %}
 <div class="empty">
   <div class="raptor-says"><div class="empty-mark" aria-hidden="true"><span class="mark mark--md"></span></div>{% copy "watchlist.empty.raptor" as says %}{% if says %}<p class="raptor-says__line">{{ says }}</p>{% endif %}</div>
   <h2 class="empty__title">{% copy "watchlist.empty.title" %}</h2>
@@ -75,7 +147,6 @@
   <p class="search-alert__intro">{% copy "watchlist.alert.intro" %}</p>
   <form class="search-alert__form" method="post" action="{% url 'web:search_alert_ask' %}#alert" data-search-alert>
     {% csrf_token %}
-    {% if list_slugs %}<input type="hidden" name="p" value="{{ list_slugs }}">{% endif %}
     <p class="alert-box__error" data-search-alert-status role="alert"{% if not alert_form.errors and alert_state != "busy" and alert_state != "failed" %} hidden{% endif %}>{% if alert_form.errors %}{% copy "watchlist.alert.invalid" %}{% elif alert_state == "busy" %}{% copy "watchlist.alert.busy" %}{% elif alert_state == "failed" %}{% copy "alerts.form.failed" %}{% endif %}</p>
     <div class="search-alert__fields">
       {% for field in alert_form %}{% if field.name != "email" %}

@@ -2392,7 +2392,6 @@ def product_detail(request, slug, game=None, kind=None):
     faq_json = [answers.faq_json(page_url, faq)] if faq else []
     from web import type_pages
     breadcrumbs = breadcrumbs_json(request, crumbs, page_url=page_url)
-    list_slugs = shopping.read(request)
     # The page itself: a page about one item, whose main entity is the Product above (when there is one).
     item_page = {
         "@context": "https://schema.org",
@@ -2430,10 +2429,6 @@ def product_detail(request, slug, game=None, kind=None):
             # sending went (report_listing).
             "report_listing": next((listing for listing in listings if str(listing.pk) == request.GET.get("report")), None),
             "report_state": request.GET.get("report_state") if request.GET.get("report_state") in REPORT_STATES else "",
-            # Add to list, or See your list (web/shopping.py): the visitor's list is their cookie.
-            "list_slugs": list_slugs,
-            "on_list": product.slug in list_slugs,
-            "list_full": len(list_slugs) >= shopping.MAX_ITEMS,
             # Ask Rip's box (web/askrip.py), with the answer or what happened when a question came back here.
             "ask": askrip.box(request, product, request.GET.get("ask_state", ""), request.GET.get("ask", "")),
             "cheapest": cheapest,
@@ -3203,22 +3198,44 @@ def search_alert_described(values, request):
 
 
 def watchlist_page(request, alert_form=None, status=200, manage_form=None):
-    wanted = slugs_in(request, WATCHLIST_MAX) or [
-        slug for slug in request.POST.get("p", "").split(",") if slug
-    ][:WATCHLIST_MAX]
-    rows = []
-    if wanted:
-        products = products_for_slugs(wanted)
-        week_lows = offers.week_low_map([p.pk for p in products])
-        rows = [(product, offers.summarise(product, week_lows)) for product in products]
-        if not insights.is_bot(request) and request.method == "GET":
-            insights.bump_many(DailyPageView, DailyPageView.Kind.WATCHED, [p.slug for p in products])
+    """The Watchlist (web/shopping.py): the products the visitor saved, led by the cheapest way to buy the lot, each with
+    the price it was saved at, then the products no shop has now, then Alert me. The owner, 9 Dec 2026: "Watchlist and
+    shopping list should be combined". A link with ?p= (a list someone shared, or Save without script) shows those
+    products first, with Save these, as the list is the visitor's own cookie and a link never changes it."""
+    entries = shopping.entries(request)
+    items = [(slug, count) for slug, count, _saved in entries]
+    found = shopping.plan([slug for slug, _count in items], dict(items))
+    saved = shopping.saved_prices(request)
+    for product in found.products:
+        product.saved_at = saved.get(product.listed_as)
+        now = getattr(product, "now_single", None)
+        product.saved_change = (None if product.saved_at is None or now is None else
+                                "down" if now < product.saved_at else "up" if now > product.saved_at else "")
+    fewest = request.GET.get("way") == "fewest" and found.fewest is not None
+    mine = {slug for slug, _count in items}
+    # A shared list, or one product from Save without script: the ones not on the visitor's own list yet.
+    mine |= {product.slug for product in found.products}
+    linked = [slug for slug in slugs_in(request, WATCHLIST_MAX) if slug not in mine]
+    shared = []
+    if linked:
+        linked_products = products_for_slugs(linked)
+        week_lows = offers.week_low_map([product.pk for product in linked_products])
+        shared = [(product, offers.summarise(product, week_lows)) for product in linked_products
+                  if product.slug not in mine]
+    if found.products and not insights.is_bot(request) and request.method == "GET":
+        insights.bump_many(DailyPageView, DailyPageView.Kind.WATCHED, [product.slug for product in found.products])
+    # By each product's address now, for the link to share and for watch.js, whatever address it was saved by.
+    current = [product.slug for product in found.products]
     context = {
-        "rows": rows,
+        "plan": found, "orders": found.fewest.orders if fewest else found.orders,
+        "way": "fewest" if fewest else "cheapest",
+        "max_items": shopping.MAX_ITEMS, "max_quantity": shopping.MAX_QUANTITY,
+        "shared": shared, "full": shopping.is_full([slug for slug, _count in items], dict(items), saved),
+        "share_url": request.build_absolute_uri(reverse("web:watchlist") + "?p=" + ",".join(current)) if current else "",
+        "list_slugs": ",".join(current),
         "meta_title": text(request, "meta.watchlist.title"),
         "noindex": True,
         "alerts_on": mail.enabled(),
-        "list_slugs": ",".join(wanted),
     }
     if context["alerts_on"]:
         state = request.GET.get("alert", "")
@@ -3233,23 +3250,130 @@ def watchlist_page(request, alert_form=None, status=200, manage_form=None):
             "alert_form": alert_form,
             "alert_state": state,
             "alert_summary": described,
-            "alert_again_url": reverse("web:watchlist") + (f"?p={','.join(wanted)}" if wanted else "") + "#alert",
+            "alert_again_url": reverse("web:watchlist") + "#alert",
             "manage_form": manage_form or ManageAlertsForm(),
             "manage_state": manage_state if manage_state in MANAGE_STATES else "",
-            "manage_again_url": reverse("web:watchlist") + (f"?p={','.join(wanted)}" if wanted else "") + "#manage",
+            "manage_again_url": reverse("web:watchlist") + "#manage",
         })
-    return render(request, "web/watchlist.html", context, status=status)
+    response = render(request, "web/watchlist.html", context, status=status)
+    response["Cache-Control"] = "private, no-store"   # the visitor's own list
+    return response
 
 
 @require_GET
 def watchlist(request):
-    """The products a visitor saved, named in the address, with live prices, and the Alert me form.
-
-    The list lives in the browser and in this page's address, never on the
-    server, so the page works bookmarked, pasted into a chat, or with
-    JavaScript off. The script fills in what each was saved at.
-    """
+    """The Watchlist: the visitor's saved products and the cheapest way to buy them, and the Alert me form. The list
+    is the visitor's cookie (web/shopping.py), so it works with JavaScript off; ?p= shows a shared list beside it."""
     return watchlist_page(request)
+
+
+def from_this_site(request):
+    """Whether a request came from one of the site's own pages: the browser says so (Sec-Fetch-Site), or its Origin, or
+    failing both its Referer, names this site. Save is sent from list pages kept in a shared cache, which cannot carry a
+    visitor's own form token, so this stands in for it: another site can never change a visitor's list."""
+    site = request.headers.get("Sec-Fetch-Site")
+    if site:
+        return site == "same-origin"
+    here = f"{request.scheme}://{request.get_host()}"
+    origin = request.headers.get("Origin")
+    if origin:
+        return origin == here
+    return (request.headers.get("Referer") or "").startswith(here + "/")
+
+
+def watch_answer(request, slugs, counts, saved, back):
+    """The answer to Save, Remove from it and Save these: the new list as JSON for watch.js, else back to ``back``."""
+    if "application/json" in request.headers.get("Accept", ""):
+        response = JsonResponse({"slugs": slugs, "count": len(slugs), "full": shopping.is_full(slugs, counts, saved)})
+    else:
+        response = HttpResponseRedirect(back)
+        response.status_code = 303
+    response["Cache-Control"] = "no-store"
+    return shopping.write(response, slugs, secure=request.is_secure(), counts=counts, saved=saved)
+
+
+def list_state(request):
+    entries = shopping.entries(request)
+    return ([slug for slug, _count, _saved in entries], {slug: count for slug, count, _saved in entries},
+            {slug: price for slug, _count, price in entries if price is not None})
+
+
+def safe_back(request, fallback):
+    """Back to the page the button was on when that is this site's, else ``fallback``."""
+    here = f"{request.scheme}://{request.get_host()}"
+    referer = request.headers.get("Referer") or ""
+    return referer[len(here):] if referer.startswith(here + "/") else fallback
+
+
+@csrf_exempt
+@require_POST
+def watchlist_save(request, slug):
+    """Save: put a product on the Watchlist, with its cheapest price now as the price it was saved at (worked out
+    here, never taken from the page). From watch.js on any page, or the Save button of a shared list without script."""
+    if not from_this_site(request):
+        return HttpResponseForbidden()
+    product = get_object_or_404(Product.objects.active(), slug=slug)
+    slugs, counts, saved = list_state(request)
+    if shopping.listed_as(slugs, product) is None:
+        loaded = products_for_slugs([product.slug])
+        best = offers.summarise(loaded[0]).best if loaded else None
+        if best is not None:
+            saved[product.slug] = best.shown_price
+        slugs = shopping.added(slugs, product.slug, counts, saved)
+        if product.slug not in slugs:
+            saved.pop(product.slug, None)   # full: nothing changes
+    return watch_answer(request, slugs, counts, saved, safe_back(request, reverse("web:watchlist")))
+
+
+@csrf_exempt
+@require_POST
+def watchlist_unsave(request, slug):
+    """Saved, pressed again: take the product off the Watchlist."""
+    if not from_this_site(request):
+        return HttpResponseForbidden()
+    slugs, counts, saved = list_state(request)
+    product = Product.objects.filter(slug=slug).first()
+    old = shopping.listed_as(slugs, product) if product is not None else None
+    return watch_answer(request, shopping.removed(shopping.removed(slugs, slug), old), counts, saved,
+                        safe_back(request, reverse("web:watchlist")))
+
+
+@csrf_exempt
+@require_POST
+def watchlist_save_all(request):
+    """Save these, on a shared list; and watch.js moving a watchlist kept in the browser before 9 Dec 2026 onto the
+    list, each with the price it was saved at then (items: slug@price, comma separated), or its cheapest now when it
+    has none. Products not on the site are left out."""
+    if not from_this_site(request):
+        return HttpResponseForbidden()
+    wanted = []
+    for part in (request.POST.get("items") or request.POST.get("p") or "").split(","):
+        slug, _at, price = part.strip().partition("@")
+        if shopping.SLUG.match(slug):
+            try:
+                value = Decimal(price).quantize(Decimal("0.01")) if price else None
+            except InvalidOperation:
+                value = None
+            wanted.append((slug, value if value is not None and Decimal("0") < value < Decimal("100000") else None))
+    wanted = wanted[:WATCHLIST_MAX]
+    # Without a price from then (Save these on a shared list), the price it is saved at is its cheapest now.
+    now = {product.slug: offers.summarise(product).best for product in products_for_slugs([slug for slug, _price in wanted])}
+    real = set(now)
+    # A product renamed since it was saved goes on by its address now.
+    moved = dict(ProductAlias.objects.filter(slug__in=[slug for slug, _price in wanted if slug not in real],
+                                             product__slug__in=real).values_list("slug", "product__slug"))
+    slugs, counts, saved = list_state(request)
+    for slug, price in wanted:
+        slug = slug if slug in real else moved.get(slug)
+        if slug is not None and slug not in slugs:
+            if price is None and now[slug] is not None:
+                price = now[slug].shown_price
+            if price is not None:
+                saved[slug] = price
+            slugs = shopping.added(slugs, slug, counts, saved)
+            if slug not in slugs:
+                saved.pop(slug, None)
+    return watch_answer(request, slugs, counts, saved, reverse("web:watchlist"))
 
 
 @require_POST
@@ -3289,10 +3413,8 @@ def search_alert_ask(request):
         params["type"] = data["type"]
     if data["max"] is not None:
         params["max"] = str(data["max"])
-    slugs = [slug for slug in request.POST.get("p", "").split(",") if slug][:WATCHLIST_MAX]
-    if slugs:
-        params = {"p": ",".join(slugs), **params}
-    return HttpResponseRedirect(reverse("web:watchlist") + "?" + urlencode(params, safe=",") + "#alert")
+    # The list is the visitor's cookie, so the page it goes back to has it already.
+    return HttpResponseRedirect(reverse("web:watchlist") + "?" + urlencode(params) + "#alert")
 
 
 @require_GET
@@ -3360,11 +3482,7 @@ def manage_ask(request):
             return JsonResponse({"state": state, "title": text(request, "watchlist.manage.done.title"),
                                  "message": text(request, "watchlist.manage.done.body")})
         return JsonResponse({"state": state, "message": text(request, "watchlist.manage.busy")})
-    params = {"manage": state}
-    slugs = [slug for slug in request.POST.get("p", "").split(",") if slug][:WATCHLIST_MAX]
-    if slugs:
-        params = {"p": ",".join(slugs), **params}
-    return HttpResponseRedirect(reverse("web:watchlist") + "?" + urlencode(params, safe=",") + "#manage")
+    return HttpResponseRedirect(reverse("web:watchlist") + "?" + urlencode({"manage": state}) + "#manage")
 
 
 def manage_groups(request, email):
@@ -3984,48 +4102,15 @@ def track_price(raw):
 
 @require_GET
 def shopping_list(request):
-    """The shopping list (web/shopping.py): the products on it and the cheapest way to buy the lot, delivery included,
-    against buying each on its own. The list is the visitor's cookie, so the page is theirs alone and never cached or
-    indexed. Three queries. ?way=fewest shows the fewest-sellers plan's orders instead of the cheapest's."""
-    items = shopping.read_items(request)
-    found = shopping.plan([slug for slug, _count in items], dict(items))
-    fewest = request.GET.get("way") == "fewest" and found.fewest is not None
-    response = render(request, "web/shopping_list.html", {
-        "plan": found, "meta_title": text(request, "meta.shopping_list.title"), "noindex": True,
-        "max_items": shopping.MAX_ITEMS, "max_quantity": shopping.MAX_QUANTITY,
-        "way": "fewest" if fewest else "cheapest", "orders": found.fewest.orders if fewest else found.orders,
-    })
-    response["Cache-Control"] = "private, no-store"
-    return response
-
-
-def list_box(request, product, slugs):
-    """Add to list, or See your list once it is on it, for the price box."""
-    from django.template.loader import render_to_string
-
-    return render_to_string("web/includes/list_button.html", {
-        "product": product, "on_list": product.slug in slugs, "list_count": len(slugs),
-        "list_full": len(slugs) >= shopping.MAX_ITEMS}, request=request)
-
-
-@require_POST
-def list_add(request, slug):
-    """Add to list on a product page. Without script the browser goes back to the product, whose button then says See
-    your list; list.js sends X-List and gets the new button as JSON instead."""
-    product = get_object_or_404(Product.objects.active(), slug=slug)
-    slugs = shopping.added(shopping.read(request), product.slug)
-    if request.headers.get("X-List") == "1":
-        response = JsonResponse({"count": len(slugs), "html": list_box(request, product, slugs)})
-    else:
-        response = HttpResponseRedirect(product.get_absolute_url())
-        response.status_code = 303
-    response["Cache-Control"] = "no-store"
-    return shopping.write(response, slugs, secure=request.is_secure(), counts=shopping.quantities(request))
+    """The shopping list's old address: the Watchlist is the one list since 9 Dec 2026, so it sends people there for
+    good, keeping the way the plan was shown (?way=fewest)."""
+    url = reverse("web:watchlist") + ("?way=fewest" if request.GET.get("way") == "fewest" else "")
+    return HttpResponsePermanentRedirect(url)
 
 
 def back_to_list(request):
-    """To the list, keeping the way it was shown (?way=fewest)."""
-    url = reverse("web:shopping_list") + ("?way=fewest" if request.POST.get("way") == "fewest" else "")
+    """To the Watchlist, keeping the way it was shown (?way=fewest)."""
+    url = reverse("web:watchlist") + ("?way=fewest" if request.POST.get("way") == "fewest" else "")
     response = HttpResponseRedirect(url)
     response.status_code = 303
     response["Cache-Control"] = "no-store"
@@ -4034,18 +4119,19 @@ def back_to_list(request):
 
 @require_POST
 def list_remove(request, slug):
-    """Remove on the shopping list: back to the list without it."""
-    return shopping.write(back_to_list(request), shopping.removed(shopping.read(request), slug),
-                          secure=request.is_secure(), counts=shopping.quantities(request))
+    """Remove, on the Watchlist: back to the list without it."""
+    slugs, counts, saved = list_state(request)
+    return shopping.write(back_to_list(request), shopping.removed(slugs, slug),
+                          secure=request.is_secure(), counts=counts, saved=saved)
 
 
 @require_POST
 def list_quantity(request, slug):
-    """How many of a product, on the shopping list: a form with its own Update button, so it works without script."""
-    counts = shopping.quantities(request)
+    """How many of a product, on the Watchlist: a form with its own Update button, so it works without script."""
+    slugs, counts, saved = list_state(request)
     if slug in counts:
         counts[slug] = shopping.quantity(request.POST.get("quantity"))
-    return shopping.write(back_to_list(request), list(counts), secure=request.is_secure(), counts=counts)
+    return shopping.write(back_to_list(request), slugs, secure=request.is_secure(), counts=counts, saved=saved)
 
 
 @require_POST
@@ -4057,21 +4143,32 @@ def list_add_many(request):
         slug = request.POST.get(f"pick_{n}", "")
         if shopping.SLUG.match(slug):
             picks.append((slug, shopping.quantity(request.POST.get(f"qty_{n}"))))
-    real = set(Product.objects.active().filter(slug__in=[slug for slug, _count in picks]).values_list("slug", flat=True))
-    counts = shopping.quantities(request)
-    slugs = list(counts)
+    # Each with its cheapest price now as the price it was saved at, as Save does.
+    real = {product.slug: offers.summarise(product).best for product in products_for_slugs([slug for slug, _count in picks])}
+    slugs, counts, saved = list_state(request)
     for slug, count in picks:
         if slug in real:
-            slugs = shopping.added(slugs, slug)
+            if slug not in slugs and real[slug] is not None:
+                saved[slug] = real[slug].shown_price
+            slugs = shopping.added(slugs, slug, counts, saved)
             if slug in slugs:
                 counts[slug] = count
-    return shopping.write(back_to_list(request), slugs, secure=request.is_secure(), counts=counts)
+            else:
+                saved.pop(slug, None)
+    return shopping.write(back_to_list(request), slugs, secure=request.is_secure(), counts=counts, saved=saved)
 
 
+@csrf_exempt
 @require_POST
 def list_clear(request):
-    response = HttpResponseRedirect(reverse("web:shopping_list"))
-    response.status_code = 303
+    """Clear the Watchlist: its own form, or the swipe page's Clear (watch.js), which cannot carry a form token."""
+    if not from_this_site(request):
+        return HttpResponseForbidden()
+    if "application/json" in request.headers.get("Accept", ""):
+        response = JsonResponse({"slugs": [], "count": 0, "full": False})
+    else:
+        response = HttpResponseRedirect(reverse("web:watchlist"))
+        response.status_code = 303
     return shopping.write(response, [], secure=request.is_secure())
 
 

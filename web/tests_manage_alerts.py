@@ -194,11 +194,11 @@ class AskTests(AlertsData):
         self.assertFalse(DailyPageView.objects.filter(key="manage_asked").exists())
 
     def test_a_bad_address_comes_back_at_the_box(self):
-        response = self.ask("not an email", p="a-slug")
+        response = self.ask("not an email")
         self.assertEqual(response.status_code, 400)
         self.assertContains(response, "That email address does not look right.", status_code=400)
         self.assertContains(response, 'value="not an email"', status_code=400)
-        self.assertContains(response, 'name="p" value="a-slug"', status_code=400)
+        self.assertNotContains(response, 'name="p"', status_code=400)   # the list is the cookie, not the form's
         self.assertEqual(self.ask("nope", json=True).status_code, 400)
         self.send.assert_not_called()
 
@@ -209,10 +209,13 @@ class AskTests(AlertsData):
             self.assertEqual(self.ask(json=True).json()["message"], NEUTRAL)
 
     def test_the_saved_list_is_kept(self):
-        response = self.ask(p="a-slug,b-slug")
-        self.assertEqual(response.url, reverse("web:watchlist") + "?p=a-slug,b-slug&manage=sent#manage")
+        # The watchlist is the visitor's cookie since 9 Dec 2026, so the page the form goes back to shows it as it was.
+        self.client.cookies["rr_list"] = self.bundle.slug
+        response = self.ask()
+        self.assertEqual(response.url, reverse("web:watchlist") + "?manage=sent#manage")
         page = self.client.get(response.url).content.decode()
-        self.assertIn('href="/watchlist/?p=a-slug,b-slug#manage"', page)
+        self.assertIn(f'data-list-slugs="{self.bundle.slug}"', page)
+        self.assertIn('href="/watchlist/#manage"', page)
 
     def test_get_is_not_allowed_and_the_csrf_token_is_needed(self):
         self.assertEqual(self.client.get(reverse("web:manage_ask")).status_code, 405)

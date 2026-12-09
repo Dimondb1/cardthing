@@ -115,7 +115,8 @@ class BuildTests(ListCase):
         self.client.get(URL, {"made": token})
         response = self.client.post(reverse("web:list_add_many"), {"pick_0": self.box.slug, "qty_0": "2"})
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(self.client.cookies[shopping.COOKIE].value, f"{self.box.slug}~2")
+        # On the watchlist, each with its cheapest price now as the price it was saved at.
+        self.assertEqual(self.client.cookies[shopping.COOKIE].value, f"{self.box.slug}~2@14000")
         self.assertEqual(self.client.cookies[shopping.COUNT_COOKIE].value, "1")
 
 

@@ -433,6 +433,11 @@ def game_page(request, game, extra, answer):
         "strip_shown": STRIP,
         "sets": sets,
         "stock_line": answers.stock_line(words, game, stats, len(sets)),
+        # The banner its sets' pages have (cx-sethead; the owner chose it for the game's own page, 9 Dec 2026): the
+        # newest set's picture, the game's figures, and the picture chosen for the game in Admin at its end.
+        "banner": game.banner(),
+        "cover": next((row["cover"] for row in sets if row["cover"]), None),
+        "game_stats": stats,
         "picks": facts["picks"],
         # Each kind named in the cheapest list links its own page (web/type_pages.py): a Search Console review, 3 Dec
         # 2026, asked for the game's page to link the booster boxes and tins pages in words that say what they are.

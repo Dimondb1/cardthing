@@ -108,6 +108,46 @@ class BannerTests(BannerCase):
         self.assertIsNotNone(product_set.updated_at)
 
 
+class GameBannerTests(BannerCase):
+    """The owner, 9 Dec 2026, asked where game pictures are uploaded, and chose to show a game's picture on the game's
+    own page too: the same banner its sets' pages open with."""
+
+    def game_head(self):
+        html = self.page(self.pokemon.get_absolute_url())
+        start = html.index('<header class="cx-sethead">')
+        return html, html[start:html.index("</header>", start)]
+
+    def test_a_games_page_opens_with_the_banner_its_sets_have(self):
+        html, head = self.game_head()
+        self.assertIn(f'<p class="cx-sethead__title" aria-hidden="true">{self.pokemon.name}</p>', head)
+        self.assertIn('<p class="cx-sethead__meta">', head)
+        self.assertIn("in stock", head)
+        self.assertNotIn("cx-sethead__art", head)
+        # Its name there is not a heading: the page keeps its one heading, for search engines and screen readers.
+        self.assertEqual(html.count("<h1"), 1)
+        self.assertIn('<h1 class="visually-hidden">', html)
+        # Above the steps and the deals, as a set's page has it above its own.
+        self.assertLess(html.index('<header class="cx-sethead">'), html.index("cx-sets-title"))
+
+    def test_the_games_picture_shows_on_its_own_page_and_follows_a_change_at_once(self):
+        self.pokemon.banner_picture = png("pikachu.png", (120, 90))
+        self.pokemon.save()
+        _html, head = self.game_head()
+        self.assertRegex(head, r'<img class="cx-sethead__art" src="/media/banners/pikachu[^"]*\.png" alt="" '
+                               r'width="120" height="90" decoding="async">')
+        # A set's own picture never shows on the game's page.
+        self.older.banner_picture = png("sparks.png")
+        self.older.save()
+        self.assertNotIn("sparks", self.game_head()[1])
+        self.pokemon.banner_picture = ""
+        self.pokemon.save()
+        self.assertNotIn("cx-sethead__art", self.game_head()[1])
+
+    def test_admin_says_where_the_games_picture_shows(self):
+        help_text = Game._meta.get_field("banner_picture").help_text
+        self.assertIn("this game's page and each of its sets' page", help_text)
+
+
 class GameRowTests(CompactCase):
     def setUp(self):
         self.addCleanup(cache.clear)

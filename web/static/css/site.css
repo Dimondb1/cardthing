@@ -3667,7 +3667,7 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .cx-sethead .chase-deck__label { color: var(--color-ink-muted); }   /* on the warm end: 4.8:1 where the subtle grey is not */
 .cx-sethead__pic { display: block; width: var(--cx-sethead-pic); aspect-ratio: 4 / 3; border-radius: var(--radius); background: var(--color-well); overflow: hidden; }
 .cx-sethead__pic .product-image { width: 100%; height: 100%; aspect-ratio: auto; background: none; }
-.cx-sethead__title { margin: 0; font-size: var(--text-xl); line-height: var(--leading-tight); }
+.cx-sethead__title { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-heading); line-height: var(--leading-tight); }
 .cx-sethead__meta, .cx-sethead__facts { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--color-ink-muted); }
 .cx-sethead__pack { font-weight: var(--weight-strong); color: var(--color-price); }
 .cx-empty { color: var(--color-ink-muted); }

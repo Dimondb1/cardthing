@@ -9,6 +9,15 @@
 {% include "web/includes/feed_sprite.svg" %}
 {% include "web/includes/feed_dock.html" with feed=dock %}
 {% include "web/includes/compact_status.html" %}
+{# The game's banner, as its sets' pages have (cx-sethead; the owner, 9 Dec 2026, chose it for the game's own page so the picture uploaded for the game in Admin shows here too): the newest set's picture, the game's name and figures, and that picture at its end. The page's one heading stays the one for search engines and screen readers below, so the name here is hidden from screen readers. #}
+<header class="cx-sethead">
+  <span class="cx-sethead__pic">{% if cover %}{% product_image cover "tile" %}{% endif %}</span>
+  <div class="cx-sethead__text">
+    <p class="cx-sethead__title" aria-hidden="true">{{ game.name }}</p>
+    <p class="cx-sethead__meta">{% copy_count "browse.count" game_stats.products %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% copy_count "browse.game.set_stock" game_stats.in_stock %}</p>
+  </div>
+  {% if banner %}<img class="cx-sethead__art" src="{{ banner.url }}" alt=""{% if banner.width %} width="{{ banner.width }}" height="{{ banner.height }}"{% endif %} decoding="async">{% endif %}
+</header>
 {% include "web/includes/sports_filter.html" %}
 {% include "web/includes/compact_set_row.html" %}
 <div class="cx-desk">{% include "web/includes/compact_tiles.html" with tiles=desk_tiles %}</div>

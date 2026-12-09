@@ -9113,7 +9113,13 @@ black to brown in dark mode), so the green price and grey lines keep
 4.5:1. At its end is a picture chosen in Admin: **Games** and **Sets** each
 have a **Banner picture** (a PNG with a see-through background suits it,
 under 2 MB). A set shows its own picture, else its game's, else none
-(`ProductSet.banner`); saving either shows on the pages at once. Only use a
+(`ProductSet.banner`); saving either shows on the pages at once. Since
+9 December 2026 a game's own page opens with the same banner
+(`compact/game.html`, `Game.banner`): the newest set's picture, the game's
+name and its counts (products, in stock), and the game's picture at its end.
+The name there is not the page's heading, which stays the one for search
+engines and screen readers (the owner asked on 15 Nov for no visible waffle
+at the top). Only use a
 picture you have the right to use: character art belongs to its publisher.
 From a tablet up the banner also holds the set's chase cards as the small
 deck from the product page, left of the picture; a phone keeps the list at

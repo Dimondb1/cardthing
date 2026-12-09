@@ -21,7 +21,9 @@ The rules, each with its test:
    however many columns the width gives (feed.js; the same day: "missing deals for no reason leaving a gap"). A
    set's page opens with its banner (cx-sethead): the set's picture and figures on a band warming to a soft orange,
    its chase cards as a small deck from a tablet up, and the picture chosen in Admin for the set or its game at its
-   end (ProductSet.banner; the owner, 9 Dec 2026, with a picture of it). From 80rem Ask
+   end (ProductSet.banner; the owner, 9 Dec 2026, with a picture of it). A game's page opens with the same banner:
+   the newest set's picture, the game's name and figures, and the game's picture (Game.banner; the owner, the same
+   day). Its name there is not the page's heading, which stays for search engines and screen readers. From 80rem Ask
    Rip sits beside the page as a column that is part of it (questions, the box, Quick insights), never a card over
    it, and its questions are neutral rows: orange is for what sends and what is chosen.
    A list that sells an event (the Black Friday pages; the owner, 27 Nov 2026, of a head that was a paragraph and a
@@ -119,6 +121,8 @@ CARD_PARTS = {"top-cards", "chase-deck"}
 # (the owner, the same day, with a picture: "The Christmas gifts header looks sad, can you do this"). It is still a
 # section-head with a section-head__title. The one other heading on a band is a set's page's own (cx-sethead: the
 # owner, 9 Dec 2026, with a picture: "Could we add a banner like this"); no other takes one without the owner's say.
+# A game's page wears the same band with the game's name on it, which is not a heading there (the owner chose the band
+# for the game's page, 9 Dec 2026).
 LIST_PARTS = {"gifts"}
 # A product named in a sentence: a plain link in running text.
 PROSE = {"hub-about__text", "browse-head__intro", "cx-setintro", "hub-faq__a", "prose", "guide"}

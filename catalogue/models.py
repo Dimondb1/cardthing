@@ -110,8 +110,8 @@ class Game(models.Model):
     banner_picture = models.ImageField(
         upload_to="banners/", blank=True, width_field="banner_width", height_field="banner_height",
         validators=[validate_banner_picture],
-        help_text=BANNER_PICTURE_HELP.format(whose="each of this game's set") + " A set with its own picture shows "
-        "that instead.")
+        help_text=BANNER_PICTURE_HELP.format(whose="this game's page and each of its sets'") + " A set with its own "
+        "picture shows that instead.")
     banner_width = models.PositiveIntegerField(null=True, blank=True, editable=False)
     banner_height = models.PositiveIntegerField(null=True, blank=True, editable=False)
 
@@ -127,6 +127,12 @@ class Game(models.Model):
 
     def get_absolute_url(self):
         return reverse("web:game", args=[self.slug])
+
+    def banner(self):
+        """The picture at the end of the game's page's banner: {"url", "width", "height"}, or None."""
+        if not self.banner_picture:
+            return None
+        return {"url": self.banner_picture.url, "width": self.banner_width, "height": self.banner_height}
 
 
 class ProductSet(models.Model):
@@ -195,10 +201,9 @@ class ProductSet(models.Model):
     def banner(self):
         """The picture at the end of its page's banner: {"url", "width", "height"} from its own picture, else its
         game's, else None."""
-        for owner in (self, self.game):
-            if owner.banner_picture:
-                return {"url": owner.banner_picture.url, "width": owner.banner_width, "height": owner.banner_height}
-        return None
+        if self.banner_picture:
+            return {"url": self.banner_picture.url, "width": self.banner_width, "height": self.banner_height}
+        return self.game.banner()
 
 
 def listing_delivered_price(prefix=""):

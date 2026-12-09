@@ -156,12 +156,33 @@ class GameRowTests(CompactCase):
     def test_the_games_past_the_first_five_are_marked_to_wait_and_the_script_fits_more(self):
         games = feed.games_bar([self.pokemon] * (feed.DESK_BAR + 2))
         self.assertEqual([game["later"] for game in games], [False] * feed.DESK_BAR + [True, True])
-        script = static_text("js/feed.js")
-        fit = script[script.index("// A desktop screen's row of games (feed_dock.html)"):]
+        fit = static_text("js/games-fit.js")
         self.assertIn('if (style.display !== "grid" || more.open) return;', fit)
         self.assertIn("if ((row.clientWidth - gap * (items.length - 1)) / items.length >= widest) break;", fit)
         self.assertIn("more.hidden = take === waiting.length;", fit)
         self.assertIn("new ResizeObserver(fit).observe(row);", fit)
+        self.assertNotIn("feed-games__more", static_text("js/feed.js"))
+
+    def test_the_row_is_laid_out_before_the_page_is_drawn(self):
+        """The owner, 9 Dec 2026: "really clunky changes between games ... it quickly goes to 5 buttons and then back
+        to more". The fitting runs inline, straight after the row, so each page opens with the row as it stays; the
+        buttons' widths are kept in the browser so a page fits from them before its fonts are in."""
+        from catalogue.testing import make_game
+
+        games = [self.pokemon] + [make_game(name=f"Game {n}", slug=f"game-{n}") for n in range(feed.DESK_BAR + 1)]
+        with mock.patch("web.feed.games_with_products", return_value=games):
+            html = self.page(self.pokemon.get_absolute_url())
+        self.assertIn("data-later", html)
+        row_end = html.index("</nav>", html.index('<nav class="feed-games"'))
+        after = html[row_end:row_end + 200]
+        self.assertRegex(after, r'^</nav>\s*<script nonce="[^"]+">')
+        fit = static_text("js/games-fit.js")
+        self.assertIn(fit[:80], html)
+        self.assertNotIn("</", fit)                     # safe to inline
+        self.assertIn("fit();   // now, before the first paint", fit)
+        self.assertIn('var KEY = "ripraptor.gamesFit";', fit)
+        self.assertIn("if (!widths) widths = kept() || measure();", fit)
+        self.assertIn("document.fonts.ready.then(settle)", fit)
 
 
 class DealsTests(CompactCase):

@@ -661,6 +661,11 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
             {"q": query, **({"game": help_game.slug} if help_game is not None else {})})
     # The compact layout (web/compact.py): the products as rows, with the search box and the games at the foot.
     context["compact"] = look.compact_for_request(request)
+    if context["compact"] and context.get("popular"):
+        # The same products as the shared rows a desktop screen shows as cards (browse.html): their offers, one query.
+        loaded = products_for_slugs([product.slug for product in context["popular"]])
+        week_lows = offers.week_low_map([product.pk for product in loaded])
+        context["popular_rows"] = [(product, offers.summarise(product, week_lows)) for product in loaded]
     if context["compact"]:
         context["dock"] = compact.dock(request, fixed_game or game)
         context["numbers"] = compact.numbers()

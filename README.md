@@ -6316,7 +6316,14 @@ page it appears only inside the Buy now button, holding a shopping bag (see
   in orange coming in from the left.
 - "No luck. Yet.": a search that finds nothing shows a card with the head in
   ink and an orange question mark, the search it tried, a Browse games button
-  and a link to each game.
+  and a link to each game. On a desktop screen in the compact look it is a
+  list page like any other since 9 December 2026 (the owner: "this looks
+  weird on desktop"): no card, Rip's line and "No products match ‘…’" at a
+  list's heading size at the left, the line of help, and Popular right now
+  as the shared rows, drawn as cards (`popular_rows`). The header's search
+  box already holds the words, so the second box shows there only after a
+  spoken search, and the games are not listed again under Choose a game. A
+  phone keeps its card.
 - In ink above the heading on a broken link (with the question mark), the
   empty watchlist and the end of the swipe deck, each with a short line of
   its own in a grey bubble beside it (the owner, 30 Oct 2026: the site lacked

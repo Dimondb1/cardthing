@@ -2782,7 +2782,7 @@ class RedesignTests(PageTestCase):
     def test_a_search_with_no_results_says_no_luck_yet(self):
         html = self.client.get(reverse("web:search"), {"q": "charizard"}).content.decode()
         card = html[html.index('class="no-luck"'):]
-        self.assertIn('<h1 class="no-luck__title">No luck. Yet.</h1>', card)
+        self.assertIn('<h1 class="no-luck__title"><span class="no-luck__shout">No luck. Yet.</span><span class="no-luck__plain">', card)
         self.assertIn("No products match ‘charizard’", card)
         self.assertIn("Try the set name or a shorter search.", card)
         self.assertIn(f'href="{reverse("web:games")}">Browse games', card)

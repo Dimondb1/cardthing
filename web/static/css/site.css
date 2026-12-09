@@ -1257,6 +1257,24 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .no-luck__popular { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); justify-self: stretch; width: 100%; min-width: 0; text-align: left; }
 .no-luck__popular-title { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-heading); }
 .no-luck__picks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }   /* never wider than the card: a row's one-line parts are cut instead */
+/* What a desktop screen shows in its place: the plain heading and the shared rows as cards (below). */
+.no-luck__plain, .no-luck__cards { display: none; }
+/* A desktop screen in the compact look: a list page like any other, not a phone's card in the middle (the owner,
+   9 Dec 2026: "this looks weird on desktop"). No card; Rip's line and a list's heading at the left; the line of help;
+   Popular right now as the shared rows, drawn as cards as every list's are. The header's search box already holds the
+   words, so the second box shows only after a spoken search, to change what was heard; Choose a game is above, so the
+   games are not listed again. A phone keeps its card. */
+@media (min-width: 64rem) {
+  .compact-look .no-luck { justify-items: start; max-width: none; margin: 0; padding: 0; border: 0; background: none; text-align: left; }
+  .compact-look .no-luck .raptor-says { justify-content: flex-start; }
+  .compact-look .no-luck__title { font-size: var(--text-xl); font-weight: var(--weight-heading); line-height: var(--leading-tight); text-transform: none; }
+  .compact-look .no-luck__shout, .compact-look .no-luck__fix:not(.no-luck__fix--heard), .compact-look .no-luck__fix .no-luck__query,
+  .compact-look .no-luck__popular:has(.no-luck__cards) > .no-luck__picks, .compact-look .no-luck__browse,
+  .compact-look .no-luck .game-links { display: none; }
+  .compact-look .no-luck__plain { display: inline; }
+  .compact-look .no-luck__fix--heard { max-width: var(--form-width); }
+  .compact-look .no-luck__cards { display: grid; }
+}
 
 /* A game page's newest sets: a quiet labelled row that scrolls sideways on phones and tablets and wraps on wide screens,
    ending in All sets. Links to other pages, so none is marked as chosen. */

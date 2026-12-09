@@ -17,7 +17,8 @@
 <div class="browse-head browse-head--empty">
   <div class="no-luck">
     <div class="raptor-says"><div class="empty-mark" aria-hidden="true"><span class="mark mark--md"></span><span class="empty-mark__ask">?</span></div>{% copy "browse.no_results.raptor" as says %}{% if rip_help_url %}<p class="raptor-says__line" aria-live="polite" data-rip-line{% if not says %} hidden{% endif %}>{{ says }}</p>{% elif says %}<p class="raptor-says__line">{{ says }}</p>{% endif %}</div>
-    <h1 class="no-luck__title">{% if said %}{% copy "browse.no_results.heard_title" %}{% else %}{% copy "browse.no_results.headline" %}{% endif %}</h1>
+    {# A phone's card says No luck. Yet. in big capitals; a desktop screen, where the page is a list like any other (the owner, 9 Dec 2026, of the card on a desktop: "this looks weird"), says plainly what was searched for, at a list's heading size (site.css). One heading either way. #}
+    <h1 class="no-luck__title">{% if said %}{% copy "browse.no_results.heard_title" %}{% else %}<span class="no-luck__shout">{% copy "browse.no_results.headline" %}</span><span class="no-luck__plain">{% copy "browse.no_results.title" query=query %}</span>{% endif %}</h1>
     {% if barcode_missed %}{# The search was a barcode, typed or scanned, that no product carries (catalogue/codes.py): the way on is a photo of the front, which Rip reads (ask-input.js opens the camera; without script the link is Search by photo). #}
     <p class="no-luck__query" role="status">{% copy "browse.barcode.missed" %}</p>
     <div class="no-luck__actions">
@@ -35,7 +36,7 @@
       <ul class="no-luck__picks" data-rip-help-picks></ul>
     </section>
     {% endif %}
-    <form class="no-luck__fix" method="get" action="{% url 'web:search' %}" role="search">
+    <form class="no-luck__fix{% if said %} no-luck__fix--heard{% endif %}" method="get" action="{% url 'web:search' %}" role="search">
       <label class="no-luck__label" for="no-luck-q">{% if said %}{% copy "browse.no_results.heard" %}{% else %}{% copy "browse.no_results.searched" %}{% endif %}</label>
       <div class="no-luck__box">
         <input id="no-luck-q" class="no-luck__input" type="search" name="q" value="{{ query }}" maxlength="200" required autocomplete="off" enterkeyhint="search">
@@ -53,9 +54,10 @@
     <section class="no-luck__popular" aria-labelledby="no-luck-popular">
       <h2 class="no-luck__popular-title" id="no-luck-popular">{% copy "browse.no_results.popular" %}</h2>
       <ul class="no-luck__picks">{% for product in popular %}{% include "web/includes/ask_pick.html" with product=product listing=product.best_offer tag="li" summary=None label="" %}{% endfor %}</ul>
+      {% if popular_rows %}{# A desktop screen shows them as every list does: the shared rows, drawn as cards there (site.css). #}<ul class="crows no-luck__cards">{% for product, summary in popular_rows %}{% include "web/includes/compact_row.html" %}{% endfor %}</ul>{% endif %}
     </section>
     {% endif %}
-    <p><a class="button button--quiet" href="{% url 'web:games' %}">{% copy "browse.no_results.button" %} <span aria-hidden="true">→</span></a></p>
+    <p class="no-luck__browse"><a class="button button--quiet" href="{% url 'web:games' %}">{% copy "browse.no_results.button" %} <span aria-hidden="true">→</span></a></p>
     {% if games %}
     <p class="game-links">
       {% for item in games %}<a href="{{ item.get_absolute_url }}">{{ item.display_short }}</a>{% endfor %}

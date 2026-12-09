@@ -1355,7 +1355,7 @@ class NoDeadEndTests(ListCase):
         self.assertIn('<h1 class="no-luck__title">Did I hear that right?</h1>', card)
         self.assertIn('<label class="no-luck__label" for="no-luck-q">I heard</label>', card)
         self.assertIn('<input id="no-luck-q" class="no-luck__input" type="search" name="q" value="papa chicken"', card)
-        self.assertIn(f'<form class="no-luck__fix" method="get" action="{reverse("web:search")}" role="search">', card)
+        self.assertIn(f'<form class="no-luck__fix no-luck__fix--heard" method="get" action="{reverse("web:search")}" role="search">', card)
         # Say it again: shown only where the browser can listen (ask-input.js); it searches through Rip.
         self.assertIn(f'<button class="button no-luck__again" type="button" hidden data-voice="no-luck-q" data-voice-submit '
                       f'data-voice-ai="{VOICE_URL}"', card)
@@ -1366,7 +1366,10 @@ class NoDeadEndTests(ListCase):
 
     def test_a_typed_search_says_what_was_searched_for(self):
         html = self.client.get(reverse("web:search"), {"q": "papa chicken"}).content.decode()
-        self.assertIn('<h1 class="no-luck__title">No luck. Yet.</h1>', html)
+        # One heading: the phone's words, and what a desktop screen shows in their place (site.css).
+        self.assertIn('<h1 class="no-luck__title"><span class="no-luck__shout">No luck. Yet.</span><span '
+                      'class="no-luck__plain">No products match ‘papa chicken’</span></h1>', html)
+        self.assertIn('<form class="no-luck__fix" method="get"', html)   # typed: the box a desktop screen leaves out
         self.assertIn('<label class="no-luck__label" for="no-luck-q">You searched for</label>', html)
 
     def test_popular_products_come_with_their_delivered_prices(self):

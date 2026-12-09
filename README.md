@@ -4129,9 +4129,15 @@ memory, disk and what is running now, all in UK time. It changes nothing.
 curl -fsSL https://raw.githubusercontent.com/Dimondb1/cardthing/claude/compassionate-edison-aot3li/deploy/why_down.sh | bash
 ```
 
-Each update first copies the database to `/var/lib/ripraptor/backups/`
-with `backup_db` (the newest five are kept; see "Backups, timeouts and runs
-cut short" below). To roll back, stop the site and the cron jobs, copy the
+An update that changes the database (a migration is waiting), or that
+finds no copy from the last six hours, first shrinks the database and copies
+it to `/var/lib/ripraptor/backups/` with `backup_db` (the newest five are
+kept; see "Backups, timeouts and runs cut short" below). Other updates skip
+both: each runs both processors hard for minutes, and an evening of updates
+once met the hourly tidy and held the server at 100%. The nightly copy runs
+whatever happens. While an update runs, the hourly tidy (`tidy_all`) leaves
+its hour alone: it sees the update's mark, `/run/ripraptor-updating`, kept
+fresh every half minute, and ignores one over ten minutes old. To roll back, stop the site and the cron jobs, copy the
 backup over the live database and check out the previous code. The `-wal`
 and `-shm` files belong to the database being replaced, so they go too;
 left in place they would be applied to the restored copy.
@@ -5009,7 +5015,8 @@ writing. The copy is named after the database and the time, for example
 unless you pass `--dir`. Only the newest `--keep` copies (5 by default) are
 kept; other files in the folder are left alone, so the older
 `db-YYYYMMDD-HHMMSS.sqlite3` copies from earlier installs stay until you
-delete them. `install.sh` runs `backup_db --keep 5` before every update.
+delete them. `install.sh` runs `backup_db --keep 5` before an update that
+migrates the database, or when the newest copy is over six hours old.
 
 `snapshot_daily_prices` runs a checkpoint after the nightly snapshot: it
 folds the `-wal` file back into the database and empties it, so the file

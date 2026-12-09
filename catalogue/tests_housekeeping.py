@@ -2,6 +2,7 @@
 copying it, and the copy makes room first and never fills the disk."""
 
 import datetime
+import os
 import tempfile
 from io import StringIO
 from pathlib import Path
@@ -232,6 +233,55 @@ class InstallOrderTests(TestCase):
     def test_install_shrinks_the_database_before_copying_it_and_rotates_the_log(self):
         text = (Path(__file__).resolve().parent.parent / "deploy" / "install.sh").read_text()
         self.assertLess(text.index("manage.py compact_db"), text.index("manage.py backup_db"))
-        self.assertLess(text.index("manage.py backup_db"), text.index("manage.py migrate"))
+        self.assertLess(text.index("manage.py backup_db"), text.index("manage.py migrate -v0"))
         self.assertIn("/etc/logrotate.d/ripraptor", text)
         self.assertIn("maxsize 50M", text)
+
+    def test_install_copies_the_database_only_when_it_will_change_or_the_last_copy_is_old(self):
+        """Each update shrank and copied the whole database, minutes of both processors: the owner, 9 Dec 2026,
+        after an evening of updates met the hourly tidy, "The site is fucked please help"."""
+        text = (Path(__file__).resolve().parent.parent / "deploy" / "install.sh").read_text()
+        test = text.index("manage.py migrate --check")
+        self.assertLess(test, text.index("manage.py compact_db"))
+        self.assertIn("-name 'db.sqlite3.*.bak' -mmin -360", text[text.index("RECENT_COPY="):test])
+        self.assertIn('&& [ -n "$RECENT_COPY" ] && NEEDS_COPY=no', text[test:text.index("manage.py compact_db")])
+        # The copy is named as backup_db names it, so the test finds it.
+        self.assertRegex(backup_name(Path("/x/db.sqlite3"), timezone.now()), r"^db\.sqlite3\..+\.bak$")
+
+
+class TidyDuringUpdateTests(TestCase):
+    """The hourly tidy leaves the hour alone while an update runs (the owner, 9 Dec 2026: "Help site at 100")."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.mark = Path(folder.name) / "ripraptor-updating"
+        patcher = mock.patch("catalogue.management.commands.tidy_all.UPDATE_MARK", self.mark)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_fresh_mark_skips_the_hour(self):
+        self.mark.touch()
+        out = StringIO()
+        with mock.patch("catalogue.management.commands.tidy_all.Command.tidy") as tidy:
+            call_command("tidy_all", stdout=out)
+        tidy.assert_not_called()
+        self.assertIn("An update is running", out.getvalue())
+
+    def test_no_mark_or_an_old_one_runs_it(self):
+        from catalogue.management.commands import tidy_all
+
+        for left in (False, True):
+            if left:
+                self.mark.touch()
+                old = self.mark.stat().st_mtime - tidy_all.UPDATE_FRESH - 60
+                os.utime(self.mark, (old, old))
+            with mock.patch("catalogue.management.commands.tidy_all.Command.tidy") as tidy:
+                call_command("tidy_all", stdout=StringIO())
+            tidy.assert_called_once()
+
+    def test_a_dry_run_ignores_the_mark(self):
+        self.mark.touch()
+        with mock.patch("catalogue.management.commands.tidy_all.Command.tidy") as tidy:
+            call_command("tidy_all", "--dry-run", stdout=StringIO())
+        tidy.assert_called_once()

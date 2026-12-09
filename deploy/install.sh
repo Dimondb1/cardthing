@@ -207,9 +207,19 @@ fi
 # backup_db uses SQLite's own backup, which is safe while the site is running; cp is not (it misses
 # the -wal file). It makes room first and stops, changing nothing, if there is still not enough.
 # The newest five copies are kept in /var/lib/ripraptor/backups/.
+# Only when this update changes the database (a migration is waiting) or the newest copy is over six hours old: both
+# steps run the processors hard for minutes, and on 9 Dec 2026 an evening of updates met the hourly tidy and held the
+# server at 100% (the owner: "The site is fucked please help"). The nightly copy (cron, 00:40) runs whatever happens.
 if [ -f /var/lib/ripraptor/db.sqlite3 ]; then
-  site .venv/bin/python manage.py compact_db
-  site .venv/bin/python manage.py backup_db --keep 5
+  RECENT_COPY="$(find /var/lib/ripraptor/backups -maxdepth 1 -name 'db.sqlite3.*.bak' -mmin -360 2>/dev/null | head -n 1)"
+  NEEDS_COPY=yes
+  site .venv/bin/python manage.py migrate --check >/dev/null 2>&1 && [ -n "$RECENT_COPY" ] && NEEDS_COPY=no
+  if [ "$NEEDS_COPY" = yes ]; then
+    site .venv/bin/python manage.py compact_db
+    site .venv/bin/python manage.py backup_db --keep 5
+  else
+    echo "No database change and a copy from the last six hours: no new copy made."
+  fi
 fi
 # Keep the import log to a fixed size: four weekly files, each cut at 50 MB.
 cat > /etc/logrotate.d/ripraptor <<'ROTATE'

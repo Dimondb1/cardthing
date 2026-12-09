@@ -25,9 +25,14 @@ Each step's processor time is counted and the last run's figures kept (LAST_KEY)
 an hour whose first minutes ran the processors hard can be put down to the step that did it. The owner, 28 Nov
 2026: "here we are cpu sitting at 99 percent again"; his log showed the peaks in the first ten to twenty minutes of
 each hour, when this runs, and nothing said which step.
+
+It leaves the hour alone while an update is running (deploy/install.sh keeps UPDATE_MARK fresh): the update does much
+of the same work itself, and on 9 Dec 2026 the two together held the server at 100% (the owner: "The site is fucked
+please help").
 """
 
 import time
+from pathlib import Path
 
 from django.core.cache import cache
 from django.core.management import call_command
@@ -37,6 +42,21 @@ from django.utils import timezone
 # The last real run's figures: {"at": when it ended (ISO), "seconds": how long it took, "cpu": its processor
 # seconds, "steps": [[name, processor seconds], ...] in the order run}. Read by web/server_health.py.
 LAST_KEY = "tidy:last-run:v1"
+
+
+# The mark an update keeps fresh every half minute while it runs (deploy/install.sh). One older than UPDATE_FRESH was
+# left by an update killed outright, and is not waited for.
+UPDATE_MARK = Path("/run/ripraptor-updating")
+UPDATE_FRESH = 10 * 60
+
+
+def updating(now=None):
+    """Whether an update is running now: UPDATE_MARK is there and fresh."""
+    try:
+        age = (time.time() if now is None else now) - UPDATE_MARK.stat().st_mtime
+    except OSError:
+        return False
+    return age < UPDATE_FRESH
 
 
 def last_run():
@@ -67,6 +87,9 @@ class Command(BaseCommand):
         self.step = None
 
     def handle(self, *args, dry_run=False, **options):
+        if not dry_run and updating():
+            self.stdout.write("An update is running, so this hour's tidy is left for the next hour.")
+            return
         self.steps, self.step = [], None
         began, cpu_began = time.monotonic(), time.process_time()
         try:

@@ -1,5 +1,6 @@
 {% extends "web/base.html" %}
 {% load sitecopy %}
+{% block dock %}{% endblock %}
 {% block content %}{# A shop link opened away from our pages (web.views.gate): one button on to the shop, whose address is not on this page. #}
 <div class="page-head">
   <h1 class="page-title">{% copy "product.gate.title" retailer=retailer.name %}</h1>

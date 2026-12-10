@@ -51,6 +51,8 @@
   {% include "web/includes/launch.html" %}
   <a class="skip-link" href="#main">Skip to main content</a>
   {% include "web/includes/header.html" %}
+  {# The search box and games at the foot of a phone, on every page (the owner, 10 Dec 2026, of the app's testers' "The bottom search bar and game tabs move to the top or disappear on some pages"). A list page draws its own, with its game marked, and empties this block; so does a page whose foot is taken (a product's buy bar, the swipe page) or that leads nowhere else (the owner's dashboard, the Leaving page, the offline page). #}
+  {% block dock %}{% if site_dock %}{% include "web/includes/feed_sprite.svg" %}{% include "web/includes/feed_dock.html" with feed=site_dock %}{% endif %}{% endblock %}
   {# The page and, on a wide screen, Ask Rip beside it (site.css, Desktop browsing; ask_sheet.html is Ask Rip's popup on a phone). #}
   <div class="frame{% if find_link %} frame--rip{% endif %}">
   <main id="main" class="page {% block page_class %}{% endblock %}">

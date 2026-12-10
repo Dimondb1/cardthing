@@ -1158,6 +1158,9 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   .saving__buy { grid-column: 2; grid-row: 2; align-self: end; position: relative; z-index: 1; min-height: var(--tap); margin-bottom: var(--space-3); }
   .saving__retailer { white-space: normal; }
 }
+/* On the narrowest phones the saving starts at the card's left edge, under the picture, so Buy now has the room beside
+   it: under the text the two overlapped (found while checking the app's testers' screen, 10 Dec 2026). */
+@media (max-width: 22.5rem) { .saving__link { grid-template-areas: "img body" "pill pill"; } }
 @media (min-width: 48rem) {
   .saving { padding-right: var(--space-5); }
   .saving__link { padding: var(--space-4) var(--space-5); gap: var(--space-4); }
@@ -3030,12 +3033,17 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
    its edge, so the footer's last links are never under them, and the page above ends where its content does (the
    owner, 8 Nov 2026: words cut off at the bottom, and too much space under the last section). */
 @media (max-width: 47.99rem) {
-  body.feed-look .site-footer { padding-bottom: calc(var(--feed-dock-space) + var(--feed-more) / 2 + env(safe-area-inset-bottom)); }
+  body.feed-look .site-footer, body:has(.feed-dock--site) .site-footer { padding-bottom: calc(var(--feed-dock-space) + var(--feed-more) / 2 + env(safe-area-inset-bottom)); }
   /* And the cards that come up from the foot (the analytics question, the home screen, refer a friend and review
      cards: .install) sit above the dock, as they sit above a product page's buy bar. The app's testers, 10 Dec 2026,
      of a first launch: "The analytics banner sits over the bottom search bar and the game tabs". */
-  body.feed-look { --card-bottom: calc(var(--feed-dock-space) - var(--space-4) + env(safe-area-inset-bottom)); }
+  body.feed-look, body:has(.feed-dock--site) { --card-bottom: calc(var(--feed-dock-space) - var(--space-4) + env(safe-area-inset-bottom)); }
 }
+/* The dock on a page with none of its own (base.html's dock block: the watchlist, Find with Rip, the guides and the
+   rest), so a phone's search box and games are in one place on every page. The app's testers, 10 Dec 2026: "The bottom
+   search bar and game tabs move to the top or disappear on some pages"; the owner: every phone page. It is the phone's
+   bar alone: from a tablet up those pages keep the header's search box and Games menu. */
+@media (min-width: 48rem) { .feed-dock--site { display: none; } }
 .feed__title { margin: var(--space-2) 0 0; font-size: var(--text-page-title); font-weight: var(--weight-price); letter-spacing: -0.02em; line-height: var(--leading-tight); }
 .feed__sub { margin: var(--space-1) 0 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-ink-muted); }
 /* A row that swipes sideways, like the usual product rows: the next item peeking in, scrolled by the browser. */
@@ -3357,7 +3365,7 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
   .feed-card__body { padding: var(--space-2); }
 }
 /* On a phone the dock has the search box, so the header's is put away. */
-@media (max-width: 47.99rem) { body.feed-look .masthead__search { display: none; } }
+@media (max-width: 47.99rem) { body.feed-look .masthead__search, body:has(.feed-dock--site) .masthead__search { display: none; } }
 /* At the foot of a phone the search box and the games are told apart (the owner's brief, 3 Dec 2026): the box is a
    panel raised off the dock, lighter than the page in the dark, and the games stand on a shelf of their own that
    runs to the bottom edge of the screen, under the phone's own bar. */

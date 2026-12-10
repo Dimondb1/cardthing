@@ -4,6 +4,7 @@
 {% block body_class %}feed-look compact-look{% endblock %}
 {% block page_class %}page--feed page--compact{% endblock %}
 
+{% block dock %}{% endblock %}
 {% block content %}
 {# A game's page in the compact layout (web/compact.py): the counts in a line, its deals strip and every set it has, newest first, so the listings come first; then, for search engines and readers who want it in words (web/answers.py), the cheapest of each main kind in stock, each with its shop and when it was checked, and the questions people ask, answered with the same figures. The owner, 11 Nov 2026: the cheapest block "is hiding the actual listings". #}
 {% include "web/includes/feed_sprite.svg" %}

@@ -3,6 +3,7 @@
 
 {% block scripts %}{% load static %}<script nonce="{{ csp_nonce }}" src="{% static 'js/product.js' %}" defer></script>{% if deck_cards %}<script nonce="{{ csp_nonce }}" src="{% static 'js/chase.js' %}" defer></script>{% endif %}<script nonce="{{ csp_nonce }}" src="{% static 'js/share.js' %}" defer></script>{% if ask.open %}<script nonce="{{ csp_nonce }}" src="{% static 'js/ask.js' %}" defer></script>{% endif %}{% endblock %}
 {% block page_class %}page--product{% endblock %}
+{% block dock %}{% endblock %}
 {% block content %}
 <nav class="breadcrumbs" aria-label="Breadcrumb">
   <ol>

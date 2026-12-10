@@ -4,6 +4,7 @@
 {% block body_class %}feed-look compact-look{% endblock %}
 {% block page_class %}page--feed page--compact{% endblock %}
 
+{% block dock %}{% endblock %}
 {% block content %}
 {# The home page in the compact layout (web/compact.py): the status line, today's deals in a strip, the sets people want now. The search box and the games at the foot of a phone, as the feed's (feed_dock.html). A desktop screen (from 64rem) shows the deals as a grid and the sets in a tab for each game (desk); the dt- parts are hidden below it. It has no browse bar: the row of games above it, then a game's sets and types, are the way in (the owner, 26 Nov 2026: "Remove unnecessary duplication between the game navigation and the Browse Products dropdowns"). #}
 {% include "web/includes/feed_sprite.svg" %}

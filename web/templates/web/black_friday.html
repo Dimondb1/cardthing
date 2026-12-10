@@ -5,6 +5,7 @@
 {% block page_class %}{% if look == "feed" %}page--feed{% elif compact %}page--feed page--compact{% endif %}{% endblock %}
 {% block scripts %}{% if dock %}{% include "web/compact/_scripts.html" %}{% endif %}{% if not compact %}<script nonce="{{ csp_nonce }}" src="{% static 'js/share.js' %}" defer></script>{% endif %}<script nonce="{{ csp_nonce }}" src="{% static 'js/browse.js' %}" defer></script>{% endblock %}
 
+{% block dock %}{% endblock %}
 {% block content %}
 {% if not compact %}{% include "web/includes/share_dialog.html" %}{% endif %}
 {% if dock %}{% include "web/includes/feed_sprite.svg" %}{% include "web/includes/feed_dock.html" with feed=dock %}{% endif %}

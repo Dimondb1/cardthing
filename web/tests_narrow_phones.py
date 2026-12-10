@@ -79,6 +79,10 @@ class NarrowPhoneTests(SimpleTestCase):
         self.assertIn(".ask-pick__checked { flex-basis: 100%; }", rules)
         self.assertIn(".ask-pick__checked > [aria-hidden] { display: none; }", rules)   # no dot leading the new line
 
+    def test_a_deals_saving_and_its_buy_button_do_not_overlap(self):
+        self.assertIn('@media (max-width: 22.5rem) { .saving__link { grid-template-areas: "img body" "pill pill"; } }',
+                      self.css)
+
     def test_the_project_rules_name_the_narrowest_phone(self):
         rules = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
         self.assertIn("Check every change at 320px, 768px and 1280px", rules)

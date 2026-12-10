@@ -27,6 +27,7 @@ GUIDE_PAGES = ("guides", "guide", "guide_compare", "guide_checklist", "fair_pric
 def site(request):
     advertised = referrals.advertised()
     private = bool(PRIVATE_LINK.match(request.path))
+    nav_games = navigation.games()
     return {
         "site_name": settings.RIPRAPTOR_SITE_NAME,
         # On every script tag: only scripts carrying it run (ripraptor/csp.py).
@@ -67,5 +68,7 @@ def site(request):
         # page puts its own shops' next read in their place.
         "refresh": refresh.for_lists(),
         # The header's Games menu on a desktop screen (web/navigation.py), from the cache alone.
-        "nav_games": navigation.games(),
+        "nav_games": nav_games,
+        # The search box and games at the foot of a phone, on a page with no dock of its own (web/navigation.py).
+        "site_dock": navigation.site_dock(request, nav_games),
     }

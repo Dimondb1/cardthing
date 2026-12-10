@@ -11,6 +11,10 @@ The rules, each with its test:
 2. A LIST page wears the look the site is in (web/look.py). In the compact look that is: the compact body, the search
    box and games at the foot of a phone (the dock), the status line or the home page's numbers, and its products as
    compact rows. In the classic look: none of those, and its products as cards. It has no design of its own.
+   A STANDARD page in the compact look carries the dock on a phone too (base.html's dock block, feed.site; the owner,
+   10 Dec 2026, of the app's testers' "the bottom search bar and game tabs ... disappear on some pages"): the phone's
+   bar alone, with no game marked. A product's page keeps its buy bar at the foot instead, and the swipe page, the
+   owner's dashboard, the Leaving page and the offline page have neither.
    On a desktop screen (from 64rem; the owner, 26 Nov 2026) the same parts are laid out for the width: the list leads
    with three steps, each a shared part with its label (the dock's games, compact_set_row.html, compact_tiles.html),
    and the compact rows are shown as cards in a grid whose columns follow the space, or as rows with List chosen. The

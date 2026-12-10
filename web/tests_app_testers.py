@@ -3,15 +3,22 @@ app straight to the launcher" with the search menu open, and the old menu came b
 card that "appears as the user taps, the tap is lost"; the analytics question "over the bottom search bar and the game
 tabs"; a scanner saying "The camera is blocked" after its question was only dismissed, with "no retry button, and a
 large empty grey box"; a header that said "Checked 7 minutes ago" then six; Rip showing "only a small spinner" for
-ten seconds and more, and "a Double Pack Set" among the booster boxes."""
+ten seconds and more, and "a Double Pack Set" among the booster boxes; and "The bottom search bar and game tabs move
+to the top or disappear on some pages", which the owner answered with the bar on every phone page."""
 
+import re
 from pathlib import Path
 
 from django.contrib.staticfiles import finders
-from django.test import SimpleTestCase
+from django.core.cache import cache
+from django.test import RequestFactory, SimpleTestCase
+from django.urls import reverse
 
 from catalogue import classify
 from content.registry import REGISTRY
+
+from . import navigation
+from .tests_compact import CompactCase
 
 
 def static_text(path):
@@ -59,9 +66,9 @@ class CardsFromTheFootTests(SimpleTestCase):
 
     def test_they_sit_above_the_bar_at_the_foot_of_a_phone(self):
         css = static_text("css/site.css")
-        self.assertIn("body.feed-look { --card-bottom: calc(var(--feed-dock-space) - var(--space-4) + "
-                      "env(safe-area-inset-bottom)); }", css)
-        rule = css.index("body.feed-look { --card-bottom:")
+        self.assertIn("body.feed-look, body:has(.feed-dock--site) { --card-bottom: calc(var(--feed-dock-space) - "
+                      "var(--space-4) + env(safe-area-inset-bottom)); }", css)
+        rule = css.index("body.feed-look, body:has(.feed-dock--site) { --card-bottom:")
         self.assertEqual(css.rfind("@media", 0, rule), css.rfind("@media (max-width: 47.99rem) {", 0, rule))
         # The cards read it, as they do above a product page's buy bar.
         self.assertIn("bottom: var(--card-bottom, var(--gutter));", css)
@@ -140,3 +147,87 @@ class RipTests(SimpleTestCase):
                 self.assertEqual(classify.plain_type(name, "booster_box"), "bundle")
         # A booster box of the same set stays one.
         self.assertEqual(classify.find_type("Adventure on Kami's Island Booster Box"), "booster_box")
+
+
+class DockOnEveryPhonePageTests(CompactCase):
+    """The search box and games at the foot of a phone, on the pages that had none of their own."""
+
+    def setUp(self):
+        self.addCleanup(cache.clear)   # the compact switch and the games kept for the menu: never left for later tests
+        super().setUp()
+        self.page(reverse("web:home"))   # a list page keeps the games for the header's menu, as warm_pages does
+
+    def docks(self, html):
+        return len(re.findall(r'<div class="feed-dock(?: feed-dock--site)?">', html))
+
+    def dock(self, html):
+        start = re.search(r'<div class="feed-dock(?: feed-dock--site)?">', html).start()
+        return html[start:html.index('<div class="feed-dock__cues">', start)]
+
+    def test_a_page_with_no_dock_of_its_own_gets_the_phones_bar(self):
+        for name in ("web:watchlist", "web:find", "web:deals", "web:about", "web:terms", "web:games"):
+            with self.subTest(page=name):
+                html = self.page(reverse(name))
+                self.assertEqual(self.docks(html), 1)
+                dock = self.dock(html)
+                self.assertTrue(dock.startswith('<div class="feed-dock feed-dock--site">'))
+                self.assertIn('id="rr-search"', html)            # the dock's icons come with it
+                self.assertIn('<form class="feed-search" ', dock)
+                self.assertIn(f'href="{self.pokemon.get_absolute_url()}"', dock)
+                self.assertNotIn('aria-current="page"', dock)    # no game is the one in view here
+                self.assertNotIn("feed-games__more", dock)       # the phone's bar alone: no desktop row, no script for it
+                self.assertEqual(html.count("<h1"), 1)
+
+    def test_a_list_page_keeps_its_own_and_a_product_page_keeps_its_buy_bar(self):
+        home = self.page(reverse("web:home"))
+        self.assertEqual(self.docks(home), 1)
+        self.assertIn('<div class="feed-dock">', home)
+        game = self.page(self.pokemon.get_absolute_url())
+        self.assertEqual(self.docks(game), 1)
+        self.assertIn('aria-current="page"', self.dock(game))    # its game marked
+        product = self.page(self.box.get_absolute_url())
+        self.assertEqual(self.docks(product), 0)
+        self.assertIn('class="buy-bar', product)
+
+    def test_the_dock_costs_no_query_and_keeps_to_the_compact_layout(self):
+        request = RequestFactory().get("/watchlist/")
+        kept = navigation.games()
+        self.assertTrue(kept)
+        from content import service as copy
+
+        copy.get("site.search.button", store=copy.for_request(request))   # the page's wording: read once a request anyway
+        with self.assertNumQueries(0):
+            dock = navigation.site_dock(request, kept)
+        self.assertEqual([game["slug"] for game in dock["games"]], [game["slug"] for game in kept])
+        self.assertEqual((dock["site"], dock["more"], dock["game"]), (True, False, None))
+        self.assertIsNone(navigation.site_dock(request, []))             # no games kept: the header's box stays
+        from unittest import mock
+
+        from . import look
+
+        with mock.patch("web.look.mode", return_value=look.CLASSIC):   # the older looks keep the header's own box
+            self.assertIsNone(navigation.site_dock(request, kept))
+
+    def test_only_a_phone_shows_it_and_the_header_gives_up_its_own_box_there(self):
+        css = static_text("css/site.css")
+        self.assertIn("@media (min-width: 48rem) { .feed-dock--site { display: none; } }", css)
+        self.assertIn("@media (max-width: 47.99rem) { body.feed-look .masthead__search, "
+                      "body:has(.feed-dock--site) .masthead__search { display: none; } }", css)
+        self.assertIn("body.feed-look .site-footer, body:has(.feed-dock--site) .site-footer { padding-bottom:", css)
+
+    def test_the_pages_that_empty_the_block(self):
+        templates = Path(__file__).resolve().parent / "templates" / "web"
+        base = (templates / "base.html").read_text(encoding="utf-8")
+        self.assertIn('{% block dock %}{% if site_dock %}{% include "web/includes/feed_sprite.svg" %}'
+                      '{% include "web/includes/feed_dock.html" with feed=site_dock %}{% endif %}{% endblock %}', base)
+        own = ("browse.html", "compact/home.html", "compact/game.html", "compact/set.html", "black_friday.html", "home_feed.html")
+        none = ("product.html", "deck.html", "dashboard.html", "go_gate.html", "offline.html")
+        for name in own + none:
+            with self.subTest(template=name):
+                self.assertIn("{% block dock %}{% endblock %}", (templates / name).read_text(encoding="utf-8"))
+        # Every page with a dock of its own empties the block, or a phone would have two.
+        for path in templates.rglob("*.html"):
+            text = path.read_text(encoding="utf-8")
+            if 'extends "web/base.html"' in text and "includes/feed_dock.html" in text:
+                with self.subTest(template=path.name):
+                    self.assertIn("{% block dock %}{% endblock %}", text)

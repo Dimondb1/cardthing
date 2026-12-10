@@ -138,6 +138,18 @@ changed, all in `site.css`:
 - **The watchlist** gives one time ("checked on 9 Dec 2026 at 05:42") when
   its first and last check are the same minute.
 
+- **The bar at the foot of a phone, on every page.** The watchlist, Find with
+  Rip, the deals and drops pages, the guides and the rest had the search box
+  in the header and no games; the testers found the navigation moving
+  between screens. `base.html` now has a `dock` block that draws the dock
+  (`feed_dock.html`, `feed.site`) for any page in the compact layout with
+  none of its own, from the games already kept for the header's menu
+  (`navigation.site_dock`: no query). It is the phone's bar alone (hidden
+  from 768px, where those pages keep the header's search and Games menu) and
+  marks no game as the one in view. A list page empties the block and draws
+  its own; a product's page empties it because the buy bar has the foot; the
+  swipe page, the dashboard, the Leaving page and the offline page have none.
+
 Two findings needed no change to the site. The "Running in Chrome" notice
 is drawn by Chrome for an app of this kind, not by the site. The visitor
 check on first launch is shown only to a first visit from outside the

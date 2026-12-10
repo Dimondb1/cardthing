@@ -3,6 +3,7 @@
 {% block body_class %}{% if feed %}feed-look{% elif compact %}feed-look compact-look{% endif %}{% endblock %}
 {% block page_class %}{% if feed %}page--feed{% elif compact %}page--feed page--compact{% endif %}{% endblock %}
 
+{% block dock %}{% endblock %}
 {% block content %}
 {% include "web/includes/share_dialog.html" %}
 {# Everything a filter can change: browse.js fetches the page a change names and swaps this region in, so the share sheet above and the rest of the page stay put. #}

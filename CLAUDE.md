@@ -83,6 +83,10 @@ design: "why is it different than everything else".
   the same parts lead with three steps (game, set or collection, product type)
   and the rows show as cards, with a Grid/List switch (the owner, 26 Nov 2026).
   The games are a row of bordered buttons, the less popular ones behind More.
+- On a phone the search box and games sit at the foot of every page (the
+  owner, 10 Dec 2026): a list page's own, or the one `base.html` gives a page
+  with none. A product's page keeps its buy bar there instead, and the swipe
+  page has neither.
 - From 1,280px wide Ask Rip sits beside the page as a column that is part of
   the layout, not a card: questions, then the box, then Quick insights. Its
   questions are neutral; orange is for the send button and what is chosen.

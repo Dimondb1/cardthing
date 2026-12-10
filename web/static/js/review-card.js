@@ -3,12 +3,12 @@
 // visitor who went to a shop through RipRaptor (ripraptor.shop, the day of the first shop link, site.js) and has come
 // back on a later day, and only once in this browser: once it has shown, tapped, dismissed or ignored, it never comes
 // back. It asks everyone the same neutral question, with nothing offered, as Trustpilot's rules require.
-// It waits a few seconds or until the visitor has scrolled halfway, and never while another card is up.
+// It comes up as a page opens, never once the visitor has touched the page, and never while another card is up.
 // Nothing here talks to the server, and without JavaScript there is no card and no link.
 (() => {
   const DONE = "ripraptor.review";   // "done" once the card has shown
   const SHOP = "ripraptor.shop";     // the day of the visitor's first shop link (site.js)
-  const DELAY = 8000;
+  const SOON = 300;   // milliseconds after the page opens: time for it to be drawn
   const get = (key) => {
     for (const name of ["localStorage", "sessionStorage"]) {
       try { const value = window[name].getItem(key); if (value !== null) return value; } catch (e) { /* storage blocked */ }
@@ -46,8 +46,7 @@
     }
   };
   const show = () => {
-    clearTimeout(timer);
-    removeEventListener("scroll", onScroll);
+    quiet();
     if (card || other() || document.hidden) return;   // another card is up: try again on a later page
     set(DONE, "done");
     card = template.content.firstElementChild.cloneNode(true);
@@ -58,13 +57,23 @@
     requestAnimationFrame(() => card.classList.add("is-shown"));
     addEventListener("keydown", onKey);
   };
-  const onScroll = () => {
-    const root = document.documentElement;
-    if (scrollY + innerHeight >= root.scrollHeight / 2) show();
+  // It comes up as the page opens or not on this page: once the visitor has touched the page (a tap, a key, a scroll)
+  // it waits for a later page, so it never slides in under a thumb. The app's testers, 10 Dec 2026: the card "appears
+  // as the user taps, the tap is lost". Until then it waited a few seconds, or for half the page to be scrolled.
+  const TOUCHES = ["pointerdown", "keydown", "scroll"];
+  const quiet = () => {
+    clearTimeout(timer);
+    TOUCHES.forEach((kind) => removeEventListener(kind, onTouch));
+  };
+  const onTouch = () => quiet();
+  const wait = () => {
+    timer = setTimeout(show, SOON);
+    TOUCHES.forEach((kind) => addEventListener(kind, onTouch, { passive: true }));
   };
 
   const again = document.querySelector("[data-consent-open]");
   if (again) again.addEventListener("click", () => { if (card) hide(); });
-  timer = setTimeout(show, DELAY);
-  addEventListener("scroll", onScroll, { passive: true });
+  // A page the browser drew ahead of a tap (the speculation rules in base.html) waits until it is opened.
+  if (document.prerendering) document.addEventListener("prerenderingchange", wait, { once: true });
+  else wait();
 })();

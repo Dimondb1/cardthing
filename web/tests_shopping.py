@@ -212,7 +212,16 @@ class PageTests(ListCase):
         self.assertContains(page, "the same would cost £192.98. You save £7.98.")
         self.assertContains(page, f"/go/{self.box_offer.pk}/?b=watchlist")
         self.assertContains(page, 'rel="sponsored nofollow noopener"')
-        self.assertContains(page, "Prices on this list were checked between")
+        # Both prices were checked in the same minute, so one time is given, not a range of it and itself (the app's
+        # testers, 10 Dec 2026: "checked between 9 Dec 2026 at 05:42 and 9 Dec 2026 at 05:42").
+        self.assertContains(page, "Prices on this list were checked on ")
+        self.assertNotContains(page, "were checked between")
+        from datetime import timedelta
+
+        from catalogue.models import Listing
+
+        Listing.objects.filter(pk=self.box_offer.pk).update(last_checked=self.box_offer.last_checked - timedelta(hours=3))
+        self.assertContains(self.client.get(reverse("web:watchlist")), "Prices on this list were checked between ")
         self.assertEqual(page["Cache-Control"], "private, no-store")
         self.assertContains(page, 'content="noindex')
 

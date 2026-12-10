@@ -195,12 +195,36 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
     panel.style.setProperty("--live-most", `${Math.max(120, Math.round(room))}px`);
   };
   if (docked && view) { view.addEventListener("resize", fit); view.addEventListener("scroll", fit); }
+  // The phone's Back closes the menu before it leaves the page (the app's testers, 10 Dec 2026: with the menu open,
+  // Back "exits the app straight to the launcher"). A browser with CloseWatcher (Chrome on Android, so the Play app)
+  // hands the open menu Back and Escape. And a page left with its menu open comes back shut and emptied, never
+  // showing the old list.
+  let watcher = null;
+  const watch = () => {
+    if (watcher || !("CloseWatcher" in window)) return;
+    try {
+      watcher = new window.CloseWatcher();
+      watcher.onclose = () => { watcher = null; open(false); };
+    } catch (e) { watcher = null; }
+  };
+  const unwatch = () => {
+    if (!watcher) return;
+    const old = watcher;
+    watcher = null;
+    old.destroy();
+  };
   const open = (isOpen) => {
     panel.hidden = !isOpen;
     input.setAttribute("aria-expanded", isOpen ? "true" : "false");
-    if (!isOpen) select(-1);
-    else fit();
+    if (isOpen) { fit(); watch(); } else { select(-1); unwatch(); }
   };
+  const forget = () => {
+    open(false);
+    list.textContent = "";
+    status.textContent = "";
+  };
+  window.addEventListener("pagehide", forget);
+  window.addEventListener("pageshow", (event) => { if (event.persisted) forget(); });
 
   const show = (query, results) => {
     list.textContent = "";
@@ -358,6 +382,40 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
     else if (!input.value.trim()) showRecent();
   });
 });
+
+// When prices were last checked (the line under the header, compact_status.html), counted on from the time itself:
+// a page kept a few minutes by the page cache said "Checked 7 minutes ago", then "6 minutes ago" a screen later (the
+// app's testers, 10 Dec 2026: "the header counter also went backwards between pages"). The words are the server's
+// (web.templatetags.ripraptor ago). The latest check any page of this visit has named is kept, so an older page never
+// names an earlier one; past a fortnight the server's own words stay.
+const agoWords = (then, now) => {
+  const seconds = (now - then) / 1000;
+  if (!(seconds >= 0)) return "";
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "yesterday";
+  return days < 14 ? `${days} days ago` : "";
+};
+const tellChecked = () => {
+  document.querySelectorAll("[data-checked]").forEach((line) => {
+    let then = Date.parse(line.dataset.checked);
+    if (!then) return;
+    try {
+      const seen = Number(sessionStorage.getItem("ripraptor.checked")) || 0;
+      if (seen > then && seen <= Date.now()) then = seen;
+      else sessionStorage.setItem("ripraptor.checked", String(then));
+    } catch (e) { /* private mode: this page's own time */ }
+    const words = agoWords(then, Date.now());
+    if (words) line.textContent = line.dataset.checkedWords.replace("{ago}", words);
+  });
+};
+tellChecked();
+setInterval(tellChecked, 30000);
+window.addEventListener("pageshow", tellChecked);
 
 // A search bar's submit: Rip may read the words first (web.views.voice_search, via=box), which takes a moment, so the
 // box says at once that it is searching, with the spinner a spoken search shows, until the next page. The words stay

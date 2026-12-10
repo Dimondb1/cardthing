@@ -24,6 +24,7 @@
   const video = sheet.querySelector("[data-scan-view]");
   const status = sheet.querySelector("[data-scan-status]");
   const photo = sheet.querySelector("[data-scan-photo]");
+  const retry = sheet.querySelector("[data-scan-retry]");
   const hint = status.textContent;
   let detector = null;
   let stream = null;
@@ -63,11 +64,20 @@
     if (!track || !Object.keys(asked).length) return;
     try { await track.applyConstraints({ advanced: [asked] }); } catch (e) { /* the camera as it comes */ }
   };
+  // The camera did not start (refused, or its question only dismissed): no empty picture, a line saying so, and a
+  // button to ask again. The app's testers, 10 Dec 2026: "The camera is blocked ... even though nothing was blocked.
+  // There's no retry button, and a large empty grey box remains."
+  const off = (isOff) => {
+    video.hidden = isOff;
+    if (retry) retry.hidden = !isOff;
+  };
   const start = async () => {
+    off(false);
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: CAMERA, audio: false });
     } catch (e) {
       status.textContent = status.dataset.scanDenied;
+      off(true);
       return;
     }
     if (!sheet.open) { stop(); return; }   // closed while the browser asked for the camera
@@ -103,6 +113,7 @@
   sheet.querySelector("[data-scan-close]").addEventListener("click", () => sheet.close());
   sheet.addEventListener("click", (event) => { if (event.target === sheet) sheet.close(); });   // a tap beside it
   video.addEventListener("click", refocus);
+  if (retry) retry.addEventListener("click", () => { status.textContent = hint; start(); });
   // The sheet's Take a photo of the front: the camera is let go first, as the phone's own camera needs it.
   if (photo) photo.addEventListener("click", () => sheet.close());
   addEventListener("pagehide", stop);

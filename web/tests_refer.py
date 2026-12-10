@@ -1121,7 +1121,7 @@ class ReferCardTests(ReferTestCase):
         self.assertNotIn("Math.random", script)
         self.assertIn('[data-consent]:not([hidden]), [data-install]:not([hidden])', script)
         self.assertIn('e.key === "Escape"', script)
-        self.assertNotIn(".focus()", script.split("const show")[1].split("const onScroll")[0])   # focus never stolen
+        self.assertNotIn(".focus()", script.split("const show")[1].split("const TOUCHES")[0])   # focus never stolen
         # The home screen card waits while this one is up.
         self.assertIn("[data-refer-card]:not([hidden])", self.static_text("js/install.js"))
 

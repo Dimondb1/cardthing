@@ -41,7 +41,7 @@
   {% if plan.saving %}<p class="plan__saving">{% copy "list.plan.saving" saving=plan.saving|gbp was=plan.separately|gbp %}</p>
   {% elif plan.separately is not None %}<p class="plan__note">{% copy "list.plan.same" %}</p>{% endif %}
   {% if plan.unknown %}<p class="plan__note">{% copy_count "list.plan.unknown" plan.unknown %}</p>{% endif %}
-  <p class="plan__note">{% copy "list.plan.checked" start=plan.oldest|stamp end=plan.newest|stamp %}</p>
+  <p class="plan__note">{% with first=plan.oldest|stamp last=plan.newest|stamp %}{% if first == last %}{% copy "list.plan.checked_once" start=first %}{% else %}{% copy "list.plan.checked" start=first end=last %}{% endif %}{% endwith %}</p>
   {% if plan.many %}<p class="plan__note">{% copy "list.plan.how_many" %}</p>{% endif %}
 </section>
 {% if plan.fewest %}

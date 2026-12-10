@@ -50,7 +50,7 @@ class NarrowPhoneTests(SimpleTestCase):
         self.assertIn('panel.style.setProperty("--live-most", `${Math.max(120, Math.round(room))}px`);', self.js)
         # Worked out as the menu opens and again whenever the keyboard comes or goes.
         self.assertIn('view.addEventListener("resize", fit); view.addEventListener("scroll", fit);', self.js)
-        self.assertIn("else fit();", self.js)
+        self.assertIn("if (isOpen) { fit(); watch(); } else { select(-1); unwatch(); }", self.js)
 
     def test_the_switches_put_their_words_under_them(self):
         rules = self.block("/* On the narrowest phones a third of the row cannot hold a switch")

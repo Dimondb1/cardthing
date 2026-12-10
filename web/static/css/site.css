@@ -1868,7 +1868,8 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 /* The barcode scanner (scan_sheet.html): the Share sheet's shape, holding what the camera sees. It sits beside the
    page, so it names the side padding the Share sheet takes from the page it is in. */
 .scan-sheet, .photo-sheet { --page-gutter: var(--gutter); }
-.scan-sheet__more { margin-top: var(--space-3); }
+.scan-sheet__more { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.scan-sheet__view[hidden] { display: none; }   /* the camera did not start: no empty picture (scan.js) */
 .scan-sheet__view { display: block; cursor: pointer; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--color-shelf); }
 
 /* Price check (includes/fair_price.html), the owner's design: one rounded chip to the right of the price, coloured
@@ -3030,6 +3031,10 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
    owner, 8 Nov 2026: words cut off at the bottom, and too much space under the last section). */
 @media (max-width: 47.99rem) {
   body.feed-look .site-footer { padding-bottom: calc(var(--feed-dock-space) + var(--feed-more) / 2 + env(safe-area-inset-bottom)); }
+  /* And the cards that come up from the foot (the analytics question, the home screen, refer a friend and review
+     cards: .install) sit above the dock, as they sit above a product page's buy bar. The app's testers, 10 Dec 2026,
+     of a first launch: "The analytics banner sits over the bottom search bar and the game tabs". */
+  body.feed-look { --card-bottom: calc(var(--feed-dock-space) - var(--space-4) + env(safe-area-inset-bottom)); }
 }
 .feed__title { margin: var(--space-2) 0 0; font-size: var(--text-page-title); font-weight: var(--weight-price); letter-spacing: -0.02em; line-height: var(--leading-tight); }
 .feed__sub { margin: var(--space-1) 0 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-ink-muted); }
@@ -3476,6 +3481,10 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .ask-sheet__send { display: none; align-items: center; justify-content: center; flex: none; width: var(--search-tool); height: var(--search-tool); padding: 0; border: 0; border-radius: 50%; background: var(--color-brand-action); color: var(--color-brand-ink); cursor: pointer; }
 .ask-sheet__form.has-words .ask-sheet__send { display: flex; }
 .ask-sheet__form.is-searching .ask-sheet__send, .ask-sheet__form.is-listening .ask-sheet__send { display: none; }
+/* While Rip works a line under the box says so: the spinner alone, for ten seconds and more, read as nothing happening
+   (the app's testers, 10 Dec 2026). */
+.ask-sheet__working { display: none; margin: 0; font-size: var(--text-sm); color: var(--color-ink-muted); }
+.ask-sheet__form.is-searching .ask-sheet__working { display: block; }
 .ask-sheet__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .ask-sheet__chip { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--space-3); border-color: var(--color-brand-line); background: var(--color-brand-soft); color: var(--color-brand-text); font-weight: var(--weight-strong); white-space: normal; text-align: left; cursor: pointer; }
 .ask-sheet__questions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; }

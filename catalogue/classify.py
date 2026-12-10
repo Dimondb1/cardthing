@@ -418,10 +418,16 @@ DISPLAY_CATEGORIES = {"display", "displays", "booster display", "booster display
 # cheapest booster box in stock; "Chinese: Original Partner Display Set Charmander, Bulbasaur and Squirtle") and a
 # charm box: a Search Console review that day found the page unindexed and its summary naming the blind box. A
 # booster display numbered as a set ("A Lawless Time Booster Display Set 7") is still a booster box.
+#
+# A Double Pack Set (One Piece, Dragon Ball, Digimon: two packs and a promo) is a bundle, the kind One Piece's own
+# list names "Double pack set" (catalogue/types.py). Left to the shop's category it sat among the booster boxes: the
+# app's testers, 10 Dec 2026, asked Rip for the cheapest One Piece booster box and were shown "a Double Pack Set (DP),
+# which is not a booster box".
 SETTLED_KINDS = (
     (re.compile(r"\bmini[\s-]*tins?\b|\btins?[\s-]+mini\b|\btins?\s+(?:sealed\s+)?display\b", re.I), "tin"),
     (re.compile(r"\b(?:single|one|1)[\s-]*(?:booster[\s-]*)?pack[\s-]*blisters?\b", re.I), "booster_pack"),
     (re.compile(r"\b(?:bundles?|blisters?)\s+(?:sealed\s+)?display\b", re.I), "bundle"),
+    (re.compile(r"\bdouble[\s-]+packs?\s+sets?\b", re.I), "bundle"),
     (re.compile(r"\bbuild\s*(?:&|and|\+)\s*battle\s+(?:box(?:es)?\s+)?display\b|(?<!booster )\bdisplay\s+set\b|"
                 r"\bgift\s+blind\s+box(?:es)?\b|\bcharm\s+box(?:es)?\b", re.I), "collection_box"),
 )

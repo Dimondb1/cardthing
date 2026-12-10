@@ -424,13 +424,16 @@ class PlainTypeTests(TestCase):
             ("Destined Rivals Booster Bundle", "booster_box", "bundle"),
             ("Paldean Fates 5 Booster Tin Shiny Charizard", "collection_box", "tin"),
             ("Mega Evolution Chaos Rising Boosters Display Box", "elite_trainer_box", "booster_box"),
+            # A Double Pack Set is a bundle whatever the shop filed it under (the app's testers, 10 Dec 2026).
+            ("Fusion World DP Double Pack Set", "booster_box", "bundle"),
+            ("One Piece Card Game Adventure on Kami's Island DP-11 Double Pack Set", "booster_pack", "bundle"),
+            ("One Piece Double Pack Set Vol.5 (DP-05)", "bundle", None),
             # The name says the stored type too, or is not plain: left alone.
             ("Surging Sparks Booster Box (36 Packs)", "booster_box", None),
             ("Disney Lorcana: Into the Inklands Booster Box (Set 3)", "booster_box", None),
             ("Mega Tin Charizard", "collection_box", None),
             ("Prismatic Evolutions Premium Checklane Blister", "bundle", None),
             ("Prismatic Evolutions Premium Checklane", "bundle", None),
-            ("Fusion World DP Double Pack Set", "booster_box", None),
             ("Korean Booster Mega Mystery Bundle 2 Booster Boxes", "booster_box", None),
             ("Topps SPFL Match Attax 2023 Starter Game Pack", "collection_box", None),
             ("Deluxe Battle Decks Meowscarada ex & Quaquaval ex Bundle", "deck", None),

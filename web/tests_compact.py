@@ -116,9 +116,10 @@ class HomeTests(CompactCase):
         # One heading on the page, whatever the screen (the owner, 9 Nov 2026: the home page had two).
         self.assertEqual(html.count("<h1"), 1)
         self.assertIn('class="hunt-mark"', html)   # the hunting raptor on Today's best deals
-        self.assertIn('<p class="cx-status"><span class="cx-checked__dot" aria-hidden="true"></span>4 prices in stock at 2 '
-                      'UK shops<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>Checked 1 hour '
-                      'ago</p>', html)   # make_listing checks an hour back
+        self.assertRegex(html, r'<p class="cx-status"><span class="cx-checked__dot" aria-hidden="true"></span>4 prices in stock at 2 '
+                               r'UK shops<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>'
+                               r'<span data-checked="20[^"]+" data-checked-words="Latest check \{ago\}">Latest check 1 hour '
+                               r'ago</span></p>')   # make_listing checks an hour back
         hero = html[html.index('class="cx-hero cx-hero--home"'):html.index("</section>", html.index('class="cx-hero'))]
         self.assertNotIn("cx-hero__mark", hero)   # no big mascot beside a headline
         self.assertLess(html.index('class="cx-status"'), html.index('class="cx-strip'))
@@ -413,9 +414,10 @@ class GamePageTests(CompactCase):
         self.assertIn('<h1 class="visually-hidden">Pokémon sealed product prices in the UK</h1>', html)
         self.assertIn('<p class="cx-facts">3 sealed Pokémon products in stock at 2 UK shops, out of 5 listed '
                       'across 2 sets. Every price includes UK delivery.</p>', html)
-        self.assertIn('<p class="cx-status"><span class="cx-checked__dot" aria-hidden="true"></span>4 prices in stock at 2 UK '
-                      'shops<span aria-hidden="true"> · </span>'
-                      '<span class="visually-hidden">, </span>Checked 1 hour ago</p>', html)
+        self.assertRegex(html, r'<p class="cx-status"><span class="cx-checked__dot" aria-hidden="true"></span>4 prices in stock at 2 '
+                               r'UK shops<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>'
+                               r'<span data-checked="20[^"]+" data-checked-words="Latest check \{ago\}">Latest check 1 hour '
+                               r'ago</span></p>')
         sets = section(html, '<ul class="cx-sets">', "</ul>")
         self.assertLess(sets.index("Mega Evolution—Delta Reign"), sets.index("Surging Sparks"))
         self.assertIn('href="/search/?game=pokemon">All Pokémon products</a>', html)

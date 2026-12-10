@@ -107,6 +107,42 @@ changed, all in `site.css`:
   a deal's "Checked ... ago" has a line of its own so the shop's name is
   never squeezed out.
 
+**The rest of the testers' report** (`web/tests_app_testers.py`):
+
+- **Back and the search menu.** The menu of results under a search box takes
+  the phone's Back (and Escape) through the browser's `CloseWatcher`, where
+  there is one (Chrome on Android, so the Play app): Back shuts the menu
+  before it leaves the page. A page left with its menu open comes back from
+  the browser's page cache shut and emptied (`pagehide`, `pageshow`).
+- **Cards from the foot of the screen.** The refer a friend and Trustpilot
+  review cards come up 0.3 seconds after a page opens, or not on that page:
+  a tap, a key or a scroll first puts them off to a later page. They used to
+  wait eight seconds or half a scroll, and slid in under a thumb. On a phone
+  every such card, the analytics question included, sits above the search
+  bar and games at the foot (`--card-bottom` on `body.feed-look`).
+- **The barcode scanner.** When the camera does not start (refused, or its
+  question dismissed) the empty picture goes, the line says "The camera did
+  not start" and **Try the camera again** asks for it again.
+- **When prices were checked.** The line under the header says "Latest check
+  18 minutes ago": the latest check of any shop, not of every price (eBay's
+  are checked once a day, and each offer carries its own time on its
+  product's page). `site.js` counts the time on from the moment itself
+  (`data-checked`), every half minute and when a page is shown again, and
+  keeps the latest one named this visit, so a page kept by the page cache
+  never says an older time than the page before it.
+- **Ask Rip** shows a line under its box from the moment a question is sent
+  ("Rip is reading your question and checking the prices").
+- **A Double Pack Set is a bundle** (`classify.SETTLED_KINDS`), whatever the
+  shop files it under; the hourly tidy retypes the ones already filed as
+  booster boxes or packs.
+- **The watchlist** gives one time ("checked on 9 Dec 2026 at 05:42") when
+  its first and last check are the same minute.
+
+Two findings needed no change to the site. The "Running in Chrome" notice
+is drawn by Chrome for an app of this kind, not by the site. The visitor
+check on first launch is shown only to a first visit from outside the
+countries named in Admin, Visitor check; the testers were abroad.
+
 Claude Code has Cloudflare's security audit skill in
 `.claude/skills/security-audit` (from `cloudflare/security-audit-skill`, MIT,
 its licence beside it), added on 24 Nov 2026 with `npx skills add

@@ -119,7 +119,7 @@ class ReviewCardScriptTests(PageTestCase):
         self.assertIn('const SHOP = "ripraptor.shop";', script)
         self.assertIn('if (!template || get(DONE) === "done") return;', script)
         self.assertIn("if (!shopped || shopped >= today()) return;", script)
-        show = script.split("const show")[1].split("const onScroll")[0]
+        show = script.split("const show")[1].split("const TOUCHES")[0]
         self.assertIn('set(DONE, "done");', show)   # once it has shown, never again
         self.assertNotIn(".focus()", show)            # focus never stolen
         self.assertNotIn("Math.random", script)

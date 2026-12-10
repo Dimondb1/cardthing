@@ -2687,6 +2687,45 @@ kind of product's, "espeon") pairs two names of one set whose kinds agree or
 where one names none. A pair kept from it is the one whose name says what kind
 of product it is (`keep_order`).
 
+**One booster box page for each set, size and edition** (`matching.one_box`,
+`ONE_A_SET`). The owner, 10 Dec 2026, of Delta Reign's Booster Box (33 shops)
+beside "Booster Display (36 Packs Factory Sealed Box)", "Booster Display CDU"
+and "36 Count Booster Box", and an "18 Count Half Booster Box" beside its Half
+Booster Box: "Stop making new pages for products that have a stupid name ...
+we cannot keep on allowing so many duplicates". Each name had one shop word the
+rules took for part of the product, so a read made a page of it and the finder
+never paired it. Now:
+
+- A box's shop words come off its name (`classify.box_words_off`) and its
+  keys (`matching.box_shop_words_off`): "CDU" or "Counter Display" in a box's
+  name, "Factory Sealed" anywhere, a full box's "24/30/36 Count" and a half
+  box's "12/18 Count" when it says Half ("Factory Sealed" stays on a case,
+  and a plain "(36 Packs)" stays). The hourly tidy renames pages already
+  made, and merges a page renamed to another's name (`tidy_catalogue`).
+- A set has one booster box of each size, edition and kind of booster in each
+  language. A shop's box filed under a set that has one goes on that page,
+  whatever else the shop calls it (`importers.set_box`), unless the two differ
+  in numbers, codes, booster kind or unit sold, or one names a size or edition
+  the other does not (`BOX_EDITIONS`: half, case, enhanced, premium, Pokémon
+  Center, 1st Edition, unlimited, no shrink, damaged, a promo or bundle with
+  it, and the like). Half or not is read from the words or the count.
+- Only the set's plain box (its name says nothing but the set, the kind, the
+  size and the edition: `matching.box_words`) takes a box a shop names
+  another way. Two boxes that each have words of their own ("Kanto Booster
+  Box", "Johto Booster Box") stay two, unless one set code is in both names
+  (Dragon Ball's "[B32]"), and a box whose name does not name
+  its set, or names another of the game's sets, never joins (a box filed
+  under the wrong set: `merge_duplicates.names_set`, `other_set_words`).
+- The hourly merge pairs a set's boxes of one size and edition, where the set
+  has a plain one (`merge_duplicates.box_key`), and merges them, with Undo,
+  on the same checks (`box_names_differ` in `names_conflict`). A pair a shop
+  keeps apart by listing both at two prices is offered on Things to check.
+- Not Elite Trainer Boxes or bundles (a set can have two, told apart by the
+  Pokémon on them, as Scarlet & Violet's Koraidon and Miraidon), not sports
+  cards (hobby, blaster and mega boxes are all boxes) and not Chinese boxes
+  (sold in several sizes and kinds). Their names are still compared word for
+  word, with the shop words above taken off.
+
 **Pages that are not products.** The audit of 17 Nov 2026 found about ninety
 pages among the 6,847 in the sitemap that were no sealed product: places at
 shops' events, subscriptions, multi-buy offers, a deposit, Star Wars toys,

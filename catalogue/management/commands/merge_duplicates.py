@@ -36,15 +36,17 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from catalogue.languages import CHINESE, SIMPLIFIED, name as language_name, plain, product_language
+from catalogue.languages import CHINESE, SIMPLIFIED, TRADITIONAL, name as language_name, plain, product_language
 from catalogue.matching import (
-    BOX_SIZES, GENERIC_WORDS, KIND_MARKS, KIND_WORDS, VARIANT_WORDS, booster_kinds, chinese_code, code_key, codes_differ,
-    contradiction,
+    BOX_EDITIONS, BOX_SIZES, GENERIC_WORDS, KIND_MARKS, KIND_WORDS, ONE_A_SET, VARIANT_WORDS, booster_kinds, box_words,
+    chinese_code, code_key, codes_differ, contradiction, half_box, one_box,
     key_text, key_words, lorcana_set_numbers_differ, marked_different, match_key, naming_words, numbers_differ, same_letters,
-    same_product, set_codes, squash_key,
+    same_product, set_codes, singular, squash_key,
 )
+from catalogue.sports import GAME as SPORTS_GAME
 from catalogue.models import (
-    DailyLowestPrice, Listing, OutboundClick, PreorderOpen, Product, ProductAlias, Restock, ShopProduct, StockAlert,
+    DailyLowestPrice, Listing, OutboundClick, PreorderOpen, Product, ProductAlias, ProductSet, Restock, ShopProduct,
+    StockAlert,
     shown_change,
 )
 
@@ -532,6 +534,65 @@ def in_set_keys(product):
     return [f"{product_set.pk}:{words}" if words else "", f"{product_set.pk}:{letters}" if letters else ""]
 
 
+def box_slot(product, language):
+    """For a booster box filed under a set (matching.ONE_A_SET): (set, type, whether it is a half box, the edition words
+    its name says), the place the set has for one box of that size and edition, or None for any other product, a sports
+    card box or a Chinese one (matching.one_box)."""
+    if (product.product_type not in ONE_A_SET or not product.product_set_id or language in (CHINESE, SIMPLIFIED, TRADITIONAL)
+            or game_slug_of(product) == SPORTS_GAME):
+        return None
+    name, slug = without_set(product.name, product.product_set), game_slug_of(product)
+    editions = {singular(word) for word in key_text(name, slug).split()} & (BOX_EDITIONS - {"half"})
+    return product.product_set_id, product.product_type, half_box(name), " ".join(sorted(editions))
+
+
+def plain_box(product):
+    """Whether a booster box's name says nothing but its set, kind, size and edition (matching.box_words): the set's
+    plain box, which takes the boxes shops name another way ("Booster Display CDU", "Booster Box Stock Clearance")."""
+    slug = game_slug_of(product)
+    return not box_words(without_set(product.name, product.product_set), slug, set_words(product.product_set, slug))
+
+
+def box_key(product, language, plain_slots=None):
+    """For a booster box filed under a set (box_slot), the set's place for one box of its size, so the set's boxes of
+    one size meet whatever else shops call them ("Booster Display CDU", "36 Count Booster Box"), when the set has a
+    plain box of that size (``plain_slots``; None: any). Their names must still agree on every point names_conflict
+    checks, an edition, a case or two names of their own among them (box_names_differ). "" otherwise."""
+    slot = box_slot(product, language)
+    if slot is None or (plain_slots is not None and (slot, language) not in plain_slots) \
+            or not names_set(product.name, product.product_set, game_slug_of(product)):
+        return ""
+    set_pk, kind, half, editions = slot
+    return f"{set_pk}:{kind}:{'half' if half else 'full'}:{editions}"
+
+
+def box_names_differ(keep, other):
+    """Whether two booster boxes are two products by their size or edition, the words their names say apart from what
+    shops call the box (matching.one_box): a half box, a case, an enhanced or a first edition box. Two of one set whose
+    names both have words of their own ("Alpha Booster Box", "Beta Booster Box") too: only the set's plain box takes a
+    box a shop names another way."""
+    if getattr(keep, "product_type", "") not in ONE_A_SET or getattr(other, "product_type", "") not in ONE_A_SET:
+        return False
+    first, second = compared_names(keep, other)
+    slug = game_slug_of(keep)
+    words = [{singular(word) for word in key_text(name, slug).split()} for name in (first, second)]
+    if half_box(first) != half_box(second) or (words[0] ^ words[1]) & (BOX_EDITIONS - {"half"}):
+        return True
+    if set_codes(first, slug) & set_codes(second, slug):
+        return False   # one set code in both names: the code says which box, whatever else they say
+    if getattr(keep, "product_set_id", None) and keep.product_set_id == getattr(other, "product_set_id", None):
+        own = set_words(keep.product_set, slug)
+        mine, theirs = box_words(first, slug, own), box_words(second, slug, own)
+        if mine == theirs:
+            return False
+        # Two names of their own, a name that does not name the set, or a word of another of the game's sets (a box
+        # filed under the wrong set).
+        return bool(mine and theirs) or not (names_set(keep.name, keep.product_set, slug)
+                                             and names_set(other.name, other.product_set, slug)) \
+            or bool((mine ^ theirs) & other_set_words(keep.product_set, slug))
+    return False
+
+
 def duplicate_groups(loose=False):
     """[(keep, [others])] for every group of products that name the same thing, the one to keep first:
     most listings, then one whose name says its language in words (the page then says it too), then one with
@@ -549,7 +610,13 @@ def duplicate_groups(loose=False):
     barcoded = defaultdict(list)
     products = {}
     said = {}
-    for product in with_barcodes(shown_products()):
+    shown = with_barcodes(shown_products())
+    # The places in a set that hold a plain box (box_key): only there do its boxes of one size meet.
+    plain_slots = {(box_slot(product, language_family(product_language(product))),
+                    language_family(product_language(product)))
+                   for product in shown if box_slot(product, language_family(product_language(product))) is not None
+                   and plain_box(product)}
+    for product in shown:
         # Each kind of key in its own place: the words, a Simplified Chinese code (the loose rule only), and the
         # letters, which pair two names that differ only in where a shop put a space or a hyphen.
         keys = [loose_key(product.name, product.game.slug) if loose else merge_key(product.name, product.game.slug),
@@ -561,6 +628,8 @@ def duplicate_groups(loose=False):
         # from ever being merged into the English one of the same name.
         language = said[product.pk] = product_language(product)
         language = language_family(language)
+        # Last, so the keys above keep their places (uncoded below): a set's one box of a size.
+        keys.append(box_key(product, language, plain_slots))
         for kind, key in enumerate(keys):
             if key:
                 products[product.pk] = product
@@ -631,6 +700,35 @@ def set_key(name, game_slug, product_set):
     return " ".join([*sorted(naming_words(name, game_slug) - set_words(product_set, game_slug)), *marks])
 
 
+def names_set(name, product_set, slug=""):
+    """Whether ``name`` names the set it is filed under: the set's name, the part of it after a series ("Delta Reign"
+    of "Mega Evolution—Delta Reign"), or its code. A box whose name does not is never taken for the set's box by its
+    other words (matching.one_box): "Stellar Crown Booster Display" filed under Surging Sparks is filed wrong."""
+    import re
+
+    def spaced(text):
+        return " " + " ".join(re.findall(r"\w+", (text or "").lower())) + " "
+
+    text = spaced(name)
+    whole = product_set.name or ""
+    parts = [whole] + [part for sep in ("—", "–", "-", ":") for part in whole.split(sep)[1:]] + [product_set.code or ""]
+    for part in parts:
+        words = spaced(part)
+        if words.strip() and len(words.strip()) >= 3 and words in text:
+            return True
+    return bool(set_codes(name, slug) & set_codes(f"{whole} {product_set.code or ''}", slug))
+
+
+def other_set_words(product_set, slug):
+    """The words that name the game's other sets, less ``product_set``'s own (matching.one_box): one query."""
+    own = set_words(product_set, slug)
+    words = set()
+    for name, code in ProductSet.objects.filter(game_id=product_set.game_id).exclude(pk=product_set.pk).values_list(
+            "name", "code"):
+        words |= key_words(name, slug) | key_words(code or "", slug)
+    return frozenset(words - own - GENERIC_WORDS - BOX_EDITIONS)
+
+
 def without_set(name, product_set):
     """``name`` without its set's own name and code, for comparing two products filed under one set: "30th" in "30th
     Celebration Battle Deck Espeon ex" is the set's, not a number that makes another product (the owner, 30 Nov
@@ -680,7 +778,7 @@ def kinds_agree(a, b, game_slug):
 
 # Keys that only point at a pair: the two names must also agree on everything the hourly merge checks, and on
 # their size and wrapping, before the pair is offered.
-POINTING_KEYS = {"code", "set", "set_ex", "stems", "core"}
+POINTING_KEYS = {"code", "set", "set_ex", "stems", "core", "box"}
 # Of those, the keys of one set: its two products' names are compared without the set's own words.
 SET_KEYS = {"set", "set_ex", "core"}
 # The letters of each word a stem key keeps: enough to tell words apart, few enough that a shop's slip or plural
@@ -740,6 +838,7 @@ def pair_keys(product, language):
         if slug == "pokemon" and in_set:
             keys.append(("set_ex", product.product_set_id, family, " ".join(w for w in in_set.split() if w != "ex")))
         keys.append(("core", product.product_set_id, family, core_key(product.name, slug, product.product_set)))
+        keys.append(("box", product.product_set_id, family, box_key(product, family)))
     return [key for key in keys if key[-1]]
 
 
@@ -752,6 +851,11 @@ def pair_offered(kind, a, b):
     slug = a.game.slug
     if kind == "core" and not kinds_agree(a.name, b.name, slug):
         return False
+    if kind == "box":
+        if a.product_type != b.product_type or not a.product_set_id or not names_set(a.name, a.product_set, slug) \
+                or not names_set(b.name, b.product_set, slug):
+            return False
+        return one_box(*compared_names(a, b), slug, set_words(a.product_set, slug), other_set_words(a.product_set, slug))
     if points_at_one_product(a.name, b.name, slug):
         return True
     # The set's own words only ever take a difference away ("30th" is the set's), never make one.
@@ -883,6 +987,8 @@ def names_conflict(keep, other):
         return "their booster kinds differ"
     if marked_different(keep.name) != marked_different(other.name):
         return "one says Collector's Edition, Case or the like and the other does not"
+    if box_names_differ(keep, other):
+        return "one is a half box, a case or another edition of the box, or each has a name of its own"
     # The rule every shop read applies to a title (matching.contradiction): a Pokémon Center edition, a damaged
     # or unwrapped box, another unit of sale or pack count is never merged into the plain product.
     why = contradiction(keep.name, other.name, game_slug_of(keep))

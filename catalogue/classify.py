@@ -654,6 +654,36 @@ def proper_case(name):
     return " ".join(cased)
 
 
+# A shop's words for a booster box that say nothing of which box it is: the counter display unit it is ("Booster
+# Display CDU"), that it is factory sealed, anywhere in the name ("Booster Display (36 Packs Factory Sealed Box)"), and
+# how many packs a full box holds ("36 Count Booster Box"; a half box's "18 Count" when it says Half). The owner,
+# 10 Dec 2026, of four such pages beside Delta Reign's Booster Box: "Stop making new pages for products that have a
+# stupid name". Only in a box's name: a "Sleeved Booster CDU" is a display of sleeved packs, and "CDU" is all that
+# says so. The hourly tidy renames a page already made (tidy_catalogue), and merges it when that is a page's name.
+BOX_NAMED = re.compile(r"\bbooster\s+box\b|\bdisplay\b|\bbox\b", re.I)
+CDU = re.compile(r"\s*[(\[]?\s*\b(?:cdu|counter\s+display(?:\s+unit)?)\b\s*[)\]]?", re.I)
+FACTORY_SEALED = re.compile(r"\s*\b(?:100%\s+)?(?:official(?:ly)?\s+)?factory[\s-]+sealed\b", re.I)
+FULL_BOX_COUNT = re.compile(r"\s*[(\[]?\s*\b(?:24|30|36)[\s-]*(?:count|ct)\b\s*[)\]]?", re.I)
+HALF_BOX_COUNT = re.compile(r"\s*[(\[]?\s*\b(?:12|18)[\s-]*(?:count|ct)\b\s*[)\]]?", re.I)
+# What is left of "(36 Packs Factory Sealed Box)": a plain "(36 Packs)" stays, as a name the owner gives may say it.
+FULL_BOX_PACKS = re.compile(r"\s*\(\s*(?:24|30|36)\s*[x×]?\s*(?:sealed\s+)?(?:booster\s+)?packs?"
+                            r"\s+(?:per\s+)?(?:box|display)\s*\)", re.I)
+
+
+def box_words_off(name):
+    """``name`` without a shop's words for a booster box that say nothing of which box it is (BOX_NAMED above)."""
+    if not BOX_NAMED.search(name or ""):
+        return name
+    if not re.search(r"\bcases?\b", name, re.I):   # a factory sealed case is not one a shop made up
+        name = FACTORY_SEALED.sub(" ", name)
+    name = CDU.sub(" ", name) if re.search(r"\bdisplay\b|\bbooster\s+box\b", name, re.I) else name
+    name = FULL_BOX_COUNT.sub(" ", name)
+    if re.search(r"\bhalf\b", name, re.I):
+        name = HALF_BOX_COUNT.sub(" ", name)
+    name = FULL_BOX_PACKS.sub(" ", name)
+    return re.sub(r"\s+", " ", re.sub(r"\(\s*\)|\[\s*\]", " ", name)).strip(" :,-")
+
+
 def tidy_name(title):
     """The light fixes safe to apply to a name that is already in the catalogue."""
     name = re.sub(r"\s+", " ", mend(html.unescape(title))).strip()
@@ -669,6 +699,7 @@ def tidy_name(title):
     # 27.03.26)", "February Restock"), and the brackets or stars it leaves empty.
     name = re.sub(r"\(\s*\)|\[\s*\]|\*\s*\*", " ", PACK_NOTES.sub(" ", SHOP_NOTES.sub(" ", CHOICE_NOTES.sub("", name))))
     name = re.sub(r"\s*[(\[]\s*$", "", re.sub(r"\s+", " ", name)).strip(" :,-")
+    name = box_words_off(name)
     name = re.sub(r"\b(\w+)( \1\b)+", r"\1", name, flags=re.I)  # "Booster Booster Pack"
     # "(Default)" from a shop's system, and of "Sylveon / Greninja Ex Tin (Greninja)" only the one chosen.
     name = chosen_option(name)

@@ -43,12 +43,13 @@ from django.utils.dateparse import parse_datetime
 from . import codes, languages, pricing, sale_days, sports
 from .classify import GAMES, classify, find_game, game_word, variant_differs
 from .matching import (
-    AUTO_LINK, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key, names_something,
-    naming_words, own_name_off, same_product, score, set_codes, shop_title, sold_as_another_unit, squash_key,
+    AUTO_LINK, ONE_A_SET, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key,
+    names_something, naming_words, one_box, own_name_off, same_product, score, set_codes, shop_title, sold_as_another_unit,
+    squash_key,
 )
 from .models import (
-    Game, ImportRun, Listing, Product, ProductAlias, Retailer, RetailerCollection, ShopPage, ShopProduct, ebay_stale_cutoff,
-    shown_change, stale_cutoff,
+    Game, ImportRun, Listing, Product, ProductAlias, ProductSet, Retailer, RetailerCollection, ShopPage, ShopProduct,
+    ebay_stale_cutoff, shown_change, stale_cutoff,
 )
 from .sanity import judge_product, trust_expiry
 
@@ -2778,6 +2779,43 @@ class Catalogue:
         return match, value
 
 
+def set_box(sealed, refused=()):
+    """The page already on the site of the booster box ``sealed`` names, when its name files it under a set that has
+    one of this size and edition in its language (matching.ONE_A_SET, one_box), or None. A shop's "Booster Display CDU"
+    is then the set's Booster Box, not a page of its own (the owner, 10 Dec 2026). The page with most shops first.
+    Never one the owner or Claude said this page is not (``refused``), never sports cards and never Chinese."""
+    if sealed.product_type not in ONE_A_SET or sealed.game == sports.GAME:
+        return None
+    language = languages.language_of(sealed.name, sealed.game)
+    if language in languages.CHINESE_FAMILY:
+        return None
+    game = Game.objects.filter(slug=sealed.game).first()
+    if game is None:
+        return None
+    from django.db.models import Count
+
+    from .management.commands.merge_duplicates import names_set, other_set_words, set_words, without_set
+    from .releases import choose_set, filing_rules, local_today
+
+    rules, _listed = filing_rules(game, local_today(timezone.now()))
+    set_pk = choose_set(sealed.name, rules, game.slug)
+    product_set = ProductSet.objects.filter(pk=set_pk).first() if isinstance(set_pk, int) else None
+    if product_set is None:
+        return None   # no set, or one the site does not have yet
+    if not names_set(sealed.name, product_set, game.slug):
+        return None   # filed by another rule than its name: never the set's box by its other words
+    ours = without_set(sealed.name, product_set)
+    own, others = set_words(product_set, game.slug), other_set_words(product_set, game.slug)
+    found = []
+    rows = (Product.objects.filter(product_set=product_set, product_type=sealed.product_type, is_active=True)
+            .exclude(pk__in=list(refused)).select_related("game", "product_set").annotate(shops=Count("listings")))
+    for product in rows:
+        if languages.same(languages.product_language(product), language) and names_set(product.name, product_set, game.slug) \
+                and one_box(ours, without_set(product.name, product_set), game.slug, own, others):
+            found.append(product)
+    return min(found, key=lambda product: (-product.shops, product.pk)).pk if found else None
+
+
 def create_from_offer(offer, catalogue, sealed=None, refused=()):
     """Make a product for a sealed item no catalogue product matches. Returns its pk or None.
 
@@ -2797,6 +2835,10 @@ def create_from_offer(offer, catalogue, sealed=None, refused=()):
     if twin is not None and twin not in refused and Product.objects.filter(
             pk=twin, product_type=sealed.product_type).exists():
         return twin
+    # The set's one booster box of this size and edition, whatever else the shop calls it (matching.one_box).
+    boxed = set_box(sealed, refused)
+    if boxed is not None:
+        return boxed
     game = Game.objects.filter(slug__in=sports.known_as(sealed.game)).first()
     if game is None:
         for slug, name, short, words in GAMES:

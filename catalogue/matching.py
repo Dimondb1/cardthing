@@ -412,6 +412,22 @@ def _pokemon_code(match):
     return f" {family}{int(number)}{point}{match.group(5)} "
 
 
+# A shop's words for a booster box that say nothing of which box it is, on expand()ed text: the counter display unit
+# it is ("Booster Display CDU"), "Factory Sealed", and the count a full box holds ("36 Count"; a half box's "18 Count"
+# when it says half). Delta Reign's Booster Box had three more pages named this way (the owner, 10 Dec 2026: "Stop
+# making new pages for products that have a stupid name"). Only in a box's name (classify.box_words_off).
+BOX_SHOP_WORDS = re.compile(r"\b(?:cdu|counter display(?: unit)?)\b|\bfactory(?= sealed\b)|\b(?:24|30|36) ?(?:count|ct)\b")
+HALF_COUNT = re.compile(r"\b(?:12|18) ?(?:count|ct)\b")
+
+
+def box_shop_words_off(text):
+    """expand()ed ``text`` without BOX_SHOP_WORDS when it names a box, else as it is."""
+    if not re.search(r"\bbox\b|\bdisplay\b", text):
+        return text
+    text = BOX_SHOP_WORDS.sub(" ", text)
+    return HALF_COUNT.sub(" ", text) if re.search(r"\bhalf\b", text) else text
+
+
 def _spaced(text):
     return " " + " ".join(text.split()) + " "
 
@@ -482,6 +498,7 @@ def key_text(text, game=""):
                              count=1)
     expanded = _spaced(COUNTS.sub(" ", expanded))
     expanded = BOX_COUNT.sub(lambda m: m.group(1) if int(m.group(2)) in FULL_BOX else m.group(0), expanded)
+    expanded = _spaced(box_shop_words_off(expanded))
     if game == POKEMON:
         # "Gem Pack Vol. 4 CBB4 C": the code says the volume again, and other shops leave it out.
         gem = re.search(r"\bcbb(\d{1,2})\b", expanded)
@@ -536,6 +553,7 @@ def identity_numbers(name, game=""):
     text = SHARED_CHINESE_CODE.sub(r" \1 ", text)
     text = CODES.sub(" ", text)
     text = BOX_CONTENTS.sub(" ", text)
+    text = box_shop_words_off(text)
     return frozenset(str(int(n)) for n in re.findall(r"\d+", text)) | half
 
 
@@ -737,6 +755,65 @@ def same_product(a, b, game=""):
 BOX_SIZES = {"slim", "jumbo", "standard", "mini", "half"}
 # Words that make a product a variant of another with the same name: an unwrapped box, a case of boxes.
 VARIANT_WORDS = {"noshrink", "case", "half", "damaged", "mini", "center", "enhanced", "deluxe", "premium", "frame"}
+# A set has one booster box of each size, edition and kind of booster, in each language, and a shop's other words for
+# it say nothing of which: "Booster Display CDU", "Booster Display (36 Packs Factory Sealed Box)" and "36 Count Booster
+# Box" were three pages beside Delta Reign's Booster Box (the owner, 10 Dec 2026: "Stop making new pages for products
+# that have a stupid name ... we cannot keep on allowing so many duplicates"). So two boxes of one set are one product
+# unless their numbers, codes, booster kinds or unit sold say otherwise (same_product, contradiction) or one of them
+# names a size or an edition the other does not (BOX_EDITIONS; "Exclusive" is shops' filler, a Pokémon Center edition
+# says Center). Not an Elite Trainer Box or a bundle: a set can have
+# two, told apart by the Pokémon on them (Scarlet & Violet's Koraidon and Miraidon). Not sports cards, whose hobby,
+# blaster and mega boxes are all boxes, and not Chinese, whose sets come in boxes of several sizes and kinds.
+ONE_A_SET = {"booster_box", "collector_booster_box"}
+BOX_EDITIONS = VARIANT_WORDS | BOX_SIZES | {
+    "1st", "first", "unlimited", "special", "limited", "alpha", "beta", "omega", "compleat", "carbonite", "foil",
+    "promo", "anniversary", "prize", "championship", "league", "staff", "gift", "holiday",
+    "bundle", "sleeved", "blister", "tin", "deck", "collection", "trainer", "elite", "build", "battle", "starter",
+    "trial", "jumbo", "slim", "plus", "with", "lot", "x2", "x3", "x4", "x5", "x6", "x10", "art", "sleeves", "playmat",
+    "binder", "single", "booster pack", "tournament"}
+
+
+def box_words(name, game="", set_words=frozenset()):
+    """The words of a box's name that name it beyond its set, kind, size and edition: none for the set's plain box
+    ("Delta Reign Booster Box", "Booster Display CDU" once its shop words are off), {"stock", "clearance"} for a shop's
+    "Booster Box Stock Clearance", {"alpha"} for an "Alpha Booster Box". ``set_words``: its set's own (merge_duplicates.
+    set_words)."""
+    return naming_words(name, game) - set_words - GENERIC_WORDS - BOX_EDITIONS - BOOSTER_KIND_WORDS
+
+
+BOOSTER_KIND_WORDS = {"set", "draft", "play", "collector", "jumpstart", "gift", "prerelease"}
+
+
+def one_box(a, b, game="", set_words=frozenset(), other_sets=frozenset()):
+    """Whether two names of booster boxes filed under one set, each without the set's own words, name the set's one
+    box of a size, edition and kind (ONE_A_SET above). Their language is the caller's to compare. Words beyond those
+    (box_words) are a shop's only when the other is the set's plain box: two boxes each with words of their own
+    ("Alpha Booster Box", "Beta Booster Box") are two products. And never words of another of the game's sets
+    (``other_sets``): "Stellar Crown Booster Display" filed under Surging Sparks is another set's box, filed wrong."""
+    if not same_product(a, b, game) or contradiction(a, b, game) or contradiction(b, a, game):
+        return False
+    first, second = key_text(a, game), key_text(b, game)
+    if not re.search(r"\bbox\b", first) or not re.search(r"\bbox\b", second):
+        return False
+    words = lambda text: {singular(w) for w in text.split()}
+    if (words(first) ^ words(second)) & (BOX_EDITIONS - {"half"}):
+        return False
+    # Half or not by what the name says in words or by its count: "Booster Box 18 Count" is not the box, and "Booster
+    # Box (18 Packs)" is the Half Booster Box.
+    if half_box(a) != half_box(b):
+        return False
+    first, second = box_words(a, game, set_words), box_words(b, game, set_words)
+    if (first ^ second) & other_sets:
+        return False
+    return first == second or not first or not second
+
+
+HALF_SIGNS = re.compile(r"\bhalf\b|\b(?:12|18) ?(?:x ?)?(?:count|ct|(?:sealed )?(?:booster )?packs?|boosters?)\b")
+
+
+def half_box(name):
+    """Whether a box's name says it is a half box, in words or by its count."""
+    return bool(HALF_SIGNS.search(expand(name or "")))
 
 
 def code_key(name, game=""):

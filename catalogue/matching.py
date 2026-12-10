@@ -367,23 +367,28 @@ KIND_MARKS = (
 # The game a shop writes in front of a product name, with whatever separator follows. Taken off a
 # shop title before matching, so "Star Wars: Unlimited - A Lawless Time - Booster Box" is judged on
 # "A Lawless Time Booster Box"; our names never carry the game, the product's game field does.
-GAME_PREFIX = re.compile(
-    r"^\s*(?:pok[eé]mon(?: tcg| trading card game)?|magic(?: the gathering|: the gathering)?|mtg|"
+GAME_NAMES = (
+    r"(?:pok[eé]mon(?: tcg| trading card game)?|magic(?: the gathering|: the gathering)?|mtg|"
     r"one piece(?: card game| tcg)?|disney lorcana(?: tcg| trading card game)?|lorcana(?: tcg)?|"
     r"yu-?gi-?oh!*(?: tcg| trading card game)?|star wars:? unlimited|swu|flesh (?:and|&) blood(?: tcg)?|"
     r"digimon(?: card game| tcg)?|dragon ball super(?: card game| cg| fusion world)?(?: fusion world)?|dbs(?: cg)?|"
     r"riftbound:?(?: league of legends(?: tcg)?)?|league of legends(?: tcg)?|union arena|gundam(?: card game| tcg)?|"
-    r"weiss schwarz|cardfight!*(?: vanguard)?|final fantasy tcg|ff ?tcg|topps|panini)\s*[:\-–|]*\s+",
-    re.I,
+    r"weiss schwarz|cardfight!*(?: vanguard)?|final fantasy tcg|ff ?tcg|topps|panini)"
 )
+GAME_PREFIX = re.compile(r"^\s*" + GAME_NAMES + r"\s*[:\-–|]*\s+", re.I)
+# The same at a title's end, where a shop names the game after the product: "The Hobbit™ Play Booster | Magic: The
+# Gathering" (Dice and Dumplings, 10 Dec 2026), "Surging Sparks Booster - Pokemon TCG". Only after a separator or in
+# brackets, so a product whose own name ends in a game's word keeps it.
+GAME_SUFFIX = re.compile(r"\s*(?:[-–|:]\s*|\(\s*)" + GAME_NAMES + r"\s*\)?\s*$", re.I)
 SEPARATORS = re.compile(r"\s*[-–|]\s*|\s*:\s+")
 
 
 def shop_title(title):
-    """A shop title with the game prefix taken off and its separators collapsed to spaces."""
+    """A shop title with the game taken off its start and its end, and its separators collapsed to spaces."""
     text = html_unescape(title or "").strip()
     for _ in range(2):   # "Pokemon TCG: Pokemon - Scarlet & Violet ..." carries it twice
         text = GAME_PREFIX.sub("", text)
+    text = GAME_SUFFIX.sub("", text)
     return re.sub(r"\s+", " ", SEPARATORS.sub(" ", text)).strip(" :,-")
 
 
@@ -819,6 +824,20 @@ UNITS = (
     ("bundle", re.compile(r"\bbundle\b")),
     ("pack", re.compile(r"\bbooster pack\b|\bblister\b|\bsleeved booster\b|\bbooster$|\bpacks?$")),
 )
+# What a shop writes after a product's own name, on expand()ed text: the game ("magic the gathering", "pokemon tcg",
+# "mtg"), the language, and notes on the sale ("pre order", "sealed", "1st edition"). Taken off the end before the
+# unit is read, so the unit a title ends on is still its unit. Every Dice and Dumplings title ends "| Magic: The
+# Gathering", so its single "Play Booster" read as no unit at all and its price went on the booster box: the owner,
+# 10 Dec 2026, of a pack at £12 beside boxes at £180: "it consistently gets booster box and booster pack messed up".
+TAIL = re.compile(
+    r"(?: (?:magic the gathering|magic|mtg|pokemon(?: tcg| trading card game)?|ptcg|one piece(?: card game| tcg)?|"
+    r"disney lorcana(?: tcg| trading card game)?|lorcana(?: tcg)?|yu gi oh(?: tcg| trading card game)?|yugioh(?: tcg)?|"
+    r"star wars unlimited|swu|flesh and blood(?: tcg)?|digimon(?: card game| tcg)?|"
+    r"dragon ball super(?: card game| cg)?(?: fusion world)?|riftbound(?: league of legends)?(?: tcg)?|"
+    r"league of legends(?: tcg)?|union arena|gundam(?: card game| tcg)?|weiss schwarz|cardfight vanguard|"
+    r"tcg|ccg|trading card game|card game|"
+    r"english|japanese|korean|chinese|german|french|italian|spanish|en|eng|jp|jpn|"
+    r"pre order|preorder|sealed|new|single|1st edition|first edition|unlimited edition))+$")
 CONTAINER = re.compile(r"\bbox\b|\bdisplay\b|\belite trainer\b|\betb\b|\bbundle\b|\bcases?\b|\bcollection\b|\btin\b|\bblister\b")
 CONTENTS = re.compile(r"(?<!\bvol )(?<!\bvolume )(?<!\bseries )(?<!\bset )(?<!\bgem )(?<!\bwave )"
                       r"\b(?:x ?)?(\d{1,3}) ?x? (?:sealed )?(?:booster )?(packs?)\b")
@@ -844,7 +863,8 @@ def units(text):
         expanded = CONTENTS.sub(lambda m: " many packs " if m.group(2) == "packs" and 6 <= int(m.group(1)) <= 60
                                 else m.group(0), expanded)
     expanded = " ".join(expanded.split())
-    return frozenset(name for name, pattern in UNITS if pattern.search(expanded))
+    ended = TAIL.sub("", expanded)   # the unit the title ends on, whatever the shop wrote after it
+    return frozenset(name for name, pattern in UNITS if pattern.search(expanded) or pattern.search(ended))
 
 
 # A set of several of one product sold as one: "Scene Box Set of 4", "Commander Deck Set of 2", "Scene Box Set

@@ -15,7 +15,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from . import languages
-from .matching import SHOP_NOTES, chosen_option, expand, mend
+from .matching import GAME_SUFFIX, SHOP_NOTES, chosen_option, expand, mend
 
 # slug, name, short name, words that identify the game in a title, vendor or tag
 GAMES = [
@@ -716,6 +716,9 @@ def union_arena_name(name):
 
 def clean_name(title, game=""):
     code = languages.language_of(title or "", game)
+    # The game a shop names after the product ("The Hobbit™ Play Booster | Magic: The Gathering") and the marks it
+    # copies from the maker's own listing are no part of our name: the product's game is its own field.
+    title = GAME_SUFFIX.sub("", html.unescape(title or "").replace("™", "").replace("®", ""))
     name = tidy_name(title)
     name = re.sub(r"(?<=[a-z])\((?=[a-z])", " (", name, flags=re.I)   # "Blind Box Tin(Simplified Chinese)"
     name = re.sub(r"\s+", " ", name).strip()

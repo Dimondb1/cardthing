@@ -39,7 +39,7 @@ from catalogue.matching import (
     sold_as_another_unit,
 )
 from catalogue.models import Game, Listing, Product, shown_change
-from catalogue.pricing import forget_listing
+from catalogue.pricing import correct_daily_lowest, forget_listing
 from catalogue.signals import clear_list_caches
 
 
@@ -330,7 +330,15 @@ class Command(BaseCommand):
                 self.stdout.write(f"{'would remove' if dry_run else 'removed'}: {listing.product.name} <- {listing.retailer.name} {listing.url}")
                 if not dry_run:
                     with transaction.atomic():
-                        listing.delete()
+                        Listing.objects.filter(pk=listing.pk).delete()
+                        # Its price was never the product's, so the days it set as the product's lowest go from
+                        # the record and today is worked out again (pricing.forget_listing), as for eBay below.
+                        # Only the days at or under its price now: a shop's box listing that took its pack's page
+                        # and price (Dice and Dumplings, 10 Dec 2026) set dearer days while it was the box.
+                        if listing.delivery_known and listing.delivered_price is not None:
+                            forget_listing(listing, park=False, at_most=listing.delivered_price)
+                        else:
+                            correct_daily_lowest(listing.product_id)
             # An eBay listing whose title is plainly another thing (a single card, a part, a multi-buy, a code)
             # is removed, in stock or not: the next eBay search can find the product itself. One far under
             # every shop's price is hidden until eBay is searched again. Either way its price was never the

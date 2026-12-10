@@ -388,7 +388,7 @@ def known_prices(listing):
     return prices
 
 
-def forget_listing(listing, product_id=None, park=True, today=None):
+def forget_listing(listing, product_id=None, park=True, today=None, at_most=None):
     """Take out of a product's price history the days a wrong match set, when it is corrected (hidden, taken off
     as not this product, moved to another product, or a link undone): the owner, 6 Dec 2026, answering how the site
     handles comparison errors ("what happens to the affected prices and price history when an error is corrected"),
@@ -399,12 +399,16 @@ def forget_listing(listing, product_id=None, park=True, today=None):
     charged that day. Today is worked out again from what still counts.
 
     ``product_id`` is the product whose history it is (the one it left, when moved). With ``park`` the days are
-    kept on the listing (Listing.forgotten_lows), so Show or Undo puts them back (remember_listing). Returns the
-    days, [[date, price, whether it set them]], oldest first."""
+    kept on the listing (Listing.forgotten_lows), so Show or Undo puts them back (remember_listing). With
+    ``at_most`` only the days at or under that price go: the hourly tidy's, for a link whose page now names another
+    product (a single pack's page and price on the listing that was the shop's booster box), since the dearer days
+    it set are from when it was the product. Returns the days, [[date, price, whether it set them]], oldest first."""
     product_id = product_id or listing.product_id
     today = today or timezone.localdate()
     rows = DailyLowestPrice.objects.filter(product_id=product_id, date__lt=today).filter(
         Q(set_by=listing.pk) | Q(set_by__isnull=True, price__in=known_prices(listing)))
+    if at_most is not None:
+        rows = rows.filter(price__lte=at_most)
     days = [[day.isoformat(), str(price), set_by is not None]
             for day, price, set_by in rows.order_by("date").values_list("date", "price", "set_by")]
     if days:

@@ -3988,7 +3988,22 @@ check's verdict but are never shown as the usual price.
   know that's a set of 4". So another unit of sale, another number of packs,
   another number in a set ("Set of 2" on our Set of 4) or one item where
   ours is a set of several refuses a page whatever its barcode, in the read
-  and in the hourly tidy, which takes off the ones already filed. The last is
+  and in the hourly tidy, which takes off the ones already filed. A title is
+  a single pack when it ends on "Booster", whatever the shop writes after
+  that (`matching.units`, `TAIL`: the game's name, a language, "Pre-Order",
+  "Sealed"). The owner, 10 Dec 2026, of a shop's "The Hobbit Play Booster |
+  Magic: The Gathering" at £12 on our Play Booster Box beside 17 shops at
+  about £180: "it consistently gets booster box and booster pack messed up".
+  Every title of that shop ends with the game, so none of its packs read as
+  a pack. A count or a plural after the word ("Booster x30", "Boosters") is
+  still no single pack. The game also comes off a title's end before it is
+  scored or named (`GAME_SUFFIX`, only after a separator or in brackets), so
+  the shop's box matches ours by name and a new product is not named after
+  the game. When the tidy takes such a listing off, the days it set as the
+  product's lowest go from the price history and today is worked out again
+  (`pricing.forget_listing` with `at_most`): only the days at or under its
+  price now, since a shop's box listing that took its pack's page set dearer
+  days while it was the box. The last is
   the one rule that reads what a title leaves out: for a product named "Set
   of N", "All N" or "Set of all N" ("Twin Suns Deck Display (All 4 Decks)",
   added 4 Dec 2026 after one deck was shown as that display's cheapest

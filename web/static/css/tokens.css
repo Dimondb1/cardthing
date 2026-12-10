@@ -468,6 +468,8 @@
   --feed-more: 2rem;               /* the arrow at the end of a row */
   --feed-cue-max: 16rem;           /* the dock's down arrow with the next heading's name */
   --cx-pic: 4.5rem;                /* the compact layout: a product row's picture (3.5rem until 28 Nov 2026; the owner: "better and bigger") */
+  --crow-offer: 5.5rem;            /* the most a row's price column takes on a phone before its small lines wrap, so the
+                                       name keeps the room (the app's testers, 10 Dec 2026, on a phone 320 pixels wide) */
   --tile-well: 8.5rem;             /* a picture tile's well, two across a phone (site.css crows--tiles) */
   --tile-lead-well: 12.5rem;       /* the first tile's, the width of a phone */
   --cx-set-pic: 6rem;              /* a set's picture in its row on a phone (4rem until 28 Nov 2026) */

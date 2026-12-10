@@ -184,10 +184,22 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
     });
     input.setAttribute("aria-activedescendant", selected >= 0 ? all[selected].id : "");
   };
+  // The box at the foot of a phone (the dock) opens its menu upwards, and the keyboard takes half the screen: the menu
+  // is no taller than the room left above the box, so its first lines are never under the status bar (the app's
+  // testers, 10 Dec 2026: "The top of the dropdown is hidden behind the status bar"). site.css reads --live-most.
+  const view = window.visualViewport;
+  const docked = !!form.closest(".feed-dock");
+  const fit = () => {
+    if (!docked || !view || panel.hidden) return;
+    const room = form.getBoundingClientRect().top - view.offsetTop - 16;
+    panel.style.setProperty("--live-most", `${Math.max(120, Math.round(room))}px`);
+  };
+  if (docked && view) { view.addEventListener("resize", fit); view.addEventListener("scroll", fit); }
   const open = (isOpen) => {
     panel.hidden = !isOpen;
     input.setAttribute("aria-expanded", isOpen ? "true" : "false");
     if (!isOpen) select(-1);
+    else fit();
   };
 
   const show = (query, results) => {

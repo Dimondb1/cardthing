@@ -9,7 +9,7 @@ pages = ["/", "/search/", "/search/?q=booster", "/search/?q=zzz", "/games/", "/g
 problems = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=sys.argv[1]) if len(sys.argv) > 1 else p.chromium.launch()
-    for w in (375, 768, 1280):
+    for w in (320, 375, 768, 1280):   # 320: the narrowest phone (the app's testers, 10 Dec 2026)
         ctx = b.new_context(viewport={"width": w, "height": 800})
         page = ctx.new_page()
         page.on("console", lambda m: problems.append(("console", m.type, m.text)) if m.type in ("error", "warning") else None)
@@ -24,7 +24,7 @@ with sync_playwright() as p:
             unlabeled = page.evaluate("[...document.querySelectorAll('input,select,button')].filter(e => !(e.labels && e.labels.length) && !e.getAttribute('aria-label') && !e.textContent.trim() && e.type!=='hidden').length")
             if unlabeled: problems.append(("label", path, unlabeled))
             small_targets = page.evaluate("[...document.querySelectorAll('a,button')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 24; }).map(e => e.className || e.textContent.trim().slice(0,20))")
-            if w == 375 and small_targets: problems.append(("small-target", path, small_targets[:6]))
+            if w == 320 and small_targets: problems.append(("small-target", path, small_targets[:6]))
         ctx.close()
     ctx = b.new_context(java_script_enabled=False, viewport={"width": 375, "height": 800}); page = ctx.new_page()
     page.goto(BASE + "/search/?q=booster"); page.select_option("#id_type", "bundle"); page.click("text=Show results"); page.wait_for_load_state()

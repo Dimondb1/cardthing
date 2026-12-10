@@ -79,8 +79,33 @@ next update.
 
 `scripts/browser_sweep.py` drives every public page in a real browser and
 reports script errors, horizontal overflow, unlabelled controls and tap
-targets under 24px. It needs `pip install playwright` and a running dev
-server.
+targets under 24px, at 320, 375, 768 and 1280px wide. It needs
+`pip install playwright` and a running dev server.
+
+**The narrowest phone is 320px** (`web/tests_narrow_phones.py`). The Play
+app's testers (10 Dec 2026) used an Android phone 320px wide, and every
+change until then had been checked at 375px and up. What their report
+changed, all in `site.css`:
+
+- A phone's product row (under 640px): the price column is no wider than the
+  price (`--crow-offer`), its small lines ("9 packs, £12.65 each", a
+  pre-order's price, "plus delivery") wrap under it, and the name runs to
+  three lines, four at 360px and under. One long line there had squeezed
+  every name to "Elite Trainer B...".
+- The search box at the foot of a phone hides the microphone, the scanner
+  and the camera once something is typed (`:has(input:not(:placeholder-shown))`),
+  so the words can be read; they return when the box is emptied.
+- The menu of results above that box is no taller than the room over the
+  box while the keyboard is up (`--live-most`, set by `site.js` from the
+  visual viewport), so its first lines are not under the status bar.
+- At 360px and under the switches (Best for ripping, In stock, Great value)
+  put their words under the switch; Buy now's arrow column is only the
+  arrow; and the bar at the foot of a product page gives Compare prices only
+  the room its words need. That bar's shop line wraps to a second line
+  rather than be cut ("Buy now at e...").
+- Ask Rip's box is one grid column no wider than its sheet, and under 640px
+  a deal's "Checked ... ago" has a line of its own so the shop's name is
+  never squeezed out.
 
 Claude Code has Cloudflare's security audit skill in
 `.claude/skills/security-audit` (from `cloudflare/security-audit-skill`, MIT,

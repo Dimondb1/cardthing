@@ -43,8 +43,10 @@ last checked, buy link. Everything else supports that.
 
 - Tokens only. Every colour, size, radius, spacing and font value comes from
   `web/static/css/tokens.css`. No new hard-coded values in `site.css`.
-- Mobile first. Check every change at 375px, 768px and 1280px before calling
-  it done. No horizontal scrolling at any width.
+- Mobile first. Check every change at 320px, 768px and 1280px before calling
+  it done (320px since 10 Dec 2026: the app's testers' phone, where names,
+  buttons and the search box did not fit). No horizontal scrolling at any
+  width.
 - Brand: orange (`--color-brand`) for the logo, buy buttons and links; green
   (`--color-price`) for every cheapest price and saving; red only for dearer
   prices. Nothing else is coloured.

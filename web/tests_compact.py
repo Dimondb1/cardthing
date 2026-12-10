@@ -275,7 +275,8 @@ class DeskTests(CompactCase):
         # What the bar sent, the search page still understands: a list's own filters do that job.
         found = self.page(reverse("web:search"), game="pokemon", type="booster_box", price="100-", in_stock="on")
         self.assertIn("Delta Reign Booster Box", found)
-        self.assertNotIn("Elite Trainer Box", found[found.index("crows"):])
+        # In the rows: the footer links the Elite Trainer Boxes page on every page (navigation.footer_kinds).
+        self.assertNotIn("Elite Trainer Box", found[found.index("crows"):found.index('<footer class="site-footer"')])
 
     def test_a_deal_card_names_the_shop_how_many_have_it_and_offers_to_compare(self):
         html = self.page("/")

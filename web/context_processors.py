@@ -71,4 +71,6 @@ def site(request):
         "nav_games": nav_games,
         # The search box and games at the foot of a phone, on a page with no dock of its own (web/navigation.py).
         "site_dock": navigation.site_dock(request, nav_games),
+        # The footer's links to the main kinds' pages (web/navigation.py footer_kinds), from the same cache.
+        "footer_kinds": navigation.footer_kinds(nav_games),
     }

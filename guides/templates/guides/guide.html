@@ -17,7 +17,7 @@
   <header class="guide-head">
     <h1 id="guide-title" class="page-title">{{ guide.title }}</h1>
     <p class="prose--lead guide-head__answer">{{ guide.one_line_answer }}</p>
-    <p class="guide-head__meta">{% copy "guides.minutes" minutes=minutes %}{% if guide.last_reviewed %}<span aria-hidden="true"> · </span><span class="visually-hidden">. </span>{% copy "guides.checked" day=guide.last_reviewed|date:"j F Y" %}{% endif %}</p>
+    <p class="guide-head__meta">{% copy "guides.minutes" minutes=minutes %}{% if checked_day %}<span aria-hidden="true"> · </span><span class="visually-hidden">. </span>{% copy "guides.checked" day=checked_day|date:"j F Y" %}{% endif %}</p>
   </header>
 
   {% if sections|length > 1 %}

@@ -168,14 +168,16 @@ class SitemapTests(TestCase):
         # (web/type_pages.py): their kinds and the sets' addresses.
         # The Black Friday section's two: which shops the owner marked Caution, whose prices are never put forward
         # (offers.without_caution_lead), and which games have enough genuine price drops (web/black_friday.py).
-        # The weekly wraps' one (web/weekly.py).
-        with self.assertNumQueries(12):
+        # The weekly wraps' one (web/weekly.py). The last change of each game's kinds, once for the games' and kinds'
+        # sections, which date their pages by it (web/sitemaps.py kind_changes).
+        with self.assertNumQueries(13):
             self.client.get("/sitemap.xml")
         for n in range(15):
             product = make_product(self.set, name=f"Extra Box {n}", slug=f"extra-{n}")
             make_listing(product, self.shop)
             make_listing(product, self.other_shop, availability=OUT)
-        with self.assertNumQueries(12):
+        cache.delete("sitemap:kind-changes:v1")
+        with self.assertNumQueries(13):
             response = self.client.get("/sitemap.xml")
         self.assertContains(response, "/games/pokemon/elite-trainer-boxes/extra-14/</loc>")
 
@@ -332,8 +334,8 @@ class PageEditTests(TestCase):
         product = make_product(self.set, slug="pe-etb")
         make_listing(product, self.shop)
         # The Black Friday section's two: the shops marked Caution, and which games have enough genuine price drops
-        # (web/black_friday.py). The weekly wraps' one (web/weekly.py).
-        with self.assertNumQueries(12):
+        # (web/black_friday.py). The weekly wraps' one (web/weekly.py). The games' kinds' last changes (kind_changes).
+        with self.assertNumQueries(13):
             self.client.get("/sitemap.xml")
 
 
@@ -529,8 +531,10 @@ class RemovedProductTests(TestCase):
             self.assertContains(response, "All Pokémon products", status_code=410)
             self.assertContains(response, '<meta name="robots" content="noindex, follow">', status_code=410)
 
-    def test_an_unknown_address_is_still_404(self):
-        self.assertEqual(self.client.get("/products/never-existed/").status_code, 404)
+    def test_an_unknown_address_goes_to_the_games_page(self):
+        # No record of it and no game in its words: the Games page, for good (web/old_addresses.py).
+        never = self.client.get("/products/never-existed/")
+        self.assertEqual((never.status_code, never["Location"]), (301, "/games/"))
 
     def test_a_product_address_still_answers_only_get(self):
         RemovedProduct.objects.create(slug="gone", name="Gone Booster Box", game=self.game)
@@ -583,7 +587,8 @@ class RemovedProductTests(TestCase):
         call_command("tidy_all", stdout=out)
         self.assertIn("1 removed product addresses forgotten.", out.getvalue())
         self.assertEqual(list(RemovedProduct.objects.values_list("slug", flat=True)), ["recent"])
-        self.assertEqual(self.client.get("/products/old/").status_code, 404)
+        # Forgotten, it is an address with no record: sent on like any other (web/old_addresses.py).
+        self.assertEqual(self.client.get("/products/old/").status_code, 301)
 
     def test_a_dry_run_records_nothing(self):
         self.orphan()

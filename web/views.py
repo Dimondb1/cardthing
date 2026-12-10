@@ -671,7 +671,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         context["numbers"] = compact.numbers()
         # The types as small tiles above the rows, then the switches: Best for ripping on every list, In stock where
         # the stock tabs do not do that job.
-        context["compact_tiles"] = compact.list_tiles(request, fixed_game or game, product_type, any_type=any_type)
+        context["compact_tiles"] = compact.list_tiles(request, fixed_game or game, product_type, any_type=any_type,
+                                                      kind_pages=bool(template_context.get("kind_pages")))
         if gift is not None and (gift.types or gift.by_name):
             # A gift list of some types offers those types alone, so no tile leads to an empty list; one kept by
             # its names, or to one type, has no row of types.
@@ -1779,6 +1780,7 @@ def game_page(request, game, type_code=None):
         set_options = [{"name": item.name, "url": set_link(item.slug), "in_stock": item.in_stock} for item in sets]
         set_clear_url = set_link("")
     words = hubs.Words(text, request)
+    faq = []
     if type_code:
         kinds = type_pages.search_words(game.slug, type_code)
         heading = type_pages.heading(game, type_code)
@@ -1791,6 +1793,11 @@ def game_page(request, game, type_code=None):
                                   page_url=page_url)
         intro, about = hubs.intro(words, stats, kinds=kinds, game=game), hubs.type_about(words, stats, game, kinds)
         base = Product.objects.for_lists().filter(game=game, product_type=type_code)
+        # Its questions, every figure live (hubs.type_faq): the owner's Search Console plan, 10 Dec 2026.
+        if not pane and stats.products:
+            prices, checked = shared_for_game(f"typefaq/{game.pk}/{type_code}",
+                                              lambda: hubs.type_figures(game, type_code))
+            faq = hubs.type_faq(words, game, kinds, stats, prices, checked)
     else:
         heading = game.name
         stats = hubs.HubStats() if pane else game_stats(game)
@@ -1809,6 +1816,9 @@ def game_page(request, game, type_code=None):
             "heading": heading,
             "game": game,
             "type_page": bool(type_code),
+            # Its type tiles link each kind's own page (compact.list_tiles), not this page with ?type=.
+            "kind_pages": True,
+            "faq": faq,
             # The seasonal Black Friday banner leads to the game's own Black Friday page (web/black_friday.py).
             "bf_game": None if type_code else game,
             "sets": sets[:GAME_PAGE_SETS],
@@ -1836,7 +1846,7 @@ def game_page(request, game, type_code=None):
         narrow=(lambda products: products.filter(product_set=chosen_set)) if chosen_set else None,
         structured=lambda page, canonical: [crumbs] + ([hubs.item_list_json(
             request, page_url, meta_title, meta_description, crumbs["@id"], page.object_list,
-        )] if canonical else []),
+        )] if canonical else []) + ([answers.faq_json(page_url, faq)] if canonical and faq else []),
     )
 
 
@@ -2205,9 +2215,14 @@ def product_detail(request, slug, game=None, kind=None):
             return HttpResponsePermanentRedirect(alias.product.get_absolute_url())
         gone = RemovedProduct.objects.filter(slug=slug).select_related("game", "product_set__game").first() \
             or switched_off(slug)
-        if gone is None:
-            raise Http404("No product with that address.")
-        return product_gone(request, gone)
+        if gone is not None:
+            return product_gone(request, gone)
+        if Product.objects.filter(slug=slug).exists():
+            raise Http404("No product with that address.")   # waiting for its first check: it may yet go up here
+        # No record of it at all: the live page its words name, else its kind's or game's (web/old_addresses.py).
+        from . import old_addresses
+
+        return HttpResponsePermanentRedirect(old_addresses.target(slug, game or "", kind or ""))
     listings = list(
         Listing.objects.filter(product=product)
         .live()

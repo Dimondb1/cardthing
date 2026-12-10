@@ -1898,6 +1898,27 @@ ENTRIES = [
           "from {pack_shop}.",
           "Answers the box or packs question when a single pack costs the same or less.",
           placeholders=("box", "product", "packs", "each", "price", "shop", "pack", "single", "pack_shop")),
+    # A game's page of one kind (web/hubs.py type_faq): the owner's Search Console plan, 10 Dec 2026.
+    Entry("browse.type.faq.title", H, "Kind page: questions heading", "{name}: questions and answers",
+          "Heading of the questions at the foot of a game's page of one kind, such as Pokémon booster boxes.",
+          placeholders=("name",)),
+    Entry("browse.type.faq.cost.q", T, "Kind question: cost", "How much do {game} {types} cost in the UK?",
+          "First question on a game's page of one kind, while one is in stock.", placeholders=("game", "types")),
+    Entry("browse.type.faq.cost.a_cheapest", T, "Kind answer: cheapest",
+          "Right now the cheapest in stock is {product} at {shop}: {price} delivered, checked on {checked}.",
+          "Answers the cost question with the cheapest of the kind in stock now.",
+          placeholders=("game", "types", "product", "shop", "price", "checked")),
+    Entry("browse.type.faq.cost.a_range", T, "Kind answer: price range",
+          "Across the {count} {game} {types} in stock, delivered prices run from {low} to {high}, each at its "
+          "cheapest shop.",
+          "After the cheapest, when more than one is in stock at different prices.",
+          placeholders=("game", "types", "low", "high", "count")),
+    Entry("browse.type.faq.stock.q", T, "Kind question: stock", "Which {game} {types} are in stock now?",
+          "A question on a game's page of one kind.", placeholders=("game", "types")),
+    Entry("browse.type.faq.stock.a_now", T, "Kind answer: stock now",
+          "Right now {in_stock} of {products} listed are in stock, at {shops}. The In stock tab shows only those.",
+          "After the stock answer while something is in stock. {products} is the count in the words people search, "
+          "such as 985 Pokémon booster boxes.", placeholders=("in_stock", "products", "shops")),
     Entry("browse.hub.faq.sells.q", T, "Game question: buying from RipRaptor", "Can I buy {game} products from RipRaptor?",
           "A question on a game's page.", placeholders=("game",)),
     Entry("browse.hub.faq.sells.a", T, "Game answer: buying from RipRaptor",
@@ -6923,6 +6944,23 @@ ENTRIES = [
     Entry("guides.checked", T, "Guide checked line", "Checked by RipRaptor on {day}.",
           "Under a guide's title: the date of its last fact check.", placeholders=("day",)),
     Entry("guides.jump", H, "Guide jump links heading", "In this guide", "Over the list of questions at the top of a guide."),
+    # Christmas posting dates (guides/christmas.py), first on the guides for parents until 23 Dec 2026.
+    Entry("guides.christmas.question", H, "Christmas posting dates: question", "When do I need to order by for Christmas?",
+          "The first question of every guide for parents until 23 December 2026, then gone (guides/christmas.py)."),
+    Entry("guides.christmas.short", P, "Christmas posting dates: short answer",
+          "Order by Friday 18 December if the shop sends by 2nd Class, because that is Royal Mail's last posting date "
+          "for 2nd Class. Later options cost more: Tracked 48 by Saturday 19 December, 1st Class and Tracked 24 by "
+          "Monday 21 December, and Special Delivery Guaranteed by Wednesday 23 December.",
+          "Its short answer. Royal Mail's recommended last posting dates for UK addresses, Christmas 2026."),
+    Entry("guides.christmas.body", P, "Christmas posting dates: detail",
+          "These are the dates the parcel has to be posted by, not the date you order. Shops set their own order "
+          "cut-offs, and some stop taking Christmas orders earlier, so check the shop's delivery page before you pay. "
+          "Ordering earlier also means more choice, because popular boxes sell out.",
+          "Under its short answer."),
+    Entry("guides.christmas.sources", T, "Christmas posting dates: sources",
+          "Royal Mail: Christmas last posting dates | https://www.royalmail.com/christmas/last-posting-dates | 10 Dec 2026",
+          "One per line, as a guide's sources: title | address | date read. Linked under the answer and listed at "
+          "the foot of the guide."),
     Entry("guides.short", T, "Short answer label", "Short answer", "Over each question's short answer box."),
     Entry("guides.green", H, "Green flags heading", "Good signs", "Over a list of good signs, each with a tick."),
     Entry("guides.red", H, "Red flags heading", "Warning signs", "Over a list of warning signs, each with a cross."),

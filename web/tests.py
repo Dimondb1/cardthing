@@ -1512,7 +1512,9 @@ class DealsAndAliasTests(PageTestCase):
         ProductAlias.objects.create(slug="old-etb-address", product=self.etb)
         response = self.client.get("/products/old-etb-address/")
         self.assertEqual((response.status_code, response["Location"]), (301, self.etb.get_absolute_url()))
-        self.assertEqual(self.client.get("/products/never-existed/").status_code, 404)
+        # No record of it and no game in its words: the Games page, for good (web/old_addresses.py).
+        never = self.client.get("/products/never-existed/")
+        self.assertEqual((never.status_code, never["Location"]), (301, "/games/"))
 
     def test_merging_duplicates_records_the_old_address(self):
         from io import StringIO

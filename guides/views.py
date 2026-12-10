@@ -27,7 +27,7 @@ from catalogue.types import type_label
 from content import service as copy
 from inbox import service as inbox
 
-from . import checker, figures, state, text
+from . import checker, christmas, figures, state, text
 from . import compare as compare_data
 from .models import Guide, Section, Vote
 
@@ -252,7 +252,7 @@ def share_image(request, guide):
     return figures.share(request, guide.slug, guide.title)
 
 
-def guide_json(request, guide, page_url):
+def guide_json(request, guide, page_url, checked=None):
     from web.views import breadcrumbs_json
 
     image = (share_image(request, guide).get("meta_image")
@@ -265,8 +265,9 @@ def guide_json(request, guide, page_url):
     }
     if guide.published_at:
         article["datePublished"] = timezone.localtime(guide.published_at).date().isoformat()
-    if guide.last_reviewed:
-        article["dateModified"] = guide.last_reviewed.isoformat()
+    checked = checked or guide.last_reviewed
+    if checked:
+        article["dateModified"] = checked.isoformat()
     crumbs = breadcrumbs_json(request, [(words(request, "guides.title"), reverse("web:guides")),
                                         (guide.title, guide.get_absolute_url())])
     return [article, crumbs]
@@ -472,9 +473,15 @@ def guide(request, slug):
 
     found = guide_or_404(request, slug)
     sections = shown_sections(request, found)
+    # This Christmas's posting dates, first, on a guide for parents (guides/christmas.py).
+    today = timezone.localdate()
+    posting = christmas.section(found, today, lambda key: words(request, key))
+    if posting is not None:
+        sections.insert(0, posting)
     page_url = request.build_absolute_uri(found.get_absolute_url())
     response = render(request, "guides/guide.html", {
         "guide": found,
+        "checked_day": christmas.checked(found, today),
         "sections": sections,
         "sources": list(dict.fromkeys(source for section in sections for source in section.source_list)),
         "minutes": text.reading_minutes(found, sections),
@@ -484,7 +491,7 @@ def guide(request, slug):
         "meta_description": found.one_line_answer,
         **share_image(request, found),
         "canonical_url": page_url,
-        "structured_json": ld_json(guide_json(request, found, page_url)),
+        "structured_json": ld_json(guide_json(request, found, page_url, christmas.checked(found, today))),
         "share_url": page_url,
     })
     if not found.is_published:

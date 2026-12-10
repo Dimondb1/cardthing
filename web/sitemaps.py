@@ -20,6 +20,7 @@ Each section costs two queries per sitemap page, however many products there are
 from datetime import timedelta
 
 from django.contrib.sitemaps import Sitemap
+from django.core.cache import cache
 from django.db.models import Case, Exists, F, Max, OuterRef, Q, Subquery, When
 from django.db.models.functions import Coalesce
 from django.urls import reverse
@@ -77,9 +78,38 @@ class ProductSitemap(Sitemap):
         return latest(product.updated_at, product.set_changed, product.listing_changed)
 
 
+KIND_CHANGES_KEY = "sitemap:kind-changes:v1"
+KIND_CHANGES_SECONDS = 600
+
+
+def kind_changes():
+    """{(game pk, product type): the last change to a page of that kind}: a product's own edit or a shop's change of
+    price, delivery or stock, as each product's lastmod counts them (last_listing_change). A game's page and its page
+    of one kind changed when one of these did (the owner's Search Console plan, 10 Dec 2026: "Add lastmod dates to hub
+    and category entries"). One query, kept for KIND_CHANGES_SECONDS so the games' and kinds' sections share it."""
+    found = cache.get(KIND_CHANGES_KEY)
+    if found is not None:
+        return found
+    restock = Case(When(listings__is_active=True, listings__retailer__is_active=True,
+                        then="listings__back_in_stock_at"))
+    rows = (Product.objects.active().filter(game__is_active=True).order_by()
+            .values_list("game_id", "product_type")
+            .annotate(edited=Max("updated_at"), changed=Max(Coalesce("listings__changed_at", restock))))
+    found = {(game_id, kind): latest(edited, changed) for game_id, kind, edited, changed in rows}
+    cache.set(KIND_CHANGES_KEY, found, KIND_CHANGES_SECONDS)
+    return found
+
+
 class GameSitemap(Sitemap):
+    """A game's page lists its products with their prices and stock, so it changed when one of them did
+    (kind_changes)."""
+
     def items(self):
-        return Game.objects.filter(is_active=True)
+        self.changes = kind_changes()
+        return Game.objects.filter(is_active=True).order_by("pk")
+
+    def lastmod(self, game):
+        return latest(*(at for (game_id, _kind), at in self.changes.items() if game_id == game.pk))
 
 
 class SetSitemap(Sitemap):
@@ -160,11 +190,13 @@ class GuideSitemap(Sitemap):
 
 class TypeSitemap(Sitemap):
     """A game's page of one kind of product (web/type_pages.py), for each kind with type_pages.PAGE_LEAST products or
-    more. Two queries."""
+    more, dated by its kind's last change (kind_changes). Two queries, and one more when the games' section has not
+    just counted the changes."""
 
     def items(self):
         from web import type_pages
 
+        self.changes = kind_changes()
         return type_pages.sitemap_pages()
 
     def location(self, item):
@@ -172,6 +204,10 @@ class TypeSitemap(Sitemap):
 
         game, code = item
         return type_pages.url_for(game, code)
+
+    def lastmod(self, item):
+        game, code = item
+        return self.changes.get((game.pk, code))
 
 
 class BlackFridaySitemap(Sitemap):

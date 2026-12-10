@@ -7549,6 +7549,18 @@ Drops and the footer; the flag is read from the shared cache
 (`guides/state.py`), refreshed on every guide save and by `warm_pages`, so no
 page gains a query.
 
+**Christmas posting dates** (`guides/christmas.py`). Every published guide for
+parents opens, until 23 December 2026, with "When do I need to order by for
+Christmas?": Royal Mail's recommended last posting dates for UK addresses (2nd
+Class Friday 18, Tracked 48 Saturday 19, 1st Class and Tracked 24 Monday 21,
+Special Delivery Guaranteed Wednesday 23 December), what they mean, and Royal
+Mail's page as its source. The owner's plan, 10 Dec 2026, asked for it on
+`/guides/parents/` (the Google Business Profile post links there) and for it
+to come off after 23 December. Its words are in Site wording
+(`guides.christmas.*`); while it shows, the checked line gives 10 December
+2026 when the guide's own last check is earlier. Next year: new words, and new
+`UNTIL` and `CHECKED` dates.
+
 **Pictures** (`guides/figures.py`, the drawings in `web/static/guides/`; the
 owner, 30 Nov 2026). Each picture shows what the short answer beside it says
 and holds no price, shop or count, so it never goes out of date. They use the
@@ -9440,6 +9452,30 @@ same slug wins, since set pages are looked up first. A kind with no products ans
 page open these pages, and the game's `?type=` list still works and names the kind's page as its canonical address
 (not with a set chosen). Kinds with 3 products or more (`type_pages.PAGE_LEAST`) are in the sitemap and go to
 IndexNow with their game.
+
+**The Search Console plan of 10 Dec 2026** (the owner's, from a live check: old addresses answering 404 while Google
+still sent clicks to them, and the booster boxes and Elite Trainer Boxes pages never crawled). What the site does:
+
+- **Old addresses go somewhere.** A product address with no record at all (no product, no merge, no removal: pages
+  from before the records were kept, under old patterns such as `/games/<game>/booster-pack/<product>/`) goes for
+  good, in one hop, to the live product its words name (the site's search, then `matching.score` and
+  `contradiction`), else the page of the kind it names, else the game's page, else the Games page
+  (`web/old_addresses.py`, kept a day). A page taken down still answers 410 Gone, a page waiting for its first check
+  still answers 404, and the share pictures under `/products/<product>/` are untouched.
+- **Kind links search engines can follow.** On a game's list and its kinds' pages the type tiles link each kind's
+  page (`/games/pokemon/booster-boxes/`), and All the game's page, while nothing else is chosen
+  (`compact.list_tiles(kind_pages=True)`); `?type=` is closed to them by robots.txt. With a filter on, a tile keeps
+  it as before.
+- **The money kinds in every footer** (`navigation.footer_kinds`): Pokémon booster boxes, booster packs, Elite
+  Trainer Boxes and card tins, from the games kept for the menu (no query).
+- **lastmod on games and kinds** in the sitemap (`sitemaps.kind_changes`): the last product edit or shop change of
+  price, delivery or stock of that game or kind, one query kept ten minutes for both sections.
+- **Questions on each kind's page** (`hubs.type_faq`, `browse.type.faq.*`), after its About, in the game page's own
+  question part (`hub-faq`), with an FAQPage block: what they cost (the cheapest in stock and the range of in-stock
+  prices, each product at its cheapest shop: `hubs.price_range`), delivery, what is in stock, and how often prices
+  are checked. Every figure is live; a question with no figure is left out.
+- **The links checked** (`web/tests_search_console.py`): every internal link on the Pokémon hub and kinds' pages
+  answers 200.
 
 **The Search Console review of 3 Dec 2026** (the owner: "do this recommended") found the Pokémon booster boxes page
 "Discovered, currently not indexed", its summary calling "CSGC Charizard Display Set Blind Box" at £20 the cheapest

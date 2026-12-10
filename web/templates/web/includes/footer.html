@@ -35,6 +35,7 @@
       {% if guides_live %}<a href="{% url 'web:guides' %}">{% copy "site.nav.guides" %}</a>{% endif %}
       <a href="{% url 'web:watchlist' %}" rel="nofollow">{% copy "site.nav.watchlist" %}</a>
       <a href="{% url 'web:games' %}">{% copy "site.nav.games" %}</a>
+      {% for kind in footer_kinds %}<a href="{{ kind.url }}">{{ kind.label }}</a>{% endfor %}
       <a href="{% url 'web:contact' %}">{% copy "site.nav.contact" %}</a>
       {% if refer_advertised %}<a href="{% url 'web:refer' %}">{% copy "refer.nav" %}</a>{% endif %}
       <a href="{% url 'web:list_shop' %}">{% copy "site.nav.listshop" %}</a>

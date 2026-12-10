@@ -600,3 +600,75 @@ def item_list_json(request, page_url, title, description, crumbs_id, products):
             ],
         },
     }
+
+
+# Questions on a game's page of one kind --------------------------------------------------------------------------
+#
+# The owner's Search Console plan, 10 Dec 2026: "Keep a short intro with the search term, cheapest current examples, a
+# price range and an FAQ on the main category pages. These are the pages Google shows for head terms, and they need
+# to look like the best answer, not just a grid." The intro names the cheapest in stock already (intro); these add the
+# range and the questions, every figure live, in the hub's own question part (hub-faq).
+
+
+def price_range(game, code):
+    """(lowest, highest, how many) of the in-stock products of ``code`` in ``game``: each product by its cheapest
+    delivered price now (in_stock_listings, delivery known). (None, None, 0) with none. One query."""
+    from django.db.models import Min
+
+    lows = list(in_stock_listings().filter(product__game=game, product__product_type=code, product__is_active=True,
+                                           delivery_known=True)
+                .order_by().values("product").annotate(low=Min("delivered_price")).values_list("low", flat=True))
+    if not lows:
+        return None, None, 0
+    return min(lows), max(lows), len(lows)
+
+
+def type_faq(words, game, kinds, stats, prices, checked):
+    """[(question, answer)] for a game's page of one kind, as plain text: the page shows them and its FAQPage block
+    gives the same strings. ``prices``: price_range. ``checked``: the latest check of one of its prices, or None. A
+    question whose figures are missing is left out."""
+    name = game.display_short
+    faq = []
+    lead = stats.cheapest
+    low, high, priced = prices
+    if lead is not None and stats.in_stock:
+        answer = [words("browse.type.faq.cost.a_cheapest", game=name, types=kinds, product=lead.product.name,
+                        shop=lead.retailer.name, price=money(lead.delivered_price), checked=stamp(lead.last_checked))]
+        if priced > 1 and low != high:
+            answer.append(words("browse.type.faq.cost.a_range", game=name, types=kinds, low=money(low), high=money(high),
+                                count=f"{priced:,}"))
+        faq.append((words("browse.type.faq.cost.q", game=name, types=kinds), " ".join(answer)))
+    delivery = [words("browse.hub.faq.delivery.a")]
+    if lead is not None:
+        key = "browse.hub.faq.delivery.a_example" if lead.delivery_cost else "browse.hub.faq.delivery.a_free"
+        delivery.append(words(key, product=lead.product.name, shop=lead.retailer.name, item=money(lead.price),
+                              delivery=money(lead.delivery_cost), price=money(lead.delivered_price)))
+    faq.append((words("browse.hub.faq.delivery.q", game=name), " ".join(delivery)))
+    if stats.products:
+        stock = [words("browse.hub.faq.stock.a")]
+        if stats.in_stock:
+            stock.append(words("browse.type.faq.stock.a_now", in_stock=f"{stats.in_stock:,}",
+                               products=words.count("browse.hub.type_products", stats.products, game=name, types=kinds),
+                               shops=words.count("browse.hub.shops", stats.stock_shops)))
+        faq.append((words("browse.type.faq.stock.q", game=name, types=kinds), " ".join(stock)))
+    often = [words("browse.hub.faq.checked.a")]
+    if checked:
+        often.append(words("browse.hub.faq.checked.a_latest", game=name, checked=stamp(checked)))
+    faq.append((words("browse.hub.faq.checked.q", game=name), " ".join(often)))
+    return [(question, tidy_stops(answer)) for question, answer in faq]
+
+
+def stamp(moment):
+    """A check's date and time as the hub's questions give it (web/answers.py)."""
+    from .answers import stamp as written
+
+    return written(moment) if moment else ""
+
+
+def type_figures(game, code):
+    """(price_range, the latest check of one of its prices) for a game's page of one kind. Two queries."""
+    from django.db.models import Max
+
+    latest = (Listing.objects.filter(product__game=game, product__product_type=code, product__is_active=True)
+              .aggregate(at=Max("last_checked"))["at"])
+    return price_range(game, code), latest

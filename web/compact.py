@@ -324,7 +324,7 @@ def short_name(product):
     return name
 
 
-def type_tiles(request, rows, chosen, all_label, base="", any_type=""):
+def type_tiles(request, rows, chosen, all_label, base="", any_type="", clean=None):
     """The product types above a list as the feed's small tiles (feed.Tile): All first, then each type in ``rows``
     ([(type, product pk, count)], feed.tile_picks' or feed.set_tile_rows') pictured by that product, each a link to
     this page with the type chosen (the chosen one, marked, leads back to All), keeping the other choices. One query
@@ -337,6 +337,10 @@ def type_tiles(request, rows, chosen, all_label, base="", any_type=""):
         params = request.GET.copy()
         for name in ("page", "pane", "tab", "type"):
             params.pop(name, None)
+        if clean is not None and not params and clean(kind):
+            # Nothing else chosen: the kind's own page, an address search engines may follow ("?type=" is closed to
+            # them by robots.txt), as the owner's Search Console plan of 10 Dec 2026 asked.
+            return clean(kind)
         if kind or any_type:
             params["type"] = kind or any_type
         return "?" + params.urlencode() if params else (base or request.path)
@@ -357,12 +361,19 @@ def in_game_order(game, rows):
     return sorted(rows, key=lambda row: order.index(row[0]) if row[0] in order else len(order))
 
 
-def list_tiles(request, game, chosen, any_type=""):
-    """type_tiles for a list page (views._browse): the types of ``game``, or of every game."""
+def list_tiles(request, game, chosen, any_type="", kind_pages=False):
+    """type_tiles for a list page (views._browse): the types of ``game``, or of every game. ``kind_pages``, on a
+    game's list or its page of one kind: each type links that kind's page (web/type_pages.py) and All the game's own,
+    while nothing else is chosen."""
+    from . import type_pages
+
     picks = feed.tile_picks()
     rows = picks["games"].get(game.pk, []) if game is not None else picks["all"]
+    clean = None
+    if kind_pages and game is not None:
+        clean = lambda kind: type_pages.url_for(game, kind) if kind else game.get_absolute_url()   # noqa: E731
     return type_tiles(request, rows, chosen, copy.get("compact.types.all", store=copy.for_request(request)),
-                      any_type=any_type)
+                      any_type=any_type, clean=clean)
 
 
 def in_stock_asked(request):

@@ -44,3 +44,33 @@ def site_dock(request, kept):
             "search_hint": copy.get("feed.search.placeholder", store=copy.for_request(request)),
             "games": [{"slug": game["slug"], "label": game["label"], "icon": game["icon"],
                        "picture": game.get("picture", ""), "url": game["url"], "later": False} for game in kept]}
+
+
+# The kinds of product the footer links for the first game kept, in the words people search ("Pokémon booster boxes").
+# The owner's Search Console plan, 10 Dec 2026: the booster boxes and Elite Trainer Box pages had never been crawled,
+# and "Homepage and the Pokemon hub should link to booster-boxes, booster-packs, tins and elite-trainer-boxes with
+# plain anchor text like Pokemon booster boxes". A link on every page's foot does that with no new part and no query.
+FOOTER_GAME = "pokemon"
+FOOTER_KINDS = ("booster_box", "booster_pack", "elite_trainer_box", "tin")
+# Spelt out where the page's own words are a short form: people search "pokemon elite trainer box".
+FOOTER_WORDS = {"elite_trainer_box": "Elite Trainer Boxes"}
+
+
+def footer_kinds(kept):
+    """[{"label", "url"}] for the footer: the pages of FOOTER_KINDS for FOOTER_GAME, when that game is kept
+    (games()), each named as its own page heads it (type_pages.heading). [] when it is not."""
+    from django.urls import reverse
+
+    from . import type_pages
+
+    game = next((game for game in kept if game["slug"] == FOOTER_GAME), None)
+    if game is None:
+        return []
+    links = []
+    for code in FOOTER_KINDS:
+        slug = type_pages.slug_for(game["slug"], code)
+        if slug:
+            words = FOOTER_WORDS.get(code) or type_pages.search_words(game["slug"], code)
+            links.append({"label": f"{game['label']} {words}",
+                          "url": reverse("web:set", args=[game["slug"], slug])})
+    return links

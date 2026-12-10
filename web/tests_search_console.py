@@ -1,0 +1,126 @@
+"""The owner's Search Console plan of 10 Dec 2026, for the parts the site's code does: old addresses sent on to a live
+page (web/old_addresses.py), every internal link on the hub and kind pages answering, the kinds' own addresses in the
+type tiles instead of "?type=" (closed to search engines by robots.txt), the money kinds in every page's footer, and
+lastmod on the games' and kinds' sitemap entries."""
+
+import html as html_
+import json
+import re
+
+from django.core.cache import cache
+
+from catalogue.models import Game
+
+from .tests_compact import CompactCase
+
+HUB = "/games/pokemon/"
+KINDS = ("/games/pokemon/booster-boxes/", "/games/pokemon/booster-packs/", "/games/pokemon/elite-trainer-boxes/")
+
+
+def links(html):
+    """The internal addresses a page links to (href only: forms post elsewhere)."""
+    found = set()
+    for href in re.findall(r'<a\b[^>]*\bhref="([^"]+)"', html):
+        href = href.replace("&amp;", "&")
+        if href.startswith("/") and not href.startswith(("//", "/go/", "/static/", "/media/")):
+            found.add(href.split("#")[0])
+    return found
+
+
+class InternalLinkTests(CompactCase):
+    def test_every_internal_link_on_the_hub_and_kind_pages_answers(self):
+        self.page("/")   # a list page keeps the games for the header's menu, as warm_pages does
+        checked = set()
+        for url in (HUB, *KINDS):
+            for href in links(self.page(url)) - checked:
+                checked.add(href)
+                response = self.client.get(href)
+                with self.subTest(page=url, link=href):
+                    self.assertEqual(response.status_code, 200, f"{href} on {url}")
+        self.assertTrue(any(href.startswith("/games/pokemon/booster-boxes/") and href.count("/") == 5 for href in checked))
+
+    def test_type_tiles_link_each_kinds_own_page_until_another_choice_is_made(self):
+        html = self.page("/games/pokemon/booster-packs/")
+        tiles = html[html.index("cx-types") if "cx-types" in html else 0:]
+        self.assertIn('href="/games/pokemon/booster-boxes/"', tiles)
+        self.assertIn('href="/games/pokemon/elite-trainer-boxes/"', tiles)
+        self.assertNotIn('href="?type=booster_box"', html)
+        # With In stock on, a tile keeps it: the filter is the visitor's, and robots.txt keeps it out of search.
+        chosen = self.page("/games/pokemon/booster-packs/", in_stock="on")
+        self.assertIn("type=booster_box", chosen)
+
+    def test_every_page_footer_links_the_money_kinds_in_the_words_people_search(self):
+        self.page("/")
+        html = self.page("/about/")
+        for href, words in (("/games/pokemon/booster-boxes/", "Pokémon booster boxes"),
+                            ("/games/pokemon/booster-packs/", "Pokémon booster packs"),
+                            ("/games/pokemon/elite-trainer-boxes/", "Pokémon Elite Trainer Boxes"),
+                            ("/games/pokemon/tins/", "Pokémon card tins")):
+            self.assertIn(f'<a href="{href}">{words}</a>', html)
+
+
+class SitemapDateTests(CompactCase):
+    def test_games_and_kinds_carry_lastmod(self):
+        # A kind's page is in the sitemap from type_pages.PAGE_LEAST products.
+        self.item(self.older, "Surging Sparks Sleeved Booster Pack", "booster_pack", ["5.50"])
+        cache.delete("sitemap:kind-changes:v1")
+        xml = self.client.get("/sitemap.xml").content.decode()
+        for path in (HUB, "/games/pokemon/booster-packs/"):
+            entry = re.search(rf"<url><loc>[^<]*{re.escape(path)}</loc>(.*?)</url>", xml, re.S)
+            self.assertIsNotNone(entry, path)
+            self.assertIn("<lastmod>", entry.group(1), path)
+
+
+class OldAddressTests(CompactCase):
+    def gets(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 301, url)
+        return response["Location"]
+
+    def test_an_old_address_goes_to_the_product_its_words_name(self):
+        self.assertEqual(self.gets("/products/pokemon-mega-evolution-delta-reign-booster-box/"), self.box.get_absolute_url())
+        self.assertEqual(self.gets("/games/pokemon/booster-box/pokemon-tcg-mega-evolution-delta-reign-booster-box-uk/"),
+                         self.box.get_absolute_url())
+
+    def test_an_address_that_names_no_game_still_finds_its_product(self):
+        self.assertEqual(self.gets("/products/surging-sparks-booster-pack-uk/"), self.sparks.get_absolute_url())
+
+    def test_else_the_kind_it_names_then_the_game_then_the_games_page(self):
+        self.assertEqual(self.gets("/products/pokemon-shrouded-fable-booster-pack/"), "/games/pokemon/booster-packs/")
+        self.assertEqual(self.gets("/games/pokemon/booster-pack/no-such-pack/"), "/games/pokemon/booster-packs/")
+        self.assertEqual(self.gets("/products/pokemon-something-old/"), HUB)
+        self.assertEqual(self.gets("/products/cg-masters-sealed-display/"), "/games/")
+        # Never a page of another kind: a box address with no box of that name is not sent to the pack.
+        self.assertNotEqual(self.gets("/products/pokemon-surging-sparks-booster-box/"), self.sparks.get_absolute_url())
+
+    def test_a_removed_page_still_answers_gone_and_the_share_pictures_still_answer(self):
+        from catalogue.models import RemovedProduct
+
+        RemovedProduct.objects.create(slug="old-box", name="Old Box", game=Game.objects.get(slug="pokemon"))
+        self.assertEqual(self.client.get("/products/old-box/").status_code, 410)
+        self.assertEqual(self.client.get(f"/products/{self.box.slug}/story.png").status_code, 200)
+
+
+class KindQuestionsTests(CompactCase):
+    def test_a_kinds_page_answers_what_they_cost_from_live_prices(self):
+        self.item(self.older, "Surging Sparks Booster Box", "booster_box", ["150.00"])
+        page = self.page("/games/pokemon/booster-boxes/")
+        text = html_.unescape(" ".join(re.sub(r"<[^>]+>", " ", page).split()))
+        self.assertIn("Pokémon booster boxes: questions and answers", text)
+        self.assertIn("How much do Pokémon booster boxes cost in the UK?", text)
+        self.assertIn("Right now the cheapest in stock is Surging Sparks Booster Box at Harbour Games: £150.00 delivered", text)
+        self.assertIn("Across the 2 Pokémon booster boxes in stock, delivered prices run from £150.00 to £180.00", text)
+        self.assertIn("Which Pokémon booster boxes are in stock now?", text)
+        # The same questions in its structured data.
+        blocks = [json.loads(block) for block in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>', page, re.S)]
+        faqs = [item for block in blocks for item in (block if isinstance(block, list) else [block])
+                if item.get("@type") == "FAQPage"]
+        self.assertEqual(len(faqs), 1)
+        self.assertIn("How much do Pokémon booster boxes cost in the UK?", [q["name"] for q in faqs[0]["mainEntity"]])
+
+    def test_no_cost_question_with_nothing_in_stock_and_none_on_the_games_own_page(self):
+        page = self.page("/games/pokemon/tins/")   # its one tin is a pre-order
+        self.assertIn("card tins: questions and answers", html_.unescape(page))
+        self.assertNotIn("How much do Pokémon card tins cost", html_.unescape(page))
+        self.assertNotIn("browse.type.faq", page)
+        self.assertNotIn("questions and answers</h2>", self.page("/games/pokemon/", type="booster_box"))

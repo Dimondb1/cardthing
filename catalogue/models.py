@@ -852,6 +852,9 @@ class Retailer(models.Model):
         "listings are checked in the same order. eBay's hourly search always goes first.",
     )
     next_read_at = models.DateTimeField("next read", null=True, blank=True, db_index=True)
+    # Whether the last read that worked found the shop quiet (is_quiet), so its next read was set by Crawler settings'
+    # quiet interval. The Crawl health page judges the shop against that interval.
+    read_quiet = models.BooleanField("read as a quiet shop", default=False, editable=False)
     last_read_seconds = models.PositiveIntegerField("last read took (seconds)", null=True, blank=True)
     last_ok_at = models.DateTimeField("last read that worked", null=True, blank=True)
     last_error = models.CharField(max_length=300, blank=True)
@@ -960,18 +963,60 @@ class Retailer(models.Model):
         """How often the shop is read (read_every with the settings now). One query."""
         return self.read_every(CrawlerSettings.current().read_at_least_every_minutes)
 
-    def cadence_for(self, finished, seconds, since=None):
+    def shown_every(self, controls):
+        """How often the shop is being read, for the Crawl health page, with ``controls`` the Crawler settings: the
+        quiet interval while its last read found it quiet (read_quiet), else read_every."""
+        minutes = self.read_every(controls.read_at_least_every_minutes)
+        quiet = controls.quiet_read_every_minutes
+        return quiet if self.read_quiet and quiet > minutes else minutes
+
+    # A quiet shop (is_quiet): none of its prices or stock changed in QUIET_AFTER, and nobody was shown its price
+    # first on a product page or went to it from RipRaptor in LOOKED_AT_WITHIN. The owner, 11 Dec 2026, with shops 4
+    # hours behind because a round of every shop took far longer than the hour: busy shops and the ones people look at
+    # every 45 to 60 minutes, quiet ones less often, never less than every 3 hours (CrawlerSettings).
+    QUIET_AFTER = timedelta(hours=6)
+    LOOKED_AT_WITHIN = timedelta(days=2)
+
+    def is_quiet(self, now):
+        """Whether nothing says this shop needs reading often (QUIET_AFTER, LOOKED_AT_WITHIN). Never for a High priority
+        shop, eBay or Amazon, or a shop with no listings on the site yet (a new one). At most four small queries."""
+        if self.read_priority == ReadPriority.HIGH or self.source_type in (self.Source.EBAY, self.Source.AMAZON):
+            return False
+        listings = Listing.objects.filter(retailer=self, is_active=True)
+        if not listings.exists() or listings.filter(changed_at__gte=now - self.QUIET_AFTER).exists():
+            return False
+        since = now - self.LOOKED_AT_WITHIN
+        if OutboundClick.objects.people().filter(retailer=self, created_at__gte=since).exists():
+            return False
+        return not DailyPageView.objects.filter(kind=DailyPageView.Kind.LEAD, date__gte=since.date(),
+                                                key__startswith=f"{self.pk}:").exists()
+
+    def read_minutes(self, now):
+        """(minutes, quiet): how long after a read at ``now`` the next comes, and whether that is the quiet interval.
+
+        The shop's own setting, never longer than Crawler settings' longest gap. A quiet shop (is_quiet) is read every
+        Crawler settings' quiet minutes instead, when that is longer. A drop day (WorkerState.fast_until, the Crawl
+        health page) reads every shop at least every fast minutes, quiet or not, while it lasts.
+        """
+        controls = CrawlerSettings.current()
+        minutes = self.read_every(controls.read_at_least_every_minutes)
+        fast = WorkerState.fast_read_minutes(now)
+        if fast:
+            return min(minutes, fast), False
+        quiet = controls.quiet_read_every_minutes
+        if quiet > minutes and self.is_quiet(now):
+            return quiet, True
+        return minutes, False
+
+    def cadence_for(self, finished, seconds, since=None, minutes=None):
         """When to read next after a read that ended at ``finished`` and took ``seconds``.
 
-        The setting, counted from ``since`` (the start of the run the read belonged to, so a shop read late
-        in an hourly run is still due at the next one) or from ``finished``. Never sooner than three times
-        the read time after it ended, so a slow shop is never being read more than a third of the time.
+        ``minutes`` (read_minutes when not given), counted from ``since`` (the start of the run the read belonged to,
+        so a shop read late in an hourly run is still due at the next one) or from ``finished``. Never sooner than three
+        times the read time after it ended, so a slow shop is never being read more than a third of the time.
         """
-        minutes = self.every_minutes
-        # A drop day (WorkerState.fast_until, the Crawl health page): every shop at least this often while it lasts.
-        fast = WorkerState.fast_read_minutes(finished)
-        if fast:
-            minutes = min(minutes, fast)
+        if minutes is None:
+            minutes = self.read_minutes(finished)[0]
         interval = (since or finished) + timedelta(minutes=minutes)
         return max(interval, finished + timedelta(minutes=3 * (seconds or 0) / 60))
 
@@ -983,10 +1028,11 @@ class Retailer(models.Model):
         self.last_error = ""
         self.last_ok_at = ok_at or now
         self.last_read_seconds = int(seconds)
-        self.next_read_at = self.cadence_for(now, seconds, since=since)
+        minutes, self.read_quiet = self.read_minutes(now)
+        self.next_read_at = self.cadence_for(now, seconds, since=since, minutes=minutes)
         self.save(update_fields=[
             "error_streak", "backoff_until", "failing_since", "last_error", "last_ok_at", "last_read_seconds",
-            "next_read_at",
+            "next_read_at", "read_quiet",
         ])
 
     def closed_for_now(self, now, error):
@@ -2843,9 +2889,17 @@ class CrawlerSettings(models.Model):
     cards_stop_at = models.DateTimeField(null=True, blank=True, editable=False)    # Stop
     read_at_least_every_minutes = models.PositiveIntegerField(
         "Read every shop at least every (minutes)", default=60, validators=[MaxValueValidator(7 * 24 * 60)],
-        help_text="A shop set to be read less often than this is read this often anyway. 0 lets each shop's own "
-                  "Read every setting decide. With one job at a time the shops may take longer than this to go "
-                  "round: Crawl health shows any that are late.",
+        help_text="A shop set to be read less often than this is read this often anyway, unless it is quiet (below). "
+                  "0 lets each shop's own Read every setting decide. With one job at a time the shops may take longer "
+                  "than this to go round: Crawl health shows any that are late.",
+    )
+    quiet_read_every_minutes = models.PositiveIntegerField(
+        "Read quiet shops every (minutes)", default=180, validators=[MaxValueValidator(24 * 60)],
+        help_text="A shop is quiet when none of its prices or stock changed in the last 6 hours and nobody was shown "
+                  "its price first or went to it from RipRaptor in the last 2 days. Quiet shops are read this often, "
+                  "so the reader has more time for the busy ones; a change found makes it busy again. High priority "
+                  "shops, eBay and Amazon are never quiet, and a drop day reads every shop faster. 0: no shop is "
+                  "quiet. A change counts from each shop's next read.",
     )
     # What the bots may take of the website (web/bot_limit.py). The owner, 7 Dec 2026: "Can we not allocate a maximum
     # amount of resource for crawlers etc. Google is important as we need our new urls to be read but we can't break
@@ -2896,11 +2950,12 @@ class CrawlerSettings(models.Model):
 
     def summary(self):
         """The settings in one line, for the reader's log when they change."""
+        quiet = f"quiet shops every {self.quiet_read_every_minutes}" if self.quiet_read_every_minutes else "no quiet shops"
         return (f"at most {self.max_jobs} job{'s' if self.max_jobs != 1 else ''} at once; new jobs held at "
                 f"{self.cpu_pause_percent}% over {self.cpu_window_seconds}s, again under {self.cpu_resume_percent}%; "
                 f"running jobs slowed {self.slow_seconds}s a request at {self.cpu_max_percent}%; "
                 f"{self.job_gap_seconds}s between jobs; every shop at least every "
-                f"{self.read_at_least_every_minutes or 'its own'} minutes; search engines up to "
+                f"{self.read_at_least_every_minutes or 'its own'} minutes, {quiet}; search engines up to "
                 f"{self.bots_search_share}% of the processors, waiting at {self.bots_search_busy}%; other bots up to "
                 f"{self.bots_other_share}%, waiting at {self.bots_other_busy}%")
 

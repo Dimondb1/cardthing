@@ -305,16 +305,17 @@ def duplicates(among=None, now=None):
     a pair is offered, kept apart or turned round on its own two products alone, in a fraction of the time.
     ``now`` is the time the copy is kept as found at.
     """
-    from .management.commands.merge_duplicates import certainty, duplicate_pairs, shown_products
+    from .management.commands.merge_duplicates import certainty, duplicate_pairs, sets_remembered, shown_products
 
-    if among is None:
-        pairs = duplicate_pairs()
-        found = grouped(pairs, shop_listings(), certainty) if pairs else []
-        keep_duplicates(found, now)
-        return found
-    among = list(among)
-    pairs = duplicate_pairs(shown_products().filter(pk__in=among))
-    return grouped(pairs, shop_listings(among), certainty) if pairs else []
+    with sets_remembered():
+        if among is None:
+            pairs = duplicate_pairs()
+            found = grouped(pairs, shop_listings(), certainty) if pairs else []
+            keep_duplicates(found, now)
+            return found
+        among = list(among)
+        pairs = duplicate_pairs(shown_products().filter(pk__in=among))
+        return grouped(pairs, shop_listings(among), certainty) if pairs else []
 
 
 def grouped(pairs, shops, certainty):

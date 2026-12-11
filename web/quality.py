@@ -33,7 +33,8 @@ from django.views.decorators.http import require_GET
 from catalogue import checks, languages, not_products
 from catalogue.classify import tidy_name
 from catalogue.management.commands.merge_duplicates import (
-    CERTAIN, CERTAINTY_LABELS, LIKELY, certainty, duplicate_pairs, shown_products, undone_merges, why_not_merge,
+    CERTAIN, CERTAINTY_LABELS, LIKELY, certainty, duplicate_pairs, sets_remembered, shown_products, undone_merges,
+    why_not_merge,
 )
 from catalogue.matching import MOJIBAKE, own_name_off, set_codes
 from catalogue.models import CheckAnswer, ClaudeAsk, Game, Listing, Product, ProductAlias, ProductSet, RemovedProduct
@@ -186,9 +187,10 @@ def duplicates(products, now):
     of queries."""
     apart, undone, shops = kept_apart_by(), undone_merges(), checks.shop_listings()
     reasons, by_reason, kinds, same_name = Counter(), {}, Counter(), []
-    pairs = duplicate_pairs(products)
-    for keep, other in pairs:
-        why, held_by_shop = why_it_waits(keep, other, apart, undone, shops)
+    with sets_remembered():
+        pairs = duplicate_pairs(products)
+        waits = [why_it_waits(keep, other, apart, undone, shops) for keep, other in pairs]
+    for (keep, other), (why, held_by_shop) in zip(pairs, waits):
         reasons[why] += 1
         some = by_reason.setdefault(why, [])
         if len(some) < EXAMPLES_PER_REASON:

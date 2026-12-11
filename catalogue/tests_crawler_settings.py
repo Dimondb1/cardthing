@@ -68,7 +68,7 @@ class AdminTests(TestCase):
     def form(self, **changes):
         fields = {"max_jobs": 1, "job_gap_seconds": 5, "cpu_pause_percent": 75, "cpu_resume_percent": 55,
                   "cpu_window_seconds": 60, "cpu_max_percent": 90, "slow_seconds": 2, "read_at_least_every_minutes": 60,
-                  "bots_search_share": 25, "bots_search_busy": 85, "bots_other_share": 10, "bots_other_busy": 70}
+                  "quiet_read_every_minutes": 180, "bots_search_share": 25, "bots_search_busy": 85, "bots_other_share": 10, "bots_other_busy": 70}
         return {**fields, **changes}
 
     def test_the_list_opens_the_one_row(self):
@@ -76,6 +76,7 @@ class AdminTests(TestCase):
         self.assertRedirects(response, self.change)
         page = self.client.get(self.change)
         self.assertContains(page, "Most jobs at once")
+        self.assertContains(page, "Read quiet shops every (minutes)")
         self.assertContains(page, "Not running, so nothing is read")
         self.assertContains(page, ">Pause all</button>")
         self.assertContains(reverse("admin:index") and self.client.get(reverse("admin:index")), "Crawler settings")

@@ -218,9 +218,11 @@ def next_read_for(retailer, now, everything_paused=False):
 # The Crawl health page's lights (the owner, 24 Nov 2026: "all stores must update at least every hour ... visually show
 # the ones that aren't going"): Up to date when the last read that worked is this recent (an hour, with room for the
 # read itself and its turn), Late until LATE_FOR, and Not going after that, or when the shop is paused, failing or
-# has never been read.
+# has never been read. A shop read less often than hourly (a quiet one, Retailer.is_quiet) is judged by its own
+# interval: up to date until that and TURN_ROOM have passed, late until twice that.
 UP_TO_DATE_FOR = timedelta(minutes=75)
 LATE_FOR = timedelta(hours=3)
+TURN_ROOM = UP_TO_DATE_FOR - timedelta(minutes=60)
 # Amazon waiting to open its price data to the account (Retailer.awaiting_access) is none of these: it is not counted
 # as behind and is never red.
 OK, LATE, STOPPED, WAITING = "ok", "late", "stopped", "waiting"
@@ -231,9 +233,15 @@ def ordinal(n):
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
-def light_for(retailer, now, everything_paused):
-    """(light, why) for one shop: OK, LATE or STOPPED, and the few words that say why."""
+def light_for(retailer, now, everything_paused, every=None):
+    """(light, why) for one shop: OK, LATE or STOPPED, and the few words that say why. ``every``: the minutes it is
+    read every (Retailer.shown_every), when longer than an hour."""
     from django.utils.timesince import timesince
+
+    fresh, late = UP_TO_DATE_FOR, LATE_FOR
+    if every and timedelta(minutes=every) + TURN_ROOM > fresh:
+        fresh = timedelta(minutes=every) + TURN_ROOM
+        late = max(late, 2 * timedelta(minutes=every))
 
     ok_at = retailer.last_ok_at
     if everything_paused:
@@ -251,10 +259,11 @@ def light_for(retailer, now, everything_paused):
     if ok_at is None:
         return STOPPED, "Never read"
     ago = timesince(ok_at, now, depth=1)
-    if now - ok_at <= UP_TO_DATE_FOR:
-        return OK, f"Read {ago} ago"
-    if now - ok_at <= LATE_FOR:
-        return LATE, f"Read {ago} ago"
+    quiet = ", a quiet shop" if retailer.read_quiet else ""
+    if now - ok_at <= fresh:
+        return OK, f"Read {ago} ago{quiet}"
+    if now - ok_at <= late:
+        return LATE, f"Read {ago} ago{quiet}"
     return STOPPED, f"Not read for {ago}"
 
 
@@ -284,6 +293,7 @@ def shops(now, state=_UNREAD):
         .order_by("name")
     )
     everything_paused = all_paused(state)
+    controls = CrawlerSettings.current()
     rows = []
     in_line = []
     for retailer in retailers:
@@ -297,7 +307,8 @@ def shops(now, state=_UNREAD):
         else:
             state = "Idle"
         next_read = next_read_for(retailer, now, everything_paused)
-        light, why = light_for(retailer, now, everything_paused)
+        every = retailer.shown_every(controls)
+        light, why = light_for(retailer, now, everything_paused, every)
         row = {
             "retailer": retailer,
             "state": state,
@@ -308,6 +319,7 @@ def shops(now, state=_UNREAD):
             "next_read": next_read,
             "last_error": retailer.last_error[:160],
             "failed_run": retailer.failed_run,
+            "every": every, "controls": controls,
             "order": ({STOPPED: 0, LATE: 1, WAITING: 2, OK: 3}[light],
                       0 if backing_off or retailer.error_streak else 1 if retailer.reading_paused else 2,
                       retailer.name.lower()),
@@ -348,6 +360,11 @@ def verdict(rows, worker, everything_paused):
     held = (f" New jobs have been held since {worker['held']} because the server is busy (Crawler settings), so shops "
             "wait their turn.") if worker.get("held") else ""
     if not behind:
+        quiet = [row for row in rows if row["retailer"].read_quiet and row["light"] == OK]
+        if quiet:
+            # Retailer.is_quiet: on time, though read less often than hourly.
+            return "ok", (f"Every shop was read on time: the {len(quiet)} quiet one{'s' if len(quiet) != 1 else ''} "
+                          f"every {max(row['every'] for row in quiet)} minutes, the rest in the last hour." + held)
         return "ok", "Every shop was read in the last hour." + held
     return "behind", (f"{behind} shop{'s were' if behind != 1 else ' was'} not read in the last hour. They are at the "
                       "top of the list below." + held)
@@ -455,6 +472,11 @@ def log_text(now, state, rows, worker, everything_paused):
     for row in rows:
         kinds[row["retailer"].source_type].append(row["retailer"])
     need = website_need = 0
+    # A shop read every 180 minutes needs a third of its read time an hour.
+    hourly = sum(row["retailer"].last_read_seconds * 60 / row["every"] for row in rows
+                 if row["retailer"].last_read_seconds and row["every"]
+                 and row["retailer"].source_type != Retailer.Source.AMAZON)
+    quiet = sum(1 for row in rows if row["retailer"].read_quiet)
     for kind, shops_of_kind in sorted(kinds.items()):
         timed = [shop for shop in shops_of_kind if shop.last_read_seconds is not None]
         total = sum(shop.last_read_seconds for shop in timed)
@@ -465,13 +487,19 @@ def log_text(now, state, rows, worker, everything_paused):
             need += total
             if kind == Retailer.Source.WEBSITE:
                 website_need += total
-    controls = CrawlerSettings.current()
+    # The settings shops() read, else read now.
+    controls = rows[0]["controls"] if rows else CrawlerSettings.current()
     jobs = max(1, min(controls.max_jobs, settings.RIPRAPTOR_WORKER_THREADS))
     reads = max(1, min(reader.MAX_READS, jobs - 1))
     out.append(f"reading every shop once takes about {need // 60:,} minutes of reading; the reader has "
                f"{reads * 60} an hour ({website_need // 60:,} of {min(reads, reader.MAX_WEBSITE_READS) * 60} for "
                f"website shops), with at most {jobs} job{'s' if jobs != 1 else ''} at once (Crawler settings: "
                f"{controls.summary()})")
+    quiet_line = (f"{quiet} quiet shop{'s are' if quiet != 1 else ' is'} read every "
+                  f"{controls.quiet_read_every_minutes} minutes" if controls.quiet_read_every_minutes
+                  else "no shop is read as quiet")
+    out.append(f"on each shop's own timetable the shops need about {int(hourly) // 60:,} minutes of reading an hour; "
+               f"{quiet_line}")
 
     runs = ImportRun.objects.filter(note="", started_at__gte=now - timedelta(hours=1)).aggregate(
         started=Count("pk"), finished=Count("pk", filter=Q(finished_at__isnull=False)),
@@ -485,7 +513,7 @@ def log_text(now, state, rows, worker, everything_paused):
         out.append(" | ".join([
             shop.name, row["word"], shop.source_type, row["why"], row["doing"] or "-",
             at(shop.last_ok_at), f"{shop.last_read_seconds} s" if shop.last_read_seconds is not None else "-",
-            f"{shop.read_every(controls.read_at_least_every_minutes)} min", str(shop.error_streak),
+            f"{row['every']} min{' (quiet)' if shop.read_quiet else ''}", str(shop.error_streak),
             (shop.last_error or "-")[:120],
         ]))
 

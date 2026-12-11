@@ -59,7 +59,7 @@
       <li class="stopped"><b><i class="dot" aria-hidden="true"></i>{{ lights.stopped }}</b><span>not going</span></li>
     </ul>
     {% if lights.waiting %}<p class="note" id="waiting-line">Not counted above: Amazon, waiting for Amazon to share its prices with this account. It needs more sales first; see the Amazon page.</p>{% endif %}
-    <p class="note">Up to date: read in the last hour. Late: read in the last three hours. Not going: paused, failing, never read or not read for three hours. Every shop is read at least as often as Crawler settings says.</p>
+    <p class="note">Up to date: read in the last hour. Late: read in the last three hours. Not going: paused, failing, never read or not read for three hours.{% if quiet_minutes %} A quiet shop, with no recent change or interest, is read every {{ quiet_minutes }} minutes and judged by that: up to date until then, late until twice that.{% endif %} Every shop is read at least as often as Crawler settings says.</p>
     <div class="row controls">
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="read_all"><input type="submit" value="Read all"></form>
       {% if all_paused %}

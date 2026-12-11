@@ -29,8 +29,9 @@ would take a shop's shown price off the site. A pair the owner said are not
 the same, or whose merge anyone undid, is never merged here.
 """
 
+import threading
 from collections import defaultdict
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -612,10 +613,12 @@ def duplicate_groups(loose=False):
     said = {}
     shown = with_barcodes(shown_products())
     # The places in a set that hold a plain box (box_key): only there do its boxes of one size meet.
-    plain_slots = {(box_slot(product, language_family(product_language(product))),
-                    language_family(product_language(product)))
-                   for product in shown if box_slot(product, language_family(product_language(product))) is not None
-                   and plain_box(product)}
+    plain_slots = set()
+    for product in shown:
+        family = language_family(product_language(product))
+        slot = box_slot(product, family)
+        if slot is not None and plain_box(product):
+            plain_slots.add((slot, family))
     for product in shown:
         # Each kind of key in its own place: the words, a Simplified Chinese code (the loose rule only), and the
         # letters, which pair two names that differ only in where a shop put a space or a hyphen.
@@ -719,14 +722,40 @@ def names_set(name, product_set, slug=""):
     return bool(set_codes(name, slug) & set_codes(f"{whole} {product_set.code or ''}", slug))
 
 
+_remembered = threading.local()
+
+
+@contextmanager
+def sets_remembered():
+    """Within it, other_set_words reads each set's other sets once, not once a pair: for a walk over every product
+    (duplicate_pairs, the hourly merge, the duplicate checks), which asked once for each pair of boxes it compared.
+    Each thread its own, and forgotten when the walk ends, so a set added later is always seen."""
+    if getattr(_remembered, "sets", None) is not None:
+        yield
+        return
+    _remembered.sets = {}
+    try:
+        yield
+    finally:
+        _remembered.sets = None
+
+
 def other_set_words(product_set, slug):
-    """The words that name the game's other sets, less ``product_set``'s own (matching.one_box): one query."""
+    """The words that name the game's other sets, less ``product_set``'s own (matching.one_box): one query, or none
+    for a set already read within sets_remembered."""
+    memo = getattr(_remembered, "sets", None)
+    key = (product_set.pk, product_set.game_id, product_set.name, product_set.code, slug)
+    if memo is not None and key in memo:
+        return memo[key]
     own = set_words(product_set, slug)
     words = set()
     for name, code in ProductSet.objects.filter(game_id=product_set.game_id).exclude(pk=product_set.pk).values_list(
             "name", "code"):
         words |= key_words(name, slug) | key_words(code or "", slug)
-    return frozenset(words - own - GENERIC_WORDS - BOX_EDITIONS)
+    found = frozenset(words - own - GENERIC_WORDS - BOX_EDITIONS)
+    if memo is not None:
+        memo[key] = found
+    return found
 
 
 def without_set(name, product_set):
@@ -889,6 +918,7 @@ def shown_products():
         listing_total=Count("listings")).order_by("pk")
 
 
+@sets_remembered()
 def duplicate_pairs(products=None):
     """[(keep, other)] for every two products shown on the site that may be one product: they share a key
     of pair_keys, in one game and language. Each pair stands alone, so a product that only looks like one
@@ -1016,6 +1046,10 @@ class Command(BaseCommand):
         parser.add_argument("--loose", action="store_true", help="Also ignore filler and series words. Review a dry run first.")
 
     def handle(self, *args, dry_run=False, loose=False, **options):
+        with sets_remembered():
+            self.merge(dry_run, loose)
+
+    def merge(self, dry_run, loose):
         from catalogue.checks import kept_apart, shop_listings, shops_in_the_way
 
         merged = moved = 0

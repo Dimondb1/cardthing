@@ -937,11 +937,40 @@ over background scraping activity".
 | Measured over | 60 s | The window the processors are averaged over. They are looked at every 5 seconds (`server_health.CpuMeter`, one small read of `/proc/stat`). |
 | Slow running jobs at | 90% | At this or over, every request a running job makes waits the next setting longer. |
 | Slow down by | 2 s | 0 never slows them. |
-| Read every shop at least every | 60 min | A shop set to be read less often is read this often anyway. 0 lets each shop's own Read every decide. |
+| Read every shop at least every | 60 min | A shop set to be read less often is read this often anyway, unless it is quiet (next row). 0 lets each shop's own Read every decide. |
+| Read quiet shops every | 180 min | A quiet shop is read this often instead (see Quiet shops below). 0: no shop is quiet. Never makes a shop read more often than its own setting. |
 | Search engines' share | 25% | Bots on the website (below): Google, Bing, Yandex, DuckDuckGo and Apple together use at most this much of the processors' time over a minute. |
 | Search engines wait at | 85% | While the processors are this busy or more over the last 30 seconds, search engines are asked to come back later. |
 | Other bots' share | 10% | Meta, OpenAI, Amazon, the SEO tools and every other bot or script, together. |
 | Other bots wait at | 70% | As above, for every other bot. |
+
+### Quiet shops
+
+The owner, 11 Dec 2026, with shops four hours behind: one round of every shop
+needed about 370 minutes of reading and the reader had 180 an hour, so the busy
+shops waited behind the quiet ones. Since then a shop is **quiet**
+(`Retailer.is_quiet`) when none of its listings' prices or stock changed in the
+last 6 hours (`Listing.changed_at`, `Retailer.QUIET_AFTER`), nobody went to it
+from RipRaptor in the last 2 days (`OutboundClick.people()`,
+`Retailer.LOOKED_AT_WITHIN`) and no product page anyone opened in that time led
+with its price (`DailyPageView` kind `lead`). A quiet shop is read every
+**Read quiet shops every** minutes (180) instead of hourly; the first read that
+finds a change makes it busy again. High priority shops, eBay, Amazon and a
+shop with no listings yet are never quiet, a drop day (faster reads) reads
+every shop faster, quiet or not, and a slow shop still waits three times its
+read. Each read that works works it out again (`Retailer.read_minutes`, at most
+six small queries) and keeps the answer (`Retailer.read_quiet`).
+
+Crawl health judges each shop against its own timetable: a quiet shop is Up to
+date until its 180 minutes and a quarter of an hour have passed, Late until
+twice that, and its row says "a quiet shop". The log to copy marks it
+"(quiet)" in the every column and says how many minutes of reading an hour the
+timetable needs. The shop report on Insights says "Quiet: ...".
+
+The hourly duplicate checks (`checks.duplicates`, the quality report and the
+merge) read each set's other set names once a walk
+(`merge_duplicates.sets_remembered`), where they read them once for every pair
+of boxes compared.
 
 ### Server alerts
 
@@ -4548,7 +4577,8 @@ reads at once and two of website shops, so one of its four threads is
 always free for single listings (two, one and three threads until 24 Nov 2026,
 which could not read every shop each hour). Every shop is read at least every
 hour, whatever its own setting says (`Retailer.every_minutes`, at most
-`Retailer.READ_AT_LEAST_EVERY`, 60), and never more than a third of the time. A shop waiting after errors or paused is
+`Retailer.READ_AT_LEAST_EVERY`, 60), unless it is quiet (Quiet shops, under
+Crawler settings), and never more than a third of the time. A shop waiting after errors or paused is
 not asked about single listings either. A shop that answers a single-listing
 check with 429 (asked too often), or fails three checks in a row (a listing
 it no longer has does not count), waits exactly as after a failed read: 30

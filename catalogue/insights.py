@@ -834,6 +834,9 @@ def reading_state(retailer, now, error_shown=False):
         line = f"Backing off until {clock(retailer.backoff_until, now)} after {plural(retailer.error_streak, 'error', 'errors')}"
         return f"{line}: {retailer.last_error[:160]}" if retailer.last_error and not error_shown else line
     line = f"Reads every {retailer.read_every_minutes} min"
+    if retailer.read_quiet:
+        # Retailer.is_quiet: read every Crawler settings' quiet minutes until a read finds a change.
+        line = "Quiet: no recent change or interest, so read less often"
     return f"{line}, next {clock(retailer.next_read_at, now)}" if retailer.next_read_at else line
 
 

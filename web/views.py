@@ -32,7 +32,7 @@ from catalogue import (alerts, clicks, codes, fair_price, images, insights, lang
 from catalogue.contents import cards_total, price_a_card
 from catalogue.ordering import CARDS_KNOWN, LANGUAGES, SORTS, apply_languages, order_products, order_products_default
 from catalogue.models import (
-    DailyPageView, DropSpotlight, FeaturedSettings, Game, Listing, OutboundClick, Product, ProductAlias, ProductSet, Referral, ReferralSettings, Referrer, RemovedProduct,
+    CrawlerSettings, DailyPageView, DropSpotlight, FeaturedSettings, Game, Listing, OutboundClick, Product, ProductAlias, ProductSet, Referral, ReferralSettings, Referrer, RemovedProduct,
     Retailer, StockAlert, amazon_shown_cutoff, stale_cutoff,
 )
 from catalogue.models import fresh as fresh_listing
@@ -5976,6 +5976,8 @@ def crawl_page(request):
         "shops": rows, "worker": worker, "hot": hot, "warm": warm,
         "fast": crawl.fast_read(state, now), "fast_minutes": crawl.FAST_MINUTES, "fast_hours": crawl.FAST_HOURS,
         "ebay_usage": crawl.ebay_usage(state, now),
+        # Retailer.is_quiet: the minutes a quiet shop is read every, from the settings crawl.shops read (0: none).
+        "quiet_minutes": (rows[0]["controls"] if rows else CrawlerSettings.current()).quiet_read_every_minutes,
         # Whether a problem reaches the owner's phone, so a page with no way to set it up says so.
         "alerts": {"on": settings.RIPRAPTOR_CRAWL_PUSHES, "push": notify.can_push(), "email": notify.can_email()},
     }

@@ -935,7 +935,7 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
                            "counts them as Bots asked to come back later.",
         }),
         ("How often shops are read", {
-            "fields": ("read_at_least_every_minutes",),
+            "fields": ("read_at_least_every_minutes", "quiet_read_every_minutes"),
             "description": "Each shop's own Read every and Reading priority are in the Retailers list, where both can be "
                            "changed for many shops at once. Products checked more or less often are set on each product, "
                            "or with the Stock checks actions in the Products list.",

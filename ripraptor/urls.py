@@ -46,6 +46,7 @@ urlpatterns = [
     path("admin/claude/", web_views.claude_page, name="claude"),
     path("admin/claude/report/", web_claude_report.claude_report_page, name="claude_report"),
     path("admin/crawl/", web_views.crawl_page, name="crawl"),
+    path("admin/crawl/delete/<int:pk>/", web_views.crawl_delete, name="crawl_delete"),
     path("admin/server/", web_server_health.server_page, name="server_health"),
     path("admin/alerts/", web_server_alerts.alerts_page, name="server_alerts"),
     path("admin/barcode/", web_barcode_admin.barcode_page, name="add_barcode"),

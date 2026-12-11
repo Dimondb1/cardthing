@@ -4468,6 +4468,16 @@ aren't going ... nothing feels like it works"):
   2026 it made the shop due now, which put it behind every shop already
   overdue: with many waiting, hours later. **Pause** and **Resume** set the
   shop's Reading paused box, which stops its stock checks too.
+- **Delete shop** (red, on each shop; the owner, 11 Dec 2026, of shops that no
+  longer answer: "Can we put the option here to delete them entirely") opens
+  a page (`/admin/crawl/delete/<id>/`, `web.views.crawl_delete`) that says what
+  goes with the shop: its prices and the products they are on (the products
+  stay), its reads, the clicks to it and any sales it earned, which leave the
+  click and earnings figures. **Delete <shop>** deletes it as Admin does
+  (`RemovedShop.record`, so updates never add it back; adding it under
+  Retailers again does), and **Keep it** goes back. A shop with a read that
+  started in the last hour is not deleted: tap Pause and delete it once the
+  read ends. Only a login allowed to delete shops sees it.
 - **Read all** puts every shop that is not paused in line at once and forgets
   its errors; paused shops stay paused and the message says how many.
 - **Pause all** stops every scheduled read and stock check until you tap

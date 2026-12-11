@@ -5976,12 +5976,75 @@ def crawl_page(request):
         "shops": rows, "worker": worker, "hot": hot, "warm": warm,
         "fast": crawl.fast_read(state, now), "fast_minutes": crawl.FAST_MINUTES, "fast_hours": crawl.FAST_HOURS,
         "ebay_usage": crawl.ebay_usage(state, now),
+        # Each shop's Delete shop (crawl_delete), for a login that may delete shops.
+        "can_delete": request.user.has_perm("catalogue.delete_retailer"),
         # Retailer.is_quiet: the minutes a quiet shop is read every, from the settings crawl.shops read (0: none).
         "quiet_minutes": (rows[0]["controls"] if rows else CrawlerSettings.current()).quiet_read_every_minutes,
         # Whether a problem reaches the owner's phone, so a page with no way to set it up says so.
         "alerts": {"on": settings.RIPRAPTOR_CRAWL_PUSHES, "push": notify.can_push(), "email": notify.can_email()},
     }
     return render(request, "admin/crawl.html", context)
+
+
+# A read started within this long is taken as still going, so its shop is not deleted under it. An older open run was
+# left by a reader that stopped, and is closed when it starts again.
+DELETE_WAITS_FOR_READ = timedelta(hours=1)
+
+
+def shop_to_delete(shop):
+    """What goes with a shop when it is deleted, for the confirm page: its prices and the products they are on, its
+    reads, and the clicks and sales your reports count. A few small queries."""
+    from django.db.models import Sum
+
+    from catalogue.models import AffiliateSale, ImportRun
+
+    sales = AffiliateSale.objects.filter(retailer=shop).aggregate(n=Count("pk"), earned=Sum("commission"))
+    return {
+        "prices": Listing.objects.filter(retailer=shop).count(),
+        "products": Listing.objects.filter(retailer=shop).values("product").distinct().count(),
+        "reads": ImportRun.objects.filter(retailer=shop).count(),
+        "clicks": OutboundClick.objects.people().filter(retailer=shop).count(),
+        "sales": sales["n"], "earned": sales["earned"] or 0,
+    }
+
+
+@staff_member_required
+@not_for_editors
+def crawl_delete(request, pk):
+    """Delete a shop from Crawl health, after a page that says what goes with it. The owner, 11 Dec 2026, of shops that
+    no longer answer: "Can we put the option here to delete them entirely". Deleted as Admin deletes one: its prices,
+    reads, clicks and sales go with it, and RemovedShop keeps every update from adding it back."""
+    from django.contrib import messages
+    from django.core.exceptions import PermissionDenied
+    from django.db import transaction
+
+    from catalogue.models import ImportRun, RemovedShop
+    from catalogue.signals import clear_list_caches
+
+    if not request.user.has_perm("catalogue.delete_retailer"):
+        raise PermissionDenied
+    shop = get_object_or_404(Retailer.objects.exclude(source_type=Retailer.Source.MANUAL), pk=pk)
+    back = f"{reverse('crawl')}#shop-{shop.slug}"
+    reading = ImportRun.objects.filter(retailer=shop, finished_at__isnull=True,
+                                       started_at__gte=timezone.now() - DELETE_WAITS_FOR_READ).exists()
+    if request.method == "POST":
+        if reading:
+            messages.warning(request, f"{shop.name} is being read now, so it was not deleted. Tap Pause, then delete it "
+                                      "once the read ends.")
+            return HttpResponseRedirect(back)
+        name = shop.name
+        gone = shop_to_delete(shop)
+        with transaction.atomic():
+            RemovedShop.record(shop)
+            shop.delete()
+        clear_list_caches(force=True)
+        messages.success(request, f"{name} is deleted, with its {gone['prices']} price{'s' if gone['prices'] != 1 else ''}. "
+                                  "Updates will not add it back; adding it under Retailers brings it back.")
+        return HttpResponseRedirect(reverse("crawl"))
+    return render(request, "admin/crawl_delete.html", {
+        **admin.site.each_context(request), "title": f"Delete {shop.name}", "shop": shop, "back": back,
+        "gone": shop_to_delete(shop), "reading": reading,
+    })
 
 
 # Your data in Excel ---------------------------------------------------------------------------------------

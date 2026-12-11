@@ -10,5 +10,6 @@
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="pause"><input type="hidden" name="shop" value="{{ shop.pk }}"><input type="submit" value="Pause"></form>
     {% endif %}
     <a href="{% url 'shop_stock_shop' shop.slug %}">See its stock</a>
+    {% if can_delete %}<a class="delete" href="{% url 'crawl_delete' shop.pk %}">Delete shop</a>{% endif %}
   </div>
 </li>{% endwith %}

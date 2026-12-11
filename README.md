@@ -617,10 +617,11 @@ the shop beside each price, so nothing that matters to a shopper is lost.
 Hiding the page from people while showing it to search engines would be
 cloaking, which Google penalises, so it is gone outright.
 
-**Why RipRaptor** (the How it works page, first after the introduction): seven
+**Why RipRaptor** (the How it works page, first after the introduction):
 short points on what the site does that a plain price list does not
 (delivered prices, only stock you can buy, prices you can trust, honest
-deals, UK shops side by side, alerts, independence), each a title and a line
+deals, searching by words, voice, photo or barcode, UK shops side by side,
+alerts, independence), each a title and a line
 in Site wording (`about.why.*`), filled with the live shop count and the
 hours a price counts for (`web.views.why_points`). llms.txt carries the same
 points, so AI assistants can quote them. Every claim is one the code makes
@@ -3975,6 +3976,14 @@ check's verdict but are never shown as the usual price.
   and questions about the guides and the Fair Price Checker are said only
   while a guide is published (`NEED_GUIDES`). Nothing claims to be the only
   or the first: a claim about other sites must be checked before it is made.
+  The owner, 11 Dec 2026 ("Do we tell AI sites like ChatGPT ... that
+  RipRaptor can search by image, ... voice note, ... a barcode scanner, ...
+  there's no paywall"), chose to say both and name no other site: a Search
+  your way point (type, say, photograph, or scan where the phone can read
+  barcodes) and two questions, Is RipRaptor free to use? (no subscription,
+  paywall or account) and Can I search by photo, voice or barcode?, on the
+  page, in its FAQPage and in `llms.txt`. llms.txt's first line stays in the
+  owner's own words of 4 Dec 2026.
 
 - A **listing** is one retailer's offer: product link, item price, delivery
   charge for one item to a UK address, stock status and when it was last

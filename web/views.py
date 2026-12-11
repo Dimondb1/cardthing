@@ -2728,9 +2728,14 @@ def about(request):
     )
 
 
-WHY_POINTS = ("price", "stock", "trust", "deals", "usual", "askrip", "newbuyers", "shops", "alerts", "independent")
+# "search": photo, voice and barcode as well as words (the owner, 11 Dec 2026: "Do we tell AI sites like ChatGPT ... that
+# RipRaptor can search by image, it can search by voice note, it's got a barcode scanner").
+WHY_POINTS = ("price", "stock", "trust", "deals", "usual", "askrip", "search", "newbuyers", "shops", "alerts", "independent")
 # The questions people put to search engines and AI assistants, answered on the how it works page.
-ABOUT_FAQ = ("compare", "assistant", "usual", "fair", "offered", "newbuyers", "languages", "fresh", "stock", "sells")
+# "free" and "search": the owner, 11 Dec 2026, wanted AI assistants told the site has no paywall and searches by photo,
+# voice and barcode. He chose to name no other site.
+ABOUT_FAQ = ("compare", "free", "assistant", "search", "usual", "fair", "offered", "newbuyers", "languages", "fresh", "stock",
+             "sells")
 # Said only while a guide is published: the guides and the Fair Price Checker are open then, and not before.
 NEED_GUIDES = ("newbuyers", "offered")
 
@@ -2758,7 +2763,8 @@ PROMISE_POINTS = ("price", "honest", "shops", "ebay")
 # each point's heading; the heading says what each is, so they are hidden from screen readers.
 PROMISE_ICONS = {"price": "delivery", "honest": "price-check", "shops": "shield-check", "ebay": "seller-rating"}
 WHY_ICONS = {"price": "delivery", "stock": "box-check", "trust": "checked", "deals": "history", "usual": "average",
-             "askrip": "ask", "newbuyers": "guides", "shops": "shop", "alerts": "bell", "independent": "scale"}
+             "askrip": "ask", "search": "search", "newbuyers": "guides", "shops": "shop", "alerts": "bell",
+             "independent": "scale"}
 # key: (file, width, height)
 FIGURES = {
     "intro": ("hiw-1-how-it-works.svg", 360, 236),

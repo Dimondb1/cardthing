@@ -85,3 +85,26 @@ class FooterTests(TestCase):
         # No print behind it at Christmas, and room over a phone's dock.
         self.assertIn('[data-season="christmas"] .site-footer::before { content: none; }', css)
         self.assertIn("+ var(--space-4) + env(safe-area-inset-bottom)); }", css)
+
+
+class SearchAndFreeTests(TestCase):
+    """The owner, 11 Dec 2026: "Do we tell AI sites like ChatGPT ... that RipRaptor can search by image, it can search by
+    voice note, it's got a barcode scanner, it's got an AI assistant, there's no paywall". He chose both, naming no
+    other site: a Search your way point and two questions on the how it works page, which llms.txt repeats."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_the_how_it_works_page_and_llms_txt_say_it(self):
+        page = self.client.get(reverse("web:about")).content.decode().replace("&#x27;", "'")
+        llms = self.client.get("/llms.txt").content.decode()
+        for words in ("Search your way", "Can I search by photo, voice or barcode?", "Is RipRaptor free to use?",
+                      "no subscription, no paywall and no account"):
+            with self.subTest(words=words):
+                self.assertIn(words, page)
+                self.assertIn(words, llms)
+        # In the page's questions for search engines too, and no other site is named.
+        faq = re.search(r'"@type": "FAQPage".*?\]', page, re.S).group(0)
+        self.assertIn("Is RipRaptor free to use?", faq)
+        self.assertNotRegex(llms.lower(), r"pok[eé] ?saver")

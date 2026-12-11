@@ -3476,6 +3476,12 @@ ENTRIES = [
     Entry("about.why.alerts.body", T, "Why RipRaptor: Alerts that do the waiting text",
           "Ask to hear when a product is back in stock, when it drops to a price you choose, or when pre-orders open for a new set. The drop tracker shows release dates and pre-order prices. No account is needed: your watchlist stays in your browser.",
           "A point's text in the Why RipRaptor section of the how it works page and in llms.txt."),
+    Entry("about.why.search.title", T, "Why RipRaptor: Search your way", "Search your way",
+          "A point's heading in the Why RipRaptor section of the how it works page."),
+    Entry("about.why.search.body", T, "Why RipRaptor: Search your way text",
+          "Type a name, say it, or take a photo of the box. On phones that can read barcodes, scan the barcode on the "
+          "box instead. The search box on every page does all of them.",
+          "A point's text in the Why RipRaptor section of the how it works page and in llms.txt."),
     Entry("about.why.askrip.title", T, "Why RipRaptor: Ask Rip", "Ask Rip",
           "A point's heading in the Why RipRaptor section of the how it works page."),
     Entry("about.why.askrip.body", T, "Why RipRaptor: Ask Rip text",
@@ -3507,6 +3513,16 @@ ENTRIES = [
           "RipRaptor compares {shops} UK shops for sealed Pokémon and other trading card game products: booster "
           "boxes, Elite Trainer Boxes, bundles, tins and more. Every price includes UK delivery and says when it was "
           "checked.", "Its answer.", placeholders=("shops",)),
+    Entry("about.faq.free.q", T, "Question: free", "Is RipRaptor free to use?", "A question on the how it works page."),
+    Entry("about.faq.free.a", T, "Answer: free",
+          "Yes. Every price, alert and answer from Rip is free, with no subscription, no paywall and no account. "
+          "RipRaptor may earn a commission from a shop when you buy, as the foot of every page says.", "Its answer."),
+    Entry("about.faq.search.q", T, "Question: photo, voice or barcode", "Can I search by photo, voice or barcode?",
+          "A question on the how it works page."),
+    Entry("about.faq.search.a", T, "Answer: photo, voice or barcode",
+          "Yes. The search box on every page has a microphone for a spoken search and a camera for a photo of a box, a "
+          "list or a character. On phones that can read barcodes it also has a scanner, which finds a product from "
+          "the barcode on its box.", "Its answer. The scanner shows only where the phone's browser can read barcodes."),
     Entry("about.faq.assistant.q", T, "Question: AI assistant", "Is there a TCG price comparison site with an AI assistant?",
           "A question on the how it works page."),
     Entry("about.faq.assistant.a", T, "Answer: AI assistant",

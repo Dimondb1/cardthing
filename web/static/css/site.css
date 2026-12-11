@@ -527,18 +527,21 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .listed-on__list .listed-on__text { border: var(--border-width) solid var(--badge-line); color: var(--badge-ink); font-weight: var(--weight-strong); text-decoration: none; }
 .site-footer__line { max-width: 40rem; }
 .site-footer__line a { display: inline; padding-block: var(--space-1); color: var(--color-ink); }   /* a link in a sentence keeps its line */
-/* The links: two columns of groups on a phone, more as the screen widens, no lines under them until pointed at. */
-.site-footer__nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
-.site-footer__group { display: grid; align-content: start; gap: var(--space-1); padding-top: var(--space-4); border-top: var(--border-width) solid var(--color-line); }
+/* The links: on a phone the groups pack into two even columns, one after another down each, so a short group leaves no
+   gap beside a long one; more columns as the screen widens. Every link has the same room above and below, a link that
+   wraps too, and no line under it until pointed at (the owner, 11 Dec 2026, of 44px rows: "looks spaced out and not
+   uniform"; he chose 30px rows, above the 24px accessibility minimum). */
+.site-footer__nav { columns: 2; column-gap: var(--space-3); }
+.site-footer__group { display: grid; align-content: start; gap: var(--space-1); padding-top: var(--space-3); margin-bottom: var(--space-4); border-top: var(--border-width) solid var(--color-line); break-inside: avoid; }
 .site-footer__group ul { display: grid; list-style: none; padding: 0; margin: 0; }
 .site-footer__group li:has(> [hidden]) { display: none; }
-.site-footer__group a, .site-footer__group .site-footer__choice { display: flex; align-items: center; min-height: var(--tap); text-align: start; }
+.site-footer__group a, .site-footer__group .site-footer__choice { display: flex; align-items: center; padding-block: var(--space-2); line-height: var(--leading-snug); text-align: start; }
 .site-footer__group a, .site-footer__legal a { color: var(--color-ink); font-weight: var(--weight-medium); text-decoration: none; }
 .site-footer__group a:hover, .site-footer__legal a:hover, .site-footer__choice:hover { color: var(--color-brand-text); text-decoration: underline; }
 .site-footer__group a:focus-visible, .site-footer__legal a:focus-visible, .site-footer__choice:focus-visible { outline: var(--focus-ring) solid var(--color-focus); outline-offset: var(--focus-gap); border-radius: var(--radius-sm); }
 /* The last row: terms, privacy, the analytics choice and the copyright, after a quiet line. */
 .site-footer__legal { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-5); padding-top: var(--space-3); border-top: var(--border-width) solid var(--color-line); }
-.site-footer__legal a, .site-footer__legal .site-footer__choice { display: inline-flex; align-items: center; min-height: var(--tap); }
+.site-footer__legal a, .site-footer__legal .site-footer__choice { display: inline-flex; align-items: center; padding-block: var(--space-2); }
 /* Light or dark: one control of three equal parts, each with its icon, the chosen one on the brand's orange. */
 .theme-choice { display: grid; gap: var(--space-3); }
 .theme-choice[hidden] { display: none; }
@@ -557,7 +560,8 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 }
 @media (min-width: 48rem) {
   .site-footer__inner { max-width: calc(var(--page-width) + 2 * var(--gutter-wide)); padding-inline: var(--gutter-wide); }
-  .site-footer__nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .site-footer__nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
+  .site-footer__group { margin-bottom: 0; }
 }
 /* On a desktop: the commission line beside Follow us and Appearance, the groups in one row, more tiles to a row. */
 @media (min-width: 60rem) {

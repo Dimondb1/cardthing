@@ -1,7 +1,7 @@
 """The footer as the owner's brief of 11 Dec 2026 lays it out (RipRaptor_Footer_Redesign.zip): the links in six groups
 under their titles, Follow us in equal circles, Appearance as one control of three with icons, the directories as
 equal tiles, and terms, privacy, the analytics choice and the copyright after them. No print behind it, no permanent
-lines under its links, and room above a phone's dock."""
+lines under its links, 30px rows packed into even columns, and room above a phone's dock."""
 
 import re
 from pathlib import Path
@@ -72,9 +72,12 @@ class FooterTests(TestCase):
         self.assertIn(".listed-on__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));", footer)
         self.assertIn("height: var(--badge-tile);", footer)
         self.assertIn("@media (min-width: 40rem) {\n  .listed-on__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }", footer)
-        # No line under a link until it is pointed at or focused; every link a finger's height.
+        # No line under a link until it is pointed at or focused. The groups pack into two even columns on a phone, and
+        # every link has the same room above and below (the owner chose 30px rows, 11 Dec 2026).
         self.assertIn("text-decoration: none; }", footer)
-        self.assertIn("min-height: var(--tap);", footer[footer.index(".site-footer__group a,"):])
+        self.assertIn(".site-footer__nav { columns: 2; column-gap: var(--space-3); }", footer)
+        self.assertIn("break-inside: avoid; }", footer)
+        self.assertIn("padding-block: var(--space-2); line-height: var(--leading-snug);", footer)
         # The chosen look on the brand's orange with dark words (5:1), each part with its icon.
         self.assertIn('[aria-pressed="true"] { background: var(--color-brand); color: var(--theme-chosen-ink); }', footer)
         for choice in ('""', '"light"', '"dark"'):

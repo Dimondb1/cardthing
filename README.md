@@ -9380,7 +9380,11 @@ browser can add the site), Community (Refer a friend while the offer is
 open) and For retailers, two columns on a phone, three from a tablet and
 one row on a wide screen; the directories; then Terms, Privacy, Analytics
 cookies and the copyright. Links are plain anchors with no line under them
-until pointed at or focused, each a finger's height; the line in the
+until pointed at or focused. On a phone the groups pack into two even
+columns (CSS columns), so a short group leaves no gap beside a long one, and
+every link has the same room above and below, one that wraps too: about
+30px rows, which the owner chose the same day over the brief's 44px ("looks
+spaced out and not uniform"), above the 24px accessibility minimum; the line in the
 commission sentence keeps its underline, as a link in a sentence should.
 No sparkle print behind it at Christmas, and on a phone the footer leaves
 the dock's height, the safe area and a little more clear under its last row.
@@ -9392,7 +9396,7 @@ ask for a badge or a link back. They are one list, `LISTED_ON` in
 `web/listed_on.py`, drawn by one template
 (`web/templates/web/includes/listed_on.html`) as a grid of its own at the
 foot of every page's footer, under "Listed on" (`footer.listed_on` in
-Site wording): equal white tiles of one height (`--badge-tile`), two to a
+Site wording): equal white tiles of one height (`--badge-tile`, 3rem), two to a
 row on a phone, three from 40rem and more on a desktop, each badge centred
 in its tile at one height at most (`--badge-height`), a wide one shrunk to fit, a
 badge with no corners of its own given the grid's (`framed=False`), and a

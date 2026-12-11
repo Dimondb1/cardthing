@@ -81,7 +81,7 @@
   --badge-surface: #ffffff;      /* a text link there, drawn as the badges are: on white in either theme */
   --badge-ink: #1f2430;
   --badge-line: #e6e8ec;
-  --badge-tile: 3.5rem;          /* each directory's tile in that grid: one height for all, a finger's and more */
+  --badge-tile: 3rem;            /* each directory's tile in that grid: one height for all, a finger's and a little more */
   --icon-theme: 1rem;            /* the screen, sun and moon in the footer's Appearance control */
   --theme-chosen-ink: #1f2430;   /* the words on its chosen part, on the brand's orange: 5:1 in either look */
   --theme-choice-most: 24rem;    /* that control's widest, so its three parts stay together on a wide screen */

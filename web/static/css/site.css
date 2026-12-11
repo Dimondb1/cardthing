@@ -500,45 +500,72 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 
 /* Footer ------------------------------------------------------------------ */
 
-.site-footer { flex: none; border-top: 1px solid var(--color-line); background: var(--color-shelf); font-size: var(--text-sm); color: var(--color-ink-muted); }
+.site-footer { flex: none; border-top: var(--border-width) solid var(--color-line); background: var(--color-shelf); font-size: var(--text-sm); color: var(--color-ink-muted); }
+/* The owner's footer brief, 11 Dec 2026: the commission line, Follow us and Appearance, the links in groups under their
+   titles, the directories as equal tiles, then terms, privacy, the analytics choice and the copyright. Left aligned
+   throughout, each part a section's space from the next, the groups and the last row parted by a quiet line. */
 .site-footer__inner { max-width: calc(var(--page-width) + 2 * var(--gutter)); margin: 0 auto; padding: var(--space-6) var(--gutter); display: grid; gap: var(--space-5); }
-.site-footer__about { display: grid; gap: var(--space-4); align-content: start; }
-.site-footer__follow { display: grid; justify-items: start; gap: var(--space-2); }
-.site-footer__follow-title { font-weight: var(--weight-strong); color: var(--color-ink); }
-.social { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; padding: 0; margin: 0; }
-.social__link { display: grid; place-items: center; width: var(--tap); height: var(--tap); border-radius: var(--radius-sm); color: var(--color-ink); transition: color var(--motion-fast), background var(--motion-fast); }
-.social__link:hover { color: var(--color-brand); }
-.social__link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.site-footer__about { display: grid; gap: var(--space-5); align-content: start; }
+.site-footer__follow { display: grid; justify-items: start; gap: var(--space-3); }
+.site-footer__follow-title, .site-footer__title, .theme-choice__label, .listed-on__title { font-size: var(--text-base); font-weight: var(--weight-strong); color: var(--color-ink); }
+/* Each account in a circle of one size, equally spaced. */
+.social { display: flex; flex-wrap: wrap; gap: var(--space-3); list-style: none; padding: 0; margin: 0; }
+.social__link { display: grid; place-items: center; width: var(--tap); height: var(--tap); border: var(--border-width) solid var(--color-line-strong); border-radius: var(--radius-pill); color: var(--color-ink); transition: color var(--motion-fast), border-color var(--motion-fast); }
+.social__link:hover { color: var(--color-brand-text); border-color: currentColor; }
+.social__link:focus-visible { outline: var(--focus-ring) solid var(--color-focus); outline-offset: var(--focus-gap); }
 .social__icon { width: var(--icon-social); height: var(--icon-social); }
-/* The directories that list the site (web/listed_on.py): a grid of equal cells, each badge centred in its own at one
-   height, so badges of every width line up (the owner, 6 Dec 2026: "Can we neaten this up"). A badge wider than its
-   cell shrinks to fit; each link is a finger's height. A text link is drawn as a badge is, on white. */
-.listed-on { display: grid; gap: var(--space-2); }
+/* The directories that list the site (web/listed_on.py): every badge on a white tile of one size, centred and never
+   stretched, two to a row on a phone and three from a small tablet, where the badges' words can be read; more on a
+   desktop, each tile as wide as on a tablet. No badge is drawn larger than another. A text link is drawn as a badge. */
+.listed-on { display: grid; gap: var(--space-3); }
 .site-footer__inner > .listed-on { grid-column: 1 / -1; }
-.listed-on__title { font-weight: var(--weight-strong); color: var(--color-ink); }
-.listed-on__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--badge-cell), 1fr)); gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
-.listed-on__list a { display: flex; align-items: center; justify-content: center; min-height: var(--tap); border-radius: var(--radius-sm); }
+.listed-on__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); list-style: none; padding: 0; margin: 0; }
+.listed-on__list a { display: flex; align-items: center; justify-content: center; height: var(--badge-tile); padding: var(--space-2); border-radius: var(--radius-sm); background: var(--badge-surface); }
+.listed-on__list a:focus-visible { outline: var(--focus-ring) solid var(--color-focus); outline-offset: var(--focus-gap); }
 .listed-on__list img { display: block; width: auto; height: auto; max-width: 100%; max-height: var(--badge-height); }
 .listed-on__list .listed-on__plain { border-radius: var(--radius-sm); }   /* a badge with no corners of its own */
-.listed-on__list .listed-on__text { width: fit-content; margin-inline: auto; min-height: var(--badge-height); padding-inline: var(--space-4); border: var(--border-width) solid var(--badge-line); background: var(--badge-surface); color: var(--badge-ink); font-weight: var(--weight-strong); text-decoration: none; }
+.listed-on__list .listed-on__text { border: var(--border-width) solid var(--badge-line); color: var(--badge-ink); font-weight: var(--weight-strong); text-decoration: none; }
 .site-footer__line { max-width: 40rem; }
-.site-footer__line a { color: var(--color-ink); }
-.site-footer__nav { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
-.site-footer__nav a { display: inline-block; padding-block: var(--space-1); color: var(--color-ink); font-weight: var(--weight-strong); }
-.site-footer__line a { display: inline; padding-block: var(--space-1); }   /* inline: the tap area grows, the line spacing does not */
-/* Light or dark: the choice in the footer (site.js), the chosen one in the brand's soft orange as a chosen chip is. */
-.theme-choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-4); }
+.site-footer__line a { display: inline; padding-block: var(--space-1); color: var(--color-ink); }   /* a link in a sentence keeps its line */
+/* The links: two columns of groups on a phone, more as the screen widens, no lines under them until pointed at. */
+.site-footer__nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
+.site-footer__group { display: grid; align-content: start; gap: var(--space-1); padding-top: var(--space-4); border-top: var(--border-width) solid var(--color-line); }
+.site-footer__group ul { display: grid; list-style: none; padding: 0; margin: 0; }
+.site-footer__group li:has(> [hidden]) { display: none; }
+.site-footer__group a, .site-footer__group .site-footer__choice { display: flex; align-items: center; min-height: var(--tap); text-align: start; }
+.site-footer__group a, .site-footer__legal a { color: var(--color-ink); font-weight: var(--weight-medium); text-decoration: none; }
+.site-footer__group a:hover, .site-footer__legal a:hover, .site-footer__choice:hover { color: var(--color-brand-text); text-decoration: underline; }
+.site-footer__group a:focus-visible, .site-footer__legal a:focus-visible, .site-footer__choice:focus-visible { outline: var(--focus-ring) solid var(--color-focus); outline-offset: var(--focus-gap); border-radius: var(--radius-sm); }
+/* The last row: terms, privacy, the analytics choice and the copyright, after a quiet line. */
+.site-footer__legal { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-5); padding-top: var(--space-3); border-top: var(--border-width) solid var(--color-line); }
+.site-footer__legal a, .site-footer__legal .site-footer__choice { display: inline-flex; align-items: center; min-height: var(--tap); }
+/* Light or dark: one control of three equal parts, each with its icon, the chosen one on the brand's orange. */
+.theme-choice { display: grid; gap: var(--space-3); }
 .theme-choice[hidden] { display: none; }
-.theme-choice__label { flex: 0 0 100%; font-weight: var(--weight-strong); color: var(--color-ink); }   /* the label over the three, so they share a row on a phone */
-.theme-choice__option { padding: var(--space-1) var(--space-3); border: var(--border-width) solid var(--color-line-strong); border-radius: var(--radius-pill); background: none; color: var(--color-ink); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
-.theme-choice__option[aria-pressed="true"] { background: var(--color-brand-soft); border-color: var(--color-brand); color: var(--color-brand-text); }
-.site-footer__choice { padding: var(--space-1) 0; border: 0; background: none; color: var(--color-ink); font: inherit; font-weight: var(--weight-strong); cursor: pointer; }
+.theme-choice__options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-1); width: 100%; max-width: var(--theme-choice-most); padding: var(--space-1); border: var(--border-width) solid var(--color-line-strong); border-radius: var(--radius-pill); }
+.theme-choice__option { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--tap); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-pill); background: none; color: var(--color-ink); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
+.theme-choice__option::before { content: ""; flex: none; width: var(--icon-theme); height: var(--icon-theme); background: currentColor; -webkit-mask: var(--theme-icon) center / contain no-repeat; mask: var(--theme-icon) center / contain no-repeat; }
+.theme-choice__option[data-theme-set=""] { --theme-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='12' rx='2'/%3E%3Cpath d='M8 20h8M12 16v4'/%3E%3C/svg%3E"); }
+.theme-choice__option[data-theme-set="light"] { --theme-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/%3E%3C/svg%3E"); }
+.theme-choice__option[data-theme-set="dark"] { --theme-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z'/%3E%3C/svg%3E"); }
+.theme-choice__option:hover { color: var(--color-brand-text); }
+.theme-choice__option:focus-visible { outline: var(--focus-ring) solid var(--color-focus); outline-offset: var(--focus-gap); }
+.theme-choice__option[aria-pressed="true"] { background: var(--color-brand); color: var(--theme-chosen-ink); }
+.site-footer__choice { padding: 0; border: 0; background: none; color: var(--color-ink); font: inherit; font-weight: var(--weight-medium); cursor: pointer; }
+@media (min-width: 40rem) {
+  .listed-on__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (min-width: 48rem) {
   .site-footer__inner { max-width: calc(var(--page-width) + 2 * var(--gutter-wide)); padding-inline: var(--gutter-wide); }
+  .site-footer__nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-/* Side by side only when the links fit beside a readable line; a tablet stacks them. */
+/* On a desktop: the commission line beside Follow us and Appearance, the groups in one row, more tiles to a row. */
 @media (min-width: 60rem) {
-  .site-footer__inner { grid-template-columns: minmax(var(--footer-line-min), 1fr) auto; align-items: start; }
+  .site-footer__about { grid-template-columns: minmax(var(--footer-line-min), 1fr) auto auto; column-gap: var(--space-6); }
+  .listed-on__list { grid-template-columns: repeat(auto-fill, minmax(var(--badge-cell), 1fr)); }
+}
+@media (min-width: 75rem) {
+  .site-footer__nav { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 
 .breadcrumbs { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-ink-muted); }
@@ -809,7 +836,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   [data-season="christmas"] .hero::before, [data-season="christmas"] .hero::after { left: calc(50% - 50vw); width: 100vw; }
   /* The foot of the pack: the same edge the other way up, and a quieter print behind the small print. */
   [data-season="christmas"] .site-footer { margin-top: var(--season-crimp); border-top: 0; }
-  [data-season="christmas"] .site-footer::before { background: var(--season-spark-quiet); }
+  [data-season="christmas"] .site-footer::before { content: none; }   /* no print behind the footer's links (the owner, 11 Dec 2026) */
   [data-season="christmas"] .site-footer::after { top: auto; bottom: 100%; transform: scaleY(-1); }
 }
 /* Christmas gifts (a home page and each game's page at Christmas: includes/season/christmas_gifts.html; the owner's
@@ -3033,7 +3060,7 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
    its edge, so the footer's last links are never under them, and the page above ends where its content does (the
    owner, 8 Nov 2026: words cut off at the bottom, and too much space under the last section). */
 @media (max-width: 47.99rem) {
-  body.feed-look .site-footer, body:has(.feed-dock--site) .site-footer { padding-bottom: calc(var(--feed-dock-space) + var(--feed-more) / 2 + env(safe-area-inset-bottom)); }
+  body.feed-look .site-footer, body:has(.feed-dock--site) .site-footer { padding-bottom: calc(var(--feed-dock-space) + var(--feed-more) / 2 + var(--space-4) + env(safe-area-inset-bottom)); }
   /* And the cards that come up from the foot (the analytics question, the home screen, refer a friend and review
      cards: .install) sit above the dock, as they sit above a product page's buy bar. The app's testers, 10 Dec 2026,
      of a first launch: "The analytics banner sits over the bottom search bar and the game tabs". */

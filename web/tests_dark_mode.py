@@ -110,7 +110,8 @@ class PageTests(TestCase):
         self.assertLess(head.index("ripraptor.theme"), head.index("css/tokens.css"))   # before the colours are read
         # Hidden until site.js shows it: without script the page follows the device and there is nothing to press.
         self.assertIn('<div class="theme-choice" role="group" aria-label="Appearance" data-theme-choice hidden>', html)
-        for value, words in (("", "Match my device"), ("light", "Light"), ("dark", "Dark")):
+        # "System" since the owner's footer brief, 11 Dec 2026, so the three fit one row on the narrowest phone.
+        for value, words in (("", "System"), ("light", "Light"), ("dark", "Dark")):
             self.assertRegex(html, rf'data-theme-set="{value}" aria-pressed="(true|false)">{words}</button>')
 
     def test_a_phone_header_has_light_or_dark_where_swipe_was(self):

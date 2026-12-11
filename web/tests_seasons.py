@@ -284,7 +284,8 @@ class ChristmasTests(TestCase):
         self.assertNotRegex(plain, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|\d+px|\d+rem")
         self.assertNotIn("animation", block)
         self.assertNotIn("@keyframes", block)
-        for token in ("--season-wrap", "--season-wrap-ridge", "--season-spark", "--season-spark-quiet", "--season-crimp",
+        # No print behind the footer since the owner's footer brief, 11 Dec 2026 ("Remove decorative stars").
+        for token in ("--season-wrap", "--season-wrap-ridge", "--season-spark", "--season-crimp",
                       "--season-crimp-tooth", "--season-crimp-ridge", "--season-print"):
             self.assertIn(f"  {token}:", TOKENS)
             self.assertIn(f"var({token})", block)

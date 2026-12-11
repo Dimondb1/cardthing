@@ -137,7 +137,7 @@ BREAKPOINTS = {"14.99", "15.99", "18.99", "22.5", "39.99", "40", "47.99", "48", 
 # The most bare lengths and timings the rules of site.css may hold: what they held on 25 Nov 2026. A breakpoint is not
 # counted (a custom property cannot stand in a media query). New rules use tokens, so these only go down; lower them
 # when they do.
-RAW_MOST = {"px": 163, "rem": 112, "time": 12}
+RAW_MOST = {"px": 160, "rem": 112, "time": 12}
 # Properties whose every value is a token (or one of PLAIN), with the few bare values there are.
 TOKEN_ONLY = {"font-size": {"1.5rem"}, "font-weight": set(), "border-radius": set(), "font-family": set()}
 PLAIN = {"inherit", "none", "0", "50%", "100%", "initial", "unset", "normal"}

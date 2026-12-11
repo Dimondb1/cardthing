@@ -3813,7 +3813,7 @@ looking products ... make sure it looks amazing"). The last block of
 `tokens.css` gives every colour token a second value with
 `light-dark(light, dark)`. The page follows the phone or computer by itself
 (`color-scheme: light dark`), with script on or off. The footer's Appearance
-choice (Match my device, Light, Dark; `site.js`) overrides it either way: the
+choice (System, Light, Dark; `site.js`) overrides it either way: the
 choice is kept in the browser as `ripraptor.theme` and put on `<html>` as
 `data-theme` by the small script in the head (`includes/theme_head.html`)
 before the first paint, so no page flashes the other look. A browser too old
@@ -9367,13 +9367,34 @@ ten show as before, and `feed.js` shows two full rows for the columns the
 width gives (fourteen at seven across), or one full row when there are not
 enough for two.
 
+**The footer** (`web/templates/web/includes/footer.html`; the owner's
+footer brief, 11 Dec 2026). In order: the commission line with its Terms
+link; Follow us, each account in a circle of one size; Appearance, one
+control of three parts (System, Light, Dark), each with its icon (a screen,
+a sun, a moon, drawn in `site.css`) and the chosen one on the brand's orange
+with dark words (`--theme-chosen-ink`, 5:1); the links in six groups under
+their titles (`footer.group.*` in Site wording): About RipRaptor, Deals &
+updates, Browse products (Games and the Pokémon kinds' pages,
+`navigation.footer_kinds`), Tools & guides (Get the app among them where the
+browser can add the site), Community (Refer a friend while the offer is
+open) and For retailers, two columns on a phone, three from a tablet and
+one row on a wide screen; the directories; then Terms, Privacy, Analytics
+cookies and the copyright. Links are plain anchors with no line under them
+until pointed at or focused, each a finger's height; the line in the
+commission sentence keeps its underline, as a link in a sentence should.
+No sparkle print behind it at Christmas, and on a phone the footer leaves
+the dock's height, the safe area and a little more clear under its last row.
+The brief's three badge columns on a phone were two: at three, a badge's
+words are too small to read.
+
 **Listed on (directory badges).** Directories that list the site for free
 ask for a badge or a link back. They are one list, `LISTED_ON` in
 `web/listed_on.py`, drawn by one template
 (`web/templates/web/includes/listed_on.html`) as a grid of its own at the
 foot of every page's footer, under "Listed on" (`footer.listed_on` in
-Site wording): equal cells, two to a row on a phone, each badge centred in
-its cell at one height (`--badge-height`), a wide one shrunk to fit, a
+Site wording): equal white tiles of one height (`--badge-tile`), two to a
+row on a phone, three from 40rem and more on a desktop, each badge centred
+in its tile at one height at most (`--badge-height`), a wide one shrunk to fit, a
 badge with no corners of its own given the grid's (`framed=False`), and a
 text link drawn on white as the badges are (the owner, 6 Dec 2026: "Can we
 neaten this up"). To add a directory, add one line to the list: a badge gives

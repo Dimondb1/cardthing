@@ -81,6 +81,10 @@
   --badge-surface: #ffffff;      /* a text link there, drawn as the badges are: on white in either theme */
   --badge-ink: #1f2430;
   --badge-line: #e6e8ec;
+  --badge-tile: 3.5rem;          /* each directory's tile in that grid: one height for all, a finger's and more */
+  --icon-theme: 1rem;            /* the screen, sun and moon in the footer's Appearance control */
+  --theme-chosen-ink: #1f2430;   /* the words on its chosen part, on the brand's orange: 5:1 in either look */
+  --theme-choice-most: 24rem;    /* that control's widest, so its three parts stay together on a wide screen */
 
   /* Corners -------------------------------------------------------------- */
   --border-width: 1px;       /* the soft orange line round cards and panels */
@@ -220,7 +224,6 @@
   --season-wrap: #16224a;          /* the foil */
   --season-wrap-ridge: #25357a;    /* the pressed lines of the pack's crimped edge */
   --season-spark: rgb(242 182 50 / 0.17);         /* the gold sparkle printed on the foil, quiet behind words */
-  --season-spark-quiet: rgb(242 182 50 / 0.08);   /* and quieter still behind the footer's small print */
 
   /* Shadows -------------------------------------------------------------- */
   --shadow-card: 0 1px 2px rgb(31 36 48 / 0.04), 0 2px 8px rgb(31 36 48 / 0.04);

@@ -14,39 +14,31 @@
           <li><a class="social__link" href="https://linktr.ee/Ripraptor" target="_blank" rel="noopener">{% include "web/includes/social/linktree.svg" %}<span class="visually-hidden">All RipRaptor links on Linktree (opens in a new tab)</span></a></li>
         </ul>
       </div>
-      {# Light or dark (tokens.css): shown by site.js where the browser can do it; without script the page follows the device. #}
+      {# Light or dark (tokens.css): shown by site.js where the browser can do it; without script the page follows the device. One control of three parts, each with its icon (site.css draws them). #}
       <div class="theme-choice" role="group" aria-label="{% copy 'site.theme.label' %}" data-theme-choice hidden>
         <span class="theme-choice__label">{% copy "site.theme.label" %}</span>
-        <button type="button" class="theme-choice__option" data-theme-set="" aria-pressed="true">{% copy "site.theme.auto" %}</button>
-        <button type="button" class="theme-choice__option" data-theme-set="light" aria-pressed="false">{% copy "site.theme.light" %}</button>
-        <button type="button" class="theme-choice__option" data-theme-set="dark" aria-pressed="false">{% copy "site.theme.dark" %}</button>
+        <span class="theme-choice__options"><button type="button" class="theme-choice__option" data-theme-set="" aria-pressed="true">{% copy "site.theme.auto" %}</button><button type="button" class="theme-choice__option" data-theme-set="light" aria-pressed="false">{% copy "site.theme.light" %}</button><button type="button" class="theme-choice__option" data-theme-set="dark" aria-pressed="false">{% copy "site.theme.dark" %}</button></span>
       </div>
     </div>
+    {# The site's pages in groups, each under its title (the owner's footer brief, 11 Dec 2026): two columns on a phone. Plain links, which search engines follow. #}
     <nav class="site-footer__nav" aria-label="Footer">
-      <a href="{% url 'web:about' %}">{% copy "site.nav.about" %}</a>
-      <a href="{% url 'web:about' %}#promise">{% copy "site.nav.promise" %}</a>
-      <a href="{% url 'web:deals' %}">{% copy "site.nav.deals" %}</a>
-      <a href="{% url 'web:drops' %}">{% copy "site.nav.drops" %}</a>
-      <a href="{% url 'web:weekly' %}">{% copy "site.nav.weekly" %}</a>
-      <a href="{% url 'web:deck' %}">{% copy "site.nav.swipe" %}</a>
-      <a href="{% url 'web:per_card' %}">{% copy "site.nav.percard" %}</a>
-      <a href="{% url 'web:prices' %}">{% copy "site.nav.prices" %}</a>
-      <a href="{% url 'web:ask_rip_about' %}">{% copy "site.nav.askrip" %}</a>
-      {% if guides_live %}<a href="{% url 'web:guides' %}">{% copy "site.nav.guides" %}</a>{% endif %}
-      <a href="{% url 'web:watchlist' %}" rel="nofollow">{% copy "site.nav.watchlist" %}</a>
-      <a href="{% url 'web:games' %}">{% copy "site.nav.games" %}</a>
-      {% for kind in footer_kinds %}<a href="{{ kind.url }}">{{ kind.label }}</a>{% endfor %}
-      <a href="{% url 'web:contact' %}">{% copy "site.nav.contact" %}</a>
-      {% if refer_advertised %}<a href="{% url 'web:refer' %}">{% copy "refer.nav" %}</a>{% endif %}
-      <a href="{% url 'web:list_shop' %}">{% copy "site.nav.listshop" %}</a>
-      <a href="{% url 'web:remove_shop' %}" rel="nofollow">{% copy "site.nav.removeshop" %}</a>
-      <a href="{% url 'web:terms' %}">{% copy "site.nav.terms" %}</a>
-      <a href="{% url 'web:terms' %}#terms-data">{% copy "site.nav.privacy" %}</a>
-      {# Add the site to the home screen (install.js): shown only where the browser can add it and it is not added already; on an iPhone it opens the card that explains Share. #}<button type="button" class="site-footer__choice" data-install-open hidden>{% copy "site.nav.install" %}</button>
-      {% if ga_id and not private_link %}<button type="button" class="site-footer__choice" data-consent-open hidden>{% copy "site.nav.consent" %}</button>{% endif %}
-      <span>&copy; {% now "Y" %} {{ site_name }}&trade;</span>
+      <div class="site-footer__group"><p class="site-footer__title" id="footer-about">{% copy "footer.group.about" %}</p>
+        <ul aria-labelledby="footer-about"><li><a href="{% url 'web:about' %}">{% copy "site.nav.about" %}</a></li><li><a href="{% url 'web:about' %}#promise">{% copy "site.nav.promise" %}</a></li></ul></div>
+      <div class="site-footer__group"><p class="site-footer__title" id="footer-deals">{% copy "footer.group.deals" %}</p>
+        <ul aria-labelledby="footer-deals"><li><a href="{% url 'web:deals' %}">{% copy "site.nav.deals" %}</a></li><li><a href="{% url 'web:drops' %}">{% copy "site.nav.drops" %}</a></li><li><a href="{% url 'web:weekly' %}">{% copy "site.nav.weekly" %}</a></li></ul></div>
+      <div class="site-footer__group"><p class="site-footer__title" id="footer-browse">{% copy "footer.group.browse" %}</p>
+        <ul aria-labelledby="footer-browse"><li><a href="{% url 'web:games' %}">{% copy "site.nav.games" %}</a></li>{% for kind in footer_kinds %}<li><a href="{{ kind.url }}">{{ kind.label }}</a></li>{% endfor %}</ul></div>
+      <div class="site-footer__group"><p class="site-footer__title" id="footer-tools">{% copy "footer.group.tools" %}</p>
+        <ul aria-labelledby="footer-tools"><li><a href="{% url 'web:ask_rip_about' %}">{% copy "site.nav.askrip" %}</a></li>{% if guides_live %}<li><a href="{% url 'web:guides' %}">{% copy "site.nav.guides" %}</a></li>{% endif %}<li><a href="{% url 'web:watchlist' %}" rel="nofollow">{% copy "site.nav.watchlist" %}</a></li><li><a href="{% url 'web:deck' %}">{% copy "site.nav.swipe" %}</a></li><li><a href="{% url 'web:per_card' %}">{% copy "site.nav.percard" %}</a></li><li><a href="{% url 'web:prices' %}">{% copy "site.nav.prices" %}</a></li>
+          {# Add the site to the home screen (install.js): shown only where the browser can add it and it is not added already; on an iPhone it opens the card that explains Share. #}<li class="site-footer__maybe"><button type="button" class="site-footer__choice" data-install-open hidden>{% copy "site.nav.install" %}</button></li></ul></div>
+      <div class="site-footer__group"><p class="site-footer__title" id="footer-community">{% copy "footer.group.community" %}</p>
+        <ul aria-labelledby="footer-community"><li><a href="{% url 'web:contact' %}">{% copy "site.nav.contact" %}</a></li>{% if refer_advertised %}<li><a href="{% url 'web:refer' %}">{% copy "refer.nav" %}</a></li>{% endif %}</ul></div>
+      <div class="site-footer__group"><p class="site-footer__title" id="footer-shops">{% copy "footer.group.shops" %}</p>
+        <ul aria-labelledby="footer-shops"><li><a href="{% url 'web:list_shop' %}">{% copy "site.nav.listshop" %}</a></li><li><a href="{% url 'web:remove_shop' %}" rel="nofollow">{% copy "site.nav.removeshop" %}</a></li></ul></div>
     </nav>
-    {# The directories that list the site: a row of its own under both columns, as their number grows. #}
+    {# The directories that list the site: a grid of equal tiles under the links. #}
     {% include "web/includes/listed_on.html" %}
+    {# Terms, privacy, the analytics choice and the copyright last, after the directories (the owner's footer brief). #}
+    <p class="site-footer__legal"><a href="{% url 'web:terms' %}">{% copy "site.nav.terms" %}</a><a href="{% url 'web:terms' %}#terms-data">{% copy "site.nav.privacy" %}</a>{% if ga_id and not private_link %}<button type="button" class="site-footer__choice" data-consent-open hidden>{% copy "site.nav.consent" %}</button>{% endif %}<span>&copy; {% now "Y" %} {{ site_name }}&trade;</span></p>
   </div>
 </footer>

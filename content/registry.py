@@ -255,7 +255,7 @@ ENTRIES = [
     Entry("site.consent.refuse", B, "Refuse analytics button", "No analytics", "On the analytics card. Google Analytics never loads."),
     Entry("site.theme.label", T, "Light or dark: label", "Appearance",
           "In the footer, before the choice of a light or dark look."),
-    Entry("site.theme.auto", B, "Light or dark: follow the device", "Match my device",
+    Entry("site.theme.auto", B, "Light or dark: follow the device", "System",
           "Footer button: the site is light or dark as the phone or computer is."),
     Entry("site.theme.light", B, "Light or dark: light", "Light",
           "Footer button: the site stays light. Also the word under the sun in a phone's header."),
@@ -4056,6 +4056,16 @@ ENTRIES = [
 
     # Footer ---------------------------------------------------------------
     Entry("footer.follow", T, "Footer follow heading", "Follow us", "Above the social media icons in the footer."),
+    # The footer's links in groups (the owner's footer brief, 11 Dec 2026), each under its own title.
+    Entry("footer.group.about", T, "Footer group: about", "About RipRaptor", "Over How it works and Our promise."),
+    Entry("footer.group.deals", T, "Footer group: deals", "Deals & updates", "Over Deals, Drops and Weekly wrap."),
+    Entry("footer.group.browse", T, "Footer group: products", "Browse products",
+          "Over Games and the Pokémon booster boxes, booster packs, Elite Trainer Boxes and card tins pages."),
+    Entry("footer.group.tools", T, "Footer group: tools", "Tools & guides",
+          "Over Ask Rip, Guides, Watchlist, Swipe, Cheapest per card, Usual UK prices and Get the app."),
+    Entry("footer.group.community", T, "Footer group: community", "Community",
+          "Over Message us and Refer a friend."),
+    Entry("footer.group.shops", T, "Footer group: for shops", "For retailers", "Over List your shop and Remove my shop."),
     Entry("footer.listed_on", T, "Footer directories heading", "Listed on",
           "Above the badges of the directories that list RipRaptor, in the footer and on the visitor check page."),
     Entry(

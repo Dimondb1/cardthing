@@ -486,7 +486,8 @@ class LightTests(TestCase):
             "Held Cards": ("stopped", "Paused"),
             "New Cards": ("stopped", "Never read"),
         })
-        self.assertEqual(crawl.lights(rows.values()), {"ok": 1, "late": 1, "stopped": 4, "waiting": 0})
+        self.assertEqual(crawl.lights(rows.values()), {"ok": 1, "late": 1, "stopped": 4, "waiting": 0,
+                                                       "closed": 0})
         # Not going first (failing, then paused, then the rest), then late, then up to date.
         self.assertEqual([row["retailer"].name for row in crawl.shops(self.now)],
                          ["Broken Cards", "Held Cards", "New Cards", "Old Cards", "Slow Cards", "Fresh Cards"])
@@ -519,7 +520,8 @@ class LightTests(TestCase):
         page = self.client.get(self.url).content.decode()
         self.assertIn('<p class="verdict ok" id="verdict"><b>All shops up to date</b>Every shop was read in the last '
                       "hour.</p>", page)
-        self.assertIn('<li class="ok"><b><i class="dot" aria-hidden="true"></i>1</b><span>up to date</span></li>', page)
+        self.assertIn('<li class="ok"><a href="/admin/crawl/?show=ok#shops"><b><i class="dot" aria-hidden="true"></i>1</b>'
+                      '<span>up to date</span></a></li>', page)
         self.assertNotIn("Need a look", page)
         self.assertIn('<details id="up-to-date" open>', page)
         self.shop("Old Cards", last_ok_at=self.now - timedelta(hours=5))
@@ -539,7 +541,7 @@ class LightTests(TestCase):
                   last_error="Amazon API 403 AccessDeniedException AssociateNotEligible: Your account does not "
                              "currently meet the eligibility requirements.")
         rows = crawl.shops(self.now)
-        self.assertEqual(crawl.lights(rows), {"ok": 1, "late": 0, "stopped": 0, "waiting": 1})
+        self.assertEqual(crawl.lights(rows), {"ok": 1, "late": 0, "stopped": 0, "waiting": 1, "closed": 0})
         amazon_row = next(row for row in rows if row["retailer"].name == "Amazon")
         self.assertEqual((amazon_row["word"], amazon_row["problem"]), ("Waiting for Amazon", False))
         self.assertTrue(amazon_row["doing"].startswith("Asked again "))

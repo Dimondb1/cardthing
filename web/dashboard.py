@@ -539,7 +539,7 @@ def shops_section(now, store):
         failing = row["problem"] or retailer.error_streak > 0
         late = ok_at is None or ok_at < now - insights.stale_after(retailer)
         # Amazon waiting to share its prices with the account is paused by Amazon, not late or failing.
-        if everything_paused or retailer.reading_paused or row["light"] == crawl.WAITING:
+        if everything_paused or retailer.reading_paused or row["light"] in (crawl.WAITING, crawl.CLOSED):
             counts["paused"] += 1
         elif failing or late:
             counts["late"] += 1

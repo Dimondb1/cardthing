@@ -93,6 +93,16 @@ class DeleteShopTests(TestCase):
         self.assertEqual(self.client.post(self.url).status_code, 302)
         self.assertTrue(Retailer.objects.filter(pk=self.shop.pk).exists())
 
+    def test_ebay_and_amazon_are_never_deleted_from_here(self):
+        for kind in (Retailer.Source.EBAY, Retailer.Source.AMAZON):
+            market = make_retailer(f"Market {kind}", source_type=kind)
+            card = self.client.get(reverse("crawl")).content.decode()
+            card = card[card.index(f'id="shop-{market.slug}"'):]
+            self.assertNotIn("Delete shop", card[:card.index("</li>")])
+            self.assertEqual(self.client.get(reverse("crawl_delete", args=[market.pk])).status_code, 404)
+            self.assertEqual(self.client.post(reverse("crawl_delete", args=[market.pk])).status_code, 404)
+            self.assertTrue(Retailer.objects.filter(pk=market.pk).exists())
+
     def test_a_shop_priced_by_hand_is_not_on_the_page(self):
         by_hand = make_retailer("Hand Shop", source_type=Retailer.Source.MANUAL)
         self.assertEqual(self.client.post(reverse("crawl_delete", args=[by_hand.pk])).status_code, 404)

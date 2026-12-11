@@ -14,24 +14,27 @@
   .crawl .verdict.behind b { color: var(--light-late); }
   .crawl .verdict.stopped b { color: var(--light-stopped); }
   .crawl .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; padding: 0; list-style: none; }
-  .crawl .figures li { list-style-type: none; padding: 10px 12px; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .crawl .figures li { list-style-type: none; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .crawl .figures a { display: block; padding: 10px 12px; color: inherit; text-decoration: none; }
+  .crawl .figures a:hover span, .crawl .figures a:focus-visible span { text-decoration: underline; }
+  .crawl .figures li.chosen { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
   .crawl .figures b { display: flex; align-items: center; gap: 8px; font-size: 1.5rem; font-weight: 600; }
   .crawl .dot { display: inline-block; flex: none; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--light-ok); }
   .crawl .late .dot { background: var(--light-late); }
   .crawl .stopped .dot { background: var(--light-stopped); }
-  .crawl .waiting .dot { background: var(--body-quiet-color); }
+  .crawl .waiting .dot, .crawl .closed .dot { background: var(--body-quiet-color); }
   .crawl .controls { margin: 4px 0 8px; }
   .crawl ul.shops { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   .crawl ul.shops li.item { list-style-type: none; padding: 10px 12px; border: 1px solid var(--hairline-color); border-left: 4px solid var(--light-ok); border-radius: 6px; background: var(--body-bg); }
   .crawl ul.shops li.late { border-left-color: var(--light-late); }
   .crawl ul.shops li.stopped { border-left-color: var(--light-stopped); }
-  .crawl ul.shops li.waiting { border-left-color: var(--body-quiet-color); }
+  .crawl ul.shops li.waiting, .crawl ul.shops li.closed { border-left-color: var(--body-quiet-color); }
   .crawl .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
   .crawl .word { font-weight: 600; }
   .crawl .item.ok .word { color: var(--light-ok); }
   .crawl .item.late .word { color: var(--light-late); }
   .crawl .item.stopped .word { color: var(--light-stopped); }
-  .crawl .item.waiting .word { color: var(--body-quiet-color); }
+  .crawl .item.waiting .word, .crawl .item.closed .word { color: var(--body-quiet-color); }
   .crawl #shops h2 + ul, .crawl #shops ul + h2 { margin-top: 12px; }
   .crawl .doing { border: 1px solid var(--hairline-color); border-radius: 999px; padding: 0 8px; font-size: 0.85em; }
   .crawl .facts { margin: 4px 0 0; overflow-wrap: anywhere; }
@@ -54,10 +57,11 @@
 <div class="crawl">
   <section>
     <p class="verdict {{ verdict }}" id="verdict"><b>{% if verdict == "ok" %}All shops up to date{% elif verdict == "behind" %}Behind{% else %}Not reading{% endif %}</b>{{ why }}</p>
-    <ul class="figures">
-      <li class="ok"><b><i class="dot" aria-hidden="true"></i>{{ lights.ok }}</b><span>up to date</span></li>
-      <li class="late"><b><i class="dot" aria-hidden="true"></i>{{ lights.late }}</b><span>late</span></li>
-      <li class="stopped"><b><i class="dot" aria-hidden="true"></i>{{ lights.stopped }}</b><span>not going</span></li>
+    {% url 'crawl' as crawl_url %}
+    <ul class="figures" aria-label="Show only">
+      <li class="ok{% if show == 'ok' %} chosen{% endif %}"><a href="{{ crawl_url }}?show=ok#shops"{% if show == 'ok' %} aria-current="true"{% endif %}><b><i class="dot" aria-hidden="true"></i>{{ lights.ok }}</b><span>up to date</span></a></li>
+      <li class="late{% if show == 'late' %} chosen{% endif %}"><a href="{{ crawl_url }}?show=late#shops"{% if show == 'late' %} aria-current="true"{% endif %}><b><i class="dot" aria-hidden="true"></i>{{ lights.late }}</b><span>late</span></a></li>
+      <li class="stopped{% if show == 'stopped' %} chosen{% endif %}"><a href="{{ crawl_url }}?show=stopped#shops"{% if show == 'stopped' %} aria-current="true"{% endif %}><b><i class="dot" aria-hidden="true"></i>{{ lights.stopped }}</b><span>not going</span></a></li>
     </ul>
     {% if lights.waiting %}<p class="note" id="waiting-line">Not counted above: Amazon, waiting for Amazon to share its prices with this account. It needs more sales first; see the Amazon page.</p>{% endif %}
     <p class="note">Up to date: read in the last hour. Late: read in the last three hours. Not going: paused, failing, never read or not read for three hours.{% if quiet_minutes %} A quiet shop, with no recent change or interest, is read every {{ quiet_minutes }} minutes and judged by that: up to date until then, late until twice that.{% endif %} Every shop is read at least as often as Crawler settings says.</p>
@@ -73,18 +77,30 @@
   </section>
 
   <section id="shops">
+    {% if show %}<p class="note" id="showing">Showing only the shops {{ show_word }}. Tap a box above for another kind. <a href="{{ crawl_url }}#shops">Show all shops</a></p>{% endif %}
     {% if problems %}
-    <h2>Need a look ({{ problems|length }})</h2>
+    <h2>{% if show %}{{ show_word|capfirst }}{% else %}Need a look{% endif %} ({{ problems|length }})</h2>
     <ul class="shops">{% for row in problems %}{% include "admin/crawl_shop.html" %}{% endfor %}</ul>
     {% elif not shops %}
     <p class="none">No shops are read on a schedule. Add a shop with a price source in Retailers.</p>
+    {% elif show == "late" %}
+    <p class="none">No shop is late now.</p>
+    {% elif show == "stopped" %}
+    <p class="none">Every shop is going.</p>
+    {% elif show == "ok" and not fine %}
+    <p class="none">No shop is up to date now.</p>
     {% endif %}
     {% if waiting %}
     <h2>Waiting ({{ waiting|length }})</h2>
     <ul class="shops">{% for row in waiting %}{% include "admin/crawl_shop.html" %}{% endfor %}</ul>
     {% endif %}
+    {% if closed %}
+    <h2>Closed ({{ closed|length }})</h2>
+    <p class="note" id="closed-line">Not counted above: shops whose own website is behind its password page. Their prices are off the site, each is looked at once a day, and the first read that works brings it back.</p>
+    <ul class="shops">{% for row in closed %}{% include "admin/crawl_shop.html" %}{% endfor %}</ul>
+    {% endif %}
     {% if fine %}
-    <details id="up-to-date"{% if not problems %} open{% endif %}>
+    <details id="up-to-date"{% if not problems or show == "ok" %} open{% endif %}>
       <summary>Up to date <span>{{ fine|length }} shop{{ fine|length|pluralize }}</span></summary>
       <ul class="shops">{% for row in fine %}{% include "admin/crawl_shop.html" %}{% endfor %}</ul>
     </details>

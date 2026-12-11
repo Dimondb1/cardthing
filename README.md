@@ -4454,6 +4454,16 @@ aren't going ... nothing feels like it works"):
   is paused, failing (waiting after errors, or its last read failed), never
   read, or not read for three hours. Amazon waiting to share its prices with the
   account (see Waiting for Amazon) is grey, under **Waiting**, and not counted.
+- **The three counts filter the shops** (the owner, 11 Dec 2026: "Can we also
+  filter by not going going and behind"): tap up to date, late or not going
+  for only those shops (`?show=ok`, `late` or `stopped`), and **Show all
+  shops** for every one. The buttons on each shop keep the filter.
+- **Closed** (grey, not counted, its own group under Need a look): a Shopify
+  shop whose own website is behind its password page (`importers.SHOP_CLOSED`,
+  `crawl.is_closed`). Its prices are already off the site and it is looked at
+  once a day (`Retailer.closed_for_now`); the first read that works brings it
+  back. Each says when it was last open. The owner, 11 Dec 2026, of two such
+  shops in red: "What's this password message", then "Just grey them".
 - **Read all** and **Pause all** / **Resume all** sit right under the counts.
 - **Need a look**: the shops that are not up to date, not going first (failing,
   then paused), then late, each with its light, why ("Read 2 hours ago",
@@ -4477,7 +4487,8 @@ aren't going ... nothing feels like it works"):
   (`RemovedShop.record`, so updates never add it back; adding it under
   Retailers again does), and **Keep it** goes back. A shop with a read that
   started in the last hour is not deleted: tap Pause and delete it once the
-  read ends. Only a login allowed to delete shops sees it.
+  read ends. Only a login allowed to delete shops sees it, and never on eBay
+  or Amazon, which are set up on their own pages.
 - **Read all** puts every shop that is not paused in line at once and forgets
   its errors; paused shops stay paused and the message says how many.
 - **Pause all** stops every scheduled read and stock check until you tap

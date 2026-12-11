@@ -225,12 +225,23 @@ LATE_FOR = timedelta(hours=3)
 TURN_ROOM = UP_TO_DATE_FOR - timedelta(minutes=60)
 # Amazon waiting to open its price data to the account (Retailer.awaiting_access) is none of these: it is not counted
 # as behind and is never red.
-OK, LATE, STOPPED, WAITING = "ok", "late", "stopped", "waiting"
-WORDS = {OK: "Up to date", LATE: "Late", STOPPED: "Not going", WAITING: "Waiting for Amazon"}
+# A Shopify shop whose own website is behind its password page (importers.SHOP_CLOSED, Retailer.closed_for_now) is
+# grey too, under Closed: its prices are off the site and it is looked at once a day, and nothing on our side is
+# wrong. The owner, 11 Dec 2026, of two such shops in red: "What's this password message"; then "Just grey them".
+OK, LATE, STOPPED, WAITING, CLOSED = "ok", "late", "stopped", "waiting", "closed"
+WORDS = {OK: "Up to date", LATE: "Late", STOPPED: "Not going", WAITING: "Waiting for Amazon", CLOSED: "Closed"}
 
 
 def ordinal(n):
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def is_closed(retailer):
+    """Whether the shop's last read found its website behind its own password page (importers.SHOP_CLOSED). The first
+    read that works clears it (Retailer.read_ok)."""
+    from .importers import SHOP_CLOSED
+
+    return (retailer.last_error or "").startswith(SHOP_CLOSED)
 
 
 def light_for(retailer, now, everything_paused, every=None):
@@ -250,6 +261,9 @@ def light_for(retailer, now, everything_paused, every=None):
         return STOPPED, "Paused"
     if retailer.awaiting_access:
         return WAITING, "Amazon will not share its prices with this account until it has more sales"
+    if is_closed(retailer):
+        return CLOSED, ("Its website is behind its own password page"
+                        + (f"; last open {timezone.localtime(ok_at):%-d %b}" if ok_at else ""))
     if retailer.backoff_until is not None and retailer.backoff_until > now:
         tries = retailer.error_streak
         return STOPPED, (f"Failing: waiting after {tries} failed tr{'y' if tries == 1 else 'ies'}" if tries
@@ -312,7 +326,7 @@ def shops(now, state=_UNREAD):
         row = {
             "retailer": retailer,
             "state": state,
-            "problem": backing_off and light != WAITING,
+            "problem": backing_off and light not in (WAITING, CLOSED),
             "light": light, "word": WORDS[light], "why": why,
             "doing": "Reading now" if retailer.reading else "",
             "last_ok": clock(retailer.last_ok_at, now) if retailer.last_ok_at else "never",
@@ -320,7 +334,7 @@ def shops(now, state=_UNREAD):
             "last_error": retailer.last_error[:160],
             "failed_run": retailer.failed_run,
             "every": every, "controls": controls,
-            "order": ({STOPPED: 0, LATE: 1, WAITING: 2, OK: 3}[light],
+            "order": ({STOPPED: 0, LATE: 1, WAITING: 2, CLOSED: 3, OK: 4}[light],
                       0 if backing_off or retailer.error_streak else 1 if retailer.reading_paused else 2,
                       retailer.name.lower()),
         }
@@ -328,7 +342,8 @@ def shops(now, state=_UNREAD):
             if next_read == "due now":
                 in_line.append(row)
             elif next_read != "paused":
-                row["doing"] = f"{'Asked again' if light == WAITING else 'Next read'} {next_read}"
+                row["doing"] = (f"{'Asked again' if light == WAITING else 'Looked at again' if light == CLOSED else 'Next read'}"
+                                f" {next_read}")
         rows.append(row)
     # Its place in line, as the reader takes them (Worker.plan): eBay's hourly search first, then the shop due longest.
     epoch = now - timedelta(days=3650)
@@ -342,7 +357,7 @@ def shops(now, state=_UNREAD):
 
 def lights(rows):
     """How many shops are OK, LATE and STOPPED."""
-    counts = {OK: 0, LATE: 0, STOPPED: 0, WAITING: 0}
+    counts = {OK: 0, LATE: 0, STOPPED: 0, WAITING: 0, CLOSED: 0}
     for row in rows:
         counts[row["light"]] += 1
     return counts
@@ -430,7 +445,7 @@ def log_text(now, state, rows, worker, everything_paused):
     out = [f"RipRaptor crawl log, {timezone.localtime(now):%a %d %b %Y %H:%M} UK time",
            f"Verdict: {light}. {why}",
            f"Shops read on a schedule: {len(rows)}; up to date {counts[OK]}, late {counts[LATE]}, "
-           f"not going {counts[STOPPED]}, waiting for Amazon {counts[WAITING]}"]
+           f"not going {counts[STOPPED]}, waiting for Amazon {counts[WAITING]}, closed {counts[CLOSED]}"]
 
     out += ["", "BACKGROUND READER"]
     if state is None:

@@ -5872,6 +5872,11 @@ def crawl_page(request):
     from catalogue import crawl, heat, notify
     from catalogue.models import WorkerState
 
+    # The count boxes at the top filter the shops (the owner, 11 Dec 2026: "Can we also filter by not going going and
+    # behind"): up to date, late or not going, kept across the buttons on each shop.
+    shown = (crawl.OK, crawl.LATE, crawl.STOPPED)
+    show = (request.POST if request.method == "POST" else request.GET).get("show", "")
+    show = show if show in shown else ""
     if request.method == "POST":
         action = request.POST.get("action")
         if action in ("pause_all", "resume_all"):
@@ -5955,7 +5960,7 @@ def crawl_page(request):
                     messages.success(request, f"{shop.name} is paused. It is not read or stock checked until you tap Resume.")
                 else:
                     messages.success(request, f"{shop.name} will be read on its schedule again.")
-        return HttpResponseRedirect(reverse("crawl"))
+        return HttpResponseRedirect(reverse("crawl") + (f"?show={show}" if show else ""))
     now = timezone.now()
     last = crawl.last_finished()
     state = WorkerState.current()
@@ -5968,9 +5973,12 @@ def crawl_page(request):
         **admin.site.each_context(request), "title": "Crawl health",
         # The owner, 24 Nov 2026: "Crawl health needs to be more simple ... visually show the ones that aren't going".
         "verdict": verdict, "why": why, "lights": crawl.lights(rows),
-        "problems": [row for row in rows if row["light"] in (crawl.STOPPED, crawl.LATE)],
-        "waiting": [row for row in rows if row["light"] == crawl.WAITING],
-        "fine": [row for row in rows if row["light"] == crawl.OK],
+        "problems": [row for row in rows if row["light"] in ((show,) if show else (crawl.STOPPED, crawl.LATE))
+                     and row["light"] != crawl.OK],
+        "waiting": [] if show else [row for row in rows if row["light"] == crawl.WAITING],
+        "closed": [] if show else [row for row in rows if row["light"] == crawl.CLOSED],
+        "fine": [row for row in rows if row["light"] == crawl.OK] if show in ("", crawl.OK) else [],
+        "show": show, "show_word": crawl.WORDS.get(show, "").lower(),
         "log": crawl.log_text(now, state, rows, worker, everything_paused),
         "all_paused": everything_paused, "last_finished": insights.clock(last, now) if last else None,
         "shops": rows, "worker": worker, "hot": hot, "warm": warm,
@@ -6023,7 +6031,9 @@ def crawl_delete(request, pk):
 
     if not request.user.has_perm("catalogue.delete_retailer"):
         raise PermissionDenied
-    shop = get_object_or_404(Retailer.objects.exclude(source_type=Retailer.Source.MANUAL), pk=pk)
+    # eBay and Amazon are set up on their own pages, with their keys: never deleted from here.
+    shop = get_object_or_404(Retailer.objects.exclude(source_type__in=[
+        Retailer.Source.MANUAL, Retailer.Source.EBAY, Retailer.Source.AMAZON]), pk=pk)
     back = f"{reverse('crawl')}#shop-{shop.slug}"
     reading = ImportRun.objects.filter(retailer=shop, finished_at__isnull=True,
                                        started_at__gte=timezone.now() - DELETE_WAITS_FOR_READ).exists()

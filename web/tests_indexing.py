@@ -164,20 +164,21 @@ class SitemapTests(TestCase):
 
     def test_two_queries_a_section_however_many_products(self):
         # A count and a page each for products, games and sets; the fixed pages need none. The UK prices pages
-        # (web/price_list.py) need a count, and a page once a game has one: none here. The games' pages of one kind
+        # (web/price_list.py) need one to find the games with a list, and one for their kinds once a game has one: none
+        # here. The games' pages of one kind
         # (web/type_pages.py): their kinds and the sets' addresses.
         # The Black Friday section's two: which shops the owner marked Caution, whose prices are never put forward
         # (offers.without_caution_lead), and which games have enough genuine price drops (web/black_friday.py).
         # The weekly wraps' one (web/weekly.py). The last change of each game's kinds, once for the games' and kinds'
         # sections, which date their pages by it (web/sitemaps.py kind_changes).
-        with self.assertNumQueries(15):   # two a section, the sets' pages of one kind among them
+        with self.assertNumQueries(14):   # two a section, the sets' pages of one kind among them
             self.client.get("/sitemap.xml")
         for n in range(15):
             product = make_product(self.set, name=f"Extra Box {n}", slug=f"extra-{n}")
             make_listing(product, self.shop)
             make_listing(product, self.other_shop, availability=OUT)
         cache.delete("sitemap:kind-changes:v1")
-        with self.assertNumQueries(15):   # two a section, the sets' pages of one kind among them
+        with self.assertNumQueries(14):   # two a section, the sets' pages of one kind among them
             response = self.client.get("/sitemap.xml")
         self.assertContains(response, "/games/pokemon/elite-trainer-boxes/extra-14/</loc>")
 
@@ -335,7 +336,7 @@ class PageEditTests(TestCase):
         make_listing(product, self.shop)
         # The Black Friday section's two: the shops marked Caution, and which games have enough genuine price drops
         # (web/black_friday.py). The weekly wraps' one (web/weekly.py). The games' kinds' last changes (kind_changes).
-        with self.assertNumQueries(15):   # two a section, the sets' pages of one kind among them
+        with self.assertNumQueries(14):   # two a section, the sets' pages of one kind among them
             self.client.get("/sitemap.xml")
 
 

@@ -310,7 +310,8 @@ def stock_tab(tab, compared=False):
 
 
 def _browse(request, template_context, *, base_queryset, fixed_game=None, default_ordering=None, tabs=False,
-            template="web/browse.html", structured=None, stock_now=False, default_sort=None, narrow=None):
+            template="web/browse.html", structured=None, stock_now=False, default_sort=None, narrow=None,
+            page_number=None, page_url=None):
     """Shared by search, game and set pages, and Out now on the drops page (``template``).
 
     ``structured``, when given, is called with the page of products shown and whether this is the canonical
@@ -330,6 +331,10 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     with products (a tab named in the address still wins), shows only the tabs with products (and the one
     in view), and no tab row at all when that leaves one list. Sort and filters show only for a list of
     FILTERS_FROM products or more, folded under one button, or while one is chosen.
+
+    ``page_number`` is the page its address names (a game's list of every product, /games/<game>/all-products/2/):
+    one past the last is not a page. ``page_url``, given a page number, is the clean address of that page of the
+    list, which the Next and Previous links use while nothing is chosen.
     """
     has_query = bool(request.GET.get("q", "").strip())
     chosen_game = fixed_game or Game.objects.filter(slug=request.GET.get("game", "")).first()
@@ -509,7 +514,9 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     paginator = Paginator(products.prefetch_related(offers.buyable_prefetch()), settings.RIPRAPTOR_PAGE_SIZE)
     if tabs:
         paginator.count = tab_counts[tab]   # counted with the tabs already
-    page = paginator.get_page(request.GET.get("page"))
+    if page_number is not None and page_number > paginator.num_pages:
+        raise Http404("No such page.")
+    page = paginator.get_page(page_number or request.GET.get("page"))
     # Not a page of more results, one the browser fetched ahead, or the Ask Rip popup's own suggestions (from=ask,
     # ask_sheet.html), which are our words and are rendered ahead as it opens: only what people searched for. Counted
     # once the page reports it was shown (insights.hold_search, note_search), so a script that only fetches the page
@@ -723,8 +730,13 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         response = render(request, "web/includes/stock_pane.html", {**context, "pane": tab})
         response["X-Robots-Tag"] = "noindex"
         return response
+    if page_url is not None and not hub_choices(request):
+        # The pager's links at the list's clean addresses (pagination.html), which search engines can follow.
+        context["page_prev_url"] = page_url(page.previous_page_number()) if page.has_previous() else ""
+        context["page_next_url"] = page_url(page.next_page_number()) if page.has_next() else ""
     if structured is not None:
-        context["structured_json"] = ld_json(structured(page, canonical=hub_is_canonical(request, page, opening)))
+        canonical = hub_is_canonical(request, page, opening, clean_page=page_number is not None)
+        context["structured_json"] = ld_json(structured(page, canonical=canonical))
     return render(request, template, context)
 
 
@@ -1729,9 +1741,7 @@ def game_type_moved_to(request, game, asked):
         if asked in Product.Type.values and live.filter(product_set=product_set, product_type=asked).exists():
             target = type_pages.set_kind_url(product_set, asked, game.slug) or target
     elif asked == feed.ALL:
-        # Every type: every product of the game, the search page's list (as the All tile).
-        params["game"] = game.slug
-        return f"{reverse('web:search')}?{params.urlencode()}"
+        target = type_pages.all_url(game)   # every type: the game's page of every product
     else:
         target = game.get_absolute_url()
         if asked in Product.Type.values and live.filter(game=game, product_type=asked).exists():
@@ -1739,12 +1749,17 @@ def game_type_moved_to(request, game, asked):
     return target + (f"?{params.urlencode()}" if params else "")
 
 
-def game_page(request, game, type_code=None):
+def game_page(request, game, type_code=None, page_number=None):
     """A game's page, or with ``type_code`` its page of one kind of product (web/type_pages.py, /games/<game>/<kind>/):
     the same list with the kind fixed, its own heading, title, description, line of figures, About and canonical
-    address, and the game's sets that hold the kind."""
+    address, and the game's sets that hold the kind. ``type_code`` feed.ALL is its list of every product
+    (type_pages.all_url), page ``page_number`` of it from 2 on.
+    """
     from web import type_pages
 
+    if type_code == feed.ALL and page_number is None and request.GET.get("page") and set(request.GET) == {"page"}:
+        # A later page of every product at its clean address, which search engines can follow.
+        return HttpResponsePermanentRedirect(type_pages.all_url(game, request.GET["page"]))
     if type_code is None and "type" in request.GET:
         return HttpResponsePermanentRedirect(game_type_moved_to(request, game, request.GET.get("type", "")))
     # Only the page as people land on it needs the numbers and the sets: a tab's list fetched by script shows
@@ -1828,7 +1843,21 @@ def game_page(request, game, type_code=None):
         set_clear_url = set_link("")
     words = hubs.Words(text, request)
     faq = []
-    if type_code:
+    if type_code == feed.ALL:
+        # Every product of the game, at its own clean address (type_pages.all_url): its list is in the page itself, in
+        # stock, then pre-orders, then the rest, with no stock tabs, so no product waits for a tap (the owner, 12 Dec
+        # 2026: "Google needs to see those product links in the page HTML"), and its later pages at clean addresses.
+        stats = hubs.HubStats() if pane else game_stats(game)
+        meta_title, heading, meta_description = hubs.all_meta(words, game, stats, page=page_number or 1)
+        page_path = type_pages.all_url(game, page_number)
+        page_url = canonical_url = request.build_absolute_uri(page_path)
+        crumbs = breadcrumbs_json(request, [(game.name, game.get_absolute_url()), (heading, type_pages.all_url(game))],
+                                  page_url=page_url)
+        intro, about = hubs.intro(words, stats, brief=True), hubs.about(words, stats, game)
+        base = Product.objects.for_lists().filter(game=game).annotate(stock_rank=Case(
+            When(stock_tab("in-stock"), then=Value(0)), When(stock_tab("pre-orders"), then=Value(1)),
+            default=Value(2), output_field=IntegerField()))
+    elif type_code:
         kinds = type_pages.search_words(game.slug, type_code)
         heading = type_pages.heading(game, type_code)
         stats = hubs.HubStats() if pane else shared_for_game(
@@ -1885,16 +1914,41 @@ def game_page(request, game, type_code=None):
             "chosen_set": chosen_set, "set_options": set_options, "set_clear_url": set_clear_url,
             "sets_in_row": FEED_SETS,
             # The kind in view, for a desktop screen's row of sets to keep (compact.set_row): a type's own page, or ?type=.
-            "desk_kind": type_code or (kind if kind in Product.Type.values else ""),
+            "desk_kind": type_code if type_code in Product.Type.values else (kind if kind in Product.Type.values else ""),
         },
         base_queryset=base,
         fixed_game=game,
-        tabs=True,
+        tabs=type_code != feed.ALL,
+        default_ordering=ALL_ORDER if type_code == feed.ALL else None,
+        page_number=page_number,
+        page_url=(lambda number: type_pages.all_url(game, number)) if type_code == feed.ALL else None,
         narrow=(lambda products: products.filter(product_set=chosen_set)) if chosen_set else None,
         structured=lambda page, canonical: [crumbs] + ([hubs.item_list_json(
             request, page_url, meta_title, meta_description, crumbs["@id"], page.object_list,
         )] if canonical else []) + ([answers.faq_json(page_url, faq)] if canonical and faq else []),
     )
+
+
+# A game's list of every product: in stock, then pre-orders, then the rest (the stock_rank game_page gives it), each
+# newest first, as a game's list orders each stock tab.
+ALL_ORDER = ["stock_rank", "has_price", F("release").desc(nulls_last=True), "name"]
+
+
+@require_GET
+@cached_page
+def all_products_page(request, game_slug, page):
+    """Page ``page`` of a game's list of every product, from 2 on, at /games/<game>/all-products/<page>/
+    (type_pages.all_url). Page 1, or a choice made on a later page (a sort, a switch), is the list's own address."""
+    from web import type_pages
+
+    game = get_object_or_404(Game, slug=game_slug, is_active=True)
+    if page < 2 or hub_choices(request) or "page" in request.GET:
+        params = request.GET.copy()
+        params.pop("page", None)
+        return HttpResponsePermanentRedirect(type_pages.all_url(game) + (f"?{params.urlencode()}" if params else ""))
+    if not Product.objects.active().filter(game=game).exists():
+        raise Http404("No such page.")
+    return game_page(request, game, type_code=feed.ALL, page_number=page)
 
 
 def set_kind_page(request, game_slug, set_slug, kind_slug):
@@ -1948,6 +2002,8 @@ def set_detail(request, game_slug, set_slug, type_code=None):
         # A game's page of one kind of product (web/type_pages.py) shares the shape of a set's address; a set with the
         # same slug wins.
         game = Game.objects.filter(slug=game_slug, is_active=True).first()
+        if game is not None and set_slug == type_pages.ALL_SLUG and Product.objects.active().filter(game=game).exists():
+            return game_page(request, game, type_code=feed.ALL)   # every product of the game
         code = type_pages.code_for(game_slug, set_slug) if game is not None else None
         if code and Product.objects.active().filter(game=game, product_type=code).exists():
             return game_page(request, game, type_code=code)
@@ -2053,14 +2109,23 @@ def set_facts(request, product_set, upcoming, out_later, date_source, dated_abov
 SCRIPT_ESCAPES = {ord("<"): "\\u003c", ord(">"): "\\u003e", ord("&"): "\\u0026"}
 
 
-def hub_is_canonical(request, page, opening=STOCK_TABS[0][0]):
+TRACKING = ("gclid", "fbclid")
+
+
+def hub_choices(request):
+    """The choices in a list's address besides its page and tab: tracking parameters do not count."""
+    return {key: value for key, value in request.GET.items()
+            if value and key not in ("page", "tab") and not key.startswith("utm_") and key not in TRACKING}
+
+
+def hub_is_canonical(request, page, opening=STOCK_TABS[0][0], clean_page=False):
     """Whether a game or set page is shown as its canonical address names it: the first page of the tab it
-    opens on (``opening``, the first with products) with no filters. Only that view describes the page in
+    opens on (``opening``, the first with products) with no filters, or a page whose own clean address names it
+    (``clean_page``, a game's list of every product from page 2). Only that view describes the page in
     structured data, since every other view shares its canonical address and @id but lists other products.
     Tracking parameters do not count."""
-    params = {key: value for key, value in request.GET.items()
-              if value and key not in ("page", "tab") and not key.startswith("utm_") and key not in ("gclid", "fbclid")}
-    return page.number == 1 and not params and request.GET.get("tab", "") in ("", opening)
+    return ((page.number == 1 or clean_page) and not hub_choices(request)
+            and request.GET.get("tab", "") in ("", opening))
 
 
 def ld_json(data):
@@ -3787,25 +3852,25 @@ def note_api(request):
     elif event == "view" and not clicks.prefetching(request):
         # A page the browser rendered ahead of a tap (the speculation rules in base.html) was not counted when
         # fetched (web.middleware): the page's script counts it here once it is shown, as the view it is.
-        from .middleware import KINDS, view_key
+        from .middleware import KINDS, kind_and_key
 
         insights.note_search(request, request.GET.get("search", ""))
         match = page_match(request.GET.get("path", ""))
         if match is not None and match.namespace == "web" and match.url_name in KINDS:
-            key = view_key(match)
-            lead = (lambda: lead_shop(key)) if match.url_name == "product" else None
-            insights.record_view(request, KINDS[match.url_name], key, lead=lead)
-            insights.mark_browser(request, KINDS[match.url_name], view_key(match), path=request.GET.get("path", ""))
+            kind, key = kind_and_key(match)
+            lead = (lambda: lead_shop(key)) if kind == KINDS["product"] else None
+            insights.record_view(request, kind, key, lead=lead)
+            insights.mark_browser(request, kind, key, path=request.GET.get("path", ""))
             ran = True
     elif event == "here" and not clicks.prefetching(request):
         # The page's script reporting in once a page view (site.js): a browser, so a person, on this page now. A
         # search page's report carries its search, counted now (insights.note_search).
         insights.note_search(request, request.GET.get("search", ""))
-        from .middleware import KINDS, view_key
+        from .middleware import KINDS, kind_and_key
 
         found = page_match(request.GET.get("path", ""))
         if found is not None and found.namespace == "web" and found.url_name in KINDS:
-            insights.mark_browser(request, KINDS[found.url_name], view_key(found), path=request.GET.get("path", ""))
+            insights.mark_browser(request, *kind_and_key(found), path=request.GET.get("path", ""))
         else:
             insights.mark_browser(request, path=request.GET.get("path", "") if found is not None else "")
         ran = True

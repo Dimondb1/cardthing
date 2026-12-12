@@ -2,6 +2,7 @@
 RipRaptor the UK price benchmark by making visible what the site already knows: "We kind of have all this stuff
 already"."""
 
+import re
 from datetime import timedelta
 from decimal import Decimal
 
@@ -78,13 +79,44 @@ class PriceListTests(Base):
         self.assertIn("over the last 365 days", html)
         self.assertIn("at least 2 UK shops list it and we have 14 days of its prices", html)
 
-    def test_a_kind_at_a_time_and_a_choice_it_does_not_have_shows_all(self):
-        found = self.page(self.url, type="elite_trainer_box").context
+    def test_a_kind_at_a_time_at_its_own_clean_address(self):
+        """The owner, 12 Dec 2026: "give those clean addresses too, for example /prices/pokemon/booster-boxes/ instead
+        of /prices/pokemon/?type=booster_box"."""
+        etbs = f"{self.url}elite-trainer-boxes/"
+        response = self.page(etbs)
+        found = response.context
         self.assertEqual([row.slug for row in found["rows"]], ["dear-etb"])
-        self.assertEqual(found["kinds"], [("booster_box", "Booster box"), ("elite_trainer_box", "Elite Trainer Box")])
-        self.assertIn('aria-current="page">Elite Trainer Box</a>', self.page(self.url, type="elite_trainer_box")
-                      .content.decode())
-        self.assertEqual(len(self.page(self.url, type="tin").context["rows"]), 2)
+        self.assertEqual(found["kinds"], [("booster_box", "Booster box", f"{self.url}booster-boxes/"),
+                                          ("elite_trainer_box", "Elite Trainer Box", etbs)])
+        html = response.content.decode()
+        self.assertIn(f'<a class="chip" href="{etbs}" aria-current="page">Elite Trainer Box</a>', html)
+        self.assertIn(f'<a class="chip" href="{self.url}">All</a>', html)
+        self.assertNotIn("?type=", html)
+        # Its own title, heading, description and canonical address, and the trail ends at it.
+        self.assertIn("<title>Pokémon Elite Trainer Box Prices, cheapest delivered in the UK</title>", html)
+        self.assertIn('<h1 class="page-title">Pokémon Elite Trainer Box prices</h1>', html)
+        self.assertIn(f'<link rel="canonical" href="http://testserver{etbs}">', html)
+        self.assertIn(f'"item": "http://testserver{etbs}"', html)
+        boxes = self.page(f"{self.url}booster-boxes/").content.decode()
+        self.assertIn('<h1 class="page-title">Pokémon booster box prices</h1>', boxes)
+        self.assertIn("The usual UK price of every Pokémon booster box, delivered", boxes)
+        # The old address moves there for good, the other choices kept; a kind the list does not hold shows them all.
+        for asked, target in (({"type": "elite_trainer_box"}, etbs), ({"type": "elite_trainer_box", "page": "2"},
+                                                                     f"{etbs}?page=2"), ({"type": "tin"}, self.url)):
+            moved = self.client.get(self.url, asked)
+            self.assertEqual((moved.status_code, moved["Location"]), (301, target))
+        # No empty pages: a kind with none on the list goes to the game's list, an address naming no kind is not found.
+        self.assertEqual(self.client.get(f"{self.url}tins/")["Location"], self.url)
+        self.assertEqual(self.client.get(f"{self.url}no-such-kind/").status_code, 404)
+
+    def test_the_kinds_pages_are_in_the_sitemap_and_open_to_search_engines(self):
+        cache.clear()
+        xml = self.client.get("/sitemap-prices.xml").content.decode()
+        found = set(re.findall(r"<loc>http://testserver([^<]+)</loc>", xml))
+        self.assertEqual(found, {self.url, f"{self.url}booster-boxes/", f"{self.url}elite-trainer-boxes/"})
+        robots = self.client.get("/robots.txt").content.decode()
+        self.assertFalse([line for line in robots.splitlines() if line.lower().startswith("disallow:")
+                          and "/prices" in line])
 
     def test_high_price_whether_or_not_the_shop_pays_a_commission(self):
         # The owner, 1 Dec 2026: "Show it for every shop".
@@ -144,7 +176,6 @@ class ToldToSearchAndAITests(Base):
 
     def faq_block(self, html):
         import json
-        import re
 
         for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S):
             data = json.loads(block)

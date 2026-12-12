@@ -10,8 +10,8 @@
   {% if kinds|length > 1 %}
   <nav class="chips price-list__kinds" aria-label="{% copy 'browse.prices.kinds' %}">
     <ul class="chips__list">
-      <li><a class="chip" href="{% url 'web:prices_game' game.slug %}"{% if not kind %} aria-current="page"{% endif %}>{% copy "browse.prices.all" %}</a></li>
-      {% for code, label in kinds %}<li><a class="chip" href="{% url 'web:prices_game' game.slug %}?type={{ code }}"{% if kind == code %} aria-current="page"{% endif %}>{{ label }}</a></li>{% endfor %}
+      <li><a class="chip" href="{{ whole_url }}"{% if not kind %} aria-current="page"{% endif %}>{% copy "browse.prices.all" %}</a></li>
+      {% for code, label, url in kinds %}<li><a class="chip" href="{{ url }}"{% if kind == code %} aria-current="page"{% endif %}>{{ label }}</a></li>{% endfor %}
     </ul>
   </nav>
   {% endif %}

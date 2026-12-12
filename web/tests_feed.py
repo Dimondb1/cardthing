@@ -431,8 +431,8 @@ class HomeFeedTests(FeedCase):
         self.assertEqual(html.count("<h1"), 1)
         tiles = re.findall(r'<li class="feed-tile"><a class="feed-tile__link" href="([^"]+)" data-browse-link>', html)
         # Each kind opens its own page (web/type_pages.py): one of each in stock (the drop is on pre-order), so by type.
-        # All types: every product of the game, the search page's list, never "?type=" (the owner, 12 Dec 2026).
-        self.assertEqual(tiles, [f"{reverse('web:search')}?game=pokemon", f"{url}booster-boxes/", f"{url}booster-bundles/",
+        # All types: every product of the game at its own clean address, never "?type=" (the owner, 12 Dec 2026).
+        self.assertEqual(tiles, [f"{url}all-products/", f"{url}booster-boxes/", f"{url}booster-bundles/",
                                  f"{url}elite-trainer-boxes/", f"{url}tins/"])
         # The game's own deals, the most clicked first, each saying why, no game label.
         self.assertEqual(rail_title(html), "Today&#x27;s best deals")
@@ -636,10 +636,10 @@ class TypeTileTests(FeedCase):
 
     def test_an_all_types_tile_opens_the_whole_list_so_a_set_can_be_picked_on_its_own(self):
         # The owner, 6 Nov 2026: "you should be able to select all and then set, as if I wanted to find all the
-        # Delta Reign stuff available". All types is every product of the game, the search page's list: a clean address,
-        # never "?type=" (the owner, 12 Dec 2026), and the old ?type=all moves there.
+        # Delta Reign stuff available". All types is every product of the game at its own clean address, its list in the
+        # page as served, never "?type=" (the owner, 12 Dec 2026), and the old ?type=all moves there.
         url = self.pokemon.get_absolute_url()
-        everything = f"{reverse('web:search')}?game=pokemon"
+        everything = f"{url}all-products/"
         html = self.page(url)
         self.assertIn(f'<li class="feed-tile"><a class="feed-tile__link" href="{everything}" data-browse-link><span '
                       'class="feed-tile__well" aria-hidden="true"><svg class="feed-ic feed-tile__icon" aria-hidden="true" '

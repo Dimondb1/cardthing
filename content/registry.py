@@ -1291,6 +1291,20 @@ ENTRIES = [
           "Under the UK prices heading. Also the page's description in search results."),
     Entry("browse.prices.title", H, "A game's UK prices heading", "{game}: usual UK prices",
           "Heading of one game's UK prices page. Also its title in search results.", placeholders=("game",)),
+    Entry("browse.prices.kind_title", H, "A game's UK prices of one kind heading", "{game} {type} prices",
+          "Heading of one game's UK prices for one kind of product (/prices/<game>/<kind>/), such as Pokémon booster "
+          "box prices.", placeholders=("game", "type")),
+    Entry("browse.prices.kind_meta_title", T, "A game's UK prices of one kind title",
+          "{game} {type} Prices, cheapest delivered in the UK",
+          "The page's title in search results, with capitals on the kind. The owner, 12 Dec 2026: \"Pokemon Booster Box "
+          "Prices, cheapest delivered in the UK\".", placeholders=("game", "type")),
+    Entry("browse.prices.kind_meta_title_short", T, "A game's UK prices of one kind title, short form",
+          "{game} {type} Prices: UK",
+          "Used instead of the title above when that would run past about 70 characters.", placeholders=("game", "type")),
+    Entry("browse.prices.kind_description", T, "A game's UK prices of one kind description",
+          "The usual UK price of every {game} {type}, delivered, beside today's cheapest price and the RRP.",
+          "One game's UK prices of one kind in search results. {type} is the kind in lower case where it can be.",
+          placeholders=("game", "type")),
     Entry("browse.prices.intro", T, "A game's UK prices introduction",
           "What each product usually costs delivered in the UK, today's cheapest price and the RRP.",
           "Under the heading of one game's UK prices page."),
@@ -5818,6 +5832,38 @@ ENTRIES = [
         "Search engine description for game pages while a shop has something in stock. {price} is the cheapest "
         "delivered price in stock now. Cut to 160 characters at a whole sentence or word.",
         placeholders=("game", "products", "shops", "price", "count"),
+    ),
+    Entry(
+        "meta.all.heading", H, "A game's every product heading", "All {game} products",
+        "The main heading of a game's page of every product (/games/<game>/all-products/), the list the All types "
+        "button opens.",
+        placeholders=("game",),
+    ),
+    Entry(
+        "meta.all.title", T, "A game's every product title", "All {game} products: compare UK prices",
+        "Browser tab title for a game's page of every product. The site name is added after it.",
+        placeholders=("game",),
+    ),
+    Entry(
+        "meta.all.title_page", T, "A game's every product title, page 2 on", "All {game} products, page {page}: UK prices",
+        "Browser tab title for page 2 on of a game's list of every product (/games/<game>/all-products/2/), so no two "
+        "of its pages share a title. The site name is added after it.",
+        placeholders=("game", "page"),
+    ),
+    Entry(
+        "meta.all.description_stock", T, "A game's every product description",
+        "Every sealed {game} product we compare: {count} in stock at {shops}, from {price} delivered. In stock "
+        "first, with most shops checked every hour.",
+        "Search engine description for a game's page of every product while a shop has one in stock. Cut to 160 "
+        "characters at a whole sentence or word.",
+        placeholders=("game", "count", "shops", "price"),
+    ),
+    Entry(
+        "meta.all.description", T, "A game's every product description with nothing in stock",
+        "Every sealed {game} product we compare, with delivered UK prices, pre-orders, stock at each shop and the time "
+        "each price was checked.",
+        "Search engine description for a game's page of every product when no shop has one in stock.",
+        placeholders=("game",),
     ),
     Entry(
         "meta.setkind.title", T, "Set and kind page title",

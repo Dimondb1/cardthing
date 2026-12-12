@@ -151,3 +151,106 @@ class NoTypeLinksTests(CompactCase):
         chosen = self.page(BOXES)
         tiles = chosen[chosen.index("cx-tiles"):]
         self.assertIn('href="/games/pokemon/delta-reign/" data-browse-link aria-current="page"', tiles)
+
+
+class AllProductsTests(CompactCase):
+    """The owner, 12 Dec 2026, of the All types button: "make sure that full list is crawlable content on a clean
+    address and not only loaded after a click. Google needs to see those product links in the page HTML"."""
+
+    ALL = "/games/pokemon/all-products/"
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_every_product_of_the_game_in_the_page_itself(self):
+        response = self.client.get(self.ALL)   # a plain request: no script, no tap
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("<title>All Pokémon products: compare UK prices", html)
+        self.assertIn('<h1 class="browse-head__title">All Pokémon products</h1>', html)
+        self.assertEqual(html.count("<h1"), 1)
+        self.assertIn(f'<link rel="canonical" href="http://testserver{self.ALL}">', html)
+        self.assertNotIn("noindex", html)
+        # Every product, of every kind and set, linked in the HTML as served.
+        for product in (self.box, self.etb, self.tin, self.gone, self.sparks):
+            with self.subTest(product=product.name):
+                self.assertIn(f'href="{product.get_absolute_url()}"', html)
+
+    def test_the_all_buttons_open_it_and_the_old_address_moves_there(self):
+        hub = self.page("/games/pokemon/")
+        self.assertIn(f'href="{self.ALL}"', hub)   # All Pokémon products, and the desktop's All tile
+        self.assertNotIn('href="/search/?game=pokemon"', hub)
+        kind_page = self.page("/games/pokemon/booster-boxes/")
+        tiles = kind_page[kind_page.index("cx-tiles"):]
+        self.assertIn(f'href="{self.ALL}" data-browse-link', tiles)
+        moved = self.client.get("/games/pokemon/", {"type": "all"})
+        self.assertEqual((moved.status_code, moved["Location"]), (301, self.ALL))
+
+    def test_every_page_of_it_at_a_clean_address_in_stock_first(self):
+        from django.test import override_settings
+
+        with override_settings(RIPRAPTOR_PAGE_SIZE=2):   # five products: three pages
+            first = self.page(self.ALL)
+            self.assertIn(f'href="{self.ALL}2/" rel="next"', first)
+            second = self.page(f"{self.ALL}2/")
+            self.assertIn("<title>All Pokémon products, page 2: UK prices", second)
+            self.assertIn(f'<link rel="canonical" href="http://testserver{self.ALL}2/">', second)
+            self.assertIn(f'href="{self.ALL}" rel="prev"', second)
+            self.assertIn(f'href="{self.ALL}3/" rel="next"', second)
+            self.assertIn('"@type": "ItemList"', second)   # its own address: it describes its own products
+            third = self.page(f"{self.ALL}3/")
+            self.assertNotIn('rel="next"', third)
+            self.assertEqual(self.client.get(f"{self.ALL}4/").status_code, 404)
+            # Every product once, those in stock first, then the pre-order, then the one sold out.
+            # Each page's ItemList names exactly the products listed on it, in order.
+            shown = []
+            for html in (first, second, third):
+                shown += re.findall(r'"@type": "ListItem", "position": \d+, "url": "http://testserver([^"]+)"', html)
+            everything = (self.box, self.etb, self.sparks, self.tin, self.gone)
+            self.assertEqual(sorted(shown), sorted(product.get_absolute_url() for product in everything))
+            self.assertEqual(shown[-2:], [self.tin.get_absolute_url(), self.gone.get_absolute_url()])
+            for product in everything:   # and each is a link in the page as served
+                with self.subTest(product=product.name):
+                    self.assertTrue(any(f'href="{product.get_absolute_url()}"' in html for html in (first, second, third)))
+            # The other ways to a page lead to its one address.
+            for asked, target in ((f"{self.ALL}?page=2", f"{self.ALL}2/"), (f"{self.ALL}?page=1", self.ALL),
+                                  (f"{self.ALL}1/", self.ALL), (f"{self.ALL}2/?sort=low", f"{self.ALL}?sort=low"),
+                                  (f"{self.ALL}2/?in_stock=on", f"{self.ALL}?in_stock=on")):
+                response = self.client.get(asked)
+                with self.subTest(asked=asked):
+                    self.assertEqual((response.status_code, response["Location"]), (301, target))
+            # A choice made keeps the usual page links.
+            chosen = self.page(self.ALL, sort="price")
+            self.assertIn('href="?sort=price&amp;page=2" rel="next"', chosen)
+
+    def test_in_the_sitemap_and_open_to_search_engines(self):
+        xml = self.client.get("/sitemap-games.xml").content.decode()
+        self.assertIn(f"<loc>http://testserver{self.ALL}</loc>", xml)
+        rules = [line.split(":", 1)[1].strip() for line in self.client.get("/robots.txt").content.decode().splitlines()
+                 if line.lower().startswith("disallow:")]
+        for rule in rules:
+            pattern = "^" + re.escape(rule).replace(r"\*", ".*").replace(r"\$", "$")
+            for path in (self.ALL, f"{self.ALL}2/"):
+                self.assertFalse(rule and re.match(pattern, path), (rule, path))
+
+
+class SetKindViewCountTests(CompactCase):
+    """A set's page of one kind has a product page's shape of address: its views count as its set's, never as a
+    product's."""
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_its_views_count_as_its_sets(self):
+        from catalogue.models import DailyPageView
+
+        self.client.get(BOXES, HTTP_USER_AGENT="Mozilla/5.0 (Linux; Android 14) Chrome/120 Mobile")
+        views = set(DailyPageView.objects.values_list("kind", "key"))
+        self.assertIn((DailyPageView.Kind.SET, "delta-reign"), views)
+        self.assertFalse([key for kind, key in views if kind in (DailyPageView.Kind.PRODUCT, DailyPageView.Kind.LEAD)])
+        from .middleware import kind_and_key, set_kind_address
+        from django.urls import resolve
+
+        self.assertTrue(set_kind_address(resolve(BOXES)))
+        self.assertFalse(set_kind_address(resolve(self.box.get_absolute_url())))
+        self.assertEqual(kind_and_key(resolve(self.box.get_absolute_url()))[0], DailyPageView.Kind.PRODUCT)

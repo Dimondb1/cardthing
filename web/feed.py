@@ -159,9 +159,8 @@ def tiles(game=None, current="", keep=None, all_label="", product_set=None):
     # of the kind and All the set's own page; else the game's page of the kind. The home page's tiles across every
     # game open the search page's list as before.
     in_set = product_set if game is not None and product_set is not None else None
-    # All types: the set's own page, or every product of the game (the search page's list, as the compact look's All).
-    whole = in_set.get_absolute_url() if in_set is not None else f"{reverse('web:search')}?game={game.slug}" \
-        if game is not None else clear
+    # All types: the set's own page, or the game's page of every product (type_pages.all_url), a clean address.
+    whole = in_set.get_absolute_url() if in_set is not None else type_pages.all_url(game) if game is not None else clear
     out_of_type = (in_set.get_absolute_url() if in_set is not None else clear) if game is not None else clear
     found = []
     if game is not None:

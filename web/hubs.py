@@ -233,6 +233,21 @@ def title_words(text):
     return " ".join(word[:1].upper() + word[1:] if word[:1].islower() else word for word in text.split())
 
 
+def all_meta(words, game, stats, page=1):
+    """(title, heading, description) for a game's page of every product (/games/<game>/all-products/), or its page
+    ``page`` from 2 on, whose title says which page it is."""
+    name = game.display_short
+    heading = words("meta.all.heading", game=name)
+    title = words("meta.all.title_page", game=name, page=page) if page > 1 else words("meta.all.title", game=name)
+    if stats.in_stock and stats.cheapest is not None and stats.stock_shops:
+        description = words("meta.all.description_stock", game=name, count=f"{stats.in_stock:,}",
+                            shops=words.count("meta.shops", stats.stock_shops),
+                            price=money(stats.cheapest.delivered_price))
+    else:
+        description = words("meta.all.description", game=name)
+    return title, heading, fit_description(tidy_stops(description))
+
+
 def set_kind_meta(words, product_set, kinds, stats):
     """(title, heading, description) for a set's page of one kind of product (/games/<game>/<set>/<kind>/): ``kinds`` is
     the kind's plural in the game's words ("booster boxes"). "Cheapest" only while a shop has one in stock, as

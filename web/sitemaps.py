@@ -102,13 +102,26 @@ def kind_changes():
 
 class GameSitemap(Sitemap):
     """A game's page lists its products with their prices and stock, so it changed when one of them did
-    (kind_changes)."""
+    (kind_changes); and its page of every product (type_pages.all_url: the owner, 12 Dec 2026, "make sure that full
+    list is crawlable content on a clean address"), for a game with a product, dated the same."""
 
     def items(self):
-        self.changes = kind_changes()
-        return Game.objects.filter(is_active=True).order_by("pk")
+        from web import type_pages
 
-    def lastmod(self, game):
+        self.changes = kind_changes()
+        held = {game_id for game_id, _kind in self.changes}
+        found = []
+        for game in Game.objects.filter(is_active=True).order_by("pk"):
+            found.append((game, game.get_absolute_url()))
+            if game.pk in held:
+                found.append((game, type_pages.all_url(game)))
+        return found
+
+    def location(self, item):
+        return item[1]
+
+    def lastmod(self, item):
+        game = item[0]
         return latest(*(at for (game_id, _kind), at in self.changes.items() if game_id == game.pk))
 
 
@@ -147,16 +160,27 @@ class PageSitemap(Sitemap):
 
 
 class PricesSitemap(Sitemap):
-    """Each game's UK prices page (web/price_list.py), for the games with a usual UK price to list."""
+    """Each game's UK prices page (web/price_list.py), for the games with a usual UK price to list, and its page of each
+    kind the list holds (price_list.kind_url; the owner, 12 Dec 2026). Two queries."""
 
     def items(self):
-        from .price_list import ON_RECORD
+        from .price_list import ON_RECORD, kind_url, on_record
 
-        return (Game.objects.filter(is_active=True, products__is_active=True, products__price_basis__in=ON_RECORD)
-                .distinct().order_by("pk"))
+        games = {game.pk: game for game in Game.objects.filter(is_active=True, products__is_active=True,
+                                                                products__price_basis__in=ON_RECORD).distinct()}
+        kinds = {}
+        for game_id, kind in (on_record().filter(game_id__in=list(games)).order_by()
+                              .values_list("game_id", "product_type").distinct()):
+            kinds.setdefault(game_id, []).append(kind)
+        found = []
+        for pk in sorted(games):
+            game = games[pk]
+            found.append(reverse("web:prices_game", args=[game.slug]))
+            found += sorted(url for url in (kind_url(game, kind) for kind in kinds.get(pk, [])) if url)
+        return found
 
-    def location(self, game):
-        return reverse("web:prices_game", args=[game.slug])
+    def location(self, path):
+        return path
 
 
 class GuideSitemap(Sitemap):

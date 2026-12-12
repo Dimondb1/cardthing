@@ -55,6 +55,10 @@ class RulesCase(PageTestCase):
     def setUp(self):
         cache.clear()
         self.addCleanup(cache.clear)
+        # One product a page, so a list of every product has a page 2 to try (list_urls).
+        paging = self.settings(RIPRAPTOR_PAGE_SIZE=1)
+        paging.enable()
+        self.addCleanup(paging.disable)
 
     def wear(self, mode):
         SiteLook.objects.update_or_create(pk=1, defaults={"compact": mode == look.COMPACT, "feed_home": mode == look.FEED})
@@ -68,6 +72,7 @@ class RulesCase(PageTestCase):
             "search": reverse("web:search") + "?q=etb",
             "game": self.game.get_absolute_url(),
             "set": self.pre.get_absolute_url(),
+            "all_products_page": reverse("web:all_products_page", args=[self.game.slug, 2]),
             "per_card": reverse("web:per_card"),
             "black_friday": reverse("web:black_friday"),
             "black_friday_game": reverse("web:black_friday_game", args=[self.game.slug]),

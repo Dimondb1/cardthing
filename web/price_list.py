@@ -10,8 +10,11 @@ product and MIN_DAYS days of prices. The page lists exactly the products whose P
 (Product.price_basis "record" or "both", kept each hour by refresh_bands), so its figure is the one the product page's
 Price check names. Cardmarket and the RRP still inform the verdict, but neither is ever shown as the usual price.
 
-/prices/ lists the games with a figure; /prices/<game>/ is the table, newest set first, filtered by kind of product
-with ?type=, PAGE_SIZE rows a page. A query for the rows and one for the count, however many products. Kept like any
+/prices/ lists the games with a figure; /prices/<game>/ is the table, newest set first, PAGE_SIZE rows a page, and
+/prices/<game>/<kind>/ the same for one kind of product (kind_url: the kind's address words, as the game's page of it
+has, web/type_pages.py), for each kind the game's table holds. The owner, 12 Dec 2026: "give those clean addresses too,
+for example /prices/pokemon/booster-boxes/ instead of /prices/pokemon/?type=booster_box"; the old ?type= address moves
+there for good. A query for the rows and one for the count, however many products. Kept like any
 list page (web.pagecache).
 """
 from datetime import timedelta
@@ -19,7 +22,7 @@ from decimal import Decimal
 
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, DecimalField, F, IntegerField, Max, OuterRef, Q, Subquery
-from django.http import Http404
+from django.http import Http404, HttpResponsePermanentRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
@@ -78,6 +81,20 @@ def kinds_for(game):
     return [(code, type_label(game.slug, code)) for code in ordered]
 
 
+def kind_url(game, code):
+    """A game's UK prices of one kind, /prices/<game>/<kind>/, or "" for a kind with no address."""
+    from .type_pages import slug_for
+
+    slug = slug_for(game.slug, code)
+    return reverse("web:prices_kind", args=[game.slug, slug]) if slug else ""
+
+
+def in_words(label):
+    """A kind's label as a heading's words: "Booster box" to "booster box"; one with a capital inside ("Elite Trainer
+    Box", "ETB") as it is."""
+    return label[:1].lower() + label[1:] if label[1:] == label[1:].lower() else label
+
+
 def finished(row):
     """The row ready to show: its usual price to the penny, as the product page's Price check gives it, today's
     cheapest delivered price, the RRP, and the Price check, the same whichever shop is cheapest."""
@@ -106,28 +123,56 @@ def prices_index(request):
 
 @require_GET
 @cached_page
-def prices_for_game(request, game_slug):
-    """A game's UK price list."""
+def prices_for_game(request, game_slug, kind_slug=None):
+    """A game's UK price list, or with ``kind_slug`` its list of one kind (kind_url): only a kind the game's list holds,
+    any other sent to the game's list. ?type= moves to the kind's own address for good, the other choices kept."""
+    from .type_pages import code_for
+    from .views import breadcrumbs_json, ld_json
+
     game = Game.objects.filter(slug=game_slug, is_active=True).first()
     if game is None:
         raise Http404("No game at that address.")
     store = copy.for_request(request)
     kinds = kinds_for(game)
-    kind = request.GET.get("type", "")
-    kind = kind if kind in dict(kinds) else ""
+    whole = reverse("web:prices_game", args=[game.slug])
+    if kind_slug is None and "type" in request.GET:
+        params = request.GET.copy()
+        asked = params.pop("type", [""])[-1]
+        target = (kind_url(game, asked) if asked in dict(kinds) else "") or whole
+        return HttpResponsePermanentRedirect(target + (f"?{params.urlencode()}" if params else ""))
+    kind = ""
+    if kind_slug is not None:
+        kind = code_for(game.slug, kind_slug) or ""
+        if kind not in dict(kinds) or kind_url(game, kind) != request.path:
+            if not kind:
+                raise Http404("No kind of product at that address.")
+            return HttpResponsePermanentRedirect(whole)   # none of the kind on the list: no empty pages
     page = Paginator(rows_for(game, kind), PAGE_SIZE).get_page(request.GET.get("page"))
     rows = [finished(row) for row in page.object_list]
     checked = max((row.checked for row in rows if row.checked), default=None)
-    heading = copy.get("browse.prices.title", store=store, game=game.name)
-    canonical = reverse("web:prices_game", args=[game.slug])
-    from .views import breadcrumbs_json, ld_json
+    title = copy.get("browse.prices.title", store=store, game=game.name)
+    trail = [(copy.get("browse.prices.index_title", store=store), reverse("web:prices")), (title, whole)]
+    heading, meta_title = title, title
+    description = copy.get("browse.prices.description", store=store, game=game.name)
+    canonical = whole
+    if kind:
+        from .hubs import title_words
+        from .templatetags.ripraptor import TITLE_MAX
 
+        label = dict(kinds)[kind]
+        canonical = kind_url(game, kind)
+        heading = copy.get("browse.prices.kind_title", store=store, game=game.name, type=in_words(label))
+        meta_title = copy.get("browse.prices.kind_meta_title", store=store, game=game.name, type=title_words(label))
+        if len(meta_title) > TITLE_MAX:
+            meta_title = copy.get("browse.prices.kind_meta_title_short", store=store, game=game.name,
+                                  type=title_words(label))
+        description = copy.get("browse.prices.kind_description", store=store, game=game.name, type=in_words(label))
+        trail.append((heading, canonical))
     return render(request, "web/prices.html", {
-        "game": game, "rows": rows, "page": page, "kinds": kinds, "kind": kind, "checked": checked,
+        "game": game, "rows": rows, "page": page, "kind": kind, "checked": checked, "whole_url": whole,
+        "kinds": [(code, label, kind_url(game, code) or whole) for code, label in kinds],
         "days": fair_price.WINDOW_DAYS, "least_days": fair_price.MIN_DAYS, "least_shops": fair_price.MIN_SHOPS,
-        "heading": heading, "meta_title": heading,
-        "meta_description": copy.get("browse.prices.description", store=store, game=game.name),
-        "canonical_url": request.build_absolute_uri(canonical + (f"?type={kind}" if kind else "")),
-        "structured_json": ld_json(breadcrumbs_json(request, [
-            (copy.get("browse.prices.index_title", store=store), reverse("web:prices")), (heading, canonical)])),
+        "heading": heading, "meta_title": meta_title, "meta_description": description,
+        "canonical_url": request.build_absolute_uri(canonical),
+        "structured_json": ld_json(breadcrumbs_json(request, trail)),
     })

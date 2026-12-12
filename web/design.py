@@ -60,10 +60,11 @@ LIST, STANDARD = "list", "standard"
 # Every address in web/urls.py that answers with a page, by its name.
 PAGES = {
     # Products to choose from: these wear the look.
-    "home": LIST, "search": LIST, "game": LIST, "set": LIST, "per_card": LIST,
+    "home": LIST, "search": LIST, "game": LIST, "set": LIST, "per_card": LIST, "all_products_page": LIST,
     "black_friday": LIST, "black_friday_game": LIST,
     # Everything else keeps the usual shell in every look.
     "product": STANDARD, "deals": STANDARD, "drops": STANDARD, "prices": STANDARD, "prices_game": STANDARD,
+    "prices_kind": STANDARD,
     "games": STANDARD, "deck": STANDARD, "find": STANDARD, "find_list": STANDARD, "search_photo": STANDARD,
     "watchlist": STANDARD, "about": STANDARD, "ask_rip_about": STANDARD,
     "guides": STANDARD, "fair_price": STANDARD, "guide_compare": STANDARD, "guide": STANDARD,
@@ -89,7 +90,7 @@ NOT_PAGES = {
 }
 
 # Pages that list products but keep the usual shell for now (see the notes above).
-LIST_LATER = {"deals", "drops", "prices_game", "watchlist"}
+LIST_LATER = {"deals", "drops", "prices_game", "prices_kind", "watchlist"}
 
 # The shared parts a product may be shown through, by the class on the part: the link to a product's page sits
 # inside one of these on every page, in every look.

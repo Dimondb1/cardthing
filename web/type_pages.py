@@ -64,6 +64,25 @@ def url_for(game, code):
     return reverse("web:set", args=[game.slug, slug]) if slug else ""
 
 
+# A game's page of every product (views.game_page with feed.ALL): the list the All types button opens, at an address
+# search engines may follow, its products' links in the page itself. The owner, 12 Dec 2026: "make sure that full list
+# is crawlable content on a clean address and not only loaded after a click".
+ALL_SLUG = "all-products"
+
+
+def all_url(game, page=None):
+    """A game's page of every product, /games/<game>/all-products/, or its page ``page`` from 2 on,
+    /games/<game>/all-products/<page>/: clean addresses, so search engines can follow the whole list (robots.txt keeps
+    them off "?" addresses). Anything but a whole number from 2 up is its first page."""
+    try:
+        page = int(page) if page is not None else 1
+    except (TypeError, ValueError):
+        page = 1
+    if page > 1:
+        return reverse("web:all_products_page", args=[game.slug, page])
+    return reverse("web:set", args=[game.slug, ALL_SLUG])
+
+
 def set_kind_url(product_set, code, game_slug=None):
     """The page of one kind of product in one set, /games/<game>/<set>/<kind>/ (the owner, 12 Dec 2026: "Create a clean
     address for set plus product type ... instead of /games/pokemon/ascended-heroes/?type=booster_box"), or "" for a

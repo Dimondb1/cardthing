@@ -213,7 +213,8 @@ def set_row(game, current=None, kind="", rows=None, sport=""):
 
 def game_type_tiles(request, game, all_url):
     """Step three on a game's own page on a desktop screen: its product types as the small tiles, each a link to that
-    type's page (web/type_pages.py) and All to every product of the game. One query for the pictures."""
+    type's page (web/type_pages.py) and All to every product of the game (type_pages.all_url). One query for the
+    pictures."""
     from . import type_pages
 
     store = copy.for_request(request)
@@ -224,7 +225,7 @@ def game_type_tiles(request, game, all_url):
     for kind, pk, _n in rows:
         product = products.get(pk)
         if product is not None:
-            url = type_pages.url_for(game, kind) or f"{all_url}&type={kind}"
+            url = type_pages.url_for(game, kind) or all_url
             tiles.append(feed.Tile(kind, feed.TYPE_LABELS[kind], product, url, False))
     return tiles
 
@@ -366,15 +367,16 @@ def in_game_order(game, rows):
 
 def list_tiles(request, game, chosen, any_type="", kind_pages=False):
     """type_tiles for a list page (views._browse): the types of ``game``, or of every game. ``kind_pages``, on a
-    game's list or its page of one kind: each type links that kind's page (web/type_pages.py) and All the game's own,
-    while nothing else is chosen."""
+    game's list or its page of one kind: each type links that kind's page (web/type_pages.py) and All the game's page of
+    every product, any other choice kept after it."""
     from . import type_pages
 
     picks = feed.tile_picks()
     rows = picks["games"].get(game.pk, []) if game is not None else picks["all"]
     clean = None
     if kind_pages and game is not None:
-        clean = lambda kind: type_pages.url_for(game, kind) if kind else game.get_absolute_url()   # noqa: E731
+        # All: the game's page of every product (type_pages.all_url), as the game's own page's All.
+        clean = lambda kind: type_pages.url_for(game, kind) if kind else type_pages.all_url(game)   # noqa: E731
     return type_tiles(request, rows, chosen, copy.get("compact.types.all", store=copy.for_request(request)),
                       any_type=any_type, clean=clean)
 
@@ -462,7 +464,10 @@ def game_page(request, game, extra, answer):
 
     sets = with_covers(game_sets(game))
     deals = strip(game)
-    all_url = f"{reverse('web:search')}?game={game.slug}"
+    # Every product of the game: its own page, a clean address with its list in the page (type_pages.all_url). The
+    # Sports filter still narrows the search page's list.
+    all_url = type_pages.all_url(game)
+    searched = f"{reverse('web:search')}?game={game.slug}"
     words, stats, facts, page_url = answer["words"], answer["stats"], answer["facts"], answer["page_url"]
     faq = answers.game_faq(words, game, stats, facts, len(sets))
     listed = answers.listed_products(facts["picks"], [card.product for card in deals[:STRIP]])
@@ -497,7 +502,7 @@ def game_page(request, game, extra, answer):
         "set_row": set_row(game, rows=sets),
         "desk_tiles": game_type_tiles(request, game, all_url),
         # The Sports game's sports, each a link to its list (views.sports_filter): one query, only there.
-        "sports_filter": sports_filter(request, game, base=all_url),
+        "sports_filter": sports_filter(request, game, base=searched),
         # The light hints by the sets and the All products link on each landing (feed.js; the owner, 17 Nov 2026).
         "dock": dock(request, game, hints="game"),
     })

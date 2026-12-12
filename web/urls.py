@@ -36,6 +36,7 @@ urlpatterns = [
     path("weekly/<str:day>/", weekly_views.weekly_wrap, name="weekly_wrap"),
     path("prices/", price_list.prices_index, name="prices"),
     path("prices/<slug:game_slug>/", price_list.prices_for_game, name="prices_game"),
+    path("prices/<slug:game_slug>/<slug:kind_slug>/", price_list.prices_for_game, name="prices_kind"),
     # The Watchlist (web/shopping.py): the visitor's cookie, changed only by these. One list since 9 Dec 2026, when the
     # shopping list joined it: its old address sends people here, and its forms keep their addresses.
     path("watchlist/", views.watchlist, name="watchlist"),
@@ -75,6 +76,8 @@ urlpatterns = [
     path("games/", views.games, name="games"),
     path("games/<slug:game_slug>/", views.game_detail, name="game"),
     path("games/<slug:game_slug>/<slug:set_slug>/", views.set_detail, name="set"),
+    # A game's list of every product goes on at clean addresses, page 2 on (web/type_pages.py all_url).
+    path("games/<slug:game_slug>/all-products/<int:page>/", views.all_products_page, name="all_products_page"),
     # A product's page, under its game and its kind (catalogue/product_urls.py): each step of the address is a page.
     path("games/<slug:game>/<slug:kind>/<slug:slug>/", views.product_detail, name="product"),
     # Where product pages were until 4 Dec 2026: sent on to the page for good.

@@ -3986,8 +3986,15 @@ check's verdict but are never shown as the usual price.
 - `/prices/<game>/` lists every product whose Price check rests on that
   record (`price_basis` record or both, kept hourly by `refresh_bands`): the
   usual UK price, today's cheapest delivered price, the Price check chip and
-  the RRP, newest set first, by kind with `?type=`, 100 a page, with when
-  today's prices were checked and how the figure is worked out. The chip is
+  the RRP, newest set first, 100 a page, with when today's prices were
+  checked and how the figure is worked out. Each kind the game has products
+  of has its own page at a clean address, `/prices/<game>/<kind>/` (such as
+  `/prices/pokemon/booster-boxes/`, `price_list.kind_url`; the owner, 12 Dec
+  2026), with its own title ("Pokémon Booster Box Prices, cheapest delivered
+  in the UK", `browse.prices.kind_*`), heading, description, breadcrumbs and
+  canonical address, in `sitemap-prices.xml`. The old `?type=` address
+  answers with a 301 to it, the page number kept, and a kind the game has
+  none of goes to the game's list. The chip is
   the same whichever shop is cheapest. A table from a tablet up, labelled blocks on a phone. One
   query for the rows and one for the count, however many products.
 - `/prices/` lists the games with a list. Both are in the sitemap and the
@@ -9579,9 +9586,22 @@ still sent clicks to them, and the booster boxes and Elite Trainer Boxes pages n
   of types, the feed's tiles and Ask Rip's suggestions link the clean pages. robots.txt closes only addresses with a
   "?", so they are open to search engines.
 - **Kind links search engines can follow.** On a game's list and its kinds' pages the type tiles link each kind's
-  page (`/games/pokemon/booster-boxes/`), and All the game's page, while nothing else is chosen
+  page (`/games/pokemon/booster-boxes/`), and All the game's list of every product, while nothing else is chosen
   (`compact.list_tiles(kind_pages=True)`); `?type=` is closed to them by robots.txt. With a filter on, a tile keeps
   it as before.
+- **Every product of a game at a clean address** (the owner, 12 Dec 2026, of the All types button: "make sure that
+  full list is crawlable content on a clean address and not only loaded after a click"): `/games/<game>/all-products/`
+  (`type_pages.all_url`, served by `views.game_page(type_code=feed.ALL)`), with its own title, heading and
+  description (`meta.all.*`), breadcrumbs, canonical address and ItemList, in `sitemap-games.xml`. Its list is one
+  list in the page as served, in stock first, then pre-orders, then the rest (`views.ALL_ORDER`), with no stock
+  tabs, so no product waits for a tap. Its later pages are clean addresses too, `/games/<game>/all-products/2/`
+  (`views.all_products_page`), each its own canonical with a "page 2" title (`meta.all.title_page`), linked by the
+  Next and Previous buttons, so search engines can follow the whole list; `?page=` on it, page 1's own number, a
+  page past the last (404) and a sort or switch chosen on a later page (back to page 1 with the choice) all lead to
+  one address. `?type=all` on a game's page answers with a 301 to it, and the hub's All products link, the All
+  tile and the feed's All link point at it. Its views count with the set pages', under "all-products".
+- **A set's page of one kind counts as its set's** in the page views (`middleware.kind_and_key`): its address has a
+  product page's shape, but its views are the set's, never a product's.
 - **The money kinds in every footer** (`navigation.footer_kinds`): Pokémon booster boxes, booster packs, Elite
   Trainer Boxes and card tins, from the games kept for the menu (no query).
 - **lastmod on games and kinds** in the sitemap (`sitemaps.kind_changes`): the last product edit or shop change of
@@ -9828,7 +9848,7 @@ and keeps every crawler out of game, set and product addresses with a "?"
 filters, sorts and page numbers, which combine without end, and a product
 page's report and alert links. Each names the address without the "?" as
 its canonical, so nothing meant for search is lost; the plain pages, every
-tab, the price lists (`/prices/<game>/?type=`, each its own canonical page)
+tab, the price lists (`/prices/<game>/<kind>/`, each its own canonical page)
 and Out now stay open. From 22:31 on 30 Nov 2026, minutes after the sports
 filters went live, the website answered about two requests a second all
 day with three people on at most, a third of the server: most likely a

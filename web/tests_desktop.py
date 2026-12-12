@@ -68,7 +68,7 @@ class StepTests(DesktopCase):
         desk = html[html.index('class="cx-desk"'):]
         desk = desk[:desk.index("</div>\n</div>")]
         self.assertIn(f'href="{self.game.get_absolute_url()}elite-trainer-boxes/"', desk)
-        self.assertIn(f'href="/search/?game={self.game.slug}"', desk)         # All: every product of the game
+        self.assertIn(f'href="{self.game.get_absolute_url()}all-products/"', desk)   # All: every product of the game
 
     def test_the_set_row_costs_the_same_however_many_sets(self):
         url = self.pre.get_absolute_url()

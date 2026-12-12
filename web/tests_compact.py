@@ -421,7 +421,7 @@ class GamePageTests(CompactCase):
                                r'ago</span></p>')
         sets = section(html, '<ul class="cx-sets">', "</ul>")
         self.assertLess(sets.index("Mega Evolution—Delta Reign"), sets.index("Surging Sparks"))
-        self.assertIn('href="/search/?game=pokemon">All Pokémon products</a>', html)
+        self.assertIn('href="/games/pokemon/all-products/">All Pokémon products</a>', html)   # in the page as served
         self.assertIn('placeholder="Search Pokémon"', html)
         self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/">', html)
 

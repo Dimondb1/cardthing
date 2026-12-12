@@ -16,6 +16,7 @@ KINDS = {
     "product": DailyPageView.Kind.PRODUCT,
     "game": DailyPageView.Kind.GAME,
     "set": DailyPageView.Kind.SET,
+    "all_products_page": DailyPageView.Kind.SET,   # page 2 on of /games/<game>/all-products/, counted with page 1
     "search": DailyPageView.Kind.SEARCH,
     "deck": DailyPageView.Kind.SWIPE,
     "deals": DailyPageView.Kind.DEALS,
@@ -32,12 +33,31 @@ KINDS = {
 }
 KEYS = {"product": "slug", "game": "game_slug", "set": "set_slug", "guide": "slug", "guide_checklist": "slug"}
 # Guides pages are one kind, keyed by guide; the checklist and the checker each under their own key.
-PREFIXES = {"guide_checklist": "checklist/", "fair_price": "fair-price"}
+PREFIXES = {"guide_checklist": "checklist/", "fair_price": "fair-price", "all_products_page": "all-products"}
 
 
 def view_key(match):
     """The key a page view is counted under: the product, game, set or guide it shows."""
     return PREFIXES.get(match.url_name, "") + match.kwargs.get(KEYS.get(match.url_name, ""), "")
+
+
+def set_kind_address(match):
+    """Whether a product's address is a set's page of one kind (/games/<game>/<set>/<kind>/, views.set_kind_page): its
+    second step is not a kind of the game and its last is. No query."""
+    from . import type_pages
+
+    if match.url_name != "product":
+        return False
+    game, kind, slug = (match.kwargs.get(name, "") for name in ("game", "kind", "slug"))
+    return bool(game and kind and not type_pages.code_for(game, kind) and type_pages.code_for(game, slug))
+
+
+def kind_and_key(match):
+    """(DailyPageView kind, key) a page view counts under: a set's page of one kind counts as its set's page, never as a
+    product's (its address has a product page's shape)."""
+    if set_kind_address(match):
+        return DailyPageView.Kind.SET, match.kwargs.get("kind", "")
+    return KINDS[match.url_name], view_key(match)
 
 
 class PageViewMiddleware:
@@ -53,7 +73,8 @@ class PageViewMiddleware:
         if (response.status_code == 200 and match and match.namespace == "web" and match.url_name in KINDS
                 and not fetched_ahead):
             # A product page notes the shop it led with (views.product_detail), counted with the view.
-            record_view(request, KINDS[match.url_name], view_key(match), lead=getattr(request, "lead_shop", None))
+            kind, key = kind_and_key(match)
+            record_view(request, kind, key, lead=getattr(request, "lead_shop", None) if kind == KINDS["product"] else None)
             if request.method == "GET" and not is_bot(request) and RETURN_COOKIE not in request.COOKIES:
                 response.set_cookie(
                     RETURN_COOKIE, "1", max_age=RETURN_COOKIE_DAYS * 24 * 3600,

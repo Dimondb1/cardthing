@@ -138,24 +138,26 @@ class SetTypesTests(Catalogue, TestCase):
         links = re.findall(r'<a href="([^"]+)"[^>]*>([^<]+)<span class="set-nav__count( set-nav__count--none)?">'
                            r'<span aria-hidden="true">(\d+)</span>', row)
         # The game's order of types, each with how many are in stock: the sold-out bundle in grey.
+        base = self.reign.get_absolute_url()   # each type the set's page of it (the owner, 12 Dec 2026)
         self.assertEqual(links, [
-            ("?type=booster_box", "Booster boxes", "", "1"),
-            ("?type=elite_trainer_box", "ETBs", "", "1"),
-            ("?type=bundle", "Bundles", " set-nav__count--none", "0"),
+            (f"{base}booster-boxes/", "Booster boxes", "", "1"),
+            (f"{base}elite-trainer-boxes/", "ETBs", "", "1"),
+            (f"{base}booster-bundles/", "Bundles", " set-nav__count--none", "0"),
         ])
         self.assertNotIn("aria-current", row)
 
     def test_a_type_chosen_is_marked_and_a_tap_shows_the_whole_set_again(self):
         url = self.reign.get_absolute_url()
-        html = self.client.get(url, {"type": ETB, "lang": "en", "tab": "pre-orders", "page": "2"}).content.decode()
+        etbs = f"{url}elite-trainer-boxes/"   # the set's page of ETBs (the owner, 12 Dec 2026)
+        html = self.client.get(etbs, {"lang": "en", "tab": "pre-orders", "page": "2"}).content.decode()
         row = self.row(html)
-        self.assertIn('<a href="?lang=en" aria-current="true">ETBs', row)
-        self.assertIn('href="?lang=en&amp;type=booster_box"', row)
+        self.assertIn(f'<a href="{url}?lang=en" aria-current="true">ETBs', row)
+        self.assertIn(f'href="{url}booster-boxes/?lang=en"', row)
         self.assertNotIn(self.box.name, html[html.index("</nav>", html.index("set-nav--types")):])
-        # The row chooses the type, so the filters leave it out and a type alone needs no Clear filters.
+        # The address chooses the type, so the filters leave it out and a type alone needs no Clear filters.
         self.assertNotIn('name="type" id=', html)
         self.assertIn("filter-bar__clear", html)   # for the language
-        html = self.client.get(url, {"type": ETB}).content.decode()
+        html = self.client.get(etbs).content.decode()
         self.assertNotIn("filter-bar__clear", html)
         self.assertEqual(self.row(html).count(f'href="{url}"'), 1)
 

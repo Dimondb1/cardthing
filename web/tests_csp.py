@@ -79,7 +79,7 @@ class PolicyTests(PageTestCase):
         row.save()
         look.remember()
         for url in (reverse("web:home"), self.game.get_absolute_url(), reverse("web:search") + "?type=elite_trainer_box",
-                    self.game.get_absolute_url() + "?type=elite_trainer_box"):
+                    self.game.get_absolute_url() + "elite-trainer-boxes/"):
             response = self.client.get(url)
             with self.subTest(url=url):
                 html = response.content.decode()

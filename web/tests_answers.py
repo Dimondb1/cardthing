@@ -300,10 +300,16 @@ class SetAnswerTests(AnswersCase):
         self.assertEqual(len(urls), 6)
         self.assertIn(f"http://testserver{self.box.get_absolute_url()}", urls)
         self.assertEqual(page["url"], f"http://testserver{self.sparks.get_absolute_url()}")
-        narrowed = self.page(self.sparks.get_absolute_url(), type="booster_box")
+        narrowed = self.page(self.sparks.get_absolute_url(), in_stock="on")
         self.assertEqual(of_type(narrowed, "CollectionPage"), [])
         self.assertEqual(len(of_type(narrowed, "BreadcrumbList")), 1)
         self.assertNotIn("cx-setintro", narrowed)
+        # The set's page of one kind is a page of its own (web/type_pages.py set_kind_url), with its own list.
+        boxes = self.sparks.get_absolute_url() + "booster-boxes/"
+        (own,) = of_type(self.page(boxes), "CollectionPage")
+        self.assertEqual(own["url"], f"http://testserver{boxes}")
+        self.assertIn(f"http://testserver{self.box.get_absolute_url()}",
+                      [entry["url"] for entry in own["mainEntity"]["itemListElement"]])
 
 
 class CompareGuideTests(AnswersCase):
@@ -644,7 +650,7 @@ class KeptCountsTests(AnswersCase):
             cache.delete(pagecache.key_for(f"game-shared/stats/{self.pokemon.pk}"))   # the figures' five minutes end
             moved = hubs.HubStats(products=7, in_stock=6, stock_shops=4)
             with mock.patch("web.hubs.hub_stats", return_value=moved):
-                self.page(path, type=BOX)
+                self.page(path, sort="low")
             self.assertIn("5 sealed Pokémon products in stock at 3 UK shops", self.page(path))   # the kept copy
             self.assertIn("5 in stock now at 3 UK shops", self.client.get("/llms.txt").content.decode())
             # Its next build shows the new figures, and llms.txt with it.

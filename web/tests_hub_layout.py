@@ -244,8 +244,9 @@ class FilterTests(HubLayoutTestCase):
 
     def test_a_chosen_filter_or_sort_shows_the_panel_closed_naming_it_whatever_the_length(self):
         self.fill(2)
-        for query, named in (("?type=booster_box", "Booster box"), ("?sort=price", "Lowest price"),
-                             ("?compared=on", "2+ shops"), ("?lang=en", "English")):
+        # The type is the set's page of that kind now, an address of its own, not a filter (the owner, 12 Dec 2026).
+        self.assertEqual(self.client.get(self.url + "?type=booster_box")["Location"], self.url + "booster-boxes/")
+        for query, named in (("?sort=price", "Lowest price"), ("?compared=on", "2+ shops"), ("?lang=en", "English")):
             with self.subTest(query=query):
                 html = self.get(self.url + query)
                 # Closed, so a page reached with filters chosen opens on its list; the button says what is chosen.
@@ -312,7 +313,7 @@ class GameSetRowTests(HubLayoutTestCase):
         Product.objects.filter(pk=korean.pk).update(language="ko")
         self.assertEqual(self.counts(), {"Duelist Archive": "3", "Korean Pack Set": "1"})
         self.assertEqual(self.counts("?lang=ko"), {"Duelist Archive": "1", "Korean Pack Set": "1"})
-        self.assertEqual(self.counts("?type=tin"), {"Duelist Archive": "1"})
+        self.assertEqual(self.counts("tins/"), {"Duelist Archive": "1"})   # the game's page of tins
         html = self.get(self.url)
         self.assertIn('<span class="visually-hidden">, 3 in stock</span>', html)
         # A set with none in stock still shows, at 0 with a grey dot: people looking for it can see it is out.
@@ -355,23 +356,24 @@ class GameSetRowTests(HubLayoutTestCase):
         self.assertEqual([name for _, name in self.sets("?lang=ko")], ["Korean Pack Set"])
         self.assertEqual([name for _, name in self.sets("?lang=en")], ["Duelist Archive"])
         tin = self.product(self.english, "Duelist Archive Tin", (self.a, STOCK), kind=Product.Type.TIN)
-        self.assertEqual([name for _, name in self.sets("?type=tin")], ["Duelist Archive"])
+        self.assertEqual([name for _, name in self.sets("tins/")], ["Duelist Archive"])   # the game's page of tins
         tin.delete()
-        self.assertNotIn("set-nav", self.get(self.url + "?type=tin"))
+        self.assertEqual(self.client.get(self.url + "tins/").status_code, 404)   # no tins, no page
 
     def test_a_set_keeps_the_language_type_and_sort_not_the_price_or_shops(self):
         # Nothing chosen: plain addresses.
         self.assertEqual({href for href, _ in self.sets()},
                          {self.english.get_absolute_url(), self.korean.get_absolute_url()})
-        [(href, name)] = self.sets("?lang=ko&type=booster_box&sort=price&price=50-100&compared=on&page=2")
-        self.assertEqual(href, self.korean.get_absolute_url() + "?lang=ko&amp;type=booster_box&amp;sort=price")
+        # On the game's page of booster boxes, each set's own page of them, a clean address (the owner, 12 Dec 2026).
+        [(href, name)] = self.sets("booster-boxes/?lang=ko&sort=price&price=50-100&compared=on&page=2")
+        self.assertEqual(href, self.korean.get_absolute_url() + "booster-boxes/?lang=ko&amp;sort=price")
         # A value the form does not take is not passed on.
         [(href, _)] = self.sets("?lang=ko&sort=nonsense")
         self.assertEqual(href, self.korean.get_absolute_url() + "?lang=ko")
         # The set page it opens holds what was looked for, its panel closed and naming it.
-        html = self.get(self.korean.get_absolute_url() + "?lang=ko&type=booster_box")
+        html = self.get(self.korean.get_absolute_url() + "booster-boxes/?lang=ko")
         self.assertIn("Korean Pack Set Box", html)
-        self.assertIn('<span class="filter-panel__chosen">Booster box · Korean</span>', html)
+        self.assertIn('<span class="filter-panel__chosen">Korean</span>', html)
         self.assertNotIn("data-filter-panel open", html)
 
     def test_a_filter_change_carries_the_tab_only_when_the_address_named_it(self):

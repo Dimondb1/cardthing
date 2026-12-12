@@ -5820,6 +5820,48 @@ ENTRIES = [
         placeholders=("game", "products", "shops", "price", "count"),
     ),
     Entry(
+        "meta.setkind.title", T, "Set and kind page title",
+        "{set} {types}, cheapest delivered prices in the UK",
+        "Browser tab title for a set's page of one kind of product (/games/<game>/<set>/<kind>/) while a shop has one "
+        "in stock. {types} is the kind in the game's own words with capitals, such as Booster Boxes. The owner, 12 Dec "
+        "2026: \"Ascended Heroes Booster Boxes, cheapest delivered prices in the UK\".",
+        placeholders=("set", "types"),
+    ),
+    Entry(
+        "meta.setkind.title_short", T, "Set and kind page title, short form",
+        "{set} {types}: UK prices",
+        "Used instead of the set and kind page title when that would run past about 60 characters.",
+        placeholders=("set", "types"),
+    ),
+    Entry(
+        "meta.setkind.title_plain", T, "Set and kind page title with nothing in stock",
+        "{set} {types}: UK prices and pre-orders",
+        "Browser tab title for a set's page of one kind when no shop has one in stock.",
+        placeholders=("set", "types"),
+    ),
+    Entry(
+        "meta.setkind.heading", T, "Set and kind page heading",
+        "{set} {types}",
+        "The main heading of a set's page of one kind of product, such as Ascended Heroes booster boxes. {types} is the "
+        "kind in the game's own words.",
+        placeholders=("set", "types"),
+    ),
+    Entry(
+        "meta.setkind.description_stock", T, "Set and kind page description",
+        "{count} {set} {types} in stock at {shops}, from {price} delivered. Best price first, with most shops "
+        "checked every hour.",
+        "Search engine description for a set's page of one kind while a shop has one in stock. {price} is the "
+        "cheapest delivered price in stock now. Cut to 160 characters at a whole sentence or word.",
+        placeholders=("set", "types", "count", "shops", "price"),
+    ),
+    Entry(
+        "meta.setkind.description", T, "Set and kind page description with nothing in stock",
+        "Compare delivered UK prices and pre-orders for {set} {types}, with stock at each shop and the time each "
+        "price was checked.",
+        "Search engine description for a set's page of one kind when no shop has one in stock.",
+        placeholders=("set", "types"),
+    ),
+    Entry(
         "meta.type.title", T, "Game and kind page title",
         "{game} {types} UK: compare delivered prices",
         "Browser tab title for a game's page of one kind of product (/games/<game>/<kind>/) while a shop has one in "

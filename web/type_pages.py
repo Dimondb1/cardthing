@@ -64,6 +64,34 @@ def url_for(game, code):
     return reverse("web:set", args=[game.slug, slug]) if slug else ""
 
 
+def set_kind_url(product_set, code, game_slug=None):
+    """The page of one kind of product in one set, /games/<game>/<set>/<kind>/ (the owner, 12 Dec 2026: "Create a clean
+    address for set plus product type ... instead of /games/pokemon/ascended-heroes/?type=booster_box"), or "" for a
+    kind with no address, or a set whose own slug is a kind's (its third step would read as a product's kind). It does
+    not look whether the set holds the kind: set_kinds does. No query when the set's game is loaded or remembered."""
+    from catalogue.product_urls import game_slug as remembered
+
+    game_slug = game_slug or (product_set.game.slug if "game" in product_set._state.fields_cache
+                              else remembered(product_set.game_id))
+    slug = slug_for(game_slug, code)
+    if not slug or code_for(game_slug, product_set.slug):
+        return ""
+    return reverse("web:product", args=[game_slug, product_set.slug, slug])
+
+
+def set_kinds(product_set=None, game=None):
+    """{(set id, code)} of every set and kind with a product on the site (a set's page of that kind exists: no empty
+    pages), for ``product_set``, ``game`` or every live game. One query."""
+    products = Product.objects.active().exclude(product_set=None).exclude(product_type=Product.Type.OTHER)
+    if product_set is not None:
+        products = products.filter(product_set=product_set)
+    elif game is not None:
+        products = products.filter(game=game)
+    else:
+        products = products.filter(game__is_active=True)
+    return set(products.order_by().values_list("product_set_id", "product_type").distinct())
+
+
 def search_words(game_slug, code):
     """The kind as the page heads, titles and describes it (SEARCH_WORDS), else its plural: "card tins" for Pokémon's
     tins, "booster boxes"."""

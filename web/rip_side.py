@@ -43,7 +43,9 @@ def suggestions(context, store):
     product_set = product_set if isinstance(product_set, ProductSet) else None
     kind = kind_in(context)
     if product_set is not None:
-        base, joiner = product_set.get_absolute_url() + (f"?type={kind}" if kind else ""), "&" if kind else "?"
+        # The set's page of the kind, a clean address (the owner, 12 Dec 2026), else the set's own.
+        base = (type_pages.set_kind_url(product_set, kind) if kind else "") or product_set.get_absolute_url()
+        joiner = "?"
     elif game is not None and kind:
         url = type_pages.url_for(game, kind)
         base, joiner = (url, "?") if url else (f"{reverse('web:search')}?game={game.slug}&type={kind}", "&")

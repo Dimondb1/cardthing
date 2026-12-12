@@ -227,6 +227,36 @@ def type_meta(words, game, kinds, stats):
     return title, fit_description(tidy_stops(description))
 
 
+def title_words(text):
+    """``text`` with each word's first letter a capital, where it has none: "booster boxes" to "Booster Boxes", "ETBs"
+    as it is."""
+    return " ".join(word[:1].upper() + word[1:] if word[:1].islower() else word for word in text.split())
+
+
+def set_kind_meta(words, product_set, kinds, stats):
+    """(title, heading, description) for a set's page of one kind of product (/games/<game>/<set>/<kind>/): ``kinds`` is
+    the kind's plural in the game's words ("booster boxes"). "Cheapest" only while a shop has one in stock, as
+    everywhere."""
+    name = product_set.name
+    heading = words("meta.setkind.heading", set=name, types=kinds)
+    capitals = title_words(kinds)
+    if stats.in_stock and stats.cheapest is not None and stats.stock_shops:
+        from .templatetags.ripraptor import TITLE_MAX
+
+        # The owner's wording in full where it fits a search result, the site's name then left off (with_site_name).
+        title = words("meta.setkind.title", set=name, types=capitals)
+        if len(title) > TITLE_MAX:
+            title = words("meta.setkind.title_short", set=name, types=capitals)
+        description = words(
+            "meta.setkind.description_stock", set=name, types=kinds, count=f"{stats.in_stock:,}",
+            shops=words.count("meta.shops", stats.stock_shops), price=money(stats.cheapest.delivered_price),
+        )
+    else:
+        title = words("meta.setkind.title_plain", set=name, types=capitals)
+        description = words("meta.setkind.description", set=name, types=kinds)
+    return title, heading, fit_description(tidy_stops(description))
+
+
 def type_about(words, stats, game, kinds):
     """The About paragraph at the foot of a game's page of one kind (type_meta): what it compares, then the kind's
     numbers in full with the cheapest in stock linked (intro). "" with no products."""

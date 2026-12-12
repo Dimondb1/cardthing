@@ -398,8 +398,7 @@ class HubStructuredDataTests(PageTestCase):
         # Other tabs, pages and filters share the canonical address and @id but list other products, so they
         # carry only the breadcrumbs.
         url = self.game.get_absolute_url()
-        for query in ("?tab=out-of-stock", "?tab=pre-orders", "?type=elite_trainer_box",
-                      "?sort=price-low"):
+        for query in ("?tab=out-of-stock", "?tab=pre-orders", "?sort=price-low"):
             with self.subTest(query=query):
                 html = self.client.get(url + query).content.decode()
                 self.assertEqual(set(by_type(html)), {"BreadcrumbList"})

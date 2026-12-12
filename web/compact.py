@@ -202,7 +202,7 @@ def set_row(game, current=None, kind="", rows=None, sport=""):
         rows = with_covers(rows)
     else:
         rows = rows[:SET_ROW]
-    all_url = (type_pages.url_for(game, kind) or f"{game.get_absolute_url()}?type={kind}") if kind else game.get_absolute_url()
+    all_url = (type_pages.url_for(game, kind) or game.get_absolute_url()) if kind else game.get_absolute_url()
     # Each set's own page, never "?type=" after it: an address robots.txt closes to search engines, so the links led
     # nowhere a search engine may follow (the owner, 12 Dec 2026, of /games/pokemon/ascended-heroes/?type=booster_box on
     # Pokémon's booster boxes page: "Please point those at clean category URLs like the Pokemon hub now does").
@@ -339,10 +339,11 @@ def type_tiles(request, rows, chosen, all_label, base="", any_type="", clean=Non
         params = request.GET.copy()
         for name in ("page", "pane", "tab", "type"):
             params.pop(name, None)
-        if clean is not None and not params and clean(kind):
-            # Nothing else chosen: the kind's own page, an address search engines may follow ("?type=" is closed to
-            # them by robots.txt), as the owner's Search Console plan of 10 Dec 2026 asked.
-            return clean(kind)
+        if clean is not None and clean(kind):
+            # The kind's own page, an address search engines may follow ("?type=" is closed to them by robots.txt), as
+            # the owner's Search Console plan of 10 Dec 2026 asked, with any other choice kept after it: nothing links
+            # "?type=" (the owner, 12 Dec 2026).
+            return clean(kind) + ("?" + params.urlencode() if params else "")
         if kind or any_type:
             params["type"] = kind or any_type
         return "?" + params.urlencode() if params else (base or request.path)
@@ -502,17 +503,18 @@ def game_page(request, game, extra, answer):
     })
 
 
-def set_page(request, product_set, extra, answer):
+def set_page(request, product_set, extra, answer, chosen=""):
     """A set's page in the compact layout: the numbers, its types as small tiles pictured by its own products, an In
     stock switch, and its products as rows. ``extra``: its meta. ``answer``: {"intro", "crumbs", "page_url"} from the
-    view. The whole set (no type, switch or other choice) opens with the intro, a sentence or two of live figures, and
-    its structured data lists its products (ItemList); a narrowed list keeps the counts of what it shows."""
-    from . import hubs
+    view. ``chosen``: the kind of its page of one kind (/games/<game>/<set>/<kind>/). The page as its address names it
+    (no switch or other choice) opens with the intro, a sentence or two of live figures, and its structured data lists
+    its products (ItemList); a narrowed list keeps the counts of what it shows. Each type tile links the set's page of
+    that kind, never "?type=" (the owner, 12 Dec 2026)."""
+    from . import hubs, type_pages
     from .views import ld_json
 
     products = (Product.objects.for_lists().filter(product_set=product_set)
                 .prefetch_related(offers.buyable_prefetch()))
-    chosen = request.GET.get("type", "")
     chosen = chosen if chosen in Product.Type.values else ""
     if chosen:
         products = products.filter(product_type=chosen)
@@ -541,7 +543,7 @@ def set_page(request, product_set, extra, answer):
                 if product.price_band and product.price_band >= fair_price.GOOD_PRICE]
     cover = next((product for product, _ in rows if product.image_src), None)
     store = copy.for_request(request)
-    whole = not (chosen or only_in_stock or rip or value)
+    whole = not (only_in_stock or rip or value)
     structured = [answer["crumbs"]]
     if whole and rows:
         structured.append(hubs.item_list_json(request, answer["page_url"], extra["meta_title"],
@@ -559,9 +561,11 @@ def set_page(request, product_set, extra, answer):
         "cover": cover,
         "banner": product_set.banner(),
         "tiles": type_tiles(request, in_game_order(product_set.game, feed.set_tile_rows(product_set)), chosen,
-                            copy.get("compact.types.all", store=store), base=product_set.get_absolute_url()),
+                            copy.get("compact.types.all", store=store), base=product_set.get_absolute_url(),
+                            clean=lambda kind: (type_pages.set_kind_url(product_set, kind) if kind
+                                                else product_set.get_absolute_url())),
         "type_chosen": chosen,
-        "type_keep": [("type", chosen)],
+        "type_keep": [],
         "in_stock_on": only_in_stock,
         "stock_switch": True,
         "rip_on": rip,

@@ -426,7 +426,7 @@ class GamePageTests(CompactCase):
         self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/">', html)
 
     def test_a_filtered_game_page_is_the_usual_list_drawn_as_rows(self):
-        html = self.page(self.pokemon.get_absolute_url(), type="booster_box")
+        html = self.page("/games/pokemon/booster-boxes/")   # its list of one kind, at the kind's own address
         self.assertNotIn("cx-hero", html)
         self.assertIn('<ul class="crows">', html)
         self.assertIn('<li class="crow">', html)
@@ -450,7 +450,7 @@ class SetPageTests(CompactCase):
         self.assertIn('<p class="cx-setintro">4 sealed products compared across 2 UK shops, 2 in stock now. Cheapest '
                       'in stock: <a href="' + self.etb.get_absolute_url() + '">', html)
         self.assertIn('<p class="cx-sethead__meta"><span class="cx-sethead__pack">From £5.00 a pack</span></p>', html)
-        narrowed = self.page(self.reign.get_absolute_url(), type="booster_box")
+        narrowed = self.page(self.reign.get_absolute_url() + "booster-boxes/", in_stock="on")
         self.assertNotIn("cx-setintro", narrowed)
         self.assertIn("1 product", narrowed)
         self.assertIn("1 in stock", narrowed)
@@ -475,13 +475,15 @@ class SetPageTests(CompactCase):
                            r'<span class="feed-tile__well" aria-hidden="true">(.*?)</span><span class="feed-tile__label">'
                            r'([^<]+)</span>', tiles, re.S)
         self.assertEqual([(url, bool(current), label) for url, current, _well, label in found], [
-            (self.reign.get_absolute_url(), True, "All"), ("?type=booster_box", False, "Booster boxes"),
-            ("?type=elite_trainer_box", False, "ETBs"), ("?type=booster_pack", False, "Booster packs"),
-            ("?type=tin", False, "Tins"),
-        ])   # the game's own order of types, whatever is in stock
+            (self.reign.get_absolute_url(), True, "All"),
+            ("/games/pokemon/delta-reign/booster-boxes/", False, "Booster boxes"),
+            ("/games/pokemon/delta-reign/elite-trainer-boxes/", False, "ETBs"),
+            ("/games/pokemon/delta-reign/booster-packs/", False, "Booster packs"),
+            ("/games/pokemon/delta-reign/tins/", False, "Tins"),
+        ])   # the game's own order of types, whatever is in stock, each the set's page of that kind
         self.assertIn("#rr-game-all", found[0][2])            # All: the four tiles icon
         self.assertIn(self.box.image_url, found[1][2])        # each type pictured by one of the set's own
-        html = self.page(self.reign.get_absolute_url(), type="elite_trainer_box")
+        html = self.page(self.reign.get_absolute_url() + "elite-trainer-boxes/")
         self.assertEqual(self.rows(html), ["Elite Trainer Box"])
         # The chosen tile, marked, leads back to All; the All tile is no longer marked.
         self.assertIn(f'<a class="feed-tile__link" href="{self.reign.get_absolute_url()}" data-browse-link aria-current="page">'
@@ -500,12 +502,13 @@ class SetPageTests(CompactCase):
         self.assertEqual(self.rows(html), ["Booster Box", "Elite Trainer Box"])
         self.assertIn('<input type="checkbox" name="in_stock" value="on" checked>', html)
         self.assertIn("4 products", html)   # the set's numbers stay the set's
-        # With a type as well, the switch's form carries the type and the tiles carry the switch.
-        html = self.page(self.reign.get_absolute_url(), in_stock="on", type="tin")
+        # On a page of one kind as well, the switch's form needs no type (the address carries it) and the tiles carry
+        # the switch to each kind's own page.
+        html = self.page(self.reign.get_absolute_url() + "tins/", in_stock="on")
         self.assertEqual(self.rows(html), [])
-        self.assertIn('<input type="hidden" name="type" value="tin">', html)
-        self.assertIn('href="?in_stock=on&amp;type=booster_box" data-browse-link>', html)
-        self.assertIn('href="?in_stock=on" data-browse-link aria-current="page">', html)
+        self.assertNotIn('name="type"', html)
+        self.assertIn('href="/games/pokemon/delta-reign/booster-boxes/?in_stock=on" data-browse-link>', html)
+        self.assertIn('href="/games/pokemon/delta-reign/?in_stock=on" data-browse-link aria-current="page">', html)
         self.assertIn("Clear filters", html)
 
 

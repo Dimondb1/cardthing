@@ -101,13 +101,15 @@ class TypePageTests(TestCase):
         self.assertIn('<a href="/games/pokemon/elite-trainer-boxes/">ETBs</a>', about)
         self.assertNotIn("\x00", about)
 
-    def test_the_games_list_of_one_kind_names_the_kinds_page_as_its_canonical_address(self):
-        html = self.page(self.game.get_absolute_url(), type="booster_box")
-        self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/booster-boxes/">', html)
-        # The game's own page, and a set chosen with the kind, keep theirs.
+    def test_the_games_list_of_one_kind_moves_to_the_kinds_page_for_good(self):
+        # The owner, 12 Dec 2026: "Redirect the old ?type= address to the clean one with a 301".
+        response = self.client.get(self.game.get_absolute_url(), {"type": "booster_box"})
+        self.assertEqual((response.status_code, response["Location"]), (301, "/games/pokemon/booster-boxes/"))
+        self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/booster-boxes/">', self.page())
+        # The game's own page keeps its own; a set chosen with the kind moves to the set's page of the kind.
         self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/">', self.page(self.game.get_absolute_url()))
-        self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/">',
-                      self.page(self.game.get_absolute_url(), type="booster_box", set=self.set.slug))
+        response = self.client.get(self.game.get_absolute_url(), {"type": "booster_box", "set": self.set.slug})
+        self.assertEqual(response["Location"], f"{self.set.get_absolute_url()}booster-boxes/")
 
     def test_addresses_are_the_kind_in_the_games_own_words(self):
         self.assertEqual(type_pages.slug_for("pokemon", Product.Type.ELITE_TRAINER_BOX), "elite-trainer-boxes")

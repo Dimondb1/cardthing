@@ -167,7 +167,7 @@
 <nav class="set-nav" id="sets" aria-label="{% copy 'browse.game.sets_title' %}">
   <ul>
     {# Each set with how many of its products are in stock (in the language and type chosen): a dot in the in-stock colour when some are, grey when none. #}
-    {% for item in sets %}<li><a href="{{ item.get_absolute_url }}{{ set_query }}">{{ item.name }}<span class="set-nav__count{% if not item.in_stock %} set-nav__count--none{% endif %}"><span aria-hidden="true">{{ item.in_stock }}</span><span class="visually-hidden">, {% copy_count "browse.game.set_stock" item.in_stock %}</span></span></a></li>{% endfor %}
+    {% for item in sets %}<li><a href="{{ item.row_url|default:item.get_absolute_url }}">{{ item.name }}<span class="set-nav__count{% if not item.in_stock %} set-nav__count--none{% endif %}"><span aria-hidden="true">{{ item.in_stock }}</span><span class="visually-hidden">, {% copy_count "browse.game.set_stock" item.in_stock %}</span></span></a></li>{% endfor %}
     {% if more_sets %}<li><a class="set-nav__all" href="{% url 'web:games' %}#game-{{ game.slug }}">{% copy "browse.game.all_sets" %}</a></li>{% endif %}
   </ul>
 </nav>

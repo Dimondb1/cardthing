@@ -155,18 +155,28 @@ def tiles(game=None, current="", keep=None, all_label="", product_set=None):
     clear = game.get_absolute_url() if game is not None else reverse("web:home")
     kept = {key: value for key, value in (keep or {}).items() if value}
     carried = "&" + urlencode(kept) if kept else ""
-    out_of_type = f"{base}?type={ALL}{carried}" if kept and game is not None else clear
+    # A game's tiles open clean addresses, never "?type=" (the owner, 12 Dec 2026): with a set chosen, the set's page
+    # of the kind and All the set's own page; else the game's page of the kind. The home page's tiles across every
+    # game open the search page's list as before.
+    in_set = product_set if game is not None and product_set is not None else None
+    # All types: the set's own page, or every product of the game (the search page's list, as the compact look's All).
+    whole = in_set.get_absolute_url() if in_set is not None else f"{reverse('web:search')}?game={game.slug}" \
+        if game is not None else clear
+    out_of_type = (in_set.get_absolute_url() if in_set is not None else clear) if game is not None else clear
     found = []
     if game is not None:
-        found.append(Tile(ALL, all_label, None, clear if current == ALL else f"{base}?type={ALL}{carried}", current == ALL))
+        found.append(Tile(ALL, all_label, None, clear if current == ALL else whole, current == ALL))
     for kind, pk, _n in rows:
         product = products.get(pk)
         if product is None:
             continue
         chosen = kind == current
-        # A game's tile opens the kind's own page (web/type_pages.py) when nothing else is kept; a set kept, or the
-        # home page's tiles across every game, open the list filtered as before.
-        own_page = type_pages.url_for(game, kind) if game is not None and not kept else ""
+        if in_set is not None:
+            own_page = type_pages.set_kind_url(in_set, kind)
+        elif game is not None:
+            own_page = type_pages.url_for(game, kind) or base
+        else:
+            own_page = ""
         found.append(Tile(kind, TYPE_LABELS[kind], product,
                           out_of_type if chosen else own_page or f"{base}?type={kind}{carried}", chosen))
     return found

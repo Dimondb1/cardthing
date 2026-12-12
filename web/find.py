@@ -57,11 +57,16 @@ def link(**chosen):
 
 
 def destination(game, kind, product_set, want):
-    """The list the four answers lead to: the set's page or the game's, filtered to the type and sorted."""
+    """The list the four answers lead to: the set's or the game's page of the type (web/type_pages.py, clean addresses,
+    never "?type=": the owner, 12 Dec 2026), sorted. A type with no page of its own: the set's or game's page."""
+    from . import type_pages
+
     base = product_set.get_absolute_url() if product_set is not None else game.get_absolute_url()
+    if kind and kind != "any":
+        clean = (type_pages.set_kind_url(product_set, kind) if product_set is not None
+                 else type_pages.url_for(game, kind))
+        base = clean or base
     params = {}
-    if kind:
-        params["type"] = kind
     sort = dict(WANTS).get(want)
     if sort and sort != "newest":
         params["sort"] = sort

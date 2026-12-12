@@ -119,9 +119,10 @@ class StepTests(FindCase):
         self.assertEqual(html.count("find__step--done"), 3)
         self.assertIn(f'<a class="chip" href="{FIND}?game=pokemon&amp;type=booster_box">Surging Sparks<span', html)
         cases = [
-            ({"set": "surging-sparks", "want": "price"}, f"{self.surging.get_absolute_url()}?type=booster_box&sort=price"),
-            ({"set": "surging-sparks", "want": "newest"}, f"{self.surging.get_absolute_url()}?type=booster_box"),
-            ({"set": "any", "want": "fair"}, f"{self.pokemon.get_absolute_url()}?type=booster_box&sort=fair"),
+            # The set's or the game's page of booster boxes, clean addresses (the owner, 12 Dec 2026).
+            ({"set": "surging-sparks", "want": "price"}, f"{self.surging.get_absolute_url()}booster-boxes/?sort=price"),
+            ({"set": "surging-sparks", "want": "newest"}, f"{self.surging.get_absolute_url()}booster-boxes/"),
+            ({"set": "any", "want": "fair"}, f"{self.pokemon.get_absolute_url()}booster-boxes/?sort=fair"),
         ]
         for params, target in cases:
             with self.subTest(params=params):
@@ -130,7 +131,7 @@ class StepTests(FindCase):
         response = self.page(game="pokemon", type="any", set="any", want="saving")
         self.assertRedirects(response, f"{self.pokemon.get_absolute_url()}?sort=saving", fetch_redirect_response=False)
         # The list it lands on is the usual one, open on what is in stock, with the sort in force.
-        landed = self.client.get(f"{self.surging.get_absolute_url()}?type=booster_box&sort=price")
+        landed = self.client.get(f"{self.surging.get_absolute_url()}booster-boxes/?sort=price")
         self.assertEqual(landed.status_code, 200)
         self.assertIn(self.box.get_absolute_url(), landed.content.decode())
 

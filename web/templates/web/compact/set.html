@@ -14,7 +14,7 @@
 {% with colours=product_set.colours %}<header class="cx-sethead{% if colours %} cx-sethead--{{ colours.0 }}{% if colours.1 %} cx-sethead--two cx-sethead--mid-{{ colours.1 }}{% endif %}{% endif %}">{% endwith %}
   <span class="cx-sethead__pic">{% set_picture product_set cover "tile" %}</span>
   <div class="cx-sethead__text">
-    <h1 class="cx-sethead__title">{{ product_set.name }}</h1>
+    <h1 class="cx-sethead__title">{{ set_heading|default:product_set.name }}</h1>
     {% if set_intro %}{# The whole set: the intro under the header counts its products and stock, so this line gives the price a pack alone. #}{% if totals.pack %}<p class="cx-sethead__meta"><span class="cx-sethead__pack">{% copy "compact.set.from_pack" each=totals.pack|gbp %}</span></p>{% endif %}{% else %}<p class="cx-sethead__meta">{% copy_count "browse.count" totals.products %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% copy_count "browse.game.set_stock" totals.in_stock %}{% if totals.pack %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span><span class="cx-sethead__pack">{% copy "compact.set.from_pack" each=totals.pack|gbp %}</span>{% endif %}</p>{% endif %}
     {% if set_facts %}<p class="cx-sethead__facts">{% for fact in set_facts %}{{ fact }}{% if not forloop.last %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% endif %}{% endfor %}</p>{% endif %}
   </div>

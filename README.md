@@ -9566,6 +9566,18 @@ still sent clicks to them, and the booster boxes and Elite Trainer Boxes pages n
   (`old_addresses.gone_twin`: delta-reign-booster-box to Mega Evolution Delta Reign Booster Box), and with none
   still answers 410 Gone; a page waiting for its first check still answers 404, and the share pictures under
   `/products/<product>/` are untouched. A test follows every product link on every kind page.
+- **A set's page of one kind** (the owner, 12 Dec 2026): `/games/<game>/<set>/<kind>/`, such as
+  `/games/pokemon/ascended-heroes/booster-boxes/`, for every game, set and kind where the set has a product of that
+  kind (`type_pages.set_kind_url`, `set_kinds`; `views.set_kind_page` reads the address, which has a product page's
+  shape, only when its second step is not a kind of the game, so a product page costs no extra query). A kind the set
+  does not hold sends its address to the set's page: no empty pages. Each has its own title ("Ascended Heroes
+  Booster Boxes, cheapest delivered prices in the UK" where it fits, "...: UK prices" where not, "...: UK prices and
+  pre-orders" with none in stock), heading ("Ascended Heroes booster boxes"), description (`meta.setkind.*`),
+  breadcrumbs and canonical address, and is in the sitemap (`sitemap-set-types.xml`, `SetKindSitemap`, dated like the
+  kinds). `?type=` on a set's page and on a game's page (with or without `?set=`) answers with a 301 to the clean page,
+  the other choices kept (`type_moved_to`, `game_type_moved_to`), and every type tile, the set row, the set page's row
+  of types, the feed's tiles and Ask Rip's suggestions link the clean pages. robots.txt closes only addresses with a
+  "?", so they are open to search engines.
 - **Kind links search engines can follow.** On a game's list and its kinds' pages the type tiles link each kind's
   page (`/games/pokemon/booster-boxes/`), and All the game's page, while nothing else is chosen
   (`compact.list_tiles(kind_pages=True)`); `?type=` is closed to them by robots.txt. With a filter on, a tile keeps

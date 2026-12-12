@@ -431,7 +431,8 @@ class HomeFeedTests(FeedCase):
         self.assertEqual(html.count("<h1"), 1)
         tiles = re.findall(r'<li class="feed-tile"><a class="feed-tile__link" href="([^"]+)" data-browse-link>', html)
         # Each kind opens its own page (web/type_pages.py): one of each in stock (the drop is on pre-order), so by type.
-        self.assertEqual(tiles, [f"{url}?type=all", f"{url}booster-boxes/", f"{url}booster-bundles/",
+        # All types: every product of the game, the search page's list, never "?type=" (the owner, 12 Dec 2026).
+        self.assertEqual(tiles, [f"{reverse('web:search')}?game=pokemon", f"{url}booster-boxes/", f"{url}booster-bundles/",
                                  f"{url}elite-trainer-boxes/", f"{url}tins/"])
         # The game's own deals, the most clicked first, each saying why, no game label.
         self.assertEqual(rail_title(html), "Today&#x27;s best deals")
@@ -556,13 +557,16 @@ class TypeTileTests(FeedCase):
 
     def test_a_games_page_filtered_to_a_type_does_the_same_and_clears_to_the_games_page(self):
         url = self.pokemon.get_absolute_url()
-        html = self.page(url, type="elite_trainer_box")
+        # The game's list of one kind is the kind's own page (web/type_pages.py); ?type= on the game's page moves there.
+        moved = self.client.get(url, {"type": "elite_trainer_box"})
+        self.assertEqual((moved.status_code, moved["Location"]), (301, f"{url}elite-trainer-boxes/"))
+        html = self.page(f"{url}elite-trainer-boxes/")
         self.assertIn('<div class="feed feed--filtered">', html)
         self.assertNotIn("feed__title", html)
         self.assertNotIn("feed-rail-title", html)
         self.assertIn(f'<a class="feed-tile__link" href="{url}" data-browse-link aria-current="page">', html)
         self.assertIn(f'<a class="feed-tile__link" href="{url}booster-boxes/" data-browse-link>', html)
-        self.assertIn('<h1 class="browse-head__title">ETBs</h1>', html)
+        self.assertIn('<h1 class="browse-head__title">Pokémon ETBs</h1>', html)   # the kind's page's own heading
         self.assertIn(f'<a class="feed-list-head__clear" href="{url}" data-browse-link>', html)
         self.assertNotIn('class="filter-panel"', html)   # the folded Sort and filter: the Filters pill serves instead
         self.assertNotIn('class="sets', html)
@@ -584,46 +588,29 @@ class TypeTileTests(FeedCase):
         # filter this without overwhelming the page." And 9 Nov 2026: "Pokemon tap, then collections, then type": the
         # sets are a row of chips above the type tiles on a game's page, the rest under All sets.
         url = self.pokemon.get_absolute_url()
-        html = self.page(url, type="booster_box")
+        kind_page = f"{url}booster-boxes/"
+        html = self.page(kind_page)
         row = self.sets_row(html)
         self.assertLess(html.index("feed-sets"), html.index("feed__tiles"))   # above the tiles
         # The sets that hold booster boxes, the most wanted first (the box's set has the week's clicks), then the newest,
         # each with how many are in stock: the drop's set has one on pre-order, and Prismatic Evolutions, with no
-        # booster box, is not offered. Each is a link to this page. So few need no All sets.
+        # booster box, is not offered. Each is the set's page of booster boxes, a clean address (the owner, 12 Dec 2026:
+        # "nothing on the site links to a ?type= URL any more"). So few need no All sets.
         links = re.findall(r'<a class="chip" href="([^"]+)" data-browse-link>([^<]+)<span class="feed-set__count'
                            r'( feed-set__count--none)?"><span aria-hidden="true">(\d+)</span>', row)
-        self.assertEqual(links, [("?type=booster_box&amp;set=surging-sparks", "Surging Sparks", "", "1"),
-                                 ("?type=booster_box&amp;set=mega-evolution", "Mega Evolution", " feed-set__count--none", "0")])
+        self.assertEqual(links, [("/games/pokemon/surging-sparks/booster-boxes/", "Surging Sparks", "", "1"),
+                                 ("/games/pokemon/mega-evolution/booster-boxes/", "Mega Evolution",
+                                  " feed-set__count--none", "0")])
         self.assertNotIn("Prismatic Evolutions", row)
         self.assertNotIn("feed-set__panel", row)
         self.assertNotIn("set-nav", html)   # one row of sets on the page
-        # A set picked narrows the list in place (browse.js: a link to this page); its chip names it and clears it, All
-        # sets changes it, and the sort, the filters and the type tiles keep it.
-        html = self.page(url, type="booster_box", set="surging-sparks")
-        row = self.sets_row(html)
-        self.assertIn('<a class="chip" href="?type=booster_box" data-browse-link aria-current="true">Surging Sparks'
-                      '<span class="chip__off" aria-hidden="true">×</span>', row)
-        self.assertIn("feed-set__panel", row)
-        self.assertIn('<p class="browse-head__count" role="status">1 product</p>', html)
-        listed = html[html.index("feed-list-head"):html.index("</main>")]
+        # A set picked opens its page of the kind, which lists only its own.
+        listed = self.page("/games/pokemon/surging-sparks/booster-boxes/")
         self.assertIn(self.box.get_absolute_url(), listed)
         self.assertNotIn(self.drop.get_absolute_url(), listed)
-        self.assertEqual(html.count('<input type="hidden" name="set" value="surging-sparks">'), 2)
-        # The tiles hold only the set's own types: Surging Sparks has no bundle. The chosen tile leads out of the type
-        # but keeps the set: all of it.
-        self.assertNotIn(f"{url}?type=bundle&amp;set=surging-sparks", html)
-        self.assertIn(f'<a class="feed-tile__link" href="{url}?type=all&amp;set=surging-sparks" data-browse-link aria-current="page">', html)
-        # A tab fetched on its own keeps to the set too.
-        pane = self.page(url, type="booster_box", set="surging-sparks", pane=1)
-        self.assertIn(self.box.get_absolute_url(), pane)
-        self.assertNotIn(self.drop.get_absolute_url(), pane)
-        # A set with none of the type is honoured, so the chip says why the list is empty; an unknown set is ignored.
-        html = self.page(url, type="booster_box", set="prismatic-evolutions")
-        self.assertIn('aria-current="true">Prismatic Evolutions<span class="chip__off"', html)
-        self.assertIn('<p class="browse-head__count" role="status">0 products</p>', html)
-        html = self.page(url, type="booster_box", set="nope")
-        self.assertIn('href="?type=booster_box&amp;set=surging-sparks" data-browse-link>', html)
-        self.assertIn('<p class="browse-head__count" role="status">2 products</p>', html)
+        # The old address of a set and a type on the game's page moves there for good.
+        moved = self.client.get(url, {"type": "booster_box", "set": "surging-sparks"})
+        self.assertEqual((moved.status_code, moved["Location"]), (301, "/games/pokemon/surging-sparks/booster-boxes/"))
         # With more sets than the row shows, All sets holds them all, with a find box on top for feed.js to narrow them
         # as you type; hidden where no script runs it.
         for n in range(7):
@@ -631,11 +618,12 @@ class TypeTileTests(FeedCase):
                          Product.Type.BOOSTER_BOX, "80.00")
         cache.clear()
         look.remember()
-        html = self.page(url, type="booster_box")
+        html = self.page(kind_page)
         row = self.sets_row(html)
         self.assertEqual(row.count('<a class="chip" '), 8)
         self.assertIn('<use href="#rr-set"/></svg>All sets</summary>', row)
         self.assertEqual(row.count("<li><a href="), 9)
+        self.assertNotRegex(row, r'href="[^"]*type=')
         self.assertIn('<input class="feed-set__find" type="search" placeholder="Find a set" aria-label="Find a set" '
                       'autocomplete="off" hidden data-set-find>', html)
         script = open("web/static/js/feed.js", encoding="utf-8").read()
@@ -648,44 +636,40 @@ class TypeTileTests(FeedCase):
 
     def test_an_all_types_tile_opens_the_whole_list_so_a_set_can_be_picked_on_its_own(self):
         # The owner, 6 Nov 2026: "you should be able to select all and then set, as if I wanted to find all the
-        # Delta Reign stuff available".
+        # Delta Reign stuff available". All types is every product of the game, the search page's list: a clean address,
+        # never "?type=" (the owner, 12 Dec 2026), and the old ?type=all moves there.
         url = self.pokemon.get_absolute_url()
+        everything = f"{reverse('web:search')}?game=pokemon"
         html = self.page(url)
-        self.assertIn(f'<li class="feed-tile"><a class="feed-tile__link" href="{url}?type=all" data-browse-link><span class="feed-tile__well" '
-                      'aria-hidden="true"><svg class="feed-ic feed-tile__icon" aria-hidden="true" focusable="false"><use href="#rr-game-all"/>'
-                      '</svg></span><span class="feed-tile__label">All types</span></a></li>', html)
+        self.assertIn(f'<li class="feed-tile"><a class="feed-tile__link" href="{everything}" data-browse-link><span '
+                      'class="feed-tile__well" aria-hidden="true"><svg class="feed-ic feed-tile__icon" aria-hidden="true" '
+                      'focusable="false"><use href="#rr-game-all"/></svg></span><span class="feed-tile__label">All types'
+                      '</span></a></li>', html)
         self.assertNotIn("?type=all", self.page())   # the home page's tiles have no such tile: no set to pick across games
-        # All types: the whole list under the tiles, the row of sets offering every set with products, the tile marked.
-        html = self.page(url, type="all")
-        self.assertIn('<div class="feed feed--filtered">', html)
-        self.assertIn('<h1 class="browse-head__title">All products</h1>', html)
-        self.assertIn('<p class="browse-head__count" role="status">5 products</p>', html)
-        self.assertIn(f'<a class="feed-tile__link" href="{url}" data-browse-link aria-current="page">', html)
-        self.assertIn(f'<a class="feed-tile__link" href="{url}booster-boxes/" data-browse-link>', html)
-        self.assertEqual(re.findall(r'<a class="chip" href="([^"]+)" data-browse-link>([^<]+)<span', self.sets_row(html)), [
-            ("?type=all&amp;set=surging-sparks", "Surging Sparks"), ("?type=all&amp;set=prismatic-evolutions", "Prismatic Evolutions"),
-            ("?type=all&amp;set=mega-evolution", "Mega Evolution")])   # the clicked sets first, then the newest
-        self.assertNotIn("feed-rail-title", html)
-        # A set on its own (a chip in the row on the unfiltered page) is the whole set, headed by its name; the sort
-        # keeps it, the tiles narrow it by type.
-        self.assertIn('href="?set=prismatic-evolutions" data-browse-link>Prismatic Evolutions', self.page(url))
+        moved = self.client.get(url, {"type": "all"})
+        self.assertEqual((moved.status_code, moved["Location"]), (301, everything))
+        self.assertIn('<p class="browse-head__count" role="status">5 products</p>', self.page(everything))
+        # A set on its own (a chip in the row on the unfiltered page) is the whole set, headed by its name; the tiles
+        # narrow it by type, each the set's page of that kind.
+        self.assertIn('href="?set=prismatic-evolutions" data-browse-link>Prismatic Evolutions', html)
         html = self.page(url, set="prismatic-evolutions")
         self.assertIn('<h1 class="browse-head__title">Prismatic Evolutions</h1>', html)
         self.assertIn('<p class="browse-head__count" role="status">3 products</p>', html)
         self.assertIn('aria-current="true">Prismatic Evolutions<span class="chip__off"', html)
-        self.assertIn('<input type="hidden" name="type" value="all">', html)
         self.assertIn('<input type="hidden" name="set" value="prismatic-evolutions">', html)
         self.assertIn(f'<a class="feed-tile__link" href="{url}" data-browse-link aria-current="page">', html)   # All types, chosen
-        self.assertIn(f'<a class="feed-tile__link" href="{url}?type=elite_trainer_box&amp;set=prismatic-evolutions" data-browse-link>', html)
+        self.assertIn('<a class="feed-tile__link" href="/games/pokemon/prismatic-evolutions/elite-trainer-boxes/" '
+                      'data-browse-link>', html)
         listed = html[html.index("feed-list-head"):html.index("</main>")]
         for product in (self.etb, self.bundle, self.tin):
             self.assertIn(product.get_absolute_url(), listed)
         self.assertNotIn(self.box.get_absolute_url(), listed)
-        # Then a type within the set, and back out of it to the whole set.
-        html = self.page(url, type="elite_trainer_box", set="prismatic-evolutions")
-        self.assertIn('<h1 class="browse-head__title">ETBs</h1>', html)
-        self.assertIn('<p class="browse-head__count" role="status">1 product</p>', html)
-        self.assertIn(f'<a class="feed-tile__link" href="{url}?type=all&amp;set=prismatic-evolutions" data-browse-link aria-current="page">', html)
+        # Then a type within the set: its own page, and the old address of it moves there.
+        listed = self.page("/games/pokemon/prismatic-evolutions/elite-trainer-boxes/")
+        self.assertIn(self.etb.get_absolute_url(), listed)
+        self.assertNotIn(self.bundle.get_absolute_url(), listed)
+        moved = self.client.get(url, {"type": "elite_trainer_box", "set": "prismatic-evolutions"})
+        self.assertEqual(moved["Location"], "/games/pokemon/prismatic-evolutions/elite-trainer-boxes/")
 
     @override_settings(RIPRAPTOR_PAGE_CACHE_SECONDS=300)
     def test_a_set_tapped_reuses_the_games_figures(self):
@@ -696,16 +680,16 @@ class TypeTileTests(FeedCase):
         look.remember()
         url = self.pokemon.get_absolute_url()
         self.page(url)   # warm_pages builds this every few minutes
-        for params in ({"set": "prismatic-evolutions"}, {"set": "surging-sparks", "type": "booster_box"}):
+        for page, params in ((url, {"set": "prismatic-evolutions"}), (f"{url}booster-boxes/", {"set": "surging-sparks"})):
             with self.subTest(params=params), CaptureQueriesContext(connection) as captured:
-                html = self.page(url, **params)
+                html = self.page(page, **params)
                 sqls = [query["sql"] for query in captured.captured_queries]
                 self.assertFalse([sql for sql in sqls if 'FROM "catalogue_dailypageview"' in sql])   # the sets' demand
                 self.assertFalse([sql for sql in sqls if re.search(r'WHERE "catalogue_productset"."id" IN \(', sql)])
                 self.assertIn("aria-current=\"true\">", self.sets_row(html))
         # The counts follow the type in view, from the same table: the box's set has one booster box in stock.
-        html = self.page(url, type="booster_box")
-        self.assertIn('href="?type=booster_box&amp;set=surging-sparks" data-browse-link>Surging Sparks<span '
+        html = self.page(f"{url}booster-boxes/")
+        self.assertIn('href="/games/pokemon/surging-sparks/booster-boxes/" data-browse-link>Surging Sparks<span '
                       'class="feed-set__count"><span aria-hidden="true">1</span>', html)
         self.assertNotIn("Prismatic Evolutions<span", self.sets_row(html))
         # A tap shows a sketch of the list at once, a set's as a tile's, the old list out of sight until it comes.
@@ -717,8 +701,8 @@ class TypeTileTests(FeedCase):
         url = self.pokemon.get_absolute_url()
         html = self.page(url, set="prismatic-evolutions")
         tiles = html[html.index('class="feed__row feed__tiles"'):html.index("</ul>", html.index('class="feed__row feed__tiles"'))]
-        self.assertEqual(re.findall(r'href="[^"]*\?type=(\w+)&amp;set=prismatic-evolutions"', tiles),
-                         ["bundle", "elite_trainer_box", "tin"])   # one product each: A to Z
+        self.assertEqual(re.findall(r'href="/games/pokemon/prismatic-evolutions/([a-z-]+)/"', tiles),
+                         ["booster-bundles", "elite-trainer-boxes", "tins"])   # one product each: A to Z, each its own page
         self.assertNotIn("booster_box", tiles)
         self.assertEqual(self.feed_set_rows(), [("bundle", self.bundle.pk, 1), ("elite_trainer_box", self.etb.pk, 1),
                                                 ("tin", self.tin.pk, 1)])
@@ -771,11 +755,10 @@ class TypeTileTests(FeedCase):
         self.assertIn('<input type="hidden" name="compared" value="on">', html)
         # A game's page: the same row, without the In stock toggle the stock tabs replace.
         game = self.pokemon.get_absolute_url()
-        html = self.page(game, type="booster_box")
+        html = self.page(f"{game}booster-boxes/")   # the game's list of one kind is the kind's own page
         row = html[html.index('<div class="feed-filters">'):html.index("</div>\n</div>", html.index('<div class="feed-filters">'))]
-        self.assertIn('<a class="chip" href="?type=booster_box&amp;lang=ja">Japanese</a>', row)
+        self.assertIn('<a class="chip" href="?lang=ja">Japanese</a>', row)
         self.assertNotIn('name="in_stock"', row)
-        self.assertIn('name="compared"', row)
 
     def test_a_phone_reads_the_headline_out_but_does_not_show_it(self):
         # The owner, 5 Nov 2026, with a card still under the dock on his phone: "save space by removing Today's best prices,

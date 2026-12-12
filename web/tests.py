@@ -3171,11 +3171,12 @@ class StockTabsTests(TestCase):
         self.assertNotContains(old_link, "Clear filters")
 
     def test_tab_links_keep_the_filters_and_start_at_page_one(self):
-        html = self.client.get(self.url + "?type=elite_trainer_box&page=1&tab=out-of-stock").content.decode()
-        self.assertIn('href="?type=elite_trainer_box&amp;tab=pre-orders" data-tab="pre-orders"', html)
-        self.assertIn('href="?type=elite_trainer_box" data-tab="in-stock"', html)
+        # A filter other than the type: the type has its own page now (web/type_pages.py), never "?type=".
+        html = self.client.get(self.url + "?compared=on&page=1&tab=out-of-stock").content.decode()
+        self.assertIn('href="?compared=on&amp;tab=pre-orders" data-tab="pre-orders"', html)
+        self.assertIn('href="?compared=on" data-tab="in-stock"', html)
         self.assertIn('name="tab" value="out-of-stock"', html)
-        self.assertIn('data-src="?type=elite_trainer_box&amp;tab=pre-orders&amp;pane=1"', html)
+        self.assertIn('data-src="?compared=on&amp;tab=pre-orders&amp;pane=1"', html)
         self.assertIn("Nothing matches these filters.", html)
 
     def test_a_pane_is_just_its_list_never_indexed_and_links_to_whole_pages(self):

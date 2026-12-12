@@ -210,6 +210,41 @@ class TypeSitemap(Sitemap):
         return self.changes.get((game.pk, code))
 
 
+class SetKindSitemap(Sitemap):
+    """A set's page of one kind of product, /games/<game>/<set>/<kind>/ (web/type_pages.py set_kind_url), for every set
+    and kind with a product on the site (the owner, 12 Dec 2026: "Add the clean pages to the sitemap ... No empty
+    pages"), dated by the last change to one of them: a product's own edit or a shop's change of price, delivery or
+    stock, as kind_changes counts a kind's. Two queries."""
+
+    def items(self):
+        from web import type_pages
+
+        restock = Case(When(listings__is_active=True, listings__retailer__is_active=True,
+                            then="listings__back_in_stock_at"))
+        rows = (Product.objects.active().filter(game__is_active=True).exclude(product_set=None)
+                .exclude(product_type=Product.Type.OTHER).order_by()
+                .values_list("product_set_id", "product_type")
+                .annotate(edited=Max("updated_at"), changed=Max(Coalesce("listings__changed_at", restock))))
+        changes = {(set_id, kind): latest(edited, changed) for set_id, kind, edited, changed in rows}
+        sets = ProductSet.objects.filter(pk__in={set_id for set_id, _kind in changes}).select_related("game") \
+            .in_bulk()
+        found = []
+        for (set_id, kind), at in sorted(changes.items()):
+            product_set = sets.get(set_id)
+            if product_set is None:
+                continue
+            url = type_pages.set_kind_url(product_set, kind, product_set.game.slug)
+            if url:
+                found.append((url, latest(product_set.updated_at, at)))
+        return found
+
+    def location(self, item):
+        return item[0]
+
+    def lastmod(self, item):
+        return item[1]
+
+
 class BlackFridaySitemap(Sitemap):
     """The Black Friday hub, and each game's Black Friday page while it is published (web/black_friday.py: enough
     genuine price drops now). One query."""
@@ -246,6 +281,7 @@ SITEMAPS = {
     "games": GameSitemap,
     "types": TypeSitemap,
     "sets": SetSitemap,
+    "set-types": SetKindSitemap,
     "pages": PageSitemap,
     "prices": PricesSitemap,
     "guides": GuideSitemap,

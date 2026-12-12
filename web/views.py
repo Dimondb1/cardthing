@@ -249,7 +249,7 @@ def types_for(game, queryset):
     return type_choices(game.slug if game else None, present=present)
 
 
-def set_types(request, product_set):
+def set_types(request, product_set, chosen=""):
     """The row of types on a set page (the owner, 9 Nov 2026: "game (pokemon) - sets (delta reign) - the type"):
     each type the set holds in the language in view, in the game's order, as a link with how many are in stock,
     like the row of sets on a game page. The chosen one is marked and a tap on it shows the whole set again. Keeps
@@ -263,15 +263,16 @@ def set_types(request, product_set):
     present = [code for code, _label in type_choices(product_set.game.slug, present=set(counts))]
     if len(present) < 2:
         return []
-    chosen = request.GET.get("type", "")
+    from web import type_pages
 
     def link(code):
+        # The set's page of that kind (type_pages.set_kind_url), or of the whole set for the one in view: never
+        # "?type=" (the owner, 12 Dec 2026).
         params = request.GET.copy()
         for name in ("page", "pane", "tab", "type"):
             params.pop(name, None)
-        if code != chosen:
-            params["type"] = code
-        return "?" + params.urlencode() if params else product_set.get_absolute_url()
+        url = (type_pages.set_kind_url(product_set, code) if code != chosen else "") or product_set.get_absolute_url()
+        return url + ("?" + params.urlencode() if params else "")
 
     return [{"code": code, "label": type_heading(code), "url": link(code), "in_stock": counts[code],
              "active": code == chosen} for code in present]
@@ -560,6 +561,15 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     kept = {"lang": form.value("lang"), "type": product_type,
             "sort": sort if sort not in (form.default_sort, "soonest", "best") else ""}
     kept = {name: value for name, value in kept.items() if value}
+    # The row of sets on a game's page (browse.html set-nav) keeps the language and sort; a kind in view is the set's
+    # page of that kind, a clean address, never "?type=" (the owner, 12 Dec 2026).
+    from web import type_pages
+
+    rest = {name: value for name, value in kept.items() if name != "type"}
+    in_view = product_type or template_context.get("desk_kind") or ""   # a game's page of one kind has it in its address
+    for item in template_context.get("sets") or []:
+        clean = type_pages.set_kind_url(item, in_view) if in_view in Product.Type.values else ""
+        item.row_url = (clean or item.get_absolute_url()) + ("?" + urlencode(rest) if rest else "")
     # Clear filters keeps the search words, and the tab only when the address named it.
     clear = {key: value for key, value in (("q", query), ("tab", asked), ("type", any_type)) if value}
     clear_url, show_clear = "?" + urlencode(clear), panel_active
@@ -1702,12 +1712,41 @@ def game_detail(request, game_slug):
     return game_page(request, game)
 
 
+def game_type_moved_to(request, game, asked):
+    """Where a game's page with ?type= goes for good, the other choices kept: the game's page of that kind
+    (web/type_pages.py), or with ?set= too the set's page of the kind (type_pages.set_kind_url), or the set's or the
+    game's own page for every type or a kind with no products. The owner, 12 Dec 2026: "Redirect the old ?type=
+    address to the clean one with a 301 ... Same pattern for every game and every product type"."""
+    from web import type_pages
+
+    params = request.GET.copy()
+    params.pop("type", None)
+    asked_set = params.pop("set", [""])[-1]
+    product_set = ProductSet.objects.filter(game=game, slug=asked_set).first() if asked_set else None
+    live = Product.objects.active()
+    if product_set is not None:
+        target = product_set.get_absolute_url()
+        if asked in Product.Type.values and live.filter(product_set=product_set, product_type=asked).exists():
+            target = type_pages.set_kind_url(product_set, asked, game.slug) or target
+    elif asked == feed.ALL:
+        # Every type: every product of the game, the search page's list (as the All tile).
+        params["game"] = game.slug
+        return f"{reverse('web:search')}?{params.urlencode()}"
+    else:
+        target = game.get_absolute_url()
+        if asked in Product.Type.values and live.filter(game=game, product_type=asked).exists():
+            target = type_pages.url_for(game, asked) or target
+    return target + (f"?{params.urlencode()}" if params else "")
+
+
 def game_page(request, game, type_code=None):
     """A game's page, or with ``type_code`` its page of one kind of product (web/type_pages.py, /games/<game>/<kind>/):
     the same list with the kind fixed, its own heading, title, description, line of figures, About and canonical
     address, and the game's sets that hold the kind."""
     from web import type_pages
 
+    if type_code is None and "type" in request.GET:
+        return HttpResponsePermanentRedirect(game_type_moved_to(request, game, request.GET.get("type", "")))
     # Only the page as people land on it needs the numbers and the sets: a tab's list fetched by script shows
     # none of them.
     pane = bool(request.GET.get("pane"))
@@ -1769,10 +1808,18 @@ def game_page(request, game, type_code=None):
     # filter by collection without overwhelming the page", and 9 Nov 2026: "Pokemon tap, then collections, then type".
     set_options, set_clear_url = [], ""
     if feed_on:
+        by_slug = {item.slug: item for item in sets}
+
         def set_link(slug):
             params = request.GET.copy()
             for name in ("page", "pane", "set"):
                 params.pop(name, None)
+            if slug and kind in Product.Type.values and slug in by_slug:
+                # With a kind in view, the set's page of it: a clean address, never "?type=" (the owner, 12 Dec 2026).
+                url = type_pages.set_kind_url(by_slug[slug], kind, game.slug)
+                if url:
+                    params.pop("type", None)
+                    return url + (f"?{params.urlencode()}" if params else "")
             if slug:
                 params["set"] = slug
             return "?" + params.urlencode()
@@ -1850,9 +1897,49 @@ def game_page(request, game, type_code=None):
     )
 
 
+def set_kind_page(request, game_slug, set_slug, kind_slug):
+    """A set's page of one kind of product at /games/<game>/<set>/<kind>/ (web/type_pages.py set_kind_url), or None
+    when the address is a product's: its second step is a kind of the game's (no query then, as a product's page is
+    the money page), or names no set, or its last no kind. A set with none of the kind sends the address to the set's
+    own page: no empty pages (the owner, 12 Dec 2026)."""
+    from web import type_pages
+
+    if type_pages.code_for(game_slug, set_slug):
+        return None
+    code = type_pages.code_for(game_slug, kind_slug)
+    if code is None:
+        return None
+    product_set = (ProductSet.objects.select_related("game")
+                   .filter(game__slug=game_slug, game__is_active=True, slug=set_slug).first())
+    if product_set is None:
+        return None
+    if not Product.objects.active().filter(product_set=product_set, product_type=code).exists():
+        return moved(request, product_set.get_absolute_url())
+    return set_detail(request, game_slug, set_slug, type_code=code)
+
+
+def type_moved_to(request, product_set, asked):
+    """Where a set's page with ?type= goes for good (the owner, 12 Dec 2026: "Redirect the old ?type= address to the
+    clean one with a 301"): its page of that kind, or the set's own page for every type or a kind it does not hold,
+    the other choices kept."""
+    from web import type_pages
+
+    params = request.GET.copy()
+    params.pop("type", None)
+    target = product_set.get_absolute_url()
+    if asked in Product.Type.values and Product.objects.active().filter(product_set=product_set,
+                                                                        product_type=asked).exists():
+        target = type_pages.set_kind_url(product_set, asked) or target
+    return target + (f"?{params.urlencode()}" if params else "")
+
+
 @require_GET
 @cached_page
-def set_detail(request, game_slug, set_slug):
+def set_detail(request, game_slug, set_slug, type_code=None):
+    """A set's page, or with ``type_code`` its page of one kind of product (set_kind_page): the same list with the kind
+    fixed, its own heading, title, description and canonical address."""
+    from web import type_pages
+
     if sports.moved_from(game_slug):
         return moved(request, reverse("web:set", args=[sports.GAME, set_slug]))
     product_set = (ProductSet.objects.select_related("game")
@@ -1860,33 +1947,39 @@ def set_detail(request, game_slug, set_slug):
     if product_set is None:
         # A game's page of one kind of product (web/type_pages.py) shares the shape of a set's address; a set with the
         # same slug wins.
-        from web import type_pages
-
         game = Game.objects.filter(slug=game_slug, is_active=True).first()
         code = type_pages.code_for(game_slug, set_slug) if game is not None else None
         if code and Product.objects.active().filter(game=game, product_type=code).exists():
             return game_page(request, game, type_code=code)
         raise Http404("No such set.")
+    if type_code is None and "type" in request.GET:
+        return HttpResponsePermanentRedirect(type_moved_to(request, product_set, request.GET.get("type", "")))
     game = product_set.game
     # A set still to come says when it is out and who said so; an undated one says so only while shops take
     # pre-orders, since an old set entered without a date is not still to come.
     upcoming = any(row.pk == product_set.pk for row in coming_soon_sets(game, limit=None))
     words = hubs.Words(text, request)
-    stats = hubs.HubStats() if request.GET.get("pane") else hubs.hub_stats(product_set=product_set)
+    scope = {"product_set": product_set, **({"product_type": type_code} if type_code else {})}
+    stats = hubs.HubStats() if request.GET.get("pane") else hubs.hub_stats(**scope)
     out_later = bool(product_set.release_date and product_set.release_date >= timezone.localdate())
     release_shown = short_date(product_set.release_date) if out_later else ""
     meta_title, meta_description = hubs.set_meta(words, product_set, stats, upcoming, date=release_shown)
+    heading = product_set.name
+    if type_code:
+        kinds = type_pages.search_words(game.slug, type_code)
+        meta_title, heading, meta_description = hubs.set_kind_meta(words, product_set, kinds, stats)
     # The line under the heading gives the release date, or says there is none yet, for a set still to come.
     intro_date = release_shown if upcoming else ""
     undated = upcoming and product_set.release_date is None
     date_source = date_source_label(product_set) if upcoming else ""
     facts = set_facts(request, product_set, upcoming, out_later, date_source,
                       dated_above=hubs.intro_gives_date(stats, date=intro_date, undated=undated))
-    page_url = request.build_absolute_uri(product_set.get_absolute_url())
-    crumbs = breadcrumbs_json(
-        request, [(game.name, game.get_absolute_url()), (product_set.name, product_set.get_absolute_url())],
-        page_url=page_url,
-    )
+    page_path = type_pages.set_kind_url(product_set, type_code, game.slug) if type_code else product_set.get_absolute_url()
+    page_url = request.build_absolute_uri(page_path)
+    trail = [(game.name, game.get_absolute_url()), (product_set.name, product_set.get_absolute_url())]
+    if type_code:
+        trail.append((heading, page_path))
+    crumbs = breadcrumbs_json(request, trail, page_url=page_url)
     # A released set nobody has in stock or on pre-order: the closest products that are in stock, so a visitor
     # hunting it has somewhere to go.
     instead = []
@@ -1901,15 +1994,17 @@ def set_detail(request, game_slug, set_slug):
         # (hubs.intro), and names its products for search engines (an ItemList).
         return compact.set_page(request, product_set, {
             "meta_title": meta_title, "meta_description": meta_description, "canonical_url": page_url,
-            "set_facts": facts, "set_upcoming": upcoming, "instead": instead,
+            "set_facts": facts, "set_upcoming": upcoming, "instead": instead, "set_heading": heading,
             **top_cards_context(product_set=product_set),
-        }, {"intro": hubs.intro(words, stats, date=intro_date, undated=undated), "crumbs": crumbs, "page_url": page_url})
+        }, {"intro": hubs.intro(words, stats, date=intro_date, undated=undated), "crumbs": crumbs, "page_url": page_url},
+            chosen=type_code or "")
     return _browse(
         request,
         {
-            "heading": product_set.name,
+            "heading": heading,
             "game": game,
             "product_set": product_set,
+            "type_chosen": type_code or "",
             "set_upcoming": upcoming,
             "set_facts": facts,
             "instead": instead,
@@ -1918,12 +2013,12 @@ def set_detail(request, game_slug, set_slug):
             "about": hubs.about(words, stats, game, product_set),
             "cheapest_card": stats.cheapest if stats.in_stock else None,
             # The set's types as a row of links, so a type is one tap from the set (set_types).
-            "type_nav": [] if request.GET.get("pane") else set_types(request, product_set),
+            "type_nav": [] if request.GET.get("pane") else set_types(request, product_set, type_code or ""),
             "meta_title": meta_title,
             "meta_description": meta_description,
             "canonical_url": page_url,
         },
-        base_queryset=Product.objects.for_lists().filter(product_set=product_set),
+        base_queryset=Product.objects.for_lists().filter(**scope),
         fixed_game=game,
         tabs=True,
         structured=lambda page, canonical: [crumbs] + ([hubs.item_list_json(
@@ -2203,7 +2298,12 @@ RELATED_MOST = 12
 def product_detail(request, slug, game=None, kind=None):
     """A product's page, at /games/<game>/<kind>/<product>/ (catalogue/product_urls.py). The address it had until
     4 Dec 2026, /products/<product>/, and one whose game or kind is no longer the product's (a product retyped) are
-    sent on to it for good, what follows the "?" kept."""
+    sent on to it for good, what follows the "?" kept. The same shape of address is a set's page of one kind,
+    /games/<game>/<set>/<kind>/ (set_kind_page), where its second step is a set's and not a kind's."""
+    if game and kind:
+        page = set_kind_page(request, game, kind, slug)
+        if page is not None:
+            return page
     product = (Product.objects.active().select_related("game", "product_set").with_pack_band().filter(slug=slug)
                .first())
     if product is not None and request.path != product.get_absolute_url():

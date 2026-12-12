@@ -74,9 +74,10 @@ class InternalLinkTests(CompactCase):
         self.assertIn('href="/games/pokemon/booster-boxes/"', tiles)
         self.assertIn('href="/games/pokemon/elite-trainer-boxes/"', tiles)
         self.assertNotIn('href="?type=booster_box"', html)
-        # With In stock on, a tile keeps it: the filter is the visitor's, and robots.txt keeps it out of search.
+        # With In stock on, a tile keeps it after the kind's own page: never "?type=" (the owner, 12 Dec 2026).
         chosen = self.page("/games/pokemon/booster-packs/", in_stock="on")
-        self.assertIn("type=booster_box", chosen)
+        self.assertIn('href="/games/pokemon/booster-boxes/?in_stock=on"', chosen)
+        self.assertNotIn("type=booster_box", chosen)
 
     def test_every_page_footer_links_the_money_kinds_in_the_words_people_search(self):
         self.page("/")
@@ -152,7 +153,7 @@ class KindQuestionsTests(CompactCase):
         self.assertIn("card tins: questions and answers", html_.unescape(page))
         self.assertNotIn("How much do Pokémon card tins cost", html_.unescape(page))
         self.assertNotIn("browse.type.faq", page)
-        self.assertNotIn("questions and answers</h2>", self.page("/games/pokemon/", type="booster_box"))
+        self.assertNotIn("questions and answers</h2>", self.page("/games/pokemon/", sort="price"))
 
 
 class OldAddressTwinTests(CompactCase):

@@ -2,7 +2,7 @@ import json
 from decimal import Decimal
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -1571,7 +1571,10 @@ class WriteSkippingTests(TestCase):
             # 21: and the pages a standing move placed on a product (catalogue/moves.py), once a read.
             # 22: and the barcode each of the shop's pages gave before (catalogue/shop_barcodes.py), once a read.
             # 23: and the products' other barcodes, one for each market (ProductBarcode), once a read.
-            with self.assertNumQueries(23):
+            # 24: and whether the index of every product the reads share is still as the products are
+            # (importers.catalogue_key); the tests build it afresh for every read, which the reader does only when
+            # a product has changed.
+            with self.assertNumQueries(24):
                 found, updated, unmatched = apply_offers(self.retailer, offers, checked_at=checked_at)
         self.assertEqual((found, updated, unmatched), (3, 3, []))
         self.assertEqual(cleared.call_count, 1)
@@ -2674,3 +2677,72 @@ class ShopifyPageLostTests(TestCase):
         self.assertTrue(run.ok, run.error)
         self.assertEqual(Listing.objects.get(product=gone).availability, "out_of_stock")
         self.assertEqual(run.log, "")
+
+
+@override_settings(RIPRAPTOR_SHARED_INDEX_SECONDS=900)
+class SharedIndexTests(TestCase):
+    """The owner's crawl log, 11 Dec 2026 23:57, with 115 of 155 shops behind: "Still not up to date and it's night
+    time". Every read and every pre-order pulse built its own index of every product, seconds of processor time and
+    about 30 MB each, and the reader read one shop at a time for want of memory. The reads now share one."""
+
+    def setUp(self):
+        importers._shared.update(key=None, base=None, at=None)
+        self.addCleanup(importers._shared.update, key=None, base=None, at=None)
+        self.set = make_set(make_game())
+        self.box = make_product(self.set, name="Surging Sparks Booster Box", product_type="booster_box")
+
+    def test_reads_share_one_index_while_the_products_are_as_they_were(self):
+        first, second = importers.shared_catalogue(), importers.shared_catalogue()
+        self.assertIs(first.index.base, second.index.base)
+        self.assertEqual(second.best_match("Pokemon Surging Sparks Booster Box", game="pokemon")[0][0], self.box.pk)
+        with self.assertNumQueries(1):
+            importers.shared_catalogue()   # only the look at whether the products changed
+
+    def test_a_product_added_renamed_or_taken_off_builds_it_again(self):
+        def names():
+            return set(dict(importers.shared_catalogue()).values())
+
+        self.assertEqual(names(), {"Surging Sparks Booster Box"})
+        etb = make_product(self.set, name="Surging Sparks Elite Trainer Box")
+        self.assertEqual(names(), {"Surging Sparks Booster Box", "Surging Sparks Elite Trainer Box"})
+        # Renamed without a save (no edit time moves), to a name of another length.
+        Product.objects.filter(pk=etb.pk).update(name="Surging Sparks Pokemon Center Elite Trainer Box")
+        self.assertEqual(names(), {"Surging Sparks Booster Box", "Surging Sparks Pokemon Center Elite Trainer Box"})
+        Product.objects.filter(pk=self.box.pk).update(is_active=False)
+        self.assertEqual(names(), {"Surging Sparks Pokemon Center Elite Trainer Box"})
+
+    def test_it_is_built_again_after_its_time_whatever_the_products(self):
+        first = importers.shared_catalogue()
+        with mock.patch.object(importers.time, "monotonic", return_value=importers.time.monotonic() + 901):
+            later = importers.shared_catalogue()
+        self.assertIsNot(first.index.base, later.index.base)
+
+    def test_a_reads_own_new_products_stay_in_its_own_view(self):
+        mine, theirs = importers.shared_catalogue(), importers.shared_catalogue()
+        mine.append((999, "Prismatic Evolutions Booster Bundle", "pokemon"))
+        self.assertEqual(mine.best_match("Prismatic Evolutions Booster Bundle", game="pokemon")[0][0], 999)
+        self.assertNotIn(999, theirs.names)
+        self.assertNotIn(999, mine.index.base.get("prismatic", set()))
+        # Both views still find what the shared index holds.
+        self.assertEqual(mine.best_match("Surging Sparks Booster Box", game="pokemon")[0][0], self.box.pk)
+        self.assertEqual(theirs.best_match("Surging Sparks Booster Box", game="pokemon")[0][0], self.box.pk)
+
+    def test_a_product_another_read_made_a_moment_ago_takes_the_offer(self):
+        """Zatu Games, 11 Dec 2026: "IntegrityError: UNIQUE constraint failed: catalogue_product.slug" ended its read
+        whenever another read made the same new product between the look for it and the save."""
+        catalogue = importers.shared_catalogue()
+        offer = Offer(title="Pokemon Prismatic Evolutions Booster Bundle", url="https://zatu.example/products/pe-bundle",
+                      price=Decimal("39.99"), shop_type="Booster Bundle", vendor="Pokemon")
+        made = []
+
+        def another_read_first():
+            made.append(make_product(self.set, name="Prismatic Evolutions Booster Bundle",
+                                     slug="prismatic-evolutions-booster-bundle", product_type="bundle"))
+            return False
+
+        with mock.patch("catalogue.new_pages.can_act", side_effect=another_read_first):
+            pk = importers.create_from_offer(offer, catalogue)
+        self.assertEqual(pk, made[0].pk)
+        self.assertEqual(Product.objects.filter(name="Prismatic Evolutions Booster Bundle").count(), 1)
+        # Later offers of this read find it too.
+        self.assertEqual(catalogue.best_match("Prismatic Evolutions Booster Bundle", game="pokemon")[0][0], pk)

@@ -388,6 +388,12 @@ RIPRAPTOR_CHECK_PICTURES = env_bool("RIPRAPTOR_CHECK_PICTURES", default=not TEST
 # Price imports may add sealed products they find in shops to the catalogue.
 RIPRAPTOR_AUTO_CATALOGUE = env_bool("RIPRAPTOR_AUTO_CATALOGUE", default=True)
 
+# The index of every product that shop reads match offers against is built once and shared by the reads of one process
+# for at most this long, and sooner built again when a product is added, renamed or taken off (catalogue/importers.py
+# shared_catalogue). 0 in the tests, so each read builds its own, as every test's products differ; a test sets it to
+# see the index shared.
+RIPRAPTOR_SHARED_INDEX_SECONDS = 0 if TESTING else 900
+
 # The background reader looks for other shops selling products that one shop sells, or none, at the
 # shops already added (catalogue/finder.py). The tests turn it on where they need it, so the reader's
 # own tests see only the jobs they set up.

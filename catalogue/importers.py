@@ -26,17 +26,21 @@ import json
 import logging
 import re
 import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import ChainMap
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
-from django.db.models import Case, F, Q, Value, When
+from django.db import IntegrityError, transaction
+from django.db.models import Case, Count, F, Max, Q, Sum, Value, When
+from django.db.models.functions import Length
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -2158,10 +2162,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
     """
     checked_at = checked_at or timezone.now()
     marketplace = retailer.source_type in (Retailer.Source.AMAZON, Retailer.Source.EBAY)
-    # A new page waiting for Claude (new_pages) is matched too, so a second shop's item joins it rather than making
-    # another page that waits beside it.
-    catalogue = Catalogue(Product.objects.filter(Q(is_active=True) | Q(new_page__status="waiting"))
-                          .values_list("pk", "name", "game__slug"))
+    # Every product, and every new page waiting for Claude (catalogue_products), from the index the reads share.
+    catalogue = shared_catalogue()
     # Each listing's link, the variant it selects included, so one variant never takes over another's listing.
     links = LinkIndex(
         ((url, pk) for pk, url in Listing.objects.filter(retailer=retailer).values_list("product_id", "url")),
@@ -2631,18 +2633,48 @@ class Identities:
         return self.get(pk)[0]
 
 
-class Catalogue:
-    """Our products, indexed by word so an offer is only scored against likely matches."""
+class Layered:
+    """{key: set or list of pks} read through a shared ``base`` that is never written, with one read's own additions
+    beside it. get() gives the two together; setdefault() hands out a collection of the read's own to add to."""
 
-    def __init__(self, rows):
+    def __init__(self, base):
+        self.base, self.own = base, {}
+
+    def get(self, key, default=None):
+        mine, theirs = self.own.get(key), self.base.get(key)
+        if mine is None:
+            return default if theirs is None else theirs
+        if theirs is None:
+            return mine
+        return theirs | mine if isinstance(mine, set) else theirs + mine
+
+    def setdefault(self, key, default):
+        return self.own.setdefault(key, default)
+
+
+class Catalogue:
+    """Our products, indexed by word so an offer is only scored against likely matches.
+
+    With ``base``, a read's own view of a shared index (shared_catalogue): the base is read and never written, and the
+    products this read adds (create_from_offer) are kept beside it, so reads running at once never touch each other's.
+    """
+
+    def __init__(self, rows=(), base=None):
         from .matching import words
 
-        self.names = {}
-        self.games = {}
-        self.index = {}
-        self.by_key = {}
-        self.by_letters = {}   # (game, squash_key) -> [pk]: the same name with the spaces in other places
-        self._by_code = None   # (game, code_key) -> [pk], made when first asked
+        if base is None:
+            self.names = {}
+            self.games = {}
+            self.index = {}
+            self.by_key = {}
+            self.by_letters = {}   # (game, squash_key) -> [pk]: the same name with the spaces in other places
+        else:
+            self.names = ChainMap({}, base.names)
+            self.games = ChainMap({}, base.games)
+            self.index = Layered(base.index)
+            self.by_key = Layered(base.by_key)
+            self.by_letters = Layered(base.by_letters)
+        self._by_code = None   # (game, code_key) -> [pk], made when first asked, by each read for itself
         self._words = words
         for row in rows:
             self.add(*row)
@@ -2779,6 +2811,45 @@ class Catalogue:
         return match, value
 
 
+# The index every whole read and pre-order pulse of one process matches against (shared_catalogue). Building it reads
+# every product and works out each name's keys: about 30 MB for 10,000 products and seconds of processor time on the
+# live server, the largest part of a Shopify read whose prices had not moved. Until 12 Dec 2026 every read and every
+# pulse with a changed collection built its own, up to three at once, and the reader spent most of the evening at one
+# read at a time for want of memory (worker.MEMORY_ONE_READ). The owner's crawl log, 11 Dec 23:57, with 115 of 155
+# shops behind: "Still not up to date and it's night time".
+_shared = {"key": None, "base": None, "at": None}
+_shared_lock = threading.Lock()
+
+
+def catalogue_products():
+    """The products an offer may be matched to: those on the site, and new pages waiting for Claude (new_pages), so a
+    second shop's item joins a waiting page rather than making another beside it."""
+    return Product.objects.filter(Q(is_active=True) | Q(new_page__status="waiting"))
+
+
+def catalogue_key():
+    """What the shared index was built from, in one small query: which products, their names, games and last edits.
+    A product added, taken off the site, renamed or moved to another game changes it."""
+    found = catalogue_products().aggregate(
+        count=Count("pk"), pks=Sum("pk"), names=Sum(Length("name") * F("pk")), games=Sum(F("game_id") * F("pk")),
+        newest=Max("pk"), edited=Max("updated_at"))
+    return tuple(found[name] for name in ("count", "pks", "names", "games", "newest", "edited"))
+
+
+def shared_catalogue():
+    """A read's own view of the index of every product (Catalogue): built once and shared by every read of this
+    process while the products are as they were (catalogue_key), for RIPRAPTOR_SHARED_INDEX_SECONDS at most. What the
+    read adds stays in its own view. Reads that ask while it is being built wait for it rather than build another."""
+    key = catalogue_key()
+    keep = getattr(settings, "RIPRAPTOR_SHARED_INDEX_SECONDS", 900)
+    with _shared_lock:
+        base, at = _shared["base"], _shared["at"]
+        if keep <= 0 or base is None or _shared["key"] != key or time.monotonic() - at >= keep:
+            base = Catalogue(catalogue_products().values_list("pk", "name", "game__slug"))
+            _shared.update(key=key, base=base, at=time.monotonic())
+    return Catalogue(base=base)
+
+
 def set_box(sealed, refused=()):
     """The page already on the site of the booster box ``sealed`` names, when its name files it under a set that has
     one of this size and edition in its language (matching.ONE_A_SET, one_box), or None. A shop's "Booster Display CDU"
@@ -2871,10 +2942,21 @@ def create_from_offer(offer, catalogue, sealed=None, refused=()):
     from . import new_pages
 
     held = new_pages.can_act()
-    product = Product.objects.create(
-        game=game, name=sealed.name, slug=slug, product_type=sealed.product_type,
-        ean=offer.ean or "", image_url=web_image(offer.image)[:1000], is_active=not held,
-    )
+    try:
+        with transaction.atomic():
+            product = Product.objects.create(
+                game=game, name=sealed.name, slug=slug, product_type=sealed.product_type,
+                ean=offer.ean or "", image_url=web_image(offer.image)[:1000], is_active=not held,
+            )
+    except IntegrityError:
+        # Another read made this product a moment ago (two shops listing a new set's pre-order at once). Until 12 Dec
+        # 2026 the clash ended this whole read: Zatu Games failed on "UNIQUE constraint failed: catalogue_product.slug"
+        # and went unread for hours. The offer goes to the product the other read made.
+        made = Product.objects.filter(slug=slug).first()
+        if made is None or made.pk in refused:
+            return None
+        catalogue.append((made.pk, made.name, made.game.slug))
+        return made.pk
     new_pages.note_new(product, held)
     catalogue.append((product.pk, product.name, game.slug))
     # Born in its set when its name or code names one.

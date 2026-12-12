@@ -298,9 +298,9 @@ class CrawlPageTests(TestCase):
             page = self.client.get(self.url)
         self.assertContains(page, "Need a look (49)")
         # Session, user, the last finished read, the background reader's row, four for how hot each product
-        # is, the shops, the last hour's reads for the log, the crawler settings for the log, and three to renew the
-        # admin sign-in (SESSION_SAVE_EVERY_REQUEST).
-        self.assertEqual(few, 14)
+        # is, the shops, the last hour's reads for the log, the crawler settings for the log, the server's last hour
+        # for the log, and three to renew the admin sign-in (SESSION_SAVE_EVERY_REQUEST).
+        self.assertEqual(few, 15)
 
     def test_copy_has_no_em_dashes_or_exclamation_marks(self):
         self.make_shop("Waiting Shop", backoff_until=self.now + timedelta(minutes=20), error_streak=1, last_error="Timed out")
@@ -556,6 +556,31 @@ class LightTests(TestCase):
         self.assertTrue(insights.reading_state(amazon_row["retailer"], self.now)
                         .startswith("Waiting for Amazon to share its prices with this account, asked again "))
 
+    def test_the_log_to_copy_says_what_used_the_processors_in_the_last_hour(self):
+        """The owner's crawl log of 11 Dec 2026: the processors over 85% all evening with nobody on the site, and
+        nothing in the log said what used them."""
+        from catalogue.models import CrawlerSettings, ServerSample
+
+        CrawlerSettings.objects.create(pk=1, max_jobs=8)
+        for minute in range(4):
+            ServerSample.objects.create(
+                at=self.now - timedelta(minutes=minute), cpu=80 + minute * 4, held=minute >= 2, jobs=2 + minute % 2,
+                programs={"reader": 25.0, "jobs": 40.0, "website": 10.0, "other": 0.2},
+                reader_work={"page_lists": 30.0, "reads": 10.0})
+        # Over an hour old: not counted.
+        ServerSample.objects.create(at=self.now - timedelta(minutes=61), cpu=5, programs={"website": 99.0})
+        text = crawl.log_text(self.now, WorkerState.load(), crawl.shops(self.now), {}, False)
+        section = text[text.index("SERVER IN THE LAST HOUR"):text.index("SHOPS (worst first)")]
+        self.assertIn("processors 86% busy on average, 92% at most; new jobs held 2 of 4 minutes; "
+                      "2.5 jobs running on average", section)
+        self.assertIn("share of all the processors by program: Scheduled jobs (hourly and nightly tasks) 40%; "
+                      "Background reader (reading the shops) 25%; Website (the pages visitors open) 10%", section)
+        self.assertNotIn("Everything else", section)   # under half a percent
+        self.assertIn("the reader's own processor time: Building the page lists 75%; Reading shops 25%", section)
+        # Six jobs allowed (the reader's threads): three Shopify reads and two website reads at once.
+        self.assertIn("the reader has 300 an hour, of which Shopify and other shops may use 180 and website shops "
+                      "120, with at most 6 jobs at once", text)
+
     def test_every_shop_is_read_at_least_every_hour_whatever_its_setting(self):
         shop = self.shop("Rare Cards", read_every_minutes=240)
         self.assertEqual(shop.every_minutes, 60)
@@ -577,14 +602,17 @@ class LightTests(TestCase):
         self.assertTrue(text.startswith("RipRaptor crawl log, "))
         self.assertIn("Verdict: behind. 1 shop was not read in the last hour.", text)
         self.assertIn("up to date 1, late 0, not going 1", text)
-        self.assertIn("limits: 3 whole-shop reads at once, 2 of website shops, 3 requests a second in all", text)
+        self.assertIn("limits: 3 whole-shop reads of Shopify and other shops at once and 2 of website shops beside them, "
+                      "3 requests a second in all", text)
         self.assertIn("waiting for the import lock now: ", text)
         self.assertIn("shopify: 1 shops, 1 timed, 40 s in all, slowest Fresh Cards 40 s", text)
         self.assertIn("website: 1 shops, 1 timed, 900 s in all, slowest Web Cards 900 s", text)
         # One job at a time (Crawler settings' default): an hour of reading an hour.
-        self.assertIn("reading every shop once takes about 15 minutes of reading; the reader has 60 an hour (15 of "
-                      "60 for website shops), with at most 1 job at once (Crawler settings: at most 1 job at once;", text)
+        self.assertIn("reading every shop once takes about 15 minutes of reading, 15 of them website shops; the reader "
+                      "has 60 an hour, of which Shopify and other shops may use 60 and website shops 60, with at most "
+                      "1 job at once (Crawler settings: at most 1 job at once;", text)
         self.assertIn("READS IN THE LAST HOUR\nstarted 1, finished 1, failed 0", text)
+        self.assertIn("SERVER IN THE LAST HOUR (Server health has the whole day)\nno samples: ", text)
         self.assertIn("Web Cards | Not going | website | Its last read failed | ", text)
         self.assertIn("| 900 s | 60 min | 1 | HTTP Error 500", text)
         self.assertIn('data-copy-from="crawl-log"', page)

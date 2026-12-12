@@ -414,11 +414,38 @@ def worker_status(state, now):
 LOG_PROBLEMS = 40
 
 
+def server_hour(now):
+    """Lines on the server's last hour from the reader's samples a minute (catalogue/server_health.py), in one query:
+    how busy the processors were and how long new jobs were held for them, which programs used them and what the
+    reader's own time went on. The owner's crawl log of 11 Dec 2026 showed the processors over 85% all evening with
+    nobody on the site, and nothing in it said what used them."""
+    from web.server_health import averaged, reader_work
+
+    from .models import ServerSample
+    from .server_health import top_programs
+
+    rows = list(ServerSample.objects.filter(at__gt=now - timedelta(hours=1), at__lte=now)
+                .values_list("cpu", "held", "jobs", "programs", "reader_work"))
+    if not rows:
+        return ["no samples: the reader samples the server once a minute while it runs"]
+    count = len(rows)
+    lines = [f"processors {sum(r[0] for r in rows) / count:.0f}% busy on average, {max(r[0] for r in rows):.0f}% at most; "
+             f"new jobs held {sum(1 for r in rows if r[1])} of {count} minutes; "
+             f"{sum(r[2] for r in rows) / count:.1f} jobs running on average"]
+    using = top_programs(averaged([r[3] for r in rows]), least=0.5)
+    if using:
+        lines.append("share of all the processors by program: " + "; ".join(f"{words} {share:.0f}%" for words, share in using))
+    work = reader_work([r[4] for r in rows])
+    if work:
+        lines.append("the reader's own processor time: " + "; ".join(f"{words} {share:.0f}%" for words, _s, share in work))
+    return lines
+
+
 def log_text(now, state, rows, worker, everything_paused):
     """The Crawl health page's Log to copy: the verdict, the background reader and what it last planned, the import
     lock and who waits for it, how long each kind of shop takes to read against the time the reader has, the reads of
-    the last hour, every shop worst first, and the reader's own warnings (catalogue/worklog.py). No key, token or
-    address of a person is in it. Two queries."""
+    the last hour, the server's last hour (server_hour), every shop worst first, and the reader's own warnings
+    (catalogue/worklog.py). No key, token or address of a person is in it. Three queries."""
     from collections import defaultdict
 
     from django.db.models import Count, Q
@@ -461,8 +488,8 @@ def log_text(now, state, rows, worker, everything_paused):
                 f"memory: {state.memory_mb or '?'} MB of a {state.memory_limit_mb or '?'} MB limit"]
         if state.note:
             out.append(f"note: {state.note}")
-    out.append(f"limits: {reader.MAX_READS} whole-shop reads at once, {reader.MAX_WEBSITE_READS} of website shops, "
-               f"{reader.GLOBAL_RATE[0]:g} requests a second in all")
+    out.append(f"limits: {reader.MAX_READS} whole-shop reads of Shopify and other shops at once and "
+               f"{reader.MAX_WEBSITE_READS} of website shops beside them, {reader.GLOBAL_RATE[0]:g} requests a second in all")
     plan = worklog.last_plan()
     if not plan:
         out.append("last plan: none noted")
@@ -505,11 +532,11 @@ def log_text(now, state, rows, worker, everything_paused):
     # The settings shops() read, else read now.
     controls = rows[0]["controls"] if rows else CrawlerSettings.current()
     jobs = max(1, min(controls.max_jobs, settings.RIPRAPTOR_WORKER_THREADS))
-    reads = max(1, min(reader.MAX_READS, jobs - 1))
-    out.append(f"reading every shop once takes about {need // 60:,} minutes of reading; the reader has "
-               f"{reads * 60} an hour ({website_need // 60:,} of {min(reads, reader.MAX_WEBSITE_READS) * 60} for "
-               f"website shops), with at most {jobs} job{'s' if jobs != 1 else ''} at once (Crawler settings: "
-               f"{controls.summary()})")
+    reads, shop_reads, website_reads = reader.read_slots(jobs)
+    out.append(f"reading every shop once takes about {need // 60:,} minutes of reading, {website_need // 60:,} of them "
+               f"website shops; the reader has {reads * 60} an hour, of which Shopify and other shops may use "
+               f"{shop_reads * 60} and website shops {website_reads * 60}, with at most {jobs} "
+               f"job{'s' if jobs != 1 else ''} at once (Crawler settings: {controls.summary()})")
     quiet_line = (f"{quiet} quiet shop{'s are' if quiet != 1 else ' is'} read every "
                   f"{controls.quiet_read_every_minutes} minutes" if controls.quiet_read_every_minutes
                   else "no shop is read as quiet")
@@ -521,6 +548,7 @@ def log_text(now, state, rows, worker, everything_paused):
         failed=Count("pk", filter=~Q(error="")))
     out += ["", "READS IN THE LAST HOUR",
             f"started {runs['started']}, finished {runs['finished']}, failed {runs['failed']}"]
+    out += ["", "SERVER IN THE LAST HOUR (Server health has the whole day)", *server_hour(now)]
 
     out += ["", "SHOPS (worst first): name | light | kind | why | doing | last good read | took | every | errors | last error"]
     for row in rows:

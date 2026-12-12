@@ -32,9 +32,11 @@ Politeness, so a small shop never notices it:
 - each shop has a token bucket (Shopify 1 request a second with a burst of 3, website shops one every
   2 seconds, feeds one every 10 seconds) and every request also takes a token from a bucket of 2 a
   second for the whole process;
-- at most 3 whole-shop reads run at once (and never all the jobs allowed, when more than one is), and at most 2 of
-  website shops, so a slot is always free for probes (until 24 Nov 2026 2 and 1, which could not read every shop each
-  hour: the owner, "all stores must update at least every hour");
+- at most 3 whole-shop reads of Shopify and other shops run at once, and 2 of website shops beside them, never all the
+  jobs allowed, when more than one is, so a slot is always free for probes (until 24 Nov 2026 2 and 1, which could not
+  read every shop each hour: the owner, "all stores must update at least every hour"). Until 12 Dec 2026 the website
+  shops' reads took two of the same three: a website shop is read a page every two seconds, Magic Madhouse for 37
+  minutes, so two of them left one Shopify shop read at a time while they slept;
 - Shopify product pages are read 0.5 seconds apart on top of that.
 
 Safety:
@@ -90,7 +92,9 @@ logger = logging.getLogger(__name__)
 WORKER_LOCK = "/tmp/ripraptor-worker.lock"
 IMPORT_LOCK = "/tmp/ripraptor-import.lock"
 
-THREADS = 4
+# 3 Shopify reads, 2 website reads and a slot for the short jobs, when Crawler settings allows as many jobs. Until 12 Dec
+# 2026 four, so the website reads took the Shopify reads' slots.
+THREADS = 6
 TICK_SECONDS = 5
 PLAN_EVERY = timedelta(seconds=60)
 BEAT_EVERY = timedelta(seconds=30)
@@ -117,6 +121,7 @@ WEIGHTS = {SHOP_READ: 500, "hot": 1000, "warm": 100, "cold": 10, PULSE: 300, FIN
 # A shop never read before has no next read; it counts as an hour overdue.
 NEVER_READ_MINUTES = 60
 
+# Whole-shop reads at once: of Shopify, feed and marketplace shops, and of website shops beside them (read_slots).
 MAX_READS = 3
 MAX_WEBSITE_READS = 2
 # Longer than any healthy job, short enough that a wedged thread cannot hide behind a green heartbeat.
@@ -181,7 +186,11 @@ PROC_LOCKS = "/proc/locks"
 # MEMORY_SHARE of its limit it starts no new job, lets those running finish (for MEMORY_DRAIN at most) and ends
 # itself, for systemd to start a fresh one: a clean restart between reads instead of a kill in the middle of one.
 MEMORY_SHARE = 0.75
-MEMORY_ONE_READ = 0.5   # past this share of its limit, one whole-shop read at a time, so two big reads never peak together
+# Past this share of its limit, one whole-shop read at a time, so two big reads never peak together. Half until 12 Dec
+# 2026, when each read built its own index of every product: the reader passed it within the hour of each restart and
+# spent the rest of the evening reading one shop at a time, a website shop's 37 minutes among them. The reads now share
+# one index (importers.shared_catalogue), so a read adds far less, and the restart line above is the guard.
+MEMORY_ONE_READ = 0.65
 MEMORY_DRAIN = timedelta(minutes=15)
 MEMORY_CHECK = timedelta(seconds=30)
 FREE_EVERY = timedelta(seconds=60)
@@ -221,6 +230,17 @@ STUCK = "Stuck, restarting"
 
 def minutes(delta):
     return delta.total_seconds() / 60
+
+
+def read_slots(job_limit):
+    """(reads in all, of Shopify and other shops, of website shops) that may run at once with ``job_limit`` jobs
+    allowed: a slot is always left for the short jobs when more than one job is allowed."""
+    total = max(1, min(MAX_READS + MAX_WEBSITE_READS, job_limit - 1))
+    return total, min(MAX_READS, total), min(MAX_WEBSITE_READS, total)
+
+
+def is_website(task):
+    return task.source_type == Retailer.Source.WEBSITE
 
 
 def probe_deadline():
@@ -651,6 +671,7 @@ class Worker:
         self.last_free = None
         self.freed_after = 0       # jobs done at the last hand back
         self.draining_since = None  # when it stopped starting jobs to restart
+        self.one_read = False       # whether it reads one shop at a time for memory (max_reads)
         # Server health (catalogue/server_health.py): a sample of the processors, memory and disk a minute, kept for
         # the Admin page. run_worker passes a Sampler.
         self.sampler = sampler
@@ -716,9 +737,28 @@ class Worker:
         return max(1, min(self.settings_now().max_jobs, self.threads))
 
     def max_reads(self):
-        if self.limit and self.memory_now and self.memory_now > self.limit * MEMORY_ONE_READ:
-            return 1
-        return max(1, min(MAX_READS, self.job_limit() - 1))
+        """Whole-shop reads in all that may run now: one past MEMORY_ONE_READ of the memory limit, said in the log as it
+        begins and ends, else read_slots'."""
+        short = bool(self.limit and self.memory_now and self.memory_now > self.limit * MEMORY_ONE_READ)
+        if short != self.one_read:
+            self.one_read = short
+            if short:
+                logger.warning("Using %s MB of its %s MB limit: one whole-shop read at a time until under %s MB",
+                               megabytes(self.memory_now), megabytes(self.limit),
+                               megabytes(self.limit * MEMORY_ONE_READ))
+            else:
+                logger.info("Using %s MB of its %s MB limit: whole-shop reads run side by side again",
+                            megabytes(self.memory_now), megabytes(self.limit))
+        return 1 if short else read_slots(self.job_limit())[0]
+
+    def room_to_read(self, task, reads):
+        """Whether ``task``, a whole-shop read, has a slot with ``reads`` (tasks) running: one in all (max_reads),
+        and one of its kind, website shops' or the others' (read_slots)."""
+        if len(reads) >= self.max_reads():
+            return False
+        _total, shops, websites = read_slots(self.job_limit())
+        same = sum(1 for running in reads if is_website(running) == is_website(task))
+        return same < (websites if is_website(task) else shops)
 
     def slow_down(self):
         """Seconds more each request waits now: the settings' slow-down while the processors are over its figure."""
@@ -736,10 +776,7 @@ class Worker:
         with self.lock:
             busy = {pk: job.task for pk, job in self.running.items()}
             running = [(job.task, job.started) for job in self.running.values()]
-        reads_free = self.max_reads() - sum(1 for t in busy.values() if t.kind == SHOP_READ)
-        website_free = MAX_WEBSITE_READS - sum(
-            1 for t in busy.values() if t.kind == SHOP_READ and t.source_type == Retailer.Source.WEBSITE
-        )
+        reading = [t for t in busy.values() if t.kind == SHOP_READ]
         reads = []
         for shop in Retailer.due(now):
             if shop.pk in busy:
@@ -757,16 +794,11 @@ class Worker:
         # products?"). Then the shops of High reading priority, then Normal, then Low (Crawler settings), the most
         # overdue first in each.
         reads.sort(key=lambda t: (READ_FIRST.get(t.source_type, len(READ_FIRST)), -t.rank, -t.priority))
-        # The reads there is room for now.
+        # The reads there is room for now: website shops' and the others' each in their own slots.
         chosen = []
         for task in reads:
-            if len(chosen) >= reads_free:
-                break
-            if task.source_type == Retailer.Source.WEBSITE:
-                if website_free <= 0:
-                    continue
-                website_free -= 1
-            chosen.append(task)
+            if self.room_to_read(task, reading + chosen):
+                chosen.append(task)
         # A shop being read, or about to be, is neither probed nor pulsed: the read sees every listing. Not eBay about
         # to be read: its read is the daily search, handed back the rest of the day, and never sees every listing, and
         # its checks have their own allowance. A read of it that could not start (another command holding the import
@@ -967,11 +999,7 @@ class Worker:
                 # One slot is always left for probes and pulses.
                 continue
             if task.kind == SHOP_READ:
-                if len(reads) >= self.max_reads():
-                    continue
-                if task.source_type == Retailer.Source.WEBSITE and sum(
-                    1 for t in reads if t.source_type == Retailer.Source.WEBSITE
-                ) >= MAX_WEBSITE_READS:
+                if not self.room_to_read(task, reads):
                     continue
                 if not self.import_lock.acquire(now):
                     self.lock_refused(now, task)

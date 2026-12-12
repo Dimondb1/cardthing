@@ -2844,7 +2844,7 @@ class CrawlerSettings(models.Model):
     max_jobs = models.PositiveSmallIntegerField(
         "Most jobs at once", default=1, validators=[MinValueValidator(1), MaxValueValidator(8)],
         help_text="Shop reads and stock checks running at the same time. 1 is gentlest on the website; more read the "
-                  "shops sooner but take more of the processor. Never more than the reader's threads (4 unless set).",
+                  "shops sooner but take more of the processor. Never more than the reader's threads (6 unless set).",
     )
     cpu_pause_percent = models.PositiveSmallIntegerField(
         "Hold new jobs at (% busy)", default=75, validators=[MinValueValidator(10), MaxValueValidator(100)],

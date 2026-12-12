@@ -22,7 +22,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from . import heat, importers, insights, mail, notify, probe, worker
+from . import heat, importers, insights, mail, notify, probe, worker, worklog
 from .importers import STOPPED, ImportError_
 from .models import (
     CrawlerSettings, DailyPageView, ImportRun, Listing, Product, ReadPriority, Retailer, StockAlert, WorkerState,
@@ -327,6 +327,45 @@ class PolitenessTests(WorkerTestCase):
         reader.queue = reader.plan(self.clock())
         self.assertEqual(reader.dispatch(self.clock()), 0)
         self.assertTrue(reader.import_lock.held)
+
+    def test_website_reads_take_slots_of_their_own_beside_three_shopify_reads(self):
+        """The owner's crawl log, 11 Dec 2026 23:57: Magic Madhouse (37 minutes a read, a page every two seconds) and
+        MaxOnCards read while 139 shops waited. The website shops' reads took two of the three slots."""
+        CrawlerSettings.objects.filter(pk=1).update(max_jobs=6)
+        for name in ("A Web", "B Web", "C Web"):
+            self.shop(name, due=True, source_type=Retailer.Source.WEBSITE)
+        for name in ("Shopify A", "Shopify B", "Shopify C", "Shopify D"):
+            self.shop(name, due=True)
+        executor = HeldExecutor()
+        reader = self.make_worker(executor=executor)
+        self.assertEqual(reader.threads, 6)
+        reader.queue = reader.plan(self.clock())
+        reader.dispatch(self.clock())
+        kinds = [t.source_type for t in executor.jobs]
+        self.assertEqual((kinds.count(Retailer.Source.SHOPIFY), kinds.count(Retailer.Source.WEBSITE)), (3, 2))
+        self.assertEqual(worklog.last_plan()["queue"]["reads_with_room"], 5)
+        # A slot is left for the short jobs, and no more reads start until one ends.
+        self.clock.advance(minutes=1)
+        reader.queue = reader.plan(self.clock())
+        self.assertEqual(sum(t.kind == worker.SHOP_READ for t in reader.queue), 2)
+        self.assertEqual(reader.dispatch(self.clock()), 0)
+
+    def test_a_website_read_never_takes_a_shopify_reads_slot(self):
+        CrawlerSettings.objects.filter(pk=1).update(max_jobs=6)
+        for name in ("Shopify A", "Shopify B", "Shopify C"):
+            self.shop(name, due=True)
+        executor = HeldExecutor()
+        reader = self.make_worker(executor=executor)
+        reader.queue = reader.plan(self.clock())
+        reader.dispatch(self.clock())
+        self.assertEqual(len(executor.jobs), 3)
+        # A fourth Shopify shop waits for a Shopify slot; a website shop due now starts beside them.
+        self.shop("Shopify D", due=True)
+        self.shop("Web Shop", due=True, source_type=Retailer.Source.WEBSITE)
+        self.clock.advance(minutes=1)
+        reader.queue = reader.plan(self.clock())
+        reader.dispatch(self.clock())
+        self.assertEqual([t.label for t in executor.jobs[3:]], ["Read Web Shop"])
 
     def test_a_read_waits_while_another_command_holds_the_import_lock_and_probes_go_on(self):
         self.shop("Due Shop", due=True)
@@ -1810,15 +1849,30 @@ class MemoryTests(WorkerTestCase):
         status = crawl.worker_status(state, self.clock())
         self.assertEqual((status["memory"], status["memory_limit"], status["memory_restart"]), (312, 630, 472))
 
-    def test_past_half_its_limit_one_whole_shop_read_runs_at_a_time(self):
+    def test_past_two_thirds_of_its_limit_one_whole_shop_read_runs_at_a_time(self):
+        # Half until 12 Dec 2026, when each read built its own index of every product: the reader passed it within the
+        # hour of each restart and read one shop at a time for the rest of the evening.
         reader = self.reader(used=200, limit=600)
         reader.keep_memory_down(self.clock())
         self.assertEqual(reader.max_reads(), worker.MAX_READS)
         self.used = 320
         self.clock.advance(seconds=31)
         reader.keep_memory_down(self.clock())
-        self.assertEqual(reader.max_reads(), 1)
+        self.assertEqual(reader.max_reads(), worker.MAX_READS)
+        self.used = 400
+        self.clock.advance(seconds=31)
+        with self.assertLogs("catalogue.worker", "WARNING") as said:
+            reader.keep_memory_down(self.clock())
+            self.assertEqual(reader.max_reads(), 1)
+        self.assertIn("one whole-shop read at a time until under 390 MB", said.output[0])
         self.assertIsNone(reader.draining_since)   # not yet near the restart line
+        # Said once as it begins, not at every look.
+        with self.assertNoLogs("catalogue.worker", "WARNING"):
+            reader.max_reads()
+        self.used = 300
+        self.clock.advance(seconds=31)
+        reader.keep_memory_down(self.clock())
+        self.assertEqual(reader.max_reads(), worker.MAX_READS)
 
     def test_each_shop_read_says_its_memory_in_the_readers_own_log(self):
         from catalogue import worklog

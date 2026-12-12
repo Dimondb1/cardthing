@@ -1,7 +1,9 @@
 import datetime
+import time
 import urllib.parse
 from decimal import Decimal
 from io import StringIO
+from types import SimpleNamespace
 from unittest import mock
 
 from django.core.cache import cache
@@ -958,7 +960,11 @@ class RunTimeTests(TestCase):
     def test_the_run_finishes_as_a_good_read_and_tomorrow_starts_with_the_rest(self):
         api = FakeApi([])
         ticks = iter(range(0, 10_000, 600))
-        with mock.patch.object(ebay, "http", api), mock.patch.object(ebay.time, "monotonic", lambda: next(ticks)), \
+        # The ten-minute clock is the eBay reader's alone. On the time module itself, every other reader of the clock
+        # took a tick too: the read's log (catalogue/runlog.py) when this test was the first to import it, so the run
+        # stopped a product early or not, by which tests had run before it.
+        clock = SimpleNamespace(monotonic=lambda: next(ticks), sleep=time.sleep)
+        with mock.patch.object(ebay, "http", api), mock.patch.object(ebay, "time", clock), \
                 mock.patch.object(ebay, "PAUSE", 0):
             run = run_import(self.retailer)
         self.assertEqual(run.error, "")

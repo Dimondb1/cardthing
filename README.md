@@ -929,7 +929,7 @@ over background scraping activity".
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Most jobs at once | 1 | Shop reads, stock checks, pre-order looks, the stockist finder and release scans running together. Never more than the reader's threads (`RIPRAPTOR_WORKER_THREADS`, 4). |
+| Most jobs at once | 1 | Shop reads, stock checks, pre-order looks, the stockist finder and release scans running together. Never more than the reader's threads (`RIPRAPTOR_WORKER_THREADS`, 6). Six allows three Shopify reads, two website reads beside them and a slot for checks. |
 | Wait between jobs | 5 s | After a job starts or ends, the next waits this long. |
 | Read card prices every morning | on | Cardmarket's prices and the chase cards with their pictures, from 6:44, and missing pictures each hour. Read card prices now and Stop are beside it. Read by cron, not the reader (see Card prices: Crawler settings). |
 | Hold new jobs at | 75% | At this average or over, no new job starts and nothing is planned. Jobs already running finish as usual. |
@@ -1072,8 +1072,12 @@ asked to come back in the last 24 hours.
   the most popular products are; Low leaves it to its shops' whole reads.
 - **Taking turns**: with one job at a time, a whole-shop read is followed
   by a short job (a check or a pre-order look) when one is waiting, so
-  neither kind waits for hours behind the other. With more, three reads at
-  most run at once, two of website shops, and one slot is kept for checks.
+  neither kind waits for hours behind the other. With more, three reads of
+  Shopify and other shops at most run at once, two of website shops beside
+  them, and one slot is kept for checks. Until 12 Dec 2026 the website
+  shops' reads took two of the same three slots, and a website shop is read
+  a page every two seconds (Magic Madhouse for 37 minutes), so Shopify
+  shops waited while they slept.
 - **No overlaps**: one job per shop, one reader (`/tmp/ripraptor-worker.lock`),
   and the import lock between the reader's reads and the cron commands, as
   before. A command reading shops outside the reader (the delivery check)
@@ -4517,10 +4521,13 @@ aren't going ... nothing feels like it works"):
 - **Log to copy** (`crawl.log_text`): the verdict and counts, the background
   reader, its limits and what it last planned, the import lock and who is
   waiting for it now, how long each kind of shop took to read against the
-  reading time the reader has an hour, the reads of the last hour, every shop
-  worst first (light, kind, why, what it is doing, last good read, time taken,
-  how often, errors, last error), and the reader's own warnings. No key or
-  address of a person is in it (`worklog.scrub`).
+  reading time the reader has an hour, the reads of the last hour, the
+  server's last hour from the reader's samples (`crawl.server_hour`: how busy
+  the processors were, the minutes new jobs were held for them, the jobs
+  running on average, each program's share and what the reader's own time
+  went on), every shop worst first (light, kind, why, what it is doing, last
+  good read, time taken, how often, errors, last error), and the reader's own
+  warnings. No key or address of a person is in it (`worklog.scrub`).
 
 ### What a failed read logged
 
@@ -4594,9 +4601,11 @@ It is polite: one job per shop at a time; at most one request
 a second to a Shopify shop (three at once), one every two seconds to a
 website shop and one every ten seconds to a feed; three a second in all;
 half a second between Shopify product pages; at most three whole-shop
-reads at once and two of website shops, so one of its four threads is
-always free for single listings (two, one and three threads until 24 Nov 2026,
-which could not read every shop each hour). Every shop is read at least every
+reads of Shopify and other shops at once and two of website shops beside
+them, so one of its six threads is always free for single listings (two,
+one and three threads until 24 Nov 2026, which could not read every shop
+each hour; the website reads shared the three Shopify slots until 12 Dec
+2026). Every shop is read at least every
 hour, whatever its own setting says (`Retailer.every_minutes`, at most
 `Retailer.READ_AT_LEAST_EVERY`, 60), unless it is quiet (Quiet shops, under
 Crawler settings), and never more than a third of the time. A shop waiting after errors or paused is
@@ -4646,15 +4655,23 @@ server's memory (`MemoryMax`: about 300 MB on a "1 GB" server, 600 MB on a
 
 **Memory** (the owner, 19 Nov 2026, after it passed `MemoryMax` four times
 on 18 Nov and was killed part way through its reads: "look at the memory
-too"). Each shop read builds an index of every product (about 30 MB and 4
-seconds for 10,000), and one whole read peaked near 250 MB, so two together
-neared the limit. Now:
+too"). Shop reads match offers against an index of every product (about
+30 MB and 4 seconds for 10,000). Until 12 Dec 2026 every read and every
+pre-order pulse built its own, up to three at once; now one is built and
+shared by the reads of the process (`importers.shared_catalogue`), built
+again when a product is added, renamed or taken off and at least every 15
+minutes (`RIPRAPTOR_SHARED_INDEX_SECONDS`), and the products a read adds
+stay in that read's own view of it. That took about 60% off the processor
+time of a Shopify read whose prices had not moved. Now:
 
 - its threads share two memory pools (`MALLOC_ARENA_MAX=2` in the unit);
 - after jobs it hands freed memory back to the system (`free_memory`:
   Python's cycles collected, then glibc's `malloc_trim`), at most once a
   minute;
-- past half its limit it runs one whole-shop read at a time;
+- past two thirds of its limit (`MEMORY_ONE_READ`, half until 12 Dec 2026,
+  which it passed within the hour of each restart while every read built
+  its own index) it runs one whole-shop read at a time, and its log says
+  so as that begins;
 - past three quarters (`MEMORY_SHARE`) it starts no new job, lets those
   running finish (15 minutes at most, then hands them back) and ends itself
   cleanly, and systemd starts a fresh one ten seconds later. Crawl health's
@@ -4773,16 +4790,17 @@ sudo systemctl enable --now ripraptor-worker
 ```
 
 `run_worker --once` plans once, runs every job due in the calling thread
-and stops. It runs `RIPRAPTOR_WORKER_THREADS` jobs at once (4 unless set; 3 until 24 Nov 2026);
+and stops. It runs `RIPRAPTOR_WORKER_THREADS` jobs at once (6 unless set; 3 until 24 Nov 2026, 4 until 12 Dec 2026);
 `install.sh` writes 2 in `.env` on a server with under 1.5 GB of memory (a
 "1 GB" server reports about 960 MB), and takes that 2 out again at the
 first update after the server is resized to 1.5 GB or more, so a resized
-server runs four jobs with no edit (a 2 typed by hand on a big server
+server runs six jobs with no edit (a 2 typed by hand on a big server
 goes too; any other value stays). `install.sh` copies the unit file on
 every update, so the setting belongs in `.env`, not in the unit. `--max-threads` overrides it for one run.
 With 2 threads one whole-shop read runs at a time, so a long website read
 (Magic Madhouse takes about half an hour) holds every other shop's read
-until it ends; 3 threads allow a second read beside it.
+until it ends; 6 threads give the website shops two reads of their own
+beside three Shopify reads.
 `check_worker` prints how old the heartbeat is and exits with code 1 when
 it is over ten minutes old or there has never been one; cron runs it hourly
 so the log shows when the reader stopped. Insights lists "Worker not
@@ -5365,7 +5383,7 @@ index.
 | `RIPRAPTOR_WORKER_CPU_PERCENT` | 50 | The most of one processor the background reader may use, as a whole number (10 to 400). `deploy/install.sh` writes it into the reader's service as `CPUQuota` at each update. |
 | `RIPRAPTOR_LIST_MAX_STALE_SECONDS` | 1200 | A cached page list is never served once its build started longer ago than this: the visitor who finds it builds it first. Keep it at twice `RIPRAPTOR_LIST_REBUILD_SECONDS` or more, so the jobs reach a list before a visitor must build it. |
 | `RIPRAPTOR_CACHE_DIR`          | `/var/lib/ripraptor/cache` (`.cache` with `DJANGO_DEBUG` on) | The cache folder the site and every command share. Must be writable by the user the site runs as. |
-| `RIPRAPTOR_WORKER_THREADS`     | 4       | Jobs the background reader runs at once. 2 suits a server with under 1.5 GB of memory, and `deploy/install.sh` writes 2 on such a server when the setting is missing, and removes that 2 once the server has 1.5 GB or more. Restart `ripraptor-worker` after changing it. |
+| `RIPRAPTOR_WORKER_THREADS`     | 6       | Jobs the background reader runs at once. 2 suits a server with under 1.5 GB of memory, and `deploy/install.sh` writes 2 on such a server when the setting is missing, and removes that 2 once the server has 1.5 GB or more. Restart `ripraptor-worker` after changing it. |
 | `RIPRAPTOR_AMAZON_CREDENTIAL_ID` |       | Creators API Credential ID from Amazon Associates. Usually typed in Admin, Amazon instead; set here, it wins. |
 | `RIPRAPTOR_AMAZON_CREDENTIAL_SECRET` |   | Its Credential Secret. |
 | `RIPRAPTOR_AMAZON_PARTNER_TAG` |         | The Associates tracking tag, for example `ripraptor-21`. Alone, it tags the Amazon search links; with a credential, Amazon is read every 6 hours. |

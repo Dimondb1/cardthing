@@ -2216,6 +2216,12 @@ def product_detail(request, slug, game=None, kind=None):
         gone = RemovedProduct.objects.filter(slug=slug).select_related("game", "product_set__game").first() \
             or switched_off(slug)
         if gone is not None:
+            # The same product still listed under a longer name is where it went (web/old_addresses.py twin).
+            from . import old_addresses
+
+            live = old_addresses.gone_twin(slug, gone)
+            if live:
+                return HttpResponsePermanentRedirect(live)
             return product_gone(request, gone)
         if Product.objects.filter(slug=slug).exists():
             raise Http404("No product with that address.")   # waiting for its first check: it may yet go up here

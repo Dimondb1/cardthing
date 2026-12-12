@@ -83,6 +83,40 @@ class ShopRrpTests(TestCase):
         self.give("Fenland Games", "20.00", "59.99")   # three times its own price: not believed
         self.assertEqual(fair_price.shop_rrps(), {})
 
+    def test_a_was_price_far_above_its_kinds_rrps_is_not_the_rrp(self):
+        """The owner, 12 Dec 2026: the 30th Celebration Elite Trainer Box showed "RRP £149.99 from 4 UK shops"; its
+        RRP is £49.99."""
+        for n, rrp in enumerate(("49.99", "49.99", "54.99", "59.99", "64.99")):
+            make_product(self.set, name=f"Other Elite Trainer Box {n}", slug=f"other-etb-{n}", found_rrp=Decimal(rrp))
+        for name, price in (("Harbour Games", "98.94"), ("Northgate Cards", "104.99"), ("Fenland Games", "99.99"),
+                            ("Quayside Cards", "95.00")):
+            self.give(name, price, "149.99")
+        self.assertEqual(fair_price.rrp_ceilings({(self.set.game_id, self.product.product_type)}),
+                         {(self.set.game_id, self.product.product_type): Decimal("97.48")})
+        self.assertEqual(fair_price.shop_rrps(), {})
+        # Every product's is worked out again each hour: the one it showed goes.
+        Product.objects.filter(pk=self.product.pk).update(shop_rrp=Decimal("149.99"), shop_rrp_shops=4)
+        fair_price.refresh_bands()
+        self.product.refresh_from_db()
+        self.assertEqual((self.product.shop_rrp, self.product.shop_rrp_shops, self.product.rrp_now), (None, None, None))
+        # An RRP within its kind's is believed as before, and so is one of a kind too few products have an RRP for.
+        Listing.objects.filter(product=self.product).update(list_price=Decimal("59.99"))
+        self.assertEqual(fair_price.shop_rrps(), {self.product.pk: (Decimal("59.99"), 4)})
+        Product.objects.exclude(pk=self.product.pk).update(found_rrp=None)
+        Listing.objects.filter(product=self.product).update(list_price=Decimal("149.99"))
+        self.assertEqual(fair_price.shop_rrps(), {self.product.pk: (Decimal("149.99"), 4)})
+
+    def test_a_dear_kind_keeps_its_dear_rrps(self):
+        collection = make_product(self.set, name="Ascended Heroes Ultra Premium Collection",
+                                  product_type=Product.Type.COLLECTION_BOX)
+        for n, rrp in enumerate(("19.99", "24.99", "39.99", "59.99", "119.99")):
+            make_product(self.set, name=f"Collection {n}", slug=f"collection-{n}", found_rrp=Decimal(rrp),
+                         product_type=Product.Type.COLLECTION_BOX)
+        for name in ("Harbour Games", "Northgate Cards"):
+            listing = make_listing(collection, make_retailer(name), price="129.99")
+            Listing.objects.filter(pk=listing.pk).update(list_price=Decimal("119.99"))
+        self.assertEqual(fair_price.shop_rrps(), {collection.pk: (Decimal("119.99"), 2)})
+
 
 class PriceCheckTests(TestCase):
     def setUp(self):

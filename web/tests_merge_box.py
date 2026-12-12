@@ -197,7 +197,8 @@ class SwitchedOffTests(TestCase):
         self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
 
     def test_a_switched_off_page_says_it_has_gone_with_its_set_and_game(self):
-        Product.objects.filter(pk=self.twin.pk).update(is_active=False)
+        # With no live page for the same product (twin_goes_to_the_live_page below).
+        Product.objects.filter(pk__in=[self.twin.pk, self.etb.pk]).update(is_active=False)
         response = self.client.get("/products/prismatic-evolutions-etb/")
         self.assertEqual(response.status_code, 410)
         html = response.content.decode()
@@ -205,8 +206,22 @@ class SwitchedOffTests(TestCase):
         self.assertIn(f'href="{self.set.get_absolute_url()}"', html)
         self.assertIn(f'href="{self.game.get_absolute_url()}"', html)
 
-    def test_a_page_still_waiting_for_its_first_check_stays_not_found(self):
+    def test_a_switched_off_page_with_a_live_twin_goes_to_it(self):
+        """The owner, 12 Dec 2026, of delta-reign-booster-box answering Gone while Mega Evolution Delta Reign Booster
+        Box is listed: "Both should land on the exact product where it still exists" (web/old_addresses.py twin)."""
         Product.objects.filter(pk=self.twin.pk).update(is_active=False)
+        response = self.client.get("/products/prismatic-evolutions-etb/")
+        self.assertEqual((response.status_code, response["Location"]), (301, self.etb.get_absolute_url()))
+        # And a page taken down for good the same way.
+        from catalogue.models import RemovedProduct
+
+        RemovedProduct.objects.create(slug="prismatic-evolutions-elite-trainer-box-english", game=self.game,
+                                      product_set=self.set, name="Pokémon TCG Prismatic Evolutions Elite Trainer Box")
+        response = self.client.get("/products/prismatic-evolutions-elite-trainer-box-english/")
+        self.assertEqual((response.status_code, response["Location"]), (301, self.etb.get_absolute_url()))
+
+    def test_a_page_still_waiting_for_its_first_check_stays_not_found(self):
+        Product.objects.filter(pk__in=[self.twin.pk, self.etb.pk]).update(is_active=False)
         page = NewPage.objects.create(product=self.twin, status=NewPage.Status.WAITING)
         self.assertEqual(self.client.get("/products/prismatic-evolutions-etb/").status_code, 404)
         NewPage.objects.filter(pk=page.pk).update(status=NewPage.Status.UNSURE)
@@ -268,6 +283,11 @@ class SwitchedOffTests(TestCase):
         self.twin.refresh_from_db()
         self.assertTrue(self.twin.is_active)
         self.assertFalse(ProductAlias.objects.exists())
-        # Left empty, switching off sends it nowhere: the address says the page has gone.
+        # Left empty, switching off sends it to the same product still listed (web/old_addresses.py twin), and with
+        # none, nowhere: the address says the page has gone.
         self.form(self.twin, is_active=None)
+        response = self.client.get("/products/prismatic-evolutions-etb/")
+        self.assertEqual((response.status_code, response["Location"]), (301, self.etb.get_absolute_url()))
+        cache.clear()
+        Product.objects.filter(pk=self.etb.pk).update(is_active=False)
         self.assertEqual(self.client.get("/products/prismatic-evolutions-etb/").status_code, 410)

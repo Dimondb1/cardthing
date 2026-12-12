@@ -72,6 +72,14 @@ RRP_SHOPS = 2
 RRP_FAIR, RRP_ABOVE = Decimal("1.25"), Decimal("1.50")
 # A shop's RRP more than this many times its own price, or under its price divided by it, is not believed.
 RRP_SPREAD = Decimal("2")
+# Nor is one the shops agree on that is more than RRP_KIND_MOST times the dearest tenth of the RRPs of its kind of
+# product in its game (rrp_ceilings), once RRP_KIND_REFS products of that kind have one: a "was" price shops put
+# beside a dear price, not the RRP. The owner, 12 Dec 2026: the 30th Celebration Elite Trainer Box showed "RRP
+# £149.99 from 4 UK shops", where a shop's sticker on the box said £49.99, the sellers asked £76 to £105 and four shops
+# gave £149.99 as the price before theirs. Pokémon's Elite Trainer Boxes have RRPs of about £50 to £65, so above about
+# £90 is not believed; an Ultra Premium Collection's £119.99 is within its own kind's.
+RRP_KIND_MOST = Decimal("1.5")
+RRP_KIND_REFS = 5
 LOWEST, GOOD_PRICE, FAIR, ABOVE, HIGH_PRICE = 5, 4, 3, 2, 1
 KEYS = {LOWEST: "lowest", GOOD_PRICE: "good", FAIR: "fair", ABOVE: "above", HIGH_PRICE: "high"}
 SIGNAL_BARS = 4   # the Price check's signal bars: lit for the lowest yet, one fewer for each band dearer
@@ -197,9 +205,12 @@ def shop_rrps(product_ids=None):
     )
     if product_ids is not None:
         rows = rows.filter(product_id__in=list(product_ids))
-    given = {}
-    for product_id, retailer_id, rrp in rows.order_by().values_list("product_id", "retailer_id", "list_price"):
+    given, kinds = {}, {}
+    for product_id, retailer_id, rrp, game_id, kind in rows.order_by().values_list(
+            "product_id", "retailer_id", "list_price", "product__game_id", "product__product_type"):
         given.setdefault(product_id, {})[retailer_id] = rrp
+        kinds[product_id] = (game_id, kind)
+    ceilings = rrp_ceilings({kinds[pk] for pk in given}) if given else {}
     found = {}
     for product_id, by_shop in given.items():
         groups = {}
@@ -210,8 +221,39 @@ def shop_rrps(product_ids=None):
         if len(best) < RRP_SHOPS or (len(ranked) > 1 and len(ranked[1]) == len(best)):
             continue
         figure = min(set(best), key=lambda value: (-best.count(value), value))
+        ceiling = ceilings.get(kinds[product_id])
+        if ceiling is not None and figure > ceiling:
+            continue   # far above what its kind's RRPs are: a "was" price (RRP_KIND_MOST)
         found[product_id] = (figure, len(best))
     return found
+
+
+def rrp_ceilings(kinds):
+    """{(game id, product type): the highest shop RRP believed for that kind of product in that game} for ``kinds``,
+    those (game id, type) pairs: RRP_KIND_MOST times the dearest tenth of the RRPs the owner set or Claude found for
+    products of the kind, or, with fewer than RRP_KIND_REFS of those, with the shops' agreed RRPs as last kept added.
+    A kind with fewer still has no ceiling. One query."""
+    games = {game_id for game_id, _kind in kinds}
+    types = {kind for _game_id, kind in kinds}
+    trusted, shops = {}, {}
+    for game_id, kind, owner, found, shop in (
+            Product.objects.active().filter(game_id__in=games, product_type__in=types).order_by()
+            .values_list("game_id", "product_type", "rrp", "found_rrp", "shop_rrp")):
+        if owner or found:
+            trusted.setdefault((game_id, kind), []).append(owner or found)
+        elif shop:
+            shops.setdefault((game_id, kind), []).append(shop)
+    ceilings = {}
+    for key in kinds:
+        values = trusted.get(key, [])
+        if len(values) < RRP_KIND_REFS:
+            values = values + shops.get(key, [])
+        if len(values) < RRP_KIND_REFS:
+            continue
+        values = sorted(values)
+        dear = values[min(len(values) - 1, int(len(values) * 0.9))]
+        ceilings[key] = (dear * RRP_KIND_MOST).quantize(Decimal("0.01"))
+    return ceilings
 
 
 def verdict(product, price, today=None, shops=MIN_SHOPS, item_price=None):

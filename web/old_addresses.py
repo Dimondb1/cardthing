@@ -14,9 +14,19 @@ So an unknown product address goes, for good, to the first of:
 1. the live product its words name: the site's search for them, in the game it names or else in any game, and only
    a product whose every word the address has (matching.score) and that nothing in the address contradicts
    (matching.contradiction);
-2. the page of the kind of product the address names (web/type_pages.py), in the game it names;
-3. the game's page;
-4. the Games page.
+2. the one live product whose name holds every word the address has (twin): of the kind the address names, the same
+   size (a half box is not the box), the same language and set code, and the only one so. The owner, 12 Dec 2026:
+   /games/magic-the-gathering/booster-pack/final-fantasy-play-booster-pack/ went to its kind's page and
+   journey-together-half-booster-box to Pokémon's booster boxes, where each product is still listed under a longer
+   name ("Both should land on the exact product where it still exists, and the closest category only where the
+   product is gone");
+3. the page of the kind of product the address names (web/type_pages.py), in the game it names, or in the one game
+   whose products carry the address's own words ("cg-masters-sealed-display" is Dragon Ball's: its CG Masters boxes);
+4. the game's page;
+5. the Games page.
+
+A product taken down (410 Gone) whose twin is live goes to the twin the same way (views.product_detail): the owner's
+same note, of delta-reign-booster-box, gone while Mega Evolution Delta Reign Booster Box is listed.
 
 An address of a product that is on record but waiting for its first check (new_pages) stays not found: it may yet go
 up at that address. The answer is kept for a day, so a crawler asking again costs no search.
@@ -29,13 +39,16 @@ from django.core.cache import cache
 from django.urls import reverse
 
 KEPT = 24 * 60 * 60
+# Read with the address's words to tell what kind of product it is, not to name one (twin).
+KIND_WORDS = {"box", "boxes", "display", "displays", "pack", "packs", "booster", "boosters", "bundle", "bundles",
+              "tin", "tins", "deck", "decks", "case", "cases", "set", "sets"}
 # Words an address carries that name no product.
 NOISE = {"uk", "new", "sealed", "official", "english", "eng", "en", "tcg", "the", "and", "of", "buy", "sale", "in", "stock"}
 
 
 def target(slug, game_slug="", kind_slug=""):
     """The address an unknown product address goes to (see above). Kept for KEPT seconds."""
-    key = "old-address:v1:" + hashlib.sha256(f"{game_slug}/{kind_slug}/{slug}".encode()).hexdigest()[:32]
+    key = "old-address:v2:" + hashlib.sha256(f"{game_slug}/{kind_slug}/{slug}".encode()).hexdigest()[:32]
     found = cache.get(key)
     if found is None:
         found = work_out(slug, game_slug, kind_slug)
@@ -66,11 +79,110 @@ def work_out(slug, game_slug="", kind_slug=""):
                 slug_of = product.game.slug
                 if score(product.name, words, slug_of) >= AUTO_LINK and not contradiction(product.name, words, slug_of):
                     return product.get_absolute_url()
+    kind = type_pages.code_for(game.slug, kind_slug) if kind_slug and game is not None else None
+    kind = kind or find_type(words)
+    found = twin(query, game, kind)
+    if found is not None:
+        return found.get_absolute_url()
+    if game is None:
+        game = game_of_words(query)
     if game is None:
         return reverse("web:games")
-    kind = type_pages.code_for(game.slug, kind_slug) if kind_slug else None
-    kind = kind or find_type(words)
     url = type_pages.url_for(game, kind) if kind else ""
     if url and Product.objects.active().filter(game=game, product_type=kind).exists():
         return url
     return game.get_absolute_url()
+
+
+def gone_twin(slug, gone):
+    """The address of the live product a product taken down (a RemovedProduct, or a Product switched off) is the same
+    as (twin), or "" for none. Kept for KEPT seconds, so a crawler asking again costs no search."""
+    from catalogue.classify import find_type
+    from catalogue.models import Product
+
+    key = "gone-twin:v1:" + hashlib.sha256(slug.encode()).hexdigest()[:32]
+    found = cache.get(key)
+    if found is None:
+        kind = getattr(gone, "product_type", None) or find_type(gone.name)
+        exclude = gone.pk if isinstance(gone, Product) else None
+        live = twin(gone.name, gone.game, kind, exclude=exclude)
+        found = live.get_absolute_url() if live is not None else ""
+        cache.set(key, found, KEPT)
+    return found
+
+
+def twin(text, game=None, kind=None, exclude=None):
+    """The one live product ``text`` (an address's or a gone product's name, in words) names under a longer name, or
+    None: every identifying word of it in the product's name (matching.key_words), of ``kind`` when one is known and
+    in ``game`` when one is known, the same size and nothing either says the other lacks among the words that make
+    another product (a half box, a case: matching.VARIANT_WORDS, BOX_SIZES), the same language and no other set code;
+    each word it spells out (matching.key_text, without the game's own name) in the product's name as well. Of several,
+    the one whose identifying words are exactly its own, when only one is; one with more only when it is the only one,
+    so "cg masters display" names none of Dragon Ball's several CG Masters boxes. ``exclude``: a product's id never
+    taken (the gone product itself). A few queries."""
+    import re as _re
+
+    from catalogue import languages
+    from catalogue.classify import filing_words
+    from catalogue.matching import BOX_SIZES, VARIANT_WORDS, codes_differ, key_text, key_words, naming_words
+    from catalogue.models import Product
+
+    if kind is None:
+        return None   # without its kind an address can name a pack, its box and its case alike
+    slug = game.slug if game is not None else ""
+    wanted = key_words(text, slug) - KIND_WORDS
+    if not wanted:
+        return None
+    # The words as written, less the game's own name ("Pokémon TCG Delta Reign Booster Box" names Delta Reign's box).
+    own_name = {word for phrase in filing_words(slug) for word in key_text(phrase, slug).split()} | set(slug.split("-"))
+    spelt = {word for word in key_text(text, slug).split()} - NOISE - KIND_WORDS - own_name
+
+    def stem(word):
+        return word[:-1] if word.endswith("s") and len(word) > 3 else word
+    marks = naming_words(text, slug) & (VARIANT_WORDS | BOX_SIZES)
+    language = languages.language_of(text, slug)
+    products = Product.objects.active().filter(product_type=kind).select_related("game")
+    if game is not None:
+        products = products.filter(game=game)
+    if exclude is not None:
+        products = products.exclude(pk=exclude)
+    # The longest words, as whole words, narrow it in the database; the rest is read here.
+    for word in sorted(wanted, key=len, reverse=True)[:2]:
+        products = products.filter(name__iregex=rf"(^|[^a-z0-9]){_re.escape(word)}")
+    fits = []
+    for product in products[:200]:
+        own = product.game.slug
+        theirs = key_words(product.name, own) - KIND_WORDS
+        if not wanted <= theirs:
+            continue
+        if (naming_words(product.name, own) & (VARIANT_WORDS | BOX_SIZES)) != marks:
+            continue
+        if not languages.same(languages.language_of(product.name, own), language) or codes_differ(product.name, text, own):
+            continue
+        written = {stem(word) for word in key_text(product.name, own).split()}
+        if any(stem(word) not in written for word in spelt):
+            continue
+        fits.append((len(theirs - wanted), product))
+    exact = [product for extra, product in fits if extra == 0]
+    if len(exact) == 1:
+        return exact[0]
+    if not exact and len(fits) == 1:
+        return fits[0][1]
+    return None   # none, or several that name it as well as each other: neither is the one
+
+
+def game_of_words(text):
+    """The one game whose live products' names carry every word of ``text`` that is not a kind of product's ("cg
+    masters": Dragon Ball's CG Masters boxes), or None. One query."""
+    import re as _re
+
+    from catalogue.models import Game, Product
+
+    words = [word for word in text.split() if word not in KIND_WORDS and len(word) > 1]
+    if not words:
+        return None
+    products = Product.objects.active().filter(game__is_active=True)
+    for word in words[:4]:
+        products = products.filter(name__iregex=rf"(^|[^a-z0-9]){_re.escape(word)}($|[^a-z0-9])")
+    games = set(products.values_list("game_id", flat=True).distinct()[:2])
+    return Game.objects.filter(pk=games.pop()).first() if len(games) == 1 else None

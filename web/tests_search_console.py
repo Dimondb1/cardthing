@@ -39,6 +39,35 @@ class InternalLinkTests(CompactCase):
                     self.assertEqual(response.status_code, 200, f"{href} on {url}")
         self.assertTrue(any(href.startswith("/games/pokemon/booster-boxes/") and href.count("/") == 5 for href in checked))
 
+    def test_every_product_link_on_every_kind_page_is_a_live_product_page(self):
+        """The owner, 12 Dec 2026, of /games/pokemon/booster-boxes/: "some product links do not land on a product
+        page ... Same check across the other category pages would be good". Every kind with a page, every game."""
+        from catalogue.models import Product
+
+        from . import type_pages
+
+        self.page("/")
+        kinds = Product.objects.active().exclude(product_type=Product.Type.OTHER).select_related("game")
+        pages = {type_pages.url_for(product.game, product.product_type) for product in kinds}
+        self.assertGreaterEqual(len(pages), 3)
+        products = 0
+        for url in sorted(pages):
+            html = self.page(url)
+            # The row of sets leads to each set's own page, never with "?type=" (closed by robots.txt): the owner,
+            # 12 Dec 2026, of /games/pokemon/ascended-heroes/?type=booster_box on Pokémon's booster boxes page.
+            with self.subTest(page=url, part="set row"):
+                self.assertNotRegex(html, r'href="/games/[^"/]+/[^"/]+/\?type=')
+            for href in links(html):
+                parts = href.strip("/").split("/")
+                if "?" in href or not (len(parts) == 4 and parts[0] == "games"):
+                    continue   # not a product's own address
+                products += 1
+                response = self.client.get(href)
+                with self.subTest(page=url, link=href):
+                    self.assertEqual(response.status_code, 200, f"{href} on {url} answers {response.status_code}")
+                    self.assertEqual(response.resolver_match.func.__name__, "product_detail", href)
+        self.assertGreater(products, 0)
+
     def test_type_tiles_link_each_kinds_own_page_until_another_choice_is_made(self):
         html = self.page("/games/pokemon/booster-packs/")
         tiles = html[html.index("cx-types") if "cx-types" in html else 0:]
@@ -124,3 +153,66 @@ class KindQuestionsTests(CompactCase):
         self.assertNotIn("How much do Pokémon card tins cost", html_.unescape(page))
         self.assertNotIn("browse.type.faq", page)
         self.assertNotIn("questions and answers</h2>", self.page("/games/pokemon/", type="booster_box"))
+
+
+class OldAddressTwinTests(CompactCase):
+    """The owner, 12 Dec 2026: "Both should land on the exact product where it still exists, and the closest category
+    only where the product is gone" (web/old_addresses.py twin)."""
+
+    def setUp(self):
+        super().setUp()
+        from catalogue.models import Product
+        from catalogue.testing import make_game, make_product, make_set
+
+        cache.clear()
+        T = Product.Type
+        pokemon = Game.objects.get(slug="pokemon")
+        journey = make_set(pokemon, name="Journey Together", slug="journey-together", code="JTG")
+        self.half = make_product(journey, name="Scarlet & Violet Journey Together Half Booster Box",
+                                 product_type=T.BOOSTER_BOX)
+        make_product(journey, name="Scarlet & Violet Journey Together Booster Box", product_type=T.BOOSTER_BOX)
+        prismatic = make_set(pokemon, name="Prismatic Evolutions", slug="prismatic-evolutions", code="PRE")
+        make_product(prismatic, name="Prismatic Evolutions Booster Bundle", product_type=T.BUNDLE)
+        magic = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
+        fantasy = make_set(magic, name="Final Fantasy", slug="final-fantasy", code="FIN")
+        self.pack = make_product(fantasy, name="Magic The Gathering Final Fantasy Play Booster Pack",
+                                 product_type=T.BOOSTER_PACK)
+        make_product(fantasy, name="Final Fantasy Play Booster Box", product_type=T.BOOSTER_BOX)
+        make_product(fantasy, name="Final Fantasy Collector Booster Pack", product_type=T.BOOSTER_PACK)
+        make_product(fantasy, name="Final Fantasy Play Booster Pack Japanese", product_type=T.BOOSTER_PACK)
+        make_product(make_set(magic, name="Double Masters", slug="double-masters", code="2XM"),
+                     name="Double Masters Booster Box", product_type=T.BOOSTER_BOX)
+        dragon = make_game(name="Dragon Ball Super Card Game", slug="dragon-ball")
+        masters = make_set(dragon, name="Masters", slug="masters", code="")
+        for name in ("CG Masters Ultra Bout 5 Booster Box DBS-B32", "CG Masters Three Glorious Fighters Booster Box B30"):
+            make_product(masters, name=name, product_type=T.BOOSTER_BOX)
+
+    def gets(self, url):
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 301, url)
+        return response["Location"]
+
+    def test_the_exact_product_under_a_longer_name(self):
+        self.assertEqual(self.gets("/games/magic-the-gathering/booster-pack/final-fantasy-play-booster-pack/"),
+                         self.pack.get_absolute_url())
+        self.assertEqual(self.gets("/games/pokemon/booster-boxes/journey-together-half-booster-box/"),
+                         self.half.get_absolute_url())
+
+    def test_the_closest_kind_where_the_product_is_gone(self):
+        # Prismatic Evolutions never had a booster box: Pokémon's booster boxes, not its bundle.
+        self.assertEqual(self.gets("/games/pokemon/booster-boxes/prismatic-evolutions-booster-box/"),
+                         "/games/pokemon/booster-boxes/")
+        # Dragon Ball's CG Masters boxes, none of them named: their kind's page, not the Games page or Magic's.
+        self.assertEqual(self.gets("/products/cg-masters-sealed-display/"), "/games/dragon-ball/booster-boxes/")
+
+    def test_a_removed_box_goes_to_the_one_still_listed(self):
+        from catalogue.models import RemovedProduct
+
+        pokemon = Game.objects.get(slug="pokemon")
+        RemovedProduct.objects.create(slug="delta-reign-booster-box", name="Delta Reign Booster Box", game=pokemon)
+        self.assertEqual(self.gets("/games/pokemon/booster-boxes/delta-reign-booster-box/"),
+                         self.box.get_absolute_url())
+        # Its half box is another product, so a removed half box with none listed has gone.
+        RemovedProduct.objects.create(slug="delta-reign-half-booster-box", name="Delta Reign Half Booster Box",
+                                      game=pokemon)
+        self.assertEqual(self.client.get("/games/pokemon/booster-boxes/delta-reign-half-booster-box/").status_code, 410)

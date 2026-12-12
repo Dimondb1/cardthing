@@ -51,14 +51,16 @@ class StepTests(DesktopCase):
                 self.assertLess(html.index("1. Choose a game"), html.index("2. Pick a set or collection"))
                 self.assertLess(html.index("2. Pick a set or collection"), html.index("3. Choose a product type"))
 
-    def test_the_set_row_marks_the_set_in_view_and_keeps_the_type(self):
+    def test_the_set_row_marks_the_set_in_view_and_links_each_sets_own_page(self):
         html = self.html(self.pre.get_absolute_url())
         row = html[html.index('class="cx-setrow"'):html.index("</nav>", html.index('class="cx-setrow"'))]
         self.assertIn(f'href="{self.pre.get_absolute_url()}" aria-current="page"', row)
         self.assertIn(f'href="{self.game.get_absolute_url()}">', row)          # All sets: the game's page
         html = self.html(self.game.get_absolute_url() + "elite-trainer-boxes/")
         row = html[html.index('class="cx-setrow"'):html.index("</nav>", html.index('class="cx-setrow"'))]
-        self.assertIn(f'href="{self.pre.get_absolute_url()}?type=elite_trainer_box"', row)
+        # The set's own page, not "?type=" after it, which robots.txt closes to search engines (the owner, 12 Dec 2026).
+        self.assertIn(f'href="{self.pre.get_absolute_url()}">', row)
+        self.assertNotIn("?type=", row)
         self.assertIn('aria-current="page"', row.split("</li>")[0])           # All sets is where you are
 
     def test_a_games_page_links_each_type_to_its_own_page(self):

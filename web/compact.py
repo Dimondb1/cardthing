@@ -181,7 +181,7 @@ def game_sets(game, fresh=False):
 
 def set_row(game, current=None, kind="", rows=None, sport=""):
     """Step two of a desktop screen's three (game, set, type: compact_set_row.html): the game's newest sets, each with
-    its picture and a link to its page that keeps the type in view, the one in view marked, after All sets, which goes
+    its picture and a link to its own page, the one in view marked, after All sets, which goes
     back to the game's page (or the type's). The owner, 26 Nov 2026: "Game, Set or collection, Product type, Products
     ... consistent across relevant desktop browsing pages". ``rows``: the game's sets with their covers when the page
     has them already (its own list); else the cached list and one query for the pictures. None without a game."""
@@ -202,9 +202,11 @@ def set_row(game, current=None, kind="", rows=None, sport=""):
         rows = with_covers(rows)
     else:
         rows = rows[:SET_ROW]
-    keep = f"?type={kind}" if kind else ""
     all_url = (type_pages.url_for(game, kind) or f"{game.get_absolute_url()}?type={kind}") if kind else game.get_absolute_url()
-    items = [{"set": row["set"], "cover": row["cover"], "url": row["set"].get_absolute_url() + keep,
+    # Each set's own page, never "?type=" after it: an address robots.txt closes to search engines, so the links led
+    # nowhere a search engine may follow (the owner, 12 Dec 2026, of /games/pokemon/ascended-heroes/?type=booster_box on
+    # Pokémon's booster boxes page: "Please point those at clean category URLs like the Pokemon hub now does").
+    items = [{"set": row["set"], "cover": row["cover"], "url": row["set"].get_absolute_url(),
               "current": current is not None and row["set"].pk == current.pk} for row in rows]
     return {"items": items, "all_url": all_url, "all_current": current is None} if items else None
 

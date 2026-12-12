@@ -5780,7 +5780,10 @@ unchanged, pixel for pixel.
   as before. A phone's bar scrolls through every game as
   before), 2. Pick a set or collection
   (`compact_set_row.html`: All sets, then the game's newest 12 sets with their
-  pictures, the one in view marked, each keeping the product type in view),
+  pictures, the one in view marked, each a link to the set's own page: never
+  with `?type=` after it, which robots.txt closes to search engines; the
+  owner, 12 Dec 2026, of `/games/pokemon/ascended-heroes/?type=booster_box` on
+  the booster boxes page),
   3. Choose a product type (the type tiles; on a game's own page they link to
   each type's page). Plain links throughout, so they work without script and
   search engines follow them. The sets come from the cached set list
@@ -6748,7 +6751,17 @@ it for every shop". The how it works page says so.
   the shop's figure on its listing (`Listing.list_price`): a Shopify
   shop's compare-at price, or a page's schema.org ListPrice,
   StrikethroughPrice, MSRP or SRP. A shop's figure more than twice its own
-  price, or under half of it, is not believed. The hourly
+  price, or under half of it, is not believed. Nor is a figure the shops
+  agree on that is more than one and a half times the dearest tenth of the
+  RRPs of its kind of product in its game (the owner's and Claude's, or with
+  fewer than five of those the shops' agreed ones too;
+  `fair_price.rrp_ceilings`): a "was" price, not the RRP. The owner, 12 Dec
+  2026: the 30th Celebration Elite Trainer Box showed "RRP £149.99 from 4 UK
+  shops" where its RRP is £49.99; Pokémon's Elite Trainer Boxes have RRPs of
+  about £50 to £65, so above about £97 is not believed, while an Ultra
+  Premium Collection's £119.99 sits within its own kind's. Every product's
+  shop RRP is worked out again each hour, so all such figures go at the
+  next run. The hourly
   `refresh_price_checks` keeps the product's (`Product.shop_rrp`, with how
   many shops give it), shown read-only under the RRP box in Admin. The
   Price check sheet shows the RRP and who gives it. Shops tend to show an
@@ -9544,9 +9557,15 @@ still sent clicks to them, and the booster boxes and Elite Trainer Boxes pages n
 - **Old addresses go somewhere.** A product address with no record at all (no product, no merge, no removal: pages
   from before the records were kept, under old patterns such as `/games/<game>/booster-pack/<product>/`) goes for
   good, in one hop, to the live product its words name (the site's search, then `matching.score` and
-  `contradiction`), else the page of the kind it names, else the game's page, else the Games page
-  (`web/old_addresses.py`, kept a day). A page taken down still answers 410 Gone, a page waiting for its first check
-  still answers 404, and the share pictures under `/products/<product>/` are untouched.
+  `contradiction`), else the one live product whose longer name holds every word of it, of the kind it names, the
+  same size, language and set code (`old_addresses.twin`: the owner, 12 Dec 2026, of the Final Fantasy Play Booster
+  Pack and Journey Together half box addresses landing on their kinds' pages), else the page of the kind it names in
+  its game or in the one game whose products carry its words (`/products/cg-masters-sealed-display/`: Dragon Ball's
+  booster boxes), else the game's page, else the Games page (`web/old_addresses.py`, kept a day). A page taken down
+  (removed, or switched off with no address set to send it to) goes to its live twin the same way
+  (`old_addresses.gone_twin`: delta-reign-booster-box to Mega Evolution Delta Reign Booster Box), and with none
+  still answers 410 Gone; a page waiting for its first check still answers 404, and the share pictures under
+  `/products/<product>/` are untouched. A test follows every product link on every kind page.
 - **Kind links search engines can follow.** On a game's list and its kinds' pages the type tiles link each kind's
   page (`/games/pokemon/booster-boxes/`), and All the game's page, while nothing else is chosen
   (`compact.list_tiles(kind_pages=True)`); `?type=` is closed to them by robots.txt. With a filter on, a tile keeps

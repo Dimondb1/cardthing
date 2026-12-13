@@ -29,6 +29,14 @@ Anubis does against AI scrapers:
   flood passed the sum alone 80 times in 91. Work: the sum, then straight on. Away: a short page saying RipRaptor is
   for UK shoppers, with no way on and no pass honoured.
 
+* While the site is flooded, everyone. The owner, 13 Dec 2026: a script calling itself Chrome read 225 product pages
+  a minute from a UK address, which the check never saw, filled the processors and held every shop read. So while
+  the processors are ``busy_percent`` busy or more over 30 seconds (bot_limit.busy), and for FLOOD_SECONDS after, a
+  visitor from the countries never checked who has no pass does the work too, then goes straight on (no tap, never
+  turned away), once a week. A script that does not run pages gets none; a person waits a second, once. Search
+  engines, AI assistants, link previews and staff are let through as always. Only while the bot limit is on
+  (RIPRAPTOR_BOT_LIMIT), so the tests and a development copy never read their own machine's load.
+
 The switch and the countries are read from the cache (no query on a page); saving the row in Admin puts the new
 settings there at once. How many were shown the check today and how many passed are kept in the cache too, for Who
 is online (web/online.py).
@@ -66,7 +74,9 @@ TASK_SALT = "web.botcheck.task"
 PASS_DAYS = 7
 TASK_SECONDS = 600          # a task must be answered within ten minutes of being set
 ZEROS = 4                   # leading zero hex digits the answer's hash needs: 65,536 tries on average
-SETTINGS_KEY = "visitor-check:v2"
+SETTINGS_KEY = "visitor-check:v3"
+FLOOD_KEY = "visitor-check:flooded-until"
+FLOOD_SECONDS = 600         # the check stays on for everyone this long after the processors were last that busy
 VERIFIED_KEY = "visitor-check:crawler:"
 VERIFIED_SECONDS = 24 * 3600
 LOOKUP_SECONDS = 2          # a name lookup that takes longer counts as not proven, so a page never waits on DNS
@@ -122,8 +132,9 @@ NAMED_CRAWLERS = (
 
 
 def current():
-    """{"on", "countries", "mode"}: the owner's switch, the countries never checked and what a first visit from
-    abroad does, from the cache (remember)."""
+    """{"on", "countries", "mode", "busy"}: the owner's switch, the countries never checked, what a first visit from
+    abroad does and how busy the processors must be for everyone to be checked (0: never), from the cache
+    (remember)."""
     found = cache.get(SETTINGS_KEY)
     return found if found is not None else remember()
 
@@ -133,8 +144,9 @@ def remember():
     from catalogue.models import VisitorCheck
 
     row = VisitorCheck.objects.filter(pk=1).first()
-    found = ({"on": row.on, "countries": sorted(row.country_codes()), "mode": row.mode} if row is not None
-             else {"on": True, "countries": ["GB", "IE"], "mode": VisitorCheck.Mode.TAP.value})
+    found = ({"on": row.on, "countries": sorted(row.country_codes()), "mode": row.mode, "busy": row.busy_percent}
+             if row is not None else {"on": True, "countries": ["GB", "IE"], "mode": VisitorCheck.Mode.TAP.value,
+                                      "busy": VisitorCheck._meta.get_field("busy_percent").default})
     cache.set(SETTINGS_KEY, found, None)
     return found
 
@@ -292,8 +304,27 @@ def open_path(path):
             or (path.endswith(".txt") and path.count("/") == 1))
 
 
+def flooded(busy_at, now=None):
+    """Whether the site is flooded: the processors ``busy_at`` per cent busy or more over the last 30 seconds now, or
+    within the last FLOOD_SECONDS. Never while the bot limit is off (the tests, a development copy)."""
+    if not busy_at or not getattr(settings, "RIPRAPTOR_BOT_LIMIT", False):
+        return False
+    from .bot_limit import busy
+
+    now = time.time() if now is None else now
+    until = cache.get(FLOOD_KEY)
+    if until is not None and until > now:
+        return True
+    load = busy()
+    if load is not None and load >= busy_at:
+        cache.set(FLOOD_KEY, now + FLOOD_SECONDS, FLOOD_SECONDS)
+        return True
+    return False
+
+
 def needs_check(request):
-    """Whether this request must show the check (or, for a data feed, be refused) before anything else."""
+    """Whether this request must show the check (or, for a data feed, be refused) before anything else. A visitor
+    checked only because the site is flooded is marked (request.visitor_check_mode, WORK)."""
     if request.method not in ("GET", "HEAD") or open_path(request.path):
         return False
     # The country first: a visitor whose country cannot be told is never checked, so needs no settings read.
@@ -303,11 +334,22 @@ def needs_check(request):
         return False
     rules = current()
     if not rules["on"] or country in rules["countries"]:
-        return False
+        # At home (or the check for abroad off): only while the site is flooded, and a pass always counts.
+        if not flooded(rules.get("busy")) or has_pass(request, ip) or let_through(request, ip):
+            return False
+        request.visitor_check_mode = WORK
+        return True
     # Turned away: a pass earned before counts for nothing.
     if rules["mode"] != AWAY and has_pass(request, ip):
         return False
     return not let_through(request, ip)
+
+
+def at_home(ip, rules=None):
+    """Whether ``ip`` is in a country never checked, or one that cannot be told: never turned away."""
+    rules = rules or current()
+    country = geo.country_of(ip)
+    return not country or not rules["on"] or country in rules["countries"]
 
 
 def task_for(ip):
@@ -349,7 +391,7 @@ def today_counts(day=None):
 def challenge(request):
     """The check page: the task, the work to do and where to send the answer; or, turned away, the page saying the
     site is for UK shoppers (403). Never kept or indexed."""
-    mode = current()["mode"]
+    mode = getattr(request, "visitor_check_mode", None) or current()["mode"]
     away = mode == AWAY
     response = render(request, "web/botcheck.html", {
         "away": away, "tap": mode == TAP, "task": "" if away else task_for(client_ip(request)), "zeros": ZEROS,
@@ -395,7 +437,8 @@ def answer(request):
     except signing.BadSignature:
         found = None
     driven = DRIVEN.search(request.headers.get("User-Agent", ""))
-    if (driven or current()["mode"] == AWAY or not found or found.get("a") != address_key(ip) or not given.isdigit()
+    turned_away = current()["mode"] == AWAY and not at_home(ip)   # a UK visitor checked in a flood is never turned away
+    if (driven or turned_away or not found or found.get("a") != address_key(ip) or not given.isdigit()
             or not solves(task, given)):
         return HttpResponseRedirect(target)
     tally("passed")

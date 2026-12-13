@@ -22,6 +22,15 @@ Bing refuse the pages sent to it.
 
 Server health counts the answers as "Bots asked to come back later", by who asked (response_times, kind "away").
 
+One address. A script that calls itself Chrome has no bot's name, so neither rule touches it. The owner, 13 Dec 2026,
+with Server health showing "Browsers" reading 225 product pages a minute, the processors full and the reader holding
+every shop read: "What is killing the processors is it bots?". So a request with a browser's name is counted against
+its address (the whole of an IPv4 one, the /64 of an IPv6 one, as web/botcheck.py binds a pass), and an address that
+opens more than ``pages_per_address`` pages in a minute (Crawler settings) is asked to come back like a bot, and held
+for RETRY_AFTER seconds: no person reads that fast. The site's own data feeds (/api/, which every page's script
+calls), the admin and the check's answer are not counted. The address is kept only as a one-way hash in the shared
+cache, for two minutes. Server health counts these answers as "Addresses over the page limit" (kind "held").
+
 The site's own checks are not bots. The owner, 8 Dec 2026, a day after the limit went on, of Search visibility in
 Admin saying "18 of 93 checks failed": every one was "answers 200 (GPTBot, ClaudeBot, PerplexityBot): status 503, 30
 bytes", this limit's answer given to the page's own read of the site as each crawler, and "Key file: not served by the
@@ -32,6 +41,7 @@ in the last day (state; web/visibility.py).
 """
 
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -44,6 +54,7 @@ from django.core.cache import cache
 from django.http import HttpResponse
 
 from catalogue import response_times
+from catalogue.insights import client_ip
 from catalogue.server_health import CpuMeter
 
 SEARCH, OTHER = "search", "other"
@@ -60,10 +71,15 @@ MINUTE = 60             # the share is over this many seconds
 SLOT = 5                # added up in slots of this many seconds
 BUSY_WINDOW = 30        # the processors' load is averaged over this many seconds
 LOOK_EVERY = 2          # and looked at no more often than this
-SETTINGS_KEY = "bot-limits"
+SETTINGS_KEY = "bot-limits:v2"
 SETTINGS_SECONDS = 300  # the settings are read from the database at most this often (and at once after a save)
 REMEMBER = 15           # and from the cache at most this often in each process
 FILE = "bot-time.json"
+PAGES = "pages"         # the settings' key for the pages one address may open in a minute
+PAGES_KEY = "pages-a-minute:"
+HELD_KEY = "pages-held:"
+# Never counted against an address: what every page's own script asks for, the admin and the check's answer.
+UNCOUNTED = ("/api/", "/admin/", "/dashboard/", "/check/")
 
 _lock = threading.Lock()
 _meter = CpuMeter()
@@ -94,7 +110,7 @@ def limits():
 
         row = CrawlerSettings.current()
         found = {SEARCH: (row.bots_search_share, row.bots_search_busy),
-                 OTHER: (row.bots_other_share, row.bots_other_busy)}
+                 OTHER: (row.bots_other_share, row.bots_other_busy), PAGES: row.pages_per_address}
         cache.set(SETTINGS_KEY, found, SETTINGS_SECONDS)
     _remembered = (now, found)
     return found
@@ -196,6 +212,35 @@ def state():
     return {"on": on, "load": load, "window": BUSY_WINDOW, "groups": groups}
 
 
+def address_hash(ip):
+    """A one-way name for an address, bound as a visitor check pass is (botcheck.address_key)."""
+    from .botcheck import address_key   # botcheck asks this module how busy the processors are
+
+    return hashlib.sha256(f"{settings.SECRET_KEY}|pages|{address_key(ip)}".encode()).hexdigest()[:24]
+
+
+def over_pages(ip, limit, now=None):
+    """Count a page for ``ip`` and say whether it is over ``limit`` pages this minute, or still held for having been.
+    Best effort: two website processes counting at once may lose one."""
+    name = address_hash(ip)
+    if cache.get(HELD_KEY + name):
+        return True
+    now = time.time() if now is None else now
+    counter = f"{PAGES_KEY}{name}:{int(now // MINUTE)}"
+    if cache.add(counter, 1, 2 * MINUTE):
+        count = 1
+    else:
+        try:
+            count = cache.incr(counter)
+        except ValueError:   # gone between the two
+            cache.set(counter, 1, 2 * MINUTE)
+            count = 1
+    if count > limit:
+        cache.set(HELD_KEY + name, 1, RETRY_AFTER)
+        return True
+    return False
+
+
 def come_back_later():
     response = HttpResponse("Busy. Please come back later.\n", status=503, content_type="text/plain; charset=utf-8")
     response["Retry-After"] = str(RETRY_AFTER)
@@ -217,6 +262,10 @@ class BotLimitMiddleware:
             return self.get_response(request)
         group = group_of(request.headers.get("User-Agent", ""))
         if group is None:
+            limit = limits().get(PAGES)
+            if limit and not request.path.startswith(UNCOUNTED) and over_pages(client_ip(request), limit):
+                request.address_held = True
+                return come_back_later()
             return self.get_response(request)
         reason = verdict(group)
         if reason is not None:

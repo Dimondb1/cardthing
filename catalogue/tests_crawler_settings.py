@@ -68,7 +68,8 @@ class AdminTests(TestCase):
     def form(self, **changes):
         fields = {"max_jobs": 1, "job_gap_seconds": 5, "cpu_pause_percent": 75, "cpu_resume_percent": 55,
                   "cpu_window_seconds": 60, "cpu_max_percent": 90, "slow_seconds": 2, "read_at_least_every_minutes": 60,
-                  "quiet_read_every_minutes": 180, "bots_search_share": 25, "bots_search_busy": 85, "bots_other_share": 10, "bots_other_busy": 70}
+                  "quiet_read_every_minutes": 180, "bots_search_share": 25, "bots_search_busy": 85, "bots_other_share": 10, "bots_other_busy": 70,
+                  "pages_per_address": 60}
         return {**fields, **changes}
 
     def test_the_list_opens_the_one_row(self):
@@ -509,7 +510,7 @@ class ResponseTimeTests(TestCase):
         self.assertEqual(kind("/go/12/", "b=buy_now"), "go")
         self.assertEqual(kind("/deals/"), "other")
         self.assertEqual(set(response_times.KINDS), {"product", "product_query", "game", "game_query", "api", "go",
-                                                     "picture", "away", "other"})
+                                                     "picture", "away", "held", "other"})
 
     def test_a_line_from_before_the_update_still_counts(self):
         response_times.write({"minute": 1, "pages": 2, "ms": 40, "slowest": 30, "slow": 0})

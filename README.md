@@ -1037,14 +1037,28 @@ name, a request with no name included) to two rules from the settings above:
 A bot asked to come back gets `503` with `Retry-After: 120` and
 `Cache-Control: no-store`, answered before anything is looked up: the answer
 Google documents for slowing its crawl. It comes back, and a short spell
-does not take pages out of search. People (a browser's name) are never
-limited. `robots.txt`, the verification files, the IndexNow key file,
+does not take pages out of search. `robots.txt`, the verification files, the IndexNow key file,
 `/.well-known/`, `/static/` and `/media/` are always answered, as a failing
 `robots.txt` stops Google reading the whole site and a failing key file has
 Bing refuse the pages sent to it. Server health counts the answers as "Bots
 asked to come back later (server busy, or over their share)", by who asked. A
 change in Admin works within 15 seconds. `RIPRAPTOR_BOT_LIMIT=0` switches it
-off.
+off, with the two guards below.
+
+**One address** (the owner, 13 Dec 2026, with Server health showing
+"Browsers" reading 225 product pages a minute, the processors full and every
+shop read held: "What is killing the processors is it bots?"). A script that
+calls itself Chrome has no bot's name, so the rules above never touch it. A
+request with a browser's name is counted against its address (the whole of
+an IPv4 one, the /64 of an IPv6 one), and an address that opens more than
+**Pages a minute from one address** (Crawler settings, 60; 0 for no limit) in
+a minute gets the same `503` and is held for two minutes. No person reads
+that fast. `/api/` (every page's own script calls it), the admin, the
+check's answer and the always-answered files above are not counted. The
+address is kept only as a one-way hash in the shared cache, for two minutes
+(`bot_limit.over_pages`). Server health counts these answers as "Addresses
+over the page limit, asked to come back later". While the site is flooded the
+visitor check covers UK visitors too (see Visitor check).
 
 The site's own checks are not bots. The owner, 8 Dec 2026, a day after the
 limit went on, of Search visibility saying "18 of 93 checks failed": every
@@ -9321,12 +9335,24 @@ from 9 Nov 2026):
   many times it was passed (or, turned away, how many were) (kept in the cache for two days, counts only).
   A visit stopped by the check never reaches a page, so it is not in the
   list of visitors.
+- **While the site is flooded, everyone** (the owner, 13 Dec 2026: a script
+  calling itself Chrome read 225 product pages a minute from a UK address,
+  which the check never saw). While the processors are **Check everyone
+  while the processors are this busy** (85%; 0 for never) or more over 30
+  seconds, and for ten minutes after (`botcheck.flooded`, `FLOOD_SECONDS`), a
+  visitor from the countries never checked who has no pass does the sum too,
+  then goes straight on: no tap, never turned away, a pass for a week. A
+  script that does not run pages gets none, and its tiny check pages let the
+  processors calm down. Search engines, AI assistants, link previews and
+  staff come in as always. Only while `RIPRAPTOR_BOT_LIMIT` is on, so the
+  tests and a development copy never read their own machine's load.
 - The check page is `noindex`, `no-store`, carries no analytics and is not
   counted as a page view. With JavaScript off it asks for it; with cookies
   off it asks for them, rather than checking for ever.
 
 **Admin, Visitor check** has the on switch, what a first visit from abroad
-does and the countries never checked (two-letter codes, commas between).
+does, the countries never checked (two-letter codes, commas between) and how
+busy the processors must be before everyone is checked.
 All are read from the cache on every request, with no query; saving the row puts the new settings there at
 once. With no row yet it is on, asks for a tap, and spares GB and IE. The wording is in Site
 wording under "Visitor check" (`botcheck.*`).

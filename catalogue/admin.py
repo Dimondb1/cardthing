@@ -891,7 +891,7 @@ class PartnerAdmin(admin.ModelAdmin):
 class VisitorCheckAdmin(admin.ModelAdmin):
     """The one row for the visitor check (web/botcheck.py). The list goes straight to it."""
 
-    fields = ("on", "mode", "countries")
+    fields = ("on", "mode", "countries", "busy_percent")
     radio_fields = {"mode": admin.VERTICAL}
 
     def has_add_permission(self, request):
@@ -929,10 +929,13 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
                            "shop reads or checks; the ones running finish safely.",
         }),
         ("Bots on the website", {
-            "fields": ("bots_search_share", "bots_search_busy", "bots_other_share", "bots_other_busy"),
-            "description": "How much of the server the bots may take. People are never limited. A bot over its share, "
-                           "or asking while the server is busy, is told to come back in two minutes. Server health "
-                           "counts them as Bots asked to come back later.",
+            "fields": ("bots_search_share", "bots_search_busy", "bots_other_share", "bots_other_busy",
+                       "pages_per_address"),
+            "description": "How much of the server the bots may take. A bot over its share, or asking while the server "
+                           "is busy, is told to come back in two minutes. Server health counts them as Bots asked to "
+                           "come back later. A script calling itself a browser has no bot's name, so it is held to the "
+                           "pages one address may open in a minute instead, far more than any person reads; Server "
+                           "health counts those as Addresses over the page limit.",
         }),
         ("How often shops are read", {
             "fields": ("read_at_least_every_minutes", "quiet_read_every_minutes"),

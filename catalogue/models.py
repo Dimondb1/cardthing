@@ -2925,6 +2925,15 @@ class CrawlerSettings(models.Model):
         "Other bots wait at (% busy)", default=70, validators=[MinValueValidator(10), MaxValueValidator(100)],
         help_text="While the processors are this busy or more, every other bot is asked to come back later.",
     )
+    # A script calling itself Chrome is not a bot by its name (web/bot_limit.py, one address). The owner, 13 Dec 2026,
+    # with Server health showing "Browsers" reading 225 product pages a minute and price checking held: "What is
+    # killing the processors is it bots?".
+    pages_per_address = models.PositiveSmallIntegerField(
+        "Pages a minute from one address", default=60, validators=[MaxValueValidator(1000)],
+        help_text="A visitor calling itself a browser that opens more pages than this in a minute, from one internet "
+                  "address, is asked to come back in two minutes. No person reads this fast; a script reading the "
+                  "whole site does. Search engines and other bots keep their own shares above. 0: no limit.",
+    )
 
     class Meta:
         verbose_name = "crawler settings"
@@ -2957,7 +2966,8 @@ class CrawlerSettings(models.Model):
                 f"{self.job_gap_seconds}s between jobs; every shop at least every "
                 f"{self.read_at_least_every_minutes or 'its own'} minutes, {quiet}; search engines up to "
                 f"{self.bots_search_share}% of the processors, waiting at {self.bots_search_busy}%; other bots up to "
-                f"{self.bots_other_share}%, waiting at {self.bots_other_busy}%")
+                f"{self.bots_other_share}%, waiting at {self.bots_other_busy}%; one address up to "
+                f"{self.pages_per_address or 'any number of'} pages a minute")
 
 
 class CheckAnswer(models.Model):
@@ -3708,6 +3718,14 @@ class VisitorCheck(models.Model):
                   "the flood of 9 Nov 2026 passed this. Turn away: visitors from abroad see a short page saying "
                   "RipRaptor is for UK shoppers, with no way on. Search engines, AI assistants and link previews come "
                   "in whichever you pick.",
+    )
+    # The owner, 13 Dec 2026, choosing to check UK visitors too while a script calling itself Chrome floods the site.
+    busy_percent = models.PositiveSmallIntegerField(
+        "Check everyone while the processors are this busy (%)", default=85, validators=[MaxValueValidator(100)],
+        help_text="While the processors are this busy or more over 30 seconds, and for ten minutes after, visitors "
+                  "from the countries above without a pass do the second of work too, then go straight on (no tap), "
+                  "once a week. A script that floods the site from a UK address and does not run pages gets no page. "
+                  "Search engines, AI assistants and link previews are never checked. 0: never.",
     )
 
     class Meta:

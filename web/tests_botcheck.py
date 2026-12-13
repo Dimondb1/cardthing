@@ -370,7 +370,7 @@ class CheckTests(TestCase):
         self.assertFalse(self.checked(self.visit()))
 
     def test_the_owner_can_switch_it_off_or_name_more_countries_and_it_applies_at_once(self):
-        self.assertEqual(botcheck.current(), {"on": True, "countries": ["GB", "IE"], "mode": "tap"})
+        self.assertEqual(botcheck.current(), {"on": True, "countries": ["GB", "IE"], "mode": "tap", "busy": 85})
         row = VisitorCheck.load()
         row.countries = "gb; ie, US"
         row.save()

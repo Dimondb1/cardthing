@@ -69,6 +69,7 @@ KINDS = {
     "go": "Shop links (/go/)",
     "picture": "Share pictures",
     "away": "Bots asked to come back later (server busy, or over their share)",
+    "held": "Addresses over the page limit, asked to come back later",
     "other": "Everything else",
 }
 PICTURES = (".png", ".jpg", ".svg")
@@ -195,7 +196,8 @@ def counted(request_path):
 def record(request_path, ms, now=None, agent=None, query="", match=None, kind=None):
     """Count a page. ``agent``, the request's User-Agent, says who asked (caller_of); None counts no caller or kind,
     as for a call that has no request. ``match`` is what Django matched the address to, for shape_of. ``kind`` names
-    the kind when the address does not say it: "away" for a bot asked to come back later (web/bot_limit.py)."""
+    the kind when the address does not say it: "away" for a bot asked to come back later, "held" for an address over
+    the pages it may open in a minute (web/bot_limit.py)."""
     if counted(request_path):
         if agent is None:
             CURRENT.add(int(ms), now)

@@ -155,5 +155,6 @@ class ResponseTimeMiddleware:
         response_times.record(request.path, (perf_counter() - started) * 1000,
                               agent=request.headers.get("User-Agent", ""), query=request.META.get("QUERY_STRING", ""),
                               match=getattr(request, "resolver_match", None),
-                              kind="away" if getattr(request, "bot_turned_away", None) else None)
+                              kind=("away" if getattr(request, "bot_turned_away", None)
+                                    else "held" if getattr(request, "address_held", False) else None))
         return response

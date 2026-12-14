@@ -42,6 +42,13 @@
   <p class="hub-answer__note">{% copy "browse.hub.answer.note" %}</p>
 </section>
 {% endif %}
+{% if owner_text %}
+{# The owner's own words for the game's page (content/category_text.py), below the products: the hub's About part. #}
+<section class="cx-section hub-about" aria-labelledby="hub-about-title">
+  <h2 id="hub-about-title" class="cx-section__title">{% copy "browse.hub.about.title" name=game.display_short %}</h2>
+  {% for paragraph in owner_text %}<p class="hub-about__text">{{ paragraph }}</p>{% endfor %}
+</section>
+{% endif %}
 {% if faq %}
 <section class="hub-faq" aria-labelledby="hub-faq-title">
   <h2 id="hub-faq-title" class="cx-section__title hub-faq__title">{% copy "browse.hub.faq.title" game=game.display_short %}</h2>

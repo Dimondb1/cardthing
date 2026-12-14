@@ -5,7 +5,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.text import Truncator
 
 from .formatting import check
-from .models import LegalText, SiteContent
+from .models import CategoryQuestion, CategoryText, LegalText, SiteContent
 from .registry import PLACEHOLDER_HELP, REGISTRY, Kind
 
 
@@ -175,3 +175,73 @@ class LegalTextAdmin(SiteContentAdmin):
             "connected to. Check any change is still accurate before saving."
         )
         return super().render_change_form(request, context, *args, **kwargs)
+
+
+# The owner's own words for a game's page or its page of one kind (content/category_text.py) ---------------------------
+
+class CategoryTextForm(forms.ModelForm):
+    """Checked against the house style on every save (guides.text.style_problems): no em dashes, exclamation marks,
+    HTML or the phrases the site never uses."""
+
+    class Meta:
+        model = CategoryText
+        fields = "__all__"
+        widgets = {"text": forms.Textarea(attrs={"rows": 12})}
+
+    def clean_text(self):
+        from guides.text import style_problems
+
+        text = self.cleaned_data.get("text", "")
+        problems = style_problems(text, "Words")
+        if problems:
+            raise forms.ValidationError(problems)
+        return text
+
+
+class CategoryQuestionForm(forms.ModelForm):
+    class Meta:
+        model = CategoryQuestion
+        fields = "__all__"
+        widgets = {"answer": forms.Textarea(attrs={"rows": 3})}
+
+    def clean(self):
+        from guides.text import style_problems
+
+        cleaned = super().clean()
+        problems = style_problems(cleaned.get("question", ""), "Question") + style_problems(
+            cleaned.get("answer", ""), "Answer")
+        if problems:
+            raise forms.ValidationError(problems)
+        return cleaned
+
+
+class CategoryQuestionInline(admin.TabularInline):
+    model = CategoryQuestion
+    form = CategoryQuestionForm
+    extra = 2
+
+
+@admin.register(CategoryText)
+class CategoryTextAdmin(admin.ModelAdmin):
+    """The owner's words under a game's page or its page of one kind: paragraphs after the page's About, questions
+    with its questions and answers."""
+
+    form = CategoryTextForm
+    inlines = [CategoryQuestionInline]
+    list_display = ("__str__", "words", "question_count", "show", "updated_at")
+    list_filter = ("show", "game")
+    search_fields = ("text", "game__name")
+    readonly_fields = ("updated_at",)
+
+    def get_queryset(self, request):
+        from django.db.models import Count
+
+        return super().get_queryset(request).select_related("game").annotate(asked=Count("questions"))
+
+    @admin.display(description="Words")
+    def words(self, obj):
+        return len(obj.text.split())
+
+    @admin.display(description="Questions", ordering="asked")
+    def question_count(self, obj):
+        return obj.asked

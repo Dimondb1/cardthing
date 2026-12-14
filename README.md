@@ -3871,6 +3871,24 @@ placeholders, HTML, or line breaks in one-line text are rejected.
 
 Edits show on the next page load. There is no cache to clear.
 
+### Category text: your own words under a game's or a kind's page
+
+**Admin > Site wording > Category text** (also on the Admin home under Site
+text; `content.models.CategoryText`, `content/category_text.py`) holds your
+own words for a game's page, or for a game's page of one kind such as its
+booster boxes: paragraphs (a blank line starts a new one) and questions with
+their answers. The owner's growth brief, 14 Dec 2026: category content goes
+below the product grid, never above it. So the paragraphs show under the
+products, in the page's About after the site's own line of figures (on the
+compact game page, an About of their own after the cheapest of each kind), and
+the questions follow the page's own, in its FAQ data for search engines too.
+One entry a page; untick **Show on the site** to keep it without showing it.
+
+Saving checks the words, questions and answers against the house style
+(`guides.text.style_problems`): no em dashes, exclamation marks, HTML or the
+phrases the site never uses. A save or delete shows at once: the cached words
+and every kept page are dropped (`category_text.forget`).
+
 ### What is not editable in admin
 
 Short functional labels tied to data stay in code: stock statuses (In stock,

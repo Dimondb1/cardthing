@@ -40,6 +40,7 @@ from catalogue.search import (apply_search, closest, in_order, nearest, read_que
                               understand)
 from catalogue.sports import FORMATS, SPORT_KINDS
 from catalogue.types import DEFAULT as DEFAULT_TYPES, GAME_TYPES, plural_words, type_choices, type_label
+from content import category_text
 from content import service as copy
 from inbox import service as inbox
 from inbox.models import Conversation
@@ -1886,6 +1887,12 @@ def game_page(request, game, type_code=None, page_number=None):
         crumbs = breadcrumbs_json(request, [(game.name, game.get_absolute_url())], page_url=page_url)
         intro, about = hubs.intro(words, stats, brief=True), hubs.about(words, stats, game)
         base = Product.objects.for_lists().filter(game=game)
+    # The owner's own words for the game's page or its page of one kind (content/category_text.py), under the
+    # products: paragraphs after the About, questions after the page's own.
+    owner = (category_text.for_page(game.pk, type_code or "")
+             if not pane and type_code != feed.ALL and chosen_set is None else None)
+    if owner:
+        faq = list(faq or []) + owner["questions"]
     return _browse(
         request,
         {
@@ -1895,6 +1902,7 @@ def game_page(request, game, type_code=None, page_number=None):
             # Its type tiles link each kind's own page (compact.list_tiles), not this page with ?type=.
             "kind_pages": True,
             "faq": faq,
+            "owner_text": owner["paragraphs"] if owner else [],
             # The seasonal Black Friday banner leads to the game's own Black Friday page (web/black_friday.py).
             "bf_game": None if type_code else game,
             "sets": sets[:GAME_PAGE_SETS],

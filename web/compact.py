@@ -27,6 +27,7 @@ from catalogue import fair_price, offers, pictures, pricing, popularity
 from catalogue.contents import cards_total, pack_price, price_a_card, product_pack_price, verified_packs
 from catalogue.models import Listing, Product, ProductSet
 from catalogue.types import type_choices
+from content import category_text
 from content import service as copy
 
 from . import feed, navigation, pagecache
@@ -470,6 +471,10 @@ def game_page(request, game, extra, answer):
     searched = f"{reverse('web:search')}?game={game.slug}"
     words, stats, facts, page_url = answer["words"], answer["stats"], answer["facts"], answer["page_url"]
     faq = answers.game_faq(words, game, stats, facts, len(sets))
+    # The owner's own words for the game's page (content/category_text.py): an About after the cheapest, and their
+    # questions after the page's own, in its FAQ data too.
+    owner = category_text.for_page(game.pk) or {"paragraphs": [], "questions": []}
+    faq = faq + owner["questions"]
     listed = answers.listed_products(facts["picks"], [card.product for card in deals[:STRIP]])
     structured = [answer["crumbs"], answers.faq_json(page_url, faq)]
     if listed:
@@ -495,6 +500,7 @@ def game_page(request, game, extra, answer):
         # 2026, asked for the game's page to link the booster boxes and tins pages in words that say what they are.
         "pick_rows": [(pick, type_pages.url_for(game, pick.kind)) for pick in facts["picks"]],
         "faq": faq,
+        "owner_text": owner["paragraphs"],
         "structured_json": ld_json(structured),
         "all_url": all_url,
         # A desktop screen's steps two and three (compact_set_row.html, compact_tiles.html): the newest sets and the

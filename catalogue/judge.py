@@ -587,6 +587,7 @@ class Row:
     certainty: str = ""         # a pair's merge_duplicates.certainty
     cheaper: bool = False      # the cheaper price of a wrong match
     release: object = None     # an announced set (set_judge)
+    priced: bool = False       # a pair one of whose products has a price to quote now
 
     @property
     def fingerprint(self):
@@ -819,8 +820,13 @@ def open_rows(now=None):
     pairs = [(keep, other) for keep, others in checks.duplicates() for other in others
              if frozenset((keep.pk, other.pk)) not in settled]
     scores = interest_scores(now, visitors_only=True) if found or pairs else {}
-    # The pages visitors want most are sorted first.
-    pairs.sort(key=lambda pair: -max(scores.get(pair[0].pk, 0), scores.get(pair[1].pk, 0)))
+    # A pair with a price to quote now goes first: it is a page shoppers see and what the product accuracy score counts
+    # (catalogue/accuracy.py). The owner, 14 Dec 2026, chose to let Claude clear them. Then the pages visitors want most.
+    pair_ids = {product.pk for pair in pairs for product in pair}
+    priced = set(Listing.objects.buyable().filter(product_id__in=pair_ids).values_list("product_id", flat=True)) \
+        if pair_ids else set()
+    pairs.sort(key=lambda pair: (not (pair[0].pk in priced or pair[1].pk in priced),
+                                 -max(scores.get(pair[0].pk, 0), scores.get(pair[1].pk, 0))))
     ids = ({listing.product_id for listing in doubtful} | {product.pk for product, _ in wrong}
            | {row.suggested_id for row in found} | {p.pk for pair in pairs for p in pair})
     build = Evidence(ids, listings=[*doubtful, *others, *(o for _, summary in wrong for o in (summary.best, summary.second))])
@@ -832,7 +838,10 @@ def open_rows(now=None):
         rows += [build.offer(best, partner=f"offer:{second.pk}", cheaper=True), build.offer(second, partner=f"offer:{best.pk}")]
     found.sort(key=lambda row: -scores.get(row.suggested_id, 0))
     rows += [build.found(row) for row in found]
-    rows += [build.pair(keep, other) for keep, other in pairs]
+    for keep, other in pairs:
+        row = build.pair(keep, other)
+        row.priced = keep.pk in priced or other.pk in priced
+        rows.append(row)
     # Announced sets no release rule could settle, of games with trusted domains to search (set_judge).
     rows += set_judge.rows(now)
     return rows
@@ -843,15 +852,16 @@ SURE_SAME = {"verdict": "same", "confidence": "high", "differences": []}
 
 def worth(row):
     """Which lane of the asking order a row is in (take_turns): 0 for prices a sure same would tick off (and
-    wrong matches), 1 for duplicate pairs, 2 for found pages a sure same would link, 3 for announced sets,
-    4 for rows only a "different" can clear."""
+    wrong matches), 1 for duplicate pairs with a price now, 2 for found pages a sure same would link, 3 for announced
+    sets, 4 for the other duplicate pairs, 5 for rows only a "different" can clear. Pairs have two lanes, so they take
+    two turns in each round, those with a price first (the owner, 14 Dec 2026, chose to let Claude clear them)."""
     if row.kind == "set":
         return 3
     if row.kind == "offer":
-        return 0 if row.partner or ruling(row, SURE_SAME)[0] else 4
+        return 0 if row.partner or ruling(row, SURE_SAME)[0] else LAST_LANE
     if row.kind == "pair":
-        return 1
-    return 2 if ruling(row, SURE_SAME)[0] else 4
+        return 1 if row.priced else 4
+    return 2 if ruling(row, SURE_SAME)[0] else LAST_LANE
 
 
 def waiting(now=None):
@@ -892,20 +902,23 @@ def waiting(now=None):
     return take_turns(keep) + again
 
 
+LAST_LANE = 5
+
+
 def take_turns(rows):
-    """The rows in the order to ask: a price an answer can clear, a duplicate pair, a found page a sure same
-    would link, an announced set, and round again, so no kind of row waits behind every row of another
-    however long the list (each lane keeps open_rows' order); then the rows only a "different" can clear. A
-    wrong match's two prices stay together, so one run asks both."""
-    lanes = ([], [], [], [], [])
+    """The rows in the order to ask: a price an answer can clear, a duplicate pair with a price, a found page a sure
+    same would link, an announced set, another duplicate pair, and round again, so no kind of row waits behind every
+    row of another however long the list (each lane keeps open_rows' order); then the rows only a "different" can
+    clear. A wrong match's two prices stay together, so one run asks both."""
+    lanes = tuple([] for _lane in range(LAST_LANE + 1))
     i = 0
     while i < len(rows):
         unit = rows[i:i + 2] if rows[i].partner and rows[i + 1:i + 2] and rows[i + 1].key == rows[i].partner \
             else rows[i:i + 1]
         lanes[worth(unit[0])].append(unit)
         i += len(unit)
-    ordered = [row for turn in zip_longest(*lanes[:4]) for unit in turn if unit for row in unit]
-    return ordered + [row for unit in lanes[4] for row in unit]
+    ordered = [row for turn in zip_longest(*lanes[:LAST_LANE]) for unit in turn if unit for row in unit]
+    return ordered + [row for unit in lanes[LAST_LANE] for row in unit]
 
 
 # Asking ------------------------------------------------------------------------------------------

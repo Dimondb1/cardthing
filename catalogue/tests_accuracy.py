@@ -1,7 +1,8 @@
 """Product accuracy (catalogue/accuracy.py): the share of products shown with nothing wrong found. The owner, 8 Dec
 2026: "Can we provide a product accuracy rating the higher the percentage the more accurate we are. The more duplicates
 products and other messed up ... score it down". He chose what scores it down (possible duplicates, doubtful prices,
-missing barcodes, sets and pictures) and that only Admin shows it."""
+missing barcodes, sets and pictures) and that only Admin shows it. On 14 Dec 2026 he chose to count missing barcodes
+and sets apart, as completeness: only a set code with no set still scores accuracy down."""
 
 from datetime import timedelta
 from io import StringIO
@@ -52,6 +53,11 @@ class AccuracyTests(TestCase):
         make_listing(self.doubtful, self.harbour, price="9.99", sanity=Listing.Sanity.DOUBTFUL)
         # Two faults at once count once in the score.
         self.twice = product("Prismatic Evolutions Binder Collection", image_url="", product_type="collection_box")
+        # A set code in its name and no set: it says where it belongs, so it scores accuracy down.
+        self.coded = Product.objects.create(game=self.set.game, name="Shiny Treasure ex SV4a Japanese Booster Box",
+                                            slug="shiny-treasure", ean="4521329365521", image_url=PICTURE,
+                                            product_type="booster_box")
+        make_listing(self.coded, self.quay, price="10.00")
         self.hidden = product("Prismatic Evolutions Old Page", is_active=False)
         # Shown, but with no price to quote now (sold out everywhere): not counted. The owner, 8 Dec 2026, of
         # 10,130 such pages of 17,421 dragging the score.
@@ -64,30 +70,41 @@ class AccuracyTests(TestCase):
 
     def test_each_product_counts_once_and_each_reason_says_how_many(self):
         found = accuracy.measure(groups=self.pairs(self.good, self.also_good))
-        self.assertEqual(found["shown"], 7)   # neither the hidden page nor the sold-out tin is counted
-        # Good and also good are a possible duplicate pair; the rest have one or two faults each.
-        self.assertEqual(found["accurate"], 0)
-        self.assertEqual(found["counts"], {"duplicates": 2, "doubtful": 1, "no_barcode": 2, "no_set": 1,
-                                           "no_picture": 2})
-        found = accuracy.measure(groups=[])
+        self.assertEqual(found["shown"], 8)   # neither the hidden page nor the sold-out tin is counted
+        # Good and also good are a possible duplicate pair; the doubtful price, the two with no picture and the one
+        # with a set code and no set score it down. The tin with no barcode and the box with no set do not.
         self.assertEqual(found["accurate"], 2)
-        self.assertAlmostEqual(found["accurate"] * 100 / found["shown"], 28.57, places=2)
+        self.assertEqual(found["counts"], {"duplicates": 2, "doubtful": 1, "unfiled": 1, "no_picture": 2,
+                                           "no_barcode": 2, "no_set": 2})
+        found = accuracy.measure(groups=[])
+        self.assertEqual(found["accurate"], 4)
+        self.assertEqual(found["accurate"] * 100 / found["shown"], 50)
+        # Completeness: everything but the tin and binder with no barcode and the two with no set.
+        self.assertEqual(found["complete"], 4)
 
     def test_todays_row_is_written_over_each_hour_and_the_change_is_against_yesterday(self):
         today = timezone.localdate()
-        AccuracyDay.objects.create(date=today - timedelta(days=1), shown=7, accurate=1, counts={})
+        AccuracyDay.objects.create(date=today - timedelta(days=1), shown=8, accurate=1, complete=4, counts={})
         first = accuracy.record(groups=[])
-        self.assertEqual((first.shown, first.accurate), (7, 2))
+        self.assertEqual((first.shown, first.accurate, first.complete), (8, 4, 4))
         # An hour later a duplicate pair is found: today's row is written over, not added to.
         accuracy.record(groups=self.pairs(self.good, self.also_good))
         self.assertEqual(AccuracyDay.objects.filter(date=today).count(), 1)
         found = accuracy.summary()
-        self.assertEqual(found["day"].accurate, 0)
-        self.assertAlmostEqual(found["change"], -100 / 7, places=3)
+        self.assertEqual(found["day"].accurate, 2)
+        self.assertAlmostEqual(found["change"], 100 / 8, places=3)
         self.assertEqual([row.date for row in found["days"]], [today - timedelta(days=1), today])
         drawn = accuracy.line(found["days"])
         self.assertEqual(drawn["points"].count(","), 2)
-        self.assertEqual((drawn["low"], drawn["high"]), (0, 100))
+        self.assertEqual((drawn["low"], drawn["high"]), (10, 100))   # 2 below the lowest, 12.5%
+
+    def test_the_days_before_the_split_measured_something_else_and_are_not_shown(self):
+        AccuracyDay.objects.create(date=timezone.localdate() - timedelta(days=1), shown=8, accurate=1, counts={})
+        self.assertIsNone(accuracy.summary())
+        accuracy.record(groups=[])
+        found = accuracy.summary()
+        self.assertEqual(len(found["days"]), 1)
+        self.assertIsNone(found["change"])
 
     def test_nothing_is_said_before_the_first_measure_and_one_day_has_no_line(self):
         self.assertIsNone(accuracy.summary())
@@ -117,7 +134,7 @@ class AccuracyTests(TestCase):
         ages to load"."""
         self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
         late = timezone.localtime().replace(hour=23, minute=5) - timedelta(days=1)
-        AccuracyDay.objects.create(date=late.date(), shown=7, accurate=1, counts={}, measured_at=late)
+        AccuracyDay.objects.create(date=late.date(), shown=7, accurate=1, complete=3, counts={}, measured_at=late)
         with mock.patch.object(accuracy, "measure", side_effect=AssertionError("measured while the page waits")):
             page = self.client.get(reverse("catalogue_quality")).content.decode()
         self.assertFalse(AccuracyDay.objects.filter(date=timezone.localdate()).exists())
@@ -133,27 +150,34 @@ class AccuracyTests(TestCase):
         # Opening Catalogue quality measures it when it has never been measured. The owner, 8 Dec 2026: "Can't find".
         self.client.get(reverse("catalogue_quality"))
         self.assertTrue(AccuracyDay.objects.filter(date=timezone.localdate()).exists())
-        AccuracyDay.objects.create(date=timezone.localdate() - timedelta(days=1), shown=7, accurate=1, counts={})
+        AccuracyDay.objects.create(date=timezone.localdate() - timedelta(days=1), shown=8, accurate=2, complete=4,
+                                   counts={})
         page = self.client.get(reverse("catalogue_quality")).content.decode()
         section = page[page.index('<section id="accuracy">'):page.index("</section>", page.index('<section id="accuracy">'))]
-        self.assertIn("<b>28.6%</b>", section)
-        self.assertIn("2 of 7 products with a price now have nothing wrong found", section)
-        self.assertIn('class="up">up 14.3 points since yesterday', section)
+        self.assertIn("<b>50.0%</b>", section)
+        self.assertIn("4 of 8 products with a price now have nothing wrong found", section)
+        self.assertIn('class="up">up 25.0 points since yesterday', section)
+        # Completeness, apart: 4 of 8 have a barcode and a set.
+        self.assertIn("<h3>Completeness</h3>", section)
+        self.assertIn("4 of 8 have a barcode and a set", section)
         self.assertIn('<polyline points="', section)
         for label, url in (("No barcode", reverse("barcodes")), ("Its cheapest price is doubtful",
                                                                   reverse("checks") + "#doubtful-prices"),
                            ("In a possible duplicate pair", reverse("checks") + "#duplicates"),
+                           ("Has a set code but no set", reverse("catalogue_quality") + "#filing"),
+                           ("Filed under no set", reverse("catalogue_quality") + "#filing"),
                            ("No picture", reverse("catalogue_quality") + "#filing")):
             with self.subTest(label=label):
                 self.assertIn(f'<a href="{url}">{label}</a>', section)
         self.assertNotIn("style=", section)
         # And first in the log to copy.
         log = self.client.get(reverse("catalogue_quality")).context["log"]
-        self.assertIn("PRODUCT ACCURACY\nScore: 28.6% (2 of 7 products with a price now have nothing wrong found), up 14.3 points "
+        self.assertIn("PRODUCT ACCURACY\nScore: 50.0% (4 of 8 products with a price now have nothing wrong found), up 25.0 points "
                       "since yesterday\n", log)
-        self.assertIn("    No barcode: 2\n", log)
+        self.assertIn("Completeness: 50.0% (4 of 8 have a barcode and a set). Not in the score:\n    No barcode: 2\n", log)
         self.assertLess(log.index("PRODUCT ACCURACY"), log.index("A REAL COMPARISON"))
         home = self.client.get(reverse("admin:index")).content.decode()
-        self.assertIn(f'<a href="{reverse("catalogue_quality")}#accuracy"><strong>Product accuracy 28.6%</strong></a>',
+        self.assertIn(f'<a href="{reverse("catalogue_quality")}#accuracy"><strong>Product accuracy 50.0%</strong></a>',
                       home)
-        self.assertIn("up 14.3 points since yesterday", home)
+        self.assertIn("up 25.0 points since yesterday", home)
+        self.assertIn("Completeness 50.0%", home)

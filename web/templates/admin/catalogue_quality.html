@@ -46,10 +46,18 @@
     </svg>
     <p class="trend-dates"><span>{{ accuracy.line.first|date:"j M" }}</span><span>top 100%, bottom {{ accuracy.line.low }}%</span><span>{{ accuracy.line.last|date:"j M" }}</span></p>
     {% endif %}
-    <p class="note">The share of products with a price to quote now (in stock or on pre-order) with nothing wrong found, measured each hour by the tidy-up (last {{ accuracy.day.measured_at|date:"j M \a\t H:i" }}). A product with several problems counts once. What scores it down:</p>
+    <p class="note">The share of products with a price to quote now (in stock or on pre-order) with nothing wrong found that a shopper would see, measured each hour by the tidy-up (last {{ accuracy.day.measured_at|date:"j M \a\t H:i" }}). A product with several problems counts once. What scores it down:</p>
     <ul class="rows">
       {% for reason in accuracy.reasons %}
       <li><div class="head"><span><a href="{{ reason.url }}">{{ reason.label }}</a></span><b>{{ reason.count }}</b></div><svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" class="bar-ground"/><rect width="{{ reason.share|floatformat:"1u" }}" height="6" rx="3" class="bar-fill"/></svg></li>
+      {% endfor %}
+    </ul>
+    <h3>Completeness</h3>
+    <p class="score"><b>{{ accuracy.day.completeness|floatformat:1 }}%</b><span>{{ accuracy.day.complete }} of {{ accuracy.day.shown }} have a barcode and a set.</span></p>
+    <p class="note">Counted apart from accuracy since 14 Dec 2026: most shops publish no barcode, and tins, collections and promos often belong to no one set, so neither is a mistake a shopper would see. A name with a set code and no set still scores accuracy down. The line above starts again from that day.</p>
+    <ul class="rows">
+      {% for gap in accuracy.gaps %}
+      <li><div class="head"><span><a href="{{ gap.url }}">{{ gap.label }}</a></span><b>{{ gap.count }}</b></div><svg class="bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect width="100" height="6" rx="3" class="bar-ground"/><rect width="{{ gap.share|floatformat:"1u" }}" height="6" rx="3" class="bar-fill"/></svg></li>
       {% endfor %}
     </ul>
     {% else %}
@@ -74,6 +82,7 @@
     <p class="note">Pairs of pages that may be one product. Pairs the rules are sure of merge by themselves each hour, with Undo. The rest wait on <a href="{% url 'checks' %}#duplicates">Things to check</a>, or for <a href="{% url 'merge_products' %}">Merge two products</a>.</p>
     <ul class="facts">
       <li><span>Pairs waiting</span><b>{{ data.duplicates.pairs }}</b></li>
+      <li><span>Kept apart by you or Claude</span><b>{{ data.duplicates.kept_apart|default:0 }}</b></li>
       {% for label, count in data.duplicates.merges %}<li><span>{{ label }}</span><b>{{ count }}</b></li>{% endfor %}
     </ul>
     {% if data.duplicates.reasons %}<h3>Why each pair waits</h3>
@@ -113,7 +122,7 @@
     </ul>
     {% if data.unfiled %}
     <h3>Why the hourly filing leaves those with a set code</h3>
-    <p class="note">Every hour a product is filed under the set of its own language whose code or name it carries. What is left mostly needs the set itself on the site: add it under Sets, and the next hour files its products.</p>
+    <p class="note">Every hour a product is filed under the set of its own language whose code or name it carries. What is left mostly needs the set itself on the site: add it under Sets, and the next hour files its products. <a href="{% url 'missing_sets' %}">Missing sets</a> lists the Japanese, Chinese and Korean ones, named from what shops call them, to check and add in a few taps.</p>
     <ul class="rows">{% for why, count, some in data.unfiled %}
       <li><div class="head"><span>{{ why }}</span><b>{{ count }}</b></div>{% if some %}<p class="some">{{ some|join:" · " }}</p>{% endif %}</li>{% endfor %}
     </ul>

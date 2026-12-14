@@ -1,0 +1,46 @@
+{% extends "admin/base_site.html" %}
+{# Admin, Missing sets (web/missing_sets.py, catalogue/missing_sets.py): the sets the site lacks for its Asian products, to check and add. #}
+{% block title %}Missing sets | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .ms { display: grid; gap: 16px; max-width: 72rem; }
+  .ms p { margin: 0 0 8px; }
+  .ms .note { color: var(--body-quiet-color); }
+  .ms .rows { margin: 0; padding: 0; list-style: none; }
+  .ms .rows > li { list-style-type: none; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--hairline-color); overflow-wrap: anywhere; }
+  .ms .rows input[type="checkbox"] { margin-top: 6px; }
+  .ms .rows input[type="text"] { width: 100%; max-width: 32rem; box-sizing: border-box; }
+  .ms .head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+  .ms .some { margin: 4px 0 0; color: var(--body-quiet-color); font-size: 0.9em; }
+  .ms .off { color: var(--body-quiet-color); }
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'catalogue_quality' %}#filing">Catalogue quality</a> &rsaquo; Missing sets</div>{% endblock %}
+{% block content %}
+<div class="ms">
+  <p class="note">Japanese, Chinese, Korean and other Asian products whose name carries a set code that no set of their language on the site has, so they are filed under no set. Each set's name is offered from the names the shops use: check it, change it if it reads wrong, tick it and add. The name must say the language, as in “Shiny Treasure ex (Japanese)”. Adding a set files its products at once, and the hourly tidy files any that come later. Most products with a price come first.</p>
+  {% if found %}
+  <p><b>{{ addable }} set{{ addable|pluralize }} to add, filing {{ products }} product{{ products|pluralize }}.</b></p>
+  <form method="post">{% csrf_token %}
+    <ul class="rows">
+      {% for group in found %}
+      <li>
+        <input type="checkbox" name="add" value="{{ group.key }}" id="add-{{ forloop.counter }}" aria-label="Add {{ group.name }}"{% if not group.can_add %} disabled{% endif %}>
+        <div>
+          <div class="head"><label for="add-{{ forloop.counter }}"><b>{{ group.shown_code }}</b> · {{ group.game.name }} · {{ group.language_name }}</label><span>{{ group.products|length }} product{{ group.products|length|pluralize }}, {{ group.priced }} with a price{% if group.can_add %}; would file {{ group.would_file }}{% endif %}</span></div>
+          {% if group.can_add %}<input type="text" name="name-{{ group.key }}" value="{{ group.name }}" maxlength="120" aria-label="Set name for {{ group.shown_code }}">
+          {% if group.existing %}<p class="some">A set of this name is on the site with no code: adding gives it the code {{ group.shown_code }}.</p>{% endif %}
+          {% elif group.existing %}<p class="off">{{ group.existing.name }} is on the site already, with the code {{ group.existing.code }}.</p>
+          {% else %}<p class="off">The set named {{ group.name }} would not file these: the names disagree too much. Add it under Sets by hand if it is one set.</p>{% endif %}
+          {% if group.others %}<p class="some">Other names shops use: {{ group.others|join:" · " }}</p>{% endif %}
+          <p class="some">{{ group.examples|join:" · " }}</p>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p><button type="submit" class="button default">Add the ticked sets</button></p>
+  </form>
+  {% else %}
+  <p>No set is missing: every Asian product whose name carries one set code is filed, or waits for something else (see <a href="{% url 'catalogue_quality' %}#filing">Catalogue quality</a>).</p>
+  {% endif %}
+</div>
+{% endblock %}

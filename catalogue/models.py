@@ -2775,9 +2775,12 @@ class AccuracyDay(models.Model):
                                         help_text="Products shown on the site with a price to quote now (in stock or "
                                                   "on pre-order at a shop): what the score counts.")
     accurate = models.PositiveIntegerField("products with nothing wrong", default=0)
+    complete = models.PositiveIntegerField(
+        "products with a barcode and a set", null=True, blank=True,
+        help_text="Empty on the days before 14 Dec 2026, when a missing barcode or set still scored accuracy down.")
     counts = models.JSONField(default=dict, blank=True,
-                              help_text="{reason: products it counts} (catalogue/accuracy.py REASONS). A product with "
-                                        "several reasons counts once in the score.")
+                              help_text="{reason: products it counts} (catalogue/accuracy.py REASONS and GAPS). A "
+                                        "product with several reasons counts once in the score.")
     measured_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -2788,6 +2791,11 @@ class AccuracyDay(models.Model):
     @property
     def score(self):
         return self.accurate * 100 / self.shown if self.shown else None
+
+    @property
+    def completeness(self):
+        """The share of the products counted with a barcode and a set, or None."""
+        return self.complete * 100 / self.shown if self.shown and self.complete is not None else None
 
     def __str__(self):
         return f"{self.date}: {self.score:.1f}%" if self.shown else f"{self.date}: no products"

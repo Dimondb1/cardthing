@@ -2628,9 +2628,12 @@ shown but never acts, and the row is asked again at the next run. A row is
 asked again when its titles, price or barcode change, at most five times.
 Rows an answer can clear are asked first, taking turns: a doubtful price a
 "same" would tick off (or a wrong match, its two prices together), a
-duplicate pair, a found page a "same" would link, and round again, so a
-long list of prices never keeps the pairs waiting. Pairs and found pages
-visitors want most come first in their turn. Then the rest, then the
+duplicate pair with a price now, a found page a "same" would link, an
+announced set, a duplicate pair with no price now, and round again, so a long
+list of prices never keeps the pairs waiting. Pairs take two turns each round,
+those with a price first, since they are what shoppers see and what product
+accuracy counts (the owner, 14 Dec 2026, chose to let Claude clear them). Pairs
+and found pages visitors want most come first in their turn. Then the rest, then the
 careful second looks. An hourly run
 asks up to 50 rows; one you ask for with **Ask Claude now** up to 150,
 within the same $3 and 15 minute limits. Claude looks at up to 3,000
@@ -2865,21 +2868,48 @@ messed up ... score it down". The score is the share of products with a
 price to quote now (in stock or on pre-order at a shop) with nothing wrong
 found. It first counted every product shown; his log that evening had 10,130
 of 17,421 with no price to quote, pages visitors rarely reach, and he chose
-to count only the priced ones. He chose what scores it down: a possible
-duplicate pair still waiting on Things to check, a cheapest price that is
-doubtful and waiting, no barcode, no set, no picture. A product with several
-counts once. The hourly tidy measures it after it counts the duplicates
+to count only the priced ones. What scores it down: a possible duplicate
+pair still waiting on Things to check, a cheapest price that is doubtful and
+waiting, a set code in the name with no set, no picture. A product with
+several counts once.
+
+**Completeness** is counted beside it, apart from the score: the share of the
+same products with a barcode and a set. Until 14 Dec 2026 a missing barcode or
+set scored accuracy down too, and held it near 17% whatever was put right:
+most shops publish no barcode, and tins, collections and promos often belong
+to no one set, so neither is a mistake a shopper would see. The owner, 14 Dec
+2026: "Why are we always fighting this ... why dont we get this number
+down?", then chose to split them. The days before the split measured
+something else and are not shown, so the line starts again from that day.
+The hourly tidy measures it after it counts the duplicates
 (`tidy_all`, "product accuracy") and keeps one row a day, today's written
 over each hour. Only Admin shows it: at the top of Catalogue quality (the
 score, the change since yesterday, a line over the last 30 days, and each
 reason with how many products it counts and a link to where it is put
-right) and as the first line of Needs you on the Admin home. Before it has
+right, then Completeness with its two gaps) and as the first line of Needs
+you on the Admin home. Possible duplicates says **Pairs waiting** without the
+pairs you or Claude kept apart, which are counted on their own line. Before it has
 ever been measured (the owner, 8 Dec 2026: "Can't find"), opening Catalogue
 quality measures it there and then, from the duplicates the site keeps
 found, and the Admin home's line says "tap to measure it now". After that
 the page shows the latest figure with when it was measured (just after
 midnight, yesterday's last, until the tidy's next run) and never measures
 while it waits.
+
+**Missing sets** (Admin, `catalogue/missing_sets.py`, `web/missing_sets.py`).
+Japanese, Chinese, Korean and other Asian products whose name carries one set
+code that no set of their language on the site has, grouped by game, language
+and code, the most products with a price first. Each set's name is offered from
+the names the shops use (the commonest, with the language after it in brackets,
+"Shiny Treasure ex (Japanese)"), with the other names shops use and how many of
+its products the filing's own rules would file under it; one that would file
+none is not offered. Check the name, change it if it reads wrong, tick it and
+**Add the ticked sets**: the set is added with the code as shops write it and
+its products are filed at once. The name must say the language. A name that is
+already a set of the game with no code gives that set the code instead. The
+owner, 14 Dec 2026, of about 780 such products: chose to add the missing sets
+from the codes and names shops use, seeing the list first. Catalogue quality's
+filing section links to it.
 
 **Catalogue quality opens from an hourly copy** (the owner, 9 Dec 2026:
 "Product accuracy takes ages to load"). Working the page out reads every

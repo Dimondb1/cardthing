@@ -6,6 +6,8 @@ answered left unacted on. No test here asks Anthropic anything."""
 
 from decimal import Decimal
 
+from django.test import SimpleTestCase
+
 from . import autopilot, checks, judge, sanity
 from .models import CheckAnswer, ClaudeAsk, ClaudeJudge, Listing, Retailer
 from .testing import make_listing, make_product, make_retailer
@@ -115,3 +117,16 @@ class BacklogTests(Base):
         self.assertEqual(judge.act_on_earlier(), 1)
         [answer] = self.answers()
         self.assertEqual((answer.kind, answer.listing_id), (CheckAnswer.Kind.CHECKED, cheap.pk))
+
+
+class PricedPairsFirstTests(SimpleTestCase):
+    """The owner, 14 Dec 2026, chose to let Claude clear the possible duplicates: a pair with a price now goes first,
+    and pairs take two turns in each round of the asking order."""
+
+    def test_pairs_with_a_price_take_their_own_turn_ahead_of_the_rest(self):
+        from .judge import Row, take_turns, worth
+
+        plain = Row("pair", "pair:1", {})
+        priced = [Row("pair", f"pair:{n}", {}, priced=True) for n in (2, 3)]
+        self.assertEqual((worth(priced[0]), worth(plain)), (1, 4))
+        self.assertEqual([row.key for row in take_turns([plain, *priced])], ["pair:2", "pair:1", "pair:3"])

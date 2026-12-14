@@ -203,8 +203,12 @@ def duplicates(products, now):
     made = merges.aggregate(
         hourly=Count("pk", filter=Q(by_owner=False, ask__isnull=True)), claude=Count("pk", filter=Q(ask__isnull=False)),
         owner=Count("pk", filter=Q(by_owner=True, ask__isnull=True)), undone=Count("pk", filter=Q(undone_at__isnull=False)))
+    # A pair you or Claude kept apart is settled: it waits on nobody. Counted apart, so Pairs waiting only goes down as
+    # pairs are settled (the owner, 14 Dec 2026: "why dont we get this number down?").
+    kept = sum(count for why, count in reasons.items() if why.endswith("said they are not the same"))
     return {
-        "pairs": len(pairs),
+        "pairs": len(pairs) - kept,
+        "kept_apart": kept,
         "reasons": [{"why": why, "count": count, "some": by_reason[why]} for why, count in reasons.most_common()],
         "kinds": kinds.most_common(KINDS_LISTED),
         "same_name": len(same_name),
@@ -382,6 +386,9 @@ def log_text(data, accuracy=None):
                     f"wrong found){moved}",
                     "What scores it down (a product with several counts once in the score):"])
         out.extend(f"    {reason['label']}: {reason['count']}" for reason in accuracy["reasons"])
+        out.append(f"Completeness: {day.completeness:.1f}% ({day.complete} of {day.shown} have a barcode and a set). "
+                   "Not in the score:")
+        out.extend(f"    {gap['label']}: {gap['count']}" for gap in accuracy["gaps"])
 
     def section(title, rows):
         out.extend(["", title.upper()])
@@ -396,7 +403,9 @@ def log_text(data, accuracy=None):
     section("A real comparison", data["comparison"])
     section("What search engines are offered", data["offered"])
     duplicate = data["duplicates"]
-    section("Possible duplicates", [("Pairs waiting", duplicate["pairs"]), *duplicate["merges"]])
+    section("Possible duplicates", [("Pairs waiting", duplicate["pairs"]),
+                                    ("Kept apart by you or Claude", duplicate.get("kept_apart", 0)),
+                                    *duplicate["merges"]])
     out.append("Why each pair waits, with a few of each:")
     for reason in duplicate["reasons"]:
         out.append(f"    {reason['count']} x {reason['why']}")
@@ -444,10 +453,14 @@ def accuracy_view():
         if found is None:
             return None   # no products shown on the site
     day = found["day"]
-    reasons = [{"label": label, "count": day.counts.get(key, 0), "url": reverse(page) + anchor,
-                "share": day.counts.get(key, 0) * 100 / day.shown if day.shown else 0}
-               for key, label, page, anchor in accuracy.REASONS]
-    return {**found, "reasons": sorted(reasons, key=lambda row: -row["count"]), "line": accuracy.line(found["days"])}
+
+    def rows(reasons):
+        shown = [{"label": label, "count": day.counts.get(key, 0), "url": reverse(page) + anchor,
+                  "share": day.counts.get(key, 0) * 100 / day.shown if day.shown else 0}
+                 for key, label, page, anchor in reasons]
+        return sorted(shown, key=lambda row: -row["count"])
+
+    return {**found, "reasons": rows(accuracy.REASONS), "gaps": rows(accuracy.GAPS), "line": accuracy.line(found["days"])}
 
 
 @staff_member_required

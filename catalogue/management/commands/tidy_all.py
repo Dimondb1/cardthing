@@ -222,7 +222,8 @@ class Command(BaseCommand):
             self.section("product accuracy")
             day = accuracy.record(groups)
             self.stdout.write(f"Product accuracy {day.score or 0:.1f}%: {day.accurate} of {day.shown} products with a "
-                              "price now have nothing wrong found.")
+                              f"price now have nothing wrong found. Completeness {day.completeness or 0:.1f}%: "
+                              f"{day.complete} have a barcode and a set.")
             # The Catalogue quality page's figures, worked out here so the page opens from them (web/quality.py).
             from web import quality
 

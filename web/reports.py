@@ -5,9 +5,11 @@ The owner's growth brief, 14 Dec 2026: "a permanent reports section ... one arch
 keep their links and Google sees a growing series", with a CSV, a methodology and a "Cite this report" box.
 
 A published month reads its kept figures (FairPriceReport.facts): a few queries, no working out. Its products' links
-are looked up when it is shown, so a renamed or merged product's link still leads to its page. Before the first
-report is published the pages are not found, except by staff, who see the month so far as a draft: never indexed,
-never kept in the page cache (these views do not use it, so a staff draft can never be served to a visitor).
+are looked up when it is shown, so a renamed or merged product's link still leads to its page. A month that is not
+over is public as "so far" (price_index.publish_so_far), named and dated as such, with its date in the citation.
+Before the first report is published the pages are not found, except by staff, who see the month so far as a draft:
+never indexed, never kept in the page cache (these views do not use it, so a staff draft can never be served to a
+visitor).
 """
 
 import csv
@@ -71,13 +73,23 @@ def change_words(request, change, before_month):
     return text(request, "reports.change.same", month=name)
 
 
+def so_far(facts):
+    """Whether the figures are a month's so far: worked out before it was over."""
+    return not facts.get("complete", True)
+
+
+def report_name(request, facts):
+    """A month's name as its report goes by: "December 2026", or "December 2026 so far" while it runs."""
+    name = month_name(datetime.fromisoformat(facts["month"]).date())
+    return text(request, "reports.month.so_far_name", month=name) if so_far(facts) else name
+
+
 def summary(request, facts):
     """The month's headline in one sentence: the page's description and the index page's line for it."""
     top = facts.get("headline", {})
-    month = datetime.fromisoformat(facts["month"]).date()
     if top.get("index") is None:
-        return text(request, "reports.month.summary_none", month=month_name(month))
-    return text(request, "reports.month.summary", month=month_name(month), index=figure(top["index"]),
+        return text(request, "reports.month.summary_none", month=report_name(request, facts))
+    return text(request, "reports.month.summary", month=report_name(request, facts), index=figure(top["index"]),
                 fair=figure(top["fair"]))
 
 
@@ -128,7 +140,7 @@ def reports(request):
     return render(request, "web/reports.html", {
         "heading": heading,
         "latest": latest, "latest_summary": summary(request, latest.facts) if latest else "",
-        "latest_month": month_name(latest.month) if latest else "",
+        "latest_month": report_name(request, latest.facts) if latest else "",
         "meta_title": text(request, "reports.meta_title"),
         "meta_description": text(request, "reports.intro"),
         "canonical_url": request.build_absolute_uri(reverse("web:reports")),
@@ -142,15 +154,16 @@ def fair_price_index(request):
     found = published()
     if not found and not staff(request):
         raise Http404("No report published yet.")
-    months = [{"report": report, "name": month_name(report.month), "url": report.get_absolute_url(),
+    months = [{"report": report, "name": report_name(request, report.facts), "url": report.get_absolute_url(),
                "index": figure(report.facts.get("headline", {}).get("index")),
                "fair": figure(report.facts.get("headline", {}).get("fair")),
                "stock": figure(report.facts.get("headline", {}).get("stock"))} for report in found]
     latest = found[0] if found else None
     heading = text(request, "reports.index.title")
     back = back_for(request, latest.facts) if latest else None
-    draft = (reverse("web:fair_price_report", args=[f"{timezone.localdate():%Y-%m}"])
-             if staff(request) else "")
+    this = timezone.localdate().replace(day=1)
+    draft = (reverse("web:fair_price_report", args=[f"{this:%Y-%m}"])
+             if staff(request) and not any(report.month == this for report in found) else "")
     return render(request, "web/report_series.html", {
         "heading": heading, "months": months, "latest": latest, "back": back,
         "back_days": price_index.BACK_LEAST_DAYS,
@@ -188,10 +201,11 @@ def with_links(rows):
 
 @require_GET
 def fair_price_report(request, month):
-    """One month of the index, as published (or, for staff, the month so far as a draft)."""
+    """One month of the index, as published or so far (or, for staff, a month with no report yet as a draft)."""
     facts, report = facts_for(request, month)
     start = datetime.fromisoformat(facts["month"]).date()
-    name = month_name(start)
+    running = report is not None and so_far(facts)
+    name = report_name(request, facts)
     top = facts.get("headline", {})
     rows = with_links(facts.get("rows", []))
     links = {row["pk"]: row["link"] for row in rows}
@@ -214,14 +228,16 @@ def fair_price_report(request, month):
     site = {"@type": "Organization", "name": settings.RIPRAPTOR_SITE_NAME, "url": request.build_absolute_uri("/")}
     published_at = report.published_at if report else checked
     end = price_index.month_end(start)
+    to = datetime.fromisoformat(facts["to"]).date() if facts.get("to") else checked.date()
     structured = [
         {"@context": "https://schema.org", "@type": "Article", "headline": heading,
          "description": hubs.fit_description(said), "datePublished": published_at.isoformat(),
-         "dateModified": published_at.isoformat(), "author": site, "publisher": site, "mainEntityOfPage": page_url},
+         "dateModified": (checked if running else published_at).isoformat(), "author": site, "publisher": site, "mainEntityOfPage": page_url},
         {"@context": "https://schema.org", "@type": "Dataset", "name": heading,
          "description": text(request, "reports.month.dataset", month=name),
          "url": page_url, "creator": site, "isAccessibleForFree": True,
-         "temporalCoverage": f"{start.isoformat()}/{end.isoformat()}", "spatialCoverage": "United Kingdom",
+         "temporalCoverage": f"{start.isoformat()}/{(to if running else end).isoformat()}",
+         "spatialCoverage": "United Kingdom",
          "variableMeasured": [text(request, "reports.figures.index"), text(request, "reports.figures.fair"),
                               text(request, "reports.figures.stock")],
          "distribution": [{"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": csv_url},
@@ -232,7 +248,7 @@ def fair_price_report(request, month):
     stock_from = facts.get("stock_from")
     stock_began = datetime.fromisoformat(stock_from).date() if stock_from else None
     response = render(request, "web/report.html", {
-        "heading": heading, "month": name, "summary": said, "draft": report is None, "facts": facts,
+        "heading": heading, "month": name, "summary": said, "draft": report is None, "so_far": running, "facts": facts,
         "top": {"index": figure(top.get("index")), "fair": figure(top.get("fair")), "stock": figure(top.get("stock")),
                 "products": top.get("products", 0), "priced": top.get("priced", 0)},
         "change_index": change_words(request, change.get("index"), before_month),
@@ -258,7 +274,9 @@ def fair_price_report(request, month):
         "csv_url": reverse("web:fair_price_csv", args=[f"{start:%Y-%m}"]),
         "back": back_for(request, facts), "back_days": price_index.BACK_LEAST_DAYS,
         "back_csv_url": reverse("web:fair_price_record_csv", args=[f"{start:%Y-%m}"]),
-        "cite": text(request, "reports.cite.text", year=published_at.year, month=name, url=page_url),
+        "so_far_to": long_date(to),
+        "cite": (text(request, "reports.cite.text_so_far", year=checked.year, month=name, to=long_date(to), url=page_url)
+                 if running else text(request, "reports.cite.text", year=published_at.year, month=name, url=page_url)),
         "older": {"name": month_name(older), "url": reverse("web:fair_price_report", args=[f"{older:%Y-%m}"])}
                  if older else None,
         "newer": {"name": month_name(newer), "url": reverse("web:fair_price_report", args=[f"{newer:%Y-%m}"])}
@@ -280,7 +298,9 @@ def fair_price_csv(request, month):
     """The month's figures, one row a product (price_index.CSV_COLUMNS)."""
     facts, report = facts_for(request, month)
     response = HttpResponse(content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = f'attachment; filename="ripraptor-fair-price-index-{facts["month"][:7]}.csv"'
+    running = so_far(facts) and facts.get("to")
+    name = f'{facts["month"][:7]}-so-far-to-{facts["to"]}' if running else facts["month"][:7]
+    response["Content-Disposition"] = f'attachment; filename="ripraptor-fair-price-index-{name}.csv"'
     if report is None:
         response["Cache-Control"] = "private, no-store"
         response["X-Robots-Tag"] = "noindex"

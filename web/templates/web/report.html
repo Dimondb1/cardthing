@@ -1,11 +1,12 @@
 {% extends "web/base.html" %}
 {% load sitecopy ripraptor %}
-{# One month of the UK Sealed Fair-Price Index (web/reports.py, catalogue/price_index.py), as published: every figure from the site's own record, in the shared table of figures (price-table), then how it is worked out and the citation. #}
+{# One month of the UK Sealed Fair-Price Index (web/reports.py, catalogue/price_index.py), as published or so far: every figure from the site's own record, in the shared table of figures (price-table), then how it is worked out and the citation. #}
 {% block content %}
 <div class="price-list">
   {% if draft %}<p class="page-head__line"><strong>{% copy "reports.month.draft" date=publish_day %}</strong></p>{% endif %}
   <h1 class="page-title">{{ heading }}</h1>
   <p class="page-intro">{{ summary }}</p>
+  {% if so_far %}<p class="page-head__line"><strong>{% copy "reports.month.so_far" to=so_far_to date=publish_day %}</strong></p>{% endif %}
   <p class="page-head__line">{% copy "reports.month.checked" from=from_day to=to_day shops=shops when=checked|date:"j F Y, H:i" %}</p>
 
   {% copy "reports.month.measure" as measure_label %}{% copy "reports.month.this_month" as month_label %}{% copy "reports.month.change" as change_label %}

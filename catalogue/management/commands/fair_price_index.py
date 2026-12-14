@@ -1,6 +1,6 @@
-"""The UK Sealed Fair-Price Index (catalogue/price_index.py). Cron runs it each morning: it chooses the basket by the
-written rule when there is none, and publishes the month just ended when it is missing. --show prints a month's
-figures without saving anything."""
+"""The UK Sealed Fair-Price Index (catalogue/price_index.py). Cron runs it each morning, and an update runs it too: it
+chooses the basket by the written rule when there is none, keeps the month just ended, then publishes this month so
+far or brings it up to date. --show prints a month's figures without saving anything."""
 
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
@@ -9,7 +9,7 @@ from catalogue import price_index
 
 
 class Command(BaseCommand):
-    help = "Choose the Fair-Price Index basket if empty, and publish last month's report if it is missing."
+    help = "Choose the Fair-Price Index basket if empty, keep last month and bring this month so far up to date."
 
     def add_arguments(self, parser):
         parser.add_argument("--show", metavar="YYYY-MM", help="Print a month's figures (to today) and save nothing.")
@@ -34,9 +34,18 @@ class Command(BaseCommand):
         report, made = price_index.publish(last)
         if made:
             top = report.facts["headline"]
-            self.stdout.write(f"Published the Fair-Price Index for {last:%B %Y}: {top['index']}% of RRP, "
+            self.stdout.write(f"Kept the Fair-Price Index for {last:%B %Y}: {top['index']}% of RRP, "
                               f"{top['fair']}% of days in stock at or below RRP, {top['products']} products.")
         elif report is not None:
-            self.stdout.write(f"The Fair-Price Index for {last:%B %Y} is up already.")
+            self.stdout.write(f"The Fair-Price Index for {last:%B %Y} is kept already.")
         else:
             self.stdout.write(f"No Fair-Price Index for {last:%B %Y}: no basket product was recorded in it.")
+        report, first = price_index.publish_so_far()
+        this = price_index.month_of(timezone.localdate())
+        if report is None or not report.so_far:
+            self.stdout.write(f"No Fair-Price Index for {this:%B %Y} so far: the basket has no day of stock in it yet.")
+        else:
+            top = report.facts["headline"]
+            self.stdout.write(f"{'Published' if first else 'Brought up to date'} the Fair-Price Index for {this:%B %Y} "
+                              f"so far, to {report.facts['to']}: {top['index']}% of RRP, {top['fair']}% of days in "
+                              f"stock at or below RRP.")

@@ -79,6 +79,40 @@ class ReportPageTests(base.MonthCase):
         self.assertEqual(dataset["temporalCoverage"], "2026-12-01/2026-12-31")
         self.assertEqual(dataset["distribution"][0]["contentUrl"], f"http://testserver{MONTH}data.csv")
 
+    def test_the_month_so_far_is_public_named_dated_and_cited_with_its_date(self):
+        price_index.publish_so_far(at(date(2026, 12, 6), 7))
+        response = self.client.get(MONTH)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("X-Robots-Tag", response)
+        html = response.content.decode()
+        self.assertNotIn("noindex", html)
+        self.assertIn("<title>UK Sealed Fair-Price Index, December 2026 so far | RipRaptor</title>", html)
+        self.assertIn('<h1 class="page-title">UK Sealed Fair-Price Index, December 2026 so far</h1>', html)
+        self.assertIn("This month is not over. These figures run to 6 December 2026 and are worked out again each "
+                      "morning; from 1 January 2027 the whole month is kept as it is.", html)
+        self.assertIn("In December 2026 so far, popular sealed products cost 98% of their RRP", html)
+        self.assertIn("RipRaptor (2026). UK Sealed Fair-Price Index, December 2026 so far, figures to 6 December 2026. "
+                      "http://testserver" + MONTH, html)
+        data = [json.loads(block) for block in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>',
+                                                          html, re.S)]
+        dataset = next(item for found in data for item in (found if isinstance(found, list) else [found])
+                       if item["@type"] == "Dataset")
+        self.assertEqual(dataset["temporalCoverage"], "2026-12-01/2026-12-06")
+        csv_response = self.client.get(MONTH + "data.csv")
+        self.assertIn('filename="ripraptor-fair-price-index-2026-12-so-far-to-2026-12-06.csv"',
+                      csv_response["Content-Disposition"])
+        self.assertIn(f'<a href="{MONTH}">December 2026 so far</a>',
+                      self.client.get("/reports/sealed-fair-price-index/").content.decode())
+        self.assertIn("Latest: December 2026 so far", self.client.get("/reports/").content.decode())
+        self.assertIn('<a href="/reports/">Fair-Price Index</a>', self.client.get("/").content.decode())
+        self.assertIn(f"<loc>http://testserver{MONTH}</loc>",
+                      self.client.get("/sitemap-reports.xml").content.decode())
+        price_index.publish(DEC, self.now)   # the month is over: kept, and named as a whole month
+        html = self.client.get(MONTH).content.decode()
+        self.assertIn('<h1 class="page-title">UK Sealed Fair-Price Index, December 2026</h1>', html)
+        self.assertNotIn("This month is not over", html)
+        self.assertIn("RipRaptor (2027). UK Sealed Fair-Price Index, December 2026. http://testserver" + MONTH, html)
+
     def test_the_csv_and_the_index_page_and_the_hub(self):
         price_index.publish(DEC, self.now)
         response = self.client.get(MONTH + "data.csv")

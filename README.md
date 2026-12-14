@@ -6232,16 +6232,25 @@ The owner chose UK shops only: eBay and Amazon are left out (`catalogue/price_in
   month, and the median across the basket. It counts eBay, Amazon and pre-orders and has no stock figures, so it is
   shown apart from the index, said so in words, in its own table on the report and the index page and its own CSV
   (`.../<YYYY-MM>/price-record.csv`).
-- **Published once the month is over** (`catalogue.FairPriceReport`, kept as published so a quoted figure never
-  changes). `manage.py fair_price_index` (cron each morning at 6:45, and once on an update) chooses the basket when
-  there is none and publishes the month just ended; `--show YYYY-MM` prints a month to date. The first report is
-  December 2026, published on 1 January 2027, and says its stock figures start on the day the record began.
+- **Public as the month runs, kept once it is over** (`catalogue.FairPriceReport`). The owner, 14 Dec 2026: "a
+  December-so-far report published now, clearly dated, would be far more useful" than nothing until 1 January, with
+  Christmas the peak of buying and press interest. So the running month is a public report too
+  (`price_index.publish_so_far`, `FairPriceReport.so_far`): named "December 2026 so far" in its heading, title,
+  summary and the table of months, with a line saying the day its figures run to, that they are worked out again
+  each morning and the day the whole month is kept, and a citation carrying that day; its CSV's file name carries it
+  as well. Once the month is over `price_index.publish` works it out a last time and keeps it as published, so a
+  quoted figure never changes. `manage.py fair_price_index` (cron each morning at 6:45, and once on an update)
+  chooses the basket when there is none, keeps the month just ended, then brings the month so far up to date;
+  `--show YYYY-MM` prints a month to date. Nothing is published before the basket has a day of stock in the month.
+  December 2026 is the first month and says its stock figures start on the day the record began (14 Dec 2026);
+  January 2027 is the first whole month.
 - **Pages**: `/reports/`, `/reports/sealed-fair-price-index/` (every month in a table) and
   `/reports/sealed-fair-price-index/<YYYY-MM>/` (the month's figures by measure and by game, rises and falls, sell-outs
   and restocks, the cheapest when checked, every product of the basket, how it is worked out and a Cite this report
   box with a Copy button), and `.../<YYYY-MM>/data.csv`, one row a product. Article and Dataset structured data, in
-  `sitemap-reports.xml`, and a footer link (Fair-Price Index) once the first report is out (`price_index.live`, from
-  the cache). Before that the pages are not found, except by staff, who see the month so far as a draft: never
+  `sitemap-reports.xml` (dated by when each month's figures were worked out), and a footer link (Fair-Price Index)
+  once the first report is out (`price_index.live`, from the cache). Before that the pages are not found, except by
+  staff, who see the month so far as a draft: never
   indexed, never kept, as these views do not use the page cache. All wording is under Reports in Site text. The
   pages use the shared table of figures (`price-table`), so they add no styles.
 

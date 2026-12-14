@@ -212,11 +212,43 @@ class MonthTests(MonthCase):
         out = StringIO()
         with mock.patch("django.utils.timezone.now", return_value=self.now):
             call_command("fair_price_index", stdout=out)
-        self.assertIn("Published the Fair-Price Index for December 2026: 98.0% of RRP", out.getvalue())
+        self.assertIn("Kept the Fair-Price Index for December 2026: 98.0% of RRP", out.getvalue())
+        self.assertIn("No Fair-Price Index for January 2027 so far: the basket has no day of stock in it yet.",
+                      out.getvalue())
         self.assertTrue(FairPriceReport.objects.filter(month=DEC).exists())
         out = StringIO()
         call_command("fair_price_index", "--show", "2026-12", stdout=out)
         self.assertIn("2026-12: 4 products, 3 priced", out.getvalue())
+
+
+class SoFarTests(MonthCase):
+    """The owner, 14 Dec 2026: "a December-so-far report published now, clearly dated, would be far more useful" than
+    nothing public until 1 January."""
+
+    def test_the_month_so_far_is_published_brought_up_to_date_each_morning_then_kept(self):
+        report, made = price_index.publish_so_far(at(date(2026, 12, 6), 7))
+        self.assertTrue(made)
+        self.assertTrue(report.so_far)
+        self.assertEqual((report.month, report.facts["to"]), (DEC, "2026-12-06"))
+        self.assertTrue(price_index.live())
+        self.assertEqual(str(report), "Fair-Price Index December 2026 so far")
+        self.days(self.etb, DEC + timedelta(days=6), [(1, "40.00")])
+        again, made = price_index.publish_so_far(at(date(2026, 12, 7), 7))
+        self.assertEqual((again.pk, made, again.facts["to"]), (report.pk, False, "2026-12-07"))
+        self.assertEqual(again.published_at, at(date(2026, 12, 6), 7))   # first published then; its figures newer
+        self.assertEqual(again.figures_at, at(date(2026, 12, 7), 7))
+        self.assertEqual(price_index.publish(DEC, at(date(2026, 12, 31), 23)), (None, False))   # not over yet
+        kept, made = price_index.publish(DEC, self.now)
+        self.assertEqual((kept.pk, made, kept.so_far, kept.published_at), (report.pk, True, False, self.now))
+        DailyStock.objects.all().delete()   # put right later: the kept month does not change
+        self.assertEqual(price_index.publish(DEC, self.now + timedelta(days=1)), (kept, False))
+        self.assertEqual(price_index.publish_so_far(at(date(2026, 12, 31), 23))[0].facts["to"], "2026-12-07")
+
+    def test_nothing_so_far_until_the_basket_has_a_day_of_stock(self):
+        DailyStock.objects.all().delete()
+        self.assertEqual(price_index.publish_so_far(at(date(2026, 12, 6), 7)), (None, False))
+        self.assertFalse(FairPriceReport.objects.exists())
+        self.assertFalse(price_index.live())
 
 
 class BackSeriesTests(MonthCase):

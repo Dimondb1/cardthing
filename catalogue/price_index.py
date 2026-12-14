@@ -24,9 +24,13 @@ Every figure is worked out from what the site already records, never typed in:
 - Rises and falls compare each product's price with the last published month's. Sell-outs are spells of whole days
   when no UK shop had it in stock; restocks are the shops' own (catalogue.Restock), which leave marketplaces out too.
 
-A month is published once it is over (publish), kept as it was (catalogue.FairPriceReport.facts), so a quoted figure
+A month is public while it runs, as "so far" (publish_so_far; the owner, 14 Dec 2026: "a December-so-far report
+published now, clearly dated, would be far more useful" than waiting for 1 January, Christmas being peak buying and
+press interest): worked out again each morning and dated, with a citation that carries its date. Once the month is
+over it is worked out a last time and kept as it was (publish, catalogue.FairPriceReport.facts), so a quoted figure
 never changes when a wrong match is put right later. Cron runs ``fair_price_index`` each morning: it chooses the basket
-when there is none and publishes the month just ended when it is missing. Staff can see the month so far as a draft.
+when there is none, keeps the month just ended, then brings the month so far up to date. Staff can see a month with no
+report yet as a draft.
 """
 
 from datetime import date, timedelta
@@ -302,20 +306,48 @@ def gather(month, now=None):
 
 
 def publish(month, now=None):
-    """Publish ``month`` once it is over: (report, made). None when the month is not over or has no basket."""
+    """Keep ``month`` once it is over: (report, made). Its report so far is worked out a last time and kept from then;
+    a month kept already never changes. None when the month is not over or has no basket."""
     now = now or timezone.now()
     start = month_of(month)
     if timezone.localdate(now) <= month_end(start):
         return None, False
     found = FairPriceReport.objects.filter(month=start).first()
-    if found is not None:
+    if found is not None and not found.so_far:
         return found, False
     facts = gather(start, now)
     if not facts["rows"]:
-        return None, False
-    report = FairPriceReport.objects.create(month=start, published_at=now, facts=facts)
+        return found, False
+    if found is None:
+        found = FairPriceReport.objects.create(month=start, published_at=now, facts=facts)
+    else:
+        found.published_at, found.facts = now, facts
+        found.save(update_fields=["published_at", "facts"])
     remember()
-    return report, True
+    return found, True
+
+
+def publish_so_far(now=None):
+    """Publish this month so far, or bring it up to date: (report, made, the first time). None before the basket has
+    a day of stock in the month. The morning command calls it after publish, so the month before is kept first and
+    this month's changes are against it."""
+    now = now or timezone.now()
+    start = month_of(timezone.localdate(now))
+    found = FairPriceReport.objects.filter(month=start).first()
+    if found is not None and not found.so_far:
+        return found, False
+    facts = gather(start, now)
+    if not facts["rows"] or not facts["from"]:
+        return found, False
+    if found is None:
+        found = FairPriceReport.objects.create(month=start, published_at=now, facts=facts)
+        made = True
+    else:
+        found.facts = facts
+        found.save(update_fields=["facts"])
+        made = False
+    remember()
+    return found, made
 
 
 # What the pages read -------------------------------------------------------------------------------------------------

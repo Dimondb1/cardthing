@@ -302,20 +302,21 @@ class WeeklySitemap(Sitemap):
 
 class ReportSitemap(Sitemap):
     """The reports (web/reports.py): /reports/, the Fair-Price Index's page and every published month, dated by when
-    the newest month, or each month, was published. One query; nothing before the first report."""
+    the newest month's, or each month's, figures were worked out (each morning for the month so far). One query;
+    nothing before the first report."""
 
     def items(self):
         from catalogue.models import FairPriceReport
 
-        reports = list(FairPriceReport.objects.only("month", "published_at"))
-        self.newest = max((report.published_at for report in reports), default=None)
+        reports = list(FairPriceReport.objects.only("month", "published_at", "facts"))
+        self.newest = max((report.figures_at for report in reports), default=None)
         return (["web:reports", "web:fair_price_index"] if reports else []) + reports
 
     def location(self, item):
         return reverse(item) if isinstance(item, str) else item.get_absolute_url()
 
     def lastmod(self, item):
-        return self.newest if isinstance(item, str) else item.published_at
+        return self.newest if isinstance(item, str) else item.figures_at
 
 
 SITEMAPS = {

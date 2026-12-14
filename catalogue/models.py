@@ -4077,9 +4077,10 @@ class IndexProduct(models.Model):
 
 
 class FairPriceReport(models.Model):
-    """One month of the UK Sealed Fair-Price Index (catalogue/price_index.py), kept as published, so a figure someone
-    has quoted never changes when a wrong match is put right later. The owner's growth brief, 14 Dec 2026: "one
-    archived page per month ... so old reports keep their links"."""
+    """One month of the UK Sealed Fair-Price Index (catalogue/price_index.py), kept as published once the month is
+    over, so a figure someone has quoted never changes when a wrong match is put right later. The owner's growth brief,
+    14 Dec 2026: "one archived page per month ... so old reports keep their links". While its month runs it is the
+    month so far, worked out again each morning (so_far)."""
 
     month = models.DateField(unique=True, help_text="The first day of the month it covers.")
     published_at = models.DateTimeField(default=timezone.now)
@@ -4090,10 +4091,23 @@ class FairPriceReport(models.Model):
         verbose_name = "Fair-Price Index report"
 
     def __str__(self):
-        return f"Fair-Price Index {self.month:%B %Y}"
+        return f"Fair-Price Index {self.month:%B %Y}" + (" so far" if self.so_far else "")
 
     def get_absolute_url(self):
         return reverse("web:fair_price_report", args=[f"{self.month:%Y-%m}"])
+
+    @property
+    def so_far(self):
+        """Whether its month was still running when its figures were worked out, so they change each morning."""
+        return not self.facts.get("complete", True)
+
+    @property
+    def figures_at(self):
+        """When its figures were last worked out."""
+        from datetime import datetime
+
+        checked = self.facts.get("checked")
+        return datetime.fromisoformat(checked) if checked else self.published_at
 
 
 class PricingMistake(models.Model):

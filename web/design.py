@@ -77,6 +77,7 @@ PAGES = {
     "search_alert_confirm": STANDARD, "search_alert_stop": STANDARD, "report_listing": STANDARD,
     "ask_rip": STANDARD, "product_post": STANDARD, "go": STANDARD, "go_continue": STANDARD,
     "dashboard": STANDARD, "offline": STANDARD, "weekly": STANDARD, "weekly_wrap": STANDARD,
+    "shop_scorecard": STANDARD,   # a shop's scorecard (web/scorecard.py; Ben's handover, 14 Dec 2026)
     # Reports (web/reports.py; the owner chose them, 14 Dec 2026): figures in the shared table of figures.
     "reports": STANDARD, "fair_price_index": STANDARD, "fair_price_report": STANDARD,
     # A product's price box for other sites (web/embed.py; the owner chose it, 14 Dec 2026): the code to paste.

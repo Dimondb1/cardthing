@@ -4,7 +4,7 @@ from django.urls import path, re_path
 from guides import views as guides
 
 from . import (android_app, black_friday, chatgpt_feed, dashboard, embed, helper_api, price_list, push_views,
-               refer_views, report, reports, site_verification, views, weekly_views)
+               refer_views, report, reports, scorecard, site_verification, views, weekly_views)
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -113,6 +113,8 @@ urlpatterns = [
     path("go/search/<slug:slug>/<str:market>/", views.go_search, name="go_search"),
     path("about/", views.about, name="about"),
     path("shops/", views.shops, name="shops"),
+    # A shop's scorecard (web/scorecard.py), reached from its label beside its prices; no page lists every shop.
+    path("shops/<slug:slug>/", scorecard.shop_scorecard, name="shop_scorecard"),
     path("ask-rip/", views.ask_rip_about, name="ask_rip_about"),
     path("guides/", guides.hub, name="guides"),
     path("guides/fair-price/", guides.fair_price, name="fair_price"),

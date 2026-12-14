@@ -67,8 +67,11 @@ class ProductPageTests(TestCase):
         self.assertLess(row.index('class="offer__flag"'), row.index('class="offer__mark"'))
         self.assertNotIn("offer__trust", row)
         # Under Buy now (Harbour Games is the cheapest), with what it means.
+        # Then the way to the shop's scorecard (web/scorecard.py; Ben's handover, 14 Dec 2026).
+        card = (f'<span aria-hidden="true"> · </span><span class="visually-hidden">. </span><a href="/shops/'
+                f'{self.harbour.slug}/">How we checked<span class="visually-hidden"> Harbour Games</span></a>')
         self.assertIn(f'<p class="buybox__seller">{self.BADGE} <span class="visually-hidden">: </span>'
-                      f"We&#x27;ve read its public reviews{then}</p>", html)
+                      f"We&#x27;ve read its public reviews{then}{card}</p>", html)
         # The reason he gave is his own record of a good shop: only a Caution's is shown.
         self.assertNotIn("Mostly positive public reviews", html)
         # What the labels mean, once, with the way to the terms.

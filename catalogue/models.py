@@ -2192,6 +2192,54 @@ class ShopLookup(models.Model):
         return f"{self.retailer.name}: {self.get_status_display()}"
 
 
+class ShopEvidence(models.Model):
+    """A dated, sourced fact about a shop, for its scorecard (web/scorecard.py): only what can be stood up, each with
+    when it was checked and where, shown only once the owner has approved it, with the shop's reply beside it while it
+    is checked again. Ben's handover, 14 Dec 2026: "Dated, checkable evidence only ... no opinion dressed as fact ...
+    right of reply ... Ben approves anything published about a named shop". He chose a page per shop, reached from its
+    label beside its prices, and no page listing every shop (his reason for taking that down, 14 Nov 2026: a public
+    list "means people could do the same")."""
+
+    class Kind(models.TextChoices):
+        REGISTRATION = "registration", "Company registration"
+        DISPATCH = "dispatch", "Dispatch and delivery"
+        REFUNDS = "refunds", "Refunds and returns"
+        PREORDERS = "preorders", "Pre-order terms"
+        OTHER = "other", "Other"
+
+    retailer = models.ForeignKey("Retailer", on_delete=models.CASCADE, related_name="evidence")
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    statement = models.CharField(
+        max_length=300, help_text="One factual sentence anyone can check, for example “Registered at Companies House "
+        "as Example Cards Ltd, company number 01234567.” No opinion, no score.")
+    source_url = models.URLField("where to check it", max_length=500, blank=True,
+                                 help_text="The page that shows it: the shop's own terms, Companies House and so on.")
+    source_note = models.CharField("source, when there is no page", max_length=200, blank=True,
+                                   help_text="For example “The shop's email to us of 12 Dec 2026”.")
+    checked_on = models.DateField("checked on")
+    approved = models.BooleanField("approved to show", default=False,
+                                   help_text="Shown on the shop's scorecard only once ticked. Only the owner can tick it.")
+    approved_on = models.DateField(null=True, blank=True, editable=False)
+    shop_reply = models.CharField("the shop's reply", max_length=500, blank=True,
+                                  help_text="What the shop says about it, shown beside it while it is checked again.")
+    reply_on = models.DateField("reply received on", null=True, blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["retailer", "kind", "position", "pk"]
+        verbose_name = "shop evidence"
+        verbose_name_plural = "shop evidence"
+
+    def __str__(self):
+        return f"{self.retailer}: {self.get_kind_display()}"
+
+    def clean(self):
+        if not self.source_url and not self.source_note:
+            raise ValidationError("Say where it can be checked: a page, or a note of where it was found.")
+        if self.shop_reply and not self.reply_on:
+            raise ValidationError({"reply_on": "Give the day the shop's reply came."})
+
+
 class ShopNote(models.Model):
     """Each time the owner set a shop aside on Crawl health, brought it back or deleted it, with the reason and when:
     the shop's history, kept after the shop is deleted (its name and slug are copied), so "why did I get rid of that

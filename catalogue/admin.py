@@ -13,7 +13,7 @@ from . import pricing, sanity
 from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
     PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
-    ProductBarcode, FairPriceReport, IndexProduct, ShopNote, Helper, HelperRead,
+    ProductBarcode, FairPriceReport, IndexProduct, ShopNote, Helper, HelperRead, ShopEvidence,
 )
 
 # A listing field the product page shows. Changing one here stamps the listing's changed_at, the sitemap's
@@ -908,6 +908,59 @@ class VisitorCheckAdmin(admin.ModelAdmin):
         from django.urls import reverse
 
         return HttpResponseRedirect(reverse("admin:catalogue_visitorcheck_change", args=[VisitorCheck.load().pk]))
+
+
+@admin.register(ShopEvidence)
+class ShopEvidenceAdmin(admin.ModelAdmin):
+    """Dated, sourced facts about a shop for its scorecard (web/scorecard.py). Anyone with Admin can add and edit them;
+    only the owner (a superuser) approves one to show, and an edit after approval takes it off the page until he
+    approves it again. Ben's handover, 14 Dec 2026: "Taco gathers evidence and drafts, Ben approves anything published
+    about a named shop"."""
+
+    list_display = ("retailer", "kind", "statement", "checked_on", "approved", "shop_reply_given", "scorecard")
+    list_filter = ("approved", "kind", "retailer")
+    list_select_related = ("retailer",)
+    search_fields = ("statement", "retailer__name")
+    autocomplete_fields = ("retailer",)
+    actions = ["approve", "withdraw"]
+
+    @admin.display(boolean=True, description="Shop replied")
+    def shop_reply_given(self, obj):
+        return bool(obj.shop_reply)
+
+    @admin.display(description="Scorecard")
+    def scorecard(self, obj):
+        return format_html('<a href="{}">Open</a>', reverse("web:shop_scorecard", args=[obj.retailer.slug]))
+
+    def get_readonly_fields(self, request, obj=None):
+        return () if request.user.is_superuser else ("approved",)
+
+    def save_model(self, request, obj, form, change):
+        if obj.approved and not request.user.is_superuser:
+            obj.approved = False
+        if change and not request.user.is_superuser and form.changed_data:
+            obj.approved = False   # changed since it was approved: off the page until approved again
+        if obj.approved and (not change or "approved" in form.changed_data):
+            obj.approved_on = timezone.localdate()
+        super().save_model(request, obj, form, change)
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        if not request.user.is_superuser:
+            actions.pop("approve", None)
+        return actions
+
+    @admin.action(description="Approve to show on the shop's scorecard")
+    def approve(self, request, queryset):
+        if not request.user.is_superuser:
+            return
+        done = queryset.filter(approved=False).update(approved=True, approved_on=timezone.localdate())
+        messages.success(request, f"{done} approved.")
+
+    @admin.action(description="Take off the shop's scorecard")
+    def withdraw(self, request, queryset):
+        done = queryset.filter(approved=True).update(approved=False)
+        messages.success(request, f"{done} taken off.")
 
 
 HELPER_FILES = ("ripraptor_helper.py", "Start RipRaptor helper.bat", "Read me.txt")

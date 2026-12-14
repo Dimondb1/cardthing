@@ -6406,6 +6406,27 @@ page now keeps the same rules:
 
 Tests use the three listings from the brief (`web/tests_put_forward.py`).
 
+## Shop scorecards
+
+Ben's handover, 14 Dec 2026: a scorecard for each shop we compare, with "dated, checkable evidence only ... no
+opinion dressed as fact ... right of reply ... Ben approves anything published about a named shop". He chose a page per
+shop, reached from its label, and no page listing every shop (he took the public shop list down on 14 Nov 2026: it
+"means people could do the same"). `/shops/` still goes to the home page.
+
+- **The page** (`/shops/<shop>/`, `web/scorecard.py`): your label (Shop checked or Caution) with your reason and the
+  day you confirmed it (Shop check), since when we have compared the shop's prices (the day of its first read), the
+  facts you approved by kind (company registration, dispatch and delivery, refunds and returns, pre-order terms,
+  other), each with where to check it and when it was checked, the shop's reply beside a fact while it is checked
+  again, when the shop was last reviewed, and how a shop replies (the Message us page). A shop with neither a label
+  nor an approved fact has no page; eBay and Amazon have none. Kept out of the sitemap and out of search engines.
+- **Reached from** the shop's label under Buy now ("How we checked"). The comparison rows keep just the label: at
+  320px there is no room for another link.
+- **The facts** are in Admin, **Shop evidence** (`ShopEvidence`): one factual sentence, where to check it (a page,
+  or a note of where it was found: one of the two is required), the day it was checked, and the shop's reply with its
+  date. Anyone with Admin can add and edit them; only you (a superuser) can approve one to show, from its page or with
+  the **Approve** action, and anyone else's edit takes it off the page until you approve it again. **Take off the
+  shop's scorecard** withdraws one at once.
+
 ## Price box for other sites
 
 The owner's growth brief, 14 Dec 2026, asked for an embed widget, and the owner

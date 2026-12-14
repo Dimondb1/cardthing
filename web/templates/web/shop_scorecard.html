@@ -1,0 +1,33 @@
+{% extends "web/base.html" %}
+{% load sitecopy ripraptor %}
+{# A shop's scorecard (web/scorecard.py): the owner's label, since when we compare it, the facts he approved with where to check each and when, its reviews, and how a shop replies. Reached from the shop's label beside its prices; no page lists every shop. #}
+{% block content %}
+<div class="price-list">
+  <h1 class="page-title">{{ heading }}</h1>
+  <p class="page-intro">{% copy "shops.card.intro" shop=retailer.name %}</p>
+  {% if reviewed %}<p class="page-head__line">{% copy "shops.card.reviewed" date=reviewed|date:"j F Y" %}</p>{% endif %}
+
+  <section class="price-list__how" aria-labelledby="label-title">
+    <h2 id="label-title">{% copy "shops.card.label_title" %}</h2>
+    {% if retailer.shop_mark == "checked" %}<p>{% include "web/includes/shop_trust.html" with place="card" %}{% if retailer.trust_note %}<span aria-hidden="true"> · </span>{{ retailer.trust_note }}{% endif %}</p>
+    <p>{% copy "shops.card.checked" %}{% if retailer.trust_on %} {% copy "shops.card.confirmed" date=retailer.trust_on|date:"j F Y" %}{% endif %}</p>
+    {% elif retailer.shop_mark == "caution" %}<p>{% include "web/includes/shop_trust.html" with place="card" %}</p>
+    <p>{% copy "shops.card.caution" %}{% if retailer.trust_on %} {% copy "shops.card.confirmed" date=retailer.trust_on|date:"j F Y" %}{% endif %}</p>
+    {% else %}<p>{% copy "shops.card.no_label" %}</p>{% endif %}
+    {% if since %}<p>{% copy "shops.card.since" shop=retailer.name date=since|date:"j F Y" %}</p>{% endif %}
+  </section>
+
+  <section class="price-list__how" aria-labelledby="facts-title">
+    <h2 id="facts-title">{% copy "shops.card.facts_title" %}</h2>
+    {% for label, items in evidence %}
+    <p><strong>{{ label }}</strong></p>
+    {% for item in items %}<p>{{ item.statement }} <span class="muted">{% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="nofollow noopener noreferrer">{% copy "shops.card.source" %}</a>{% else %}{% copy "shops.card.source_note" note=item.source_note %}{% endif %}, {% copy "shops.card.checked_on" date=item.checked_on|date:"j F Y" %}.</span>{% if item.shop_reply %} <em>{% copy "shops.card.reply" shop=retailer.name date=item.reply_on|date:"j F Y" reply=item.shop_reply %}</em>{% endif %}</p>{% endfor %}
+    {% empty %}<p>{% copy "shops.card.no_facts" %}</p>{% endfor %}
+  </section>
+
+  <section class="price-list__how" aria-labelledby="reply-title">
+    <h2 id="reply-title">{% copy "shops.card.reply_title" %}</h2>
+    <p>{% copy "shops.card.reply_text" shop=retailer.name %} <a href="{% url 'web:contact' %}">{% copy "shops.card.reply_link" %}</a></p>
+  </section>
+</div>
+{% endblock %}

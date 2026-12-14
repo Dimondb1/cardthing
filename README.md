@@ -6239,6 +6239,32 @@ page now keeps the same rules:
 
 Tests use the three listings from the brief (`web/tests_put_forward.py`).
 
+## Price box for other sites
+
+The owner's growth brief, 14 Dec 2026, asked for an embed widget, and the owner
+chose it. A product's Share panel ends with **Put this price on your site**,
+which opens `/embed/<product id>/` (`web/embed.py`, never indexed): the box as
+it shows on another site, the code to paste and a Copy the code button.
+
+- **The box** (`/embed/<product id>/box/`, `web/templates/web/embed_box.html`,
+  `web/static/css/embed.css` over the site's tokens) shows the product's name,
+  its cheapest delivered price in stock (a pre-order only when nobody has it in
+  stock, a doubtful price never), the shop, how many UK shops have it in stock,
+  when it was checked, and the commission line with a link to the Terms. The
+  whole box opens the product's page in a new tab; no shop is linked from it. A
+  product that has gone says so rather than breaking someone's page.
+- **The code** is the frame (320 by 260) and one plain text link under it, to
+  the product's page in the product's name, then "UK prices compared on
+  RipRaptor". That link is the one that counts for search: a link inside a frame
+  belongs to the frame's own page. There is only one, as Google's spam rules
+  count stuffed or hidden widget links as a link scheme. Discord does not show
+  frames; it shows the product page's own link preview.
+- **Cheap for the server**: each box is kept whole for 5 minutes and told to
+  browsers for as long, and runs no script. Its policy lets any site frame it
+  (`frame-ancestors *`); every other page keeps `frame-ancestors 'self'`. The
+  visitor check never holds it (`botcheck.OPEN_PREFIXES`), since a frame cannot
+  show the check; the pages-a-minute cap still counts it.
+
 ## Reports: the UK Sealed Fair-Price Index
 
 The owner's growth brief, 14 Dec 2026: original, dated, downloadable UK data is what other sites cite, so each month

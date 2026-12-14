@@ -1875,6 +1875,10 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .share-box__logo--instagram { background: var(--color-instagram); color: var(--color-logo-ink); }
 .share-box__logo--tiktok { background: var(--color-tiktok); color: var(--color-logo-ink); }
 .share-box__done { font-size: var(--text-sm); color: var(--color-ink-muted); text-align: center; }
+/* The link to the product's price box for other sites (web/embed.py), at the foot of the panel. */
+.share-box__more { margin-top: var(--space-3); font-size: var(--text-sm); text-align: center; }
+/* The price box as it shows on another site, in a frame on its code page (embed.html). */
+.embed-preview { display: block; max-width: 100%; border: 0; }
 .share-box__link { width: 100%; font-size: var(--text-sm); }
 .icon-share { width: var(--icon-button); height: var(--icon-button); flex: none; }
 .button--icon .icon-share { width: var(--icon-social); height: var(--icon-social); }

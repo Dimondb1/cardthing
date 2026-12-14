@@ -1,0 +1,32 @@
+<!doctype html>
+{% load static sitecopy ripraptor %}
+{# A product's price box in a frame on another site (web/embed.py): a document of its own, with no script. The whole box opens the product's page in a new tab; no shop is linked from it. Every price says when it was checked. #}
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{% if product %}{% copy "product.embed.box_title" name=product.name %}{% else %}RipRaptor{% endif %}</title>
+  <link rel="stylesheet" href="{% static 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'css/embed.css' %}">
+</head>
+<body class="embed">
+  <a class="embed__box" href="{{ url }}" target="_blank" rel="noopener">
+    <img class="embed__logo" src="{% static 'img/logo.png' %}" alt="RipRaptor" width="1200" height="304">
+    {% if product %}
+    <span class="embed__name">{{ product.name }}</span>
+    {% if best %}
+    <span class="embed__price">{{ best.delivered_price|gbp }}</span>
+    <span class="embed__line">{% if preorder %}{% copy "product.embed.preorder" shop=best.retailer.name %}{% elif best.delivery_known %}{% copy "product.embed.cheapest" shop=best.retailer.name %}{% else %}{% copy "product.embed.cheapest_plus" shop=best.retailer.name %}{% endif %}</span>
+    <span class="embed__meta">{% if in_stock %}{% copy "product.embed.stock" count=in_stock %} {% endif %}{% copy "product.embed.checked" checked=best.last_checked|stamp %}</span>
+    {% else %}
+    <span class="embed__line">{% copy "product.embed.none" %}</span>
+    {% endif %}
+    {% else %}
+    <span class="embed__line">{% copy "product.embed.gone" %}</span>
+    {% endif %}
+    <span class="embed__cta">{% copy "product.embed.compare" %}</span>
+  </a>
+  <p class="embed__note">{% copy "footer.line" %} <a href="{{ terms_url }}" target="_blank" rel="noopener">{% copy "site.nav.terms" %}</a></p>
+</body>
+</html>

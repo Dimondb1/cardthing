@@ -82,6 +82,7 @@ class PageTestCase(TestCase):
             reverse("web:drops") + "?show=out",
             reverse("web:prices"),
             reverse("web:prices_game", args=[self.game.slug]),
+            reverse("web:embed", args=[self.etb.pk]),   # a product's price box for other sites (web/embed.py)
             reverse("web:black_friday"),
             reverse("web:black_friday_game", args=[self.game.slug]),
             reverse("web:weekly"),

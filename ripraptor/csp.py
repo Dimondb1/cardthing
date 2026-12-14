@@ -30,10 +30,11 @@ def nonce():
     return secrets.token_urlsafe(18)
 
 
-def policy(nonce, admin=False, form_action="'self'"):
+def policy(nonce, admin=False, form_action="'self'", frames_self=False):
     """The header's value for a page with ``nonce`` on its scripts. ``form_action`` is where its forms may go, and
-    where a form's answer may redirect: the Continue page's form lands on a shop (web.views.gate)."""
-    connect, frames = ["'self'"], []
+    where a form's answer may redirect: the Continue page's form lands on a shop (web.views.gate). ``frames_self``:
+    the page shows one of the site's own pages in a frame (the price box's preview, web/embed.py)."""
+    connect, frames = ["'self'"], (["'self'"] if frames_self else [])
     if admin:
         script = f"'self' 'nonce-{nonce}'"
     else:

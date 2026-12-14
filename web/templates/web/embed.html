@@ -1,0 +1,19 @@
+{% extends "web/base.html" %}
+{% load sitecopy %}
+{# A product's price box for other sites (web/embed.py): the box as it shows there, in a frame from the site itself, and the code to paste, with a Copy button (site.js, as on a report's citation). Never indexed. #}
+{% block content %}
+<div class="page-head">
+  <h1 class="page-title">{% copy "product.embed.title" %}</h1>
+  <p class="page-intro">{% copy "product.embed.intro" name=product.name %}</p>
+</div>
+<section class="home-section" aria-labelledby="embed-preview-title">
+  <div class="section-head"><h2 id="embed-preview-title" class="section-head__title">{% copy "product.embed.preview" %}</h2></div>
+  <iframe class="embed-preview" src="{{ box_url }}" title="{% copy 'product.embed.box_title' name=product.name %}" width="{{ box_width }}" height="{{ box_height }}" loading="lazy"></iframe>
+</section>
+<section class="home-section" aria-labelledby="embed-code-title">
+  <div class="section-head"><h2 id="embed-code-title" class="section-head__title">{% copy "product.embed.code" %}</h2></div>
+  <textarea class="contact-form__input contact-form__text" rows="6" readonly aria-label="{% copy 'product.embed.code_label' %}">{{ code }}</textarea>
+  <p><button type="button" class="code-chip__copy" data-copy-code="{{ code }}" data-copied="{% copy 'product.embed.copied' %}" hidden>{% copy "product.embed.copy" %}</button></p>
+  <p class="section-note">{% copy "product.embed.how" %}</p>
+</section>
+{% endblock %}

@@ -1,0 +1,50 @@
+/*
+  The price box other sites show in a frame (web/embed.py, web/templates/web/embed_box.html): its own small sheet
+  over the site's tokens, so it matches the site in light and dark. Tokens only, as in site.css.
+*/
+
+body.embed {
+  margin: 0;
+  padding: var(--space-1);
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--leading-snug);
+  color: var(--color-ink);
+  background: var(--color-paper);
+}
+
+.embed__box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-brand-line);
+  border-radius: var(--radius-card);
+  color: inherit;
+  text-decoration: none;
+  background: var(--color-paper);
+}
+
+.embed__box:hover .embed__cta, .embed__box:focus-visible .embed__cta { text-decoration: underline; }
+
+.embed__logo { align-self: flex-start; width: auto; height: var(--embed-logo); }
+
+.embed__name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-weight: var(--weight-strong);
+}
+
+.embed__price { font-size: var(--text-price-md); font-weight: var(--weight-price); color: var(--color-price); }
+
+.embed__line { font-size: var(--text-sm); }
+
+.embed__meta { font-size: var(--text-xs); color: var(--color-ink-muted); }
+
+.embed__cta { font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--color-brand-text); }
+
+.embed__note { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--color-ink-subtle); }
+
+.embed__note a { color: inherit; }

@@ -96,7 +96,9 @@ DRIVEN = re.compile(r"headlesschrome|phantomjs|puppeteer|playwright|selenium|web
 # Never checked: the files a page loads, the files crawlers and feed readers read, the admin (its own sign-in) and the
 # check's own address.
 # "/sitemap-": the sitemap's parts by kind of page and their index (views.sitemap_index), open as /sitemap.xml is.
-OPEN_PREFIXES = ("/static/", "/media/", "/admin/", "/dashboard/", "/feeds/", "/.well-known/", "/sitemap-", PATH)
+# The price box other sites show in a frame (web/embed.py) cannot show the check either.
+OPEN_PREFIXES = ("/static/", "/media/", "/admin/", "/dashboard/", "/feeds/", "/.well-known/", "/sitemap-", "/embed/",
+                 PATH)
 # /sw.js and /offline/ are the app's own files (web/android_app.py): a service worker that kept the check's page as
 # its offline page would show it to someone with no connection.
 # Yandex's proof the site is ours (web/site_verification.py) is read from Yandex's own servers, abroad.

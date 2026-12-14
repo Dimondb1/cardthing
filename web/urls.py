@@ -3,8 +3,8 @@ from django.urls import path, re_path
 
 from guides import views as guides
 
-from . import (android_app, black_friday, chatgpt_feed, dashboard, price_list, push_views, refer_views, report,
-               reports, site_verification, views, weekly_views)
+from . import (android_app, black_friday, chatgpt_feed, dashboard, embed, price_list, push_views, refer_views,
+               report, reports, site_verification, views, weekly_views)
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -33,6 +33,9 @@ urlpatterns = [
     path("cheapest-per-card/", views.cheapest_per_card, name="per_card"),
     # The weekly price wrap (web/weekly.py): every week's, and each one at its own dated address, kept up.
     # Reports (web/reports.py): the UK Sealed Fair-Price Index, each month at its own address with its figures as CSV.
+    # A product's price box for other sites (web/embed.py): the code to paste, and the box in their frame.
+    path("embed/<int:pk>/", embed.page, name="embed"),
+    path("embed/<int:pk>/box/", embed.box, name="embed_box"),
     path("reports/", reports.reports, name="reports"),
     path("reports/sealed-fair-price-index/", reports.fair_price_index, name="fair_price_index"),
     path("reports/sealed-fair-price-index/<str:month>/", reports.fair_price_report, name="fair_price_report"),

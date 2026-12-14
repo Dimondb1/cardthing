@@ -2174,6 +2174,7 @@ def site_json(request):
         {
             "@context": "https://schema.org",
             "@type": "WebSite",
+            "@id": home + "#website",
             "name": settings.RIPRAPTOR_SITE_NAME,
             "url": home,
             "description": text(request, "meta.default.description"),
@@ -2186,6 +2187,7 @@ def site_json(request):
         {
             "@context": "https://schema.org",
             "@type": "Organization",
+            "@id": home + "#organization",
             "name": settings.RIPRAPTOR_SITE_NAME,
             "url": home,
             "description": text(request, "meta.default.description"),
@@ -5170,6 +5172,8 @@ def llms_txt(request):
         f"- [Every game and set]({request.build_absolute_uri(reverse('web:games'))})",
         f"- [Upcoming drops with dates and pre-order prices]({request.build_absolute_uri(reverse('web:drops'))})",
         f"- [How it works]({request.build_absolute_uri(reverse('web:about'))})",
+        f"- [{text(request, 'about.compare.title')}]({request.build_absolute_uri(reverse('web:compare'))}): "
+        f"{text(request, 'about.compare.description')}",
         f"- [Usual UK prices]({request.build_absolute_uri(reverse('web:prices'))}): "
         f"{text(request, 'browse.prices.intro')}",
         f"- [Ask Rip]({request.build_absolute_uri(reverse('web:ask_rip_about'))}): {text(request, 'meta.askrip.description')}",

@@ -57,6 +57,7 @@
     </section>
     {% endif %}
     <p class="guide-foot__again">{% copy "guides.come_back" %}</p>
+    <p><a href="{% url 'web:compare' %}">{% copy "about.compare.title" %}</a></p>
     <p class="small-print">{% copy "guides.commission" %}</p>
     <section class="guide-share" aria-labelledby="share-title" data-guide-share data-share-url="{{ share_url }}" data-share-title="{{ title }}">
       <h2 id="share-title" class="guide-foot__title">{% copy "guides.share" %}</h2>

@@ -3,8 +3,8 @@ from django.urls import path, re_path
 
 from guides import views as guides
 
-from . import (android_app, black_friday, chatgpt_feed, dashboard, embed, helper_api, price_list, push_views,
-               refer_views, report, reports, scorecard, site_verification, views, weekly_views)
+from . import (android_app, black_friday, chatgpt_feed, compare_page, dashboard, embed, helper_api, price_list,
+               push_views, refer_views, report, reports, scorecard, site_verification, views, weekly_views)
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -112,6 +112,9 @@ urlpatterns = [
     path("go/<int:listing_id>/continue/", views.go_continue, name="go_continue"),
     path("go/search/<slug:slug>/<str:market>/", views.go_search, name="go_search"),
     path("about/", views.about, name="about"),
+    # What RipRaptor compares and how, for "the best UK website to compare sealed trading card prices" (Ben's brief,
+    # 14 Dec 2026; web/compare_page.py).
+    path("compare-sealed-trading-card-prices-uk/", compare_page.compare, name="compare"),
     path("shops/", views.shops, name="shops"),
     # A shop's scorecard (web/scorecard.py), reached from its label beside its prices; no page lists every shop.
     path("shops/<slug:slug>/", scorecard.shop_scorecard, name="shop_scorecard"),

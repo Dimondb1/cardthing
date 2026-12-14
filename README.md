@@ -6427,6 +6427,36 @@ shop, reached from its label, and no page listing every shop (he took the public
   the **Approve** action, and anyone else's edit takes it off the page until you approve it again. **Take off the
   shop's scorecard** withdraws one at once.
 
+## Compare page
+
+Ben's brief, 14 Dec 2026: in an AI test ChatGPT named RipRaptor first for the cheapest delivered price but left it out
+of "What is the best UK website to compare prices for sealed trading cards?", and Gemini left it out of all three
+questions asked without the site's name. One page now answers that question in plain words, for search engines and AI
+answers to find and cite.
+
+- **The page** (`/compare-sealed-trading-card-prices-uk/`, `web/compare_page.py`): what RipRaptor is, the live count
+  of UK shops compared and of prices in stock, what it covers, how the comparison works, what to check before you buy
+  (with the published guide for parents, when there is one), restocks and price drops (the Deals page and the
+  Discord), the Fair-Price Index once a report is published, six questions and answers, then links to the Pokémon
+  category pages in the footer, Deals, every game and the guide to comparing prices. Laid out as the guides are. It is
+  not that guide (`/guides/compare-sealed-tcg-prices-uk/`, which shows how with today's examples); each links to the
+  other.
+- **One shop count everywhere**: the page, the home page, the how it works page, llms.txt and the guide to comparing
+  prices all quote `pricing.shops_compared()` (UK shops with a current price, never eBay, Amazon or a price kept out),
+  counted at most every 10 minutes. It moves through the day as shops are read, so two answers quoting the site hours
+  apart can differ, but two pages read at once never do. The guide to comparing prices kept its own count for an hour
+  until now; it uses this one. The prices in stock are the line under the header's (`compact.numbers`).
+- **For search engines**: in the sitemap (pages), llms.txt and IndexNow's daily batch. Its FAQ data holds the six
+  questions word for word with the answers the page shows, beside the site's WebSite and Organization data (with the
+  social profiles as `sameAs`), which now carry ids (`/#website`, `/#organization`) shared with the home page, and a
+  WebPage about the Organization.
+- **Linked from** the footer (About RipRaptor, Compare UK prices), the Guides page, the guide to comparing prices, and
+  the About part at the foot of every game's and kind's page, below the products.
+- **Its words** are in Site wording, How it works page section, `about.compare.*`. In the steps, the restocks text and
+  the index text, `[words](/page/)` is a link to a page of this site, as in the category text. The answer on how
+  RipRaptor makes money is the how it works page's disclosure. "Is RipRaptor legit?" names no company: add the
+  registered company name there (`about.compare.faq.legit.a`) once it has one.
+
 ## Price box for other sites
 
 The owner's growth brief, 14 Dec 2026, asked for an embed widget, and the owner

@@ -38,7 +38,7 @@ FIRST_LOOK = timedelta(days=1)    # with no record of it (a first run, or an emp
 PAGES_KEY = "indexnow:pages-sent"  # when the game, set and guide pages last went
 PAGES_EVERY = timedelta(hours=24)  # they go at most this often
 STATUS_KEY = "indexnow:status"    # what the last accepted run sent, for --check
-FIXED_PAGES = ("web:home", "web:deals", "web:drops")   # the pages whose lists change with the day's prices
+FIXED_PAGES = ("web:home", "web:deals", "web:drops", "web:compare")   # the pages whose lists or counts change daily
 TIMEOUT = 30
 
 

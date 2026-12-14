@@ -304,12 +304,13 @@
 {% if alert_url %}<p class="browse-alert"><a href="{{ alert_url }}">{% copy "browse.alert_link" %}</a></p>{% endif %}
 {% endif %}
 {% if about or owner_text %}
-{# The hub's facts in full, at the foot so the top stays one short line (hubs.about), then the owner's own words for the page (content/category_text.py), then the Fair-Price Index once published. #}
+{# The hub's facts in full, at the foot so the top stays one short line (hubs.about), then the owner's own words for the page (content/category_text.py), then the Fair-Price Index once published and the page on how RipRaptor compares. #}
 <section class="block hub-about" aria-labelledby="about-title">
   <h2 id="about-title" class="section-title">{% copy "browse.hub.about.title" name=heading %}</h2>
   {% if about %}<p class="hub-about__text">{{ about }}</p>{% endif %}
   {% for paragraph in owner_text %}<p class="hub-about__text">{{ paragraph }}</p>{% endfor %}
   {% if reports_live %}<p class="hub-about__text">{% copy "browse.hub.about.index" %} <a href="{% url 'web:fair_price_index' %}">{% copy "browse.hub.about.index_link" %}</a></p>{% endif %}
+  <p class="hub-about__text">{% copy "browse.hub.about.compare" %} <a href="{% url 'web:compare' %}">{% copy "browse.hub.about.compare_link" %}</a></p>
 </section>
 {% endif %}
 {% if faq %}

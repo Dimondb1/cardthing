@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET, require_POST
 from catalogue import insights
 from catalogue.models import Game, Listing, Product, ProductAlias
 from catalogue.offers import buyable_prefetch
-from catalogue.pricing import MARKETPLACES
+from catalogue.pricing import MARKETPLACES, shops_compared
 from catalogue.search import apply_search
 from catalogue.types import type_label
 from content import service as copy
@@ -328,7 +328,10 @@ def compare_sections(request, found):
     delivery = found["delivery"]
     charges = []
     if delivery["free"]:
-        charges.append(say("delivered.free", free=delivery["free"], shops=delivery["shops"]))
+        # The total is the count every page quotes (pricing.shops_compared), never the examples' own count, which is
+        # kept for an hour (compare_data.KEEP) and so could say another number than the home page (Ben's brief, 14 Dec
+        # 2026: one live shop count everywhere).
+        charges.append(say("delivered.free", free=delivery["free"], shops=max(shops_compared(), delivery["free"])))
     if delivery["low"] is not None:
         charges.append(say("delivered.one" if delivery["low"] == delivery["high"] else "delivered.range",
                            low=gbp(delivery["low"]), high=gbp(delivery["high"])))

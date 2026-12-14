@@ -23,7 +23,7 @@
     {# The site's pages in groups, each under its title (the owner's footer brief, 11 Dec 2026): two columns on a phone. Plain links, which search engines follow. #}
     <nav class="site-footer__nav" aria-label="Footer">
       <div class="site-footer__group"><p class="site-footer__title" id="footer-about">{% copy "footer.group.about" %}</p>
-        <ul aria-labelledby="footer-about"><li><a href="{% url 'web:about' %}">{% copy "site.nav.about" %}</a></li><li><a href="{% url 'web:about' %}#promise">{% copy "site.nav.promise" %}</a></li></ul></div>
+        <ul aria-labelledby="footer-about"><li><a href="{% url 'web:about' %}">{% copy "site.nav.about" %}</a></li><li><a href="{% url 'web:about' %}#promise">{% copy "site.nav.promise" %}</a></li><li><a href="{% url 'web:compare' %}">{% copy "site.nav.compare" %}</a></li></ul></div>
       <div class="site-footer__group"><p class="site-footer__title" id="footer-deals">{% copy "footer.group.deals" %}</p>
         <ul aria-labelledby="footer-deals"><li><a href="{% url 'web:deals' %}">{% copy "site.nav.deals" %}</a></li><li><a href="{% url 'web:drops' %}">{% copy "site.nav.drops" %}</a></li><li><a href="{% url 'web:weekly' %}">{% copy "site.nav.weekly" %}</a></li></ul></div>
       <div class="site-footer__group"><p class="site-footer__title" id="footer-browse">{% copy "footer.group.browse" %}</p>

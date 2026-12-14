@@ -83,10 +83,10 @@ class IndexNowTests(TestCase):
 
         Listing.objects.filter(pk=self.listing.pk).update(changed_at=timezone.now())
         site = settings.RIPRAPTOR_SITE_URL
-        # The first run of a day sends the other pages that changed too: the home page, Deals and Drops, the game's
-        # page and the set's (page_urls), then the product.
-        pages = [site + path for path in ("/", "/deals/", "/drops/", self.set.game.get_absolute_url(),
-                                          self.set.get_absolute_url())]
+        # The first run of a day sends the other pages that changed too: the home page, Deals, Drops and the compare
+        # page (its live counts change daily), the game's page and the set's (page_urls), then the product.
+        pages = [site + path for path in ("/", "/deals/", "/drops/", "/compare-sealed-trading-card-prices-uk/",
+                                          self.set.game.get_absolute_url(), self.set.get_absolute_url())]
         with mock.patch("urllib.request.urlopen", side_effect=fake_urlopen):
             self.assertEqual(indexnow.run(), len(pages) + 1)
             self.assertEqual(indexnow.run(), 0)   # nothing changed since, and the other pages went today

@@ -1,0 +1,59 @@
+{% extends "web/base.html" %}
+{% load sitecopy %}
+{% block page_class %}page--guide{% endblock %}
+{% block content %}
+{# Compare sealed trading card prices in the UK (web/compare_page.py): what RipRaptor is and how it compares, in plain words, for people, search engines and AI answers. Laid out as the guides are (guides/compare.html), with the live shop count every page quotes. Its questions are its FAQPage data word for word. #}
+<article class="guide" aria-labelledby="compare-title">
+  <header class="guide-head">
+    <h1 id="compare-title" class="page-title">{% copy "about.compare.title" %}</h1>
+    <p class="prose--lead guide-head__answer">{% copy "about.compare.lead" shops=shops %}</p>
+    {% if checked %}<p class="guide-head__meta">{% copy "about.compare.live" offers=offers checked=checked %}</p>{% endif %}
+  </header>
+  <div class="prose guide-body"><p>{% copy "about.compare.covers" %}</p></div>
+
+  <section class="guide-section" id="how" aria-labelledby="how-title">
+    <h2 id="how-title" class="guide-section__title">{% copy "about.compare.how.title" %}</h2>
+    <div class="prose guide-body">
+      <ol>{% for key in steps %}{% copy key as step %}<li>{{ step|site_links }}</li>{% endfor %}</ol>
+      <p>{% copy "about.compare.how.after" %}</p>
+    </div>
+  </section>
+
+  <section class="guide-section" id="before-you-buy" aria-labelledby="check-title">
+    <h2 id="check-title" class="guide-section__title">{% copy "about.compare.check.title" %}</h2>
+    <div class="prose guide-body">
+      <ul>{% for label, words in checks %}<li><strong>{% copy label %}</strong> {% copy words %}</li>{% endfor %}</ul>
+      {% if parents_guide %}<p>{% copy "about.compare.parents" %} <a href="{{ parents_guide.get_absolute_url }}">{{ parents_guide.title }}</a></p>{% endif %}
+    </div>
+  </section>
+
+  <section class="guide-section" id="restocks" aria-labelledby="restocks-title">
+    <h2 id="restocks-title" class="guide-section__title">{% copy "about.compare.alerts.title" %}</h2>
+    <div class="prose guide-body">
+      {% copy "about.compare.alerts.body" as alerts %}<p>{{ alerts|site_links }}</p>
+      <p><a href="{{ discord_url }}" target="_blank" rel="noopener">{% copy "about.compare.alerts.discord" %}<span class="visually-hidden"> (opens in a new tab)</span></a></p>
+    </div>
+  </section>
+
+  {% if reports_live %}
+  <section class="guide-section" id="fair-price-index" aria-labelledby="index-title">
+    <h2 id="index-title" class="guide-section__title">{% copy "about.compare.index.title" %}</h2>
+    <div class="prose guide-body">{% copy "about.compare.index.body" as index %}<p>{{ index|site_links }}</p></div>
+  </section>
+  {% endif %}
+
+  <section class="guide-section" id="questions" aria-labelledby="faq-title">
+    <h2 id="faq-title" class="guide-section__title">{% copy "about.compare.faq.title" %}</h2>
+    <dl class="askrip-faq">{% for question, answer in faq %}
+      <div class="askrip-faq__item"><dt>{{ question }}</dt><dd>{{ answer }}</dd></div>{% endfor %}
+    </dl>
+  </section>
+
+  <footer class="guide-foot">
+    <section class="guide-games" aria-labelledby="popular-title">
+      <h2 id="popular-title" class="guide-foot__title">{% copy "about.compare.popular" %}</h2>
+      <ul class="guide-games__list">{% for kind in footer_kinds %}<li><a href="{{ kind.url }}">{{ kind.label }}</a></li>{% endfor %}<li><a href="{% url 'web:deals' %}">{% copy "site.nav.deals" %}</a></li><li><a href="{% url 'web:games' %}">{% copy "site.nav.games" %}</a></li>{% if guides_live %}<li><a href="{% url 'web:guide_compare' %}">{% copy "guides.compare.title" %}</a></li>{% endif %}</ul>
+    </section>
+  </footer>
+</article>
+{% endblock %}

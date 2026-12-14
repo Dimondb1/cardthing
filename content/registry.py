@@ -361,6 +361,8 @@ ENTRIES = [
     ),
     Entry("site.nav.promise", B, "Our promise link", "Our promise",
           "Footer link on every page to the RipRaptor promise on the how it works page."),
+    Entry("site.nav.compare", B, "Compare page link", "Compare UK prices",
+          "Footer link on every page to the page on comparing sealed trading card prices in the UK."),
     Entry(
         "site.nav.about", B, "How it works link",
         "How it works",
@@ -1964,6 +1966,12 @@ ENTRIES = [
           "report is published (Ben's handover, 14 Dec 2026: link the index from category pages below the grid)."),
     Entry("browse.hub.about.index_link", T, "Hub about: the Fair-Price Index link",
           "Read the UK Sealed Fair-Price Index", "The link after it."),
+    Entry("browse.hub.about.compare", T, "Hub about: how we compare",
+          "Every price here includes UK delivery and says when it was checked.",
+          "In the About section at the foot of a game's page and a kind's page, below the products, before the link "
+          "to the compare page (Ben's brief, 14 Dec 2026: link it below the grid on category pages)."),
+    Entry("browse.hub.about.compare_link", T, "Hub about: the compare page link",
+          "How RipRaptor compares sealed trading card prices", "The link after it."),
     Entry("browse.hub.about.game", T, "Game about: what it is", "RipRaptor compares UK prices for sealed {game} products: {types}.",
           "First sentence of the About section on a game page. {types} names up to four kinds of product it has.",
           placeholders=("game", "types")),
@@ -4197,6 +4205,129 @@ ENTRIES = [
         "Run a UK shop that sells sealed products? Ask to be listed.",
         "On the how it works page, above the List your shop button.",
     ),
+    # Compare sealed trading card prices in the UK (web/compare_page.py; Ben's brief, 14 Dec 2026): one page that
+    # answers "What is the best UK website to compare prices for sealed trading cards?" in plain words, for search
+    # engines and AI answers to find and cite. [words](/page/) is a link to a page of this site.
+    Entry("about.compare.title", H, "Compare page: heading",
+          "Compare sealed trading card prices in the UK",
+          "The page's heading and its title in search results, where \" | RipRaptor\" is added. Also its link on the "
+          "Guides page."),
+    Entry("about.compare.description", T, "Compare page: search engine description",
+          "RipRaptor compares sealed trading card prices across UK shops, cheapest delivered price first, postage "
+          "included. Pokemon, Magic, Yu-Gi-Oh, One Piece, Lorcana and more.",
+          "Search engine description of the compare page, its line on the Guides page and in llms.txt. Never shown "
+          "on the page itself. Search engines show 120 to 160 characters."),
+    Entry("about.compare.lead", T, "Compare page: first paragraph",
+          "RipRaptor is a UK website for comparing prices on sealed trading cards. It checks {shops} UK shops and "
+          "lists each product cheapest delivered price first, with postage included in the price you see.",
+          "Under the heading. {shops} is the live count of UK shops compared, the home page's own.",
+          placeholders=("shops",)),
+    Entry("about.compare.live", T, "Compare page: today's figures",
+          "Right now that is {offers} prices for products in stock, the latest checked {checked}.",
+          "Under the first paragraph. {offers} is how many UK shop prices are in stock now, as the line under the "
+          "header counts them, and {checked} when the latest was checked. Left out before any price is read.",
+          placeholders=("offers", "checked")),
+    Entry("about.compare.covers", T, "Compare page: what it covers",
+          "It covers sealed products only: booster packs, booster boxes, Elite Trainer Boxes, tins, decks, bundles "
+          "and collections. Pokémon, Magic: The Gathering, Yu-Gi-Oh, One Piece, Lorcana and other trading card "
+          "games are all included.",
+          "After the figures."),
+    Entry("about.compare.how.title", H, "Compare page: how it works heading", "How the comparison works",
+          "Heading over the four steps."),
+    Entry("about.compare.how.1", T, "Compare page: step 1",
+          "Search for the sealed product you want, or [browse by game and product type](/games/).",
+          "First step."),
+    Entry("about.compare.how.2", T, "Compare page: step 2",
+          "See every shop we check that has it in stock, cheapest delivered price first.", "Second step."),
+    Entry("about.compare.how.3", T, "Compare page: step 3",
+          "Check the price against the recommended retail price and the next cheapest shop before you buy.",
+          "Third step."),
+    Entry("about.compare.how.4", T, "Compare page: step 4",
+          "Tap through to the shop to buy. RipRaptor does not sell cards itself.", "Fourth step."),
+    Entry("about.compare.how.after", T, "Compare page: after the steps",
+          "Prices include the shop's standard UK delivery, because a cheap shelf price with high postage is not "
+          "cheap. Each product page shows when every price was last checked.",
+          "Under the four steps."),
+    Entry("about.compare.popular", H, "Compare page: popular comparisons heading", "Compare prices now",
+          "Heading over the links to the Pokémon category pages, Deals and every game, at the foot of the page."),
+    Entry("about.compare.check.title", H, "Compare page: before you buy heading", "What to check before you buy",
+          "Heading over the four checks."),
+    Entry("about.compare.check.delivered.label", T, "Compare page: check 1, in bold", "Delivered price, not shelf price.",
+          "The bold start of the first check."),
+    Entry("about.compare.check.delivered.text", T, "Compare page: check 1", "Postage can wipe out a saving.",
+          "After it."),
+    Entry("about.compare.check.stock.label", T, "Compare page: check 2, in bold", "Stock.",
+          "The bold start of the second check."),
+    Entry("about.compare.check.stock.text", T, "Compare page: check 2",
+          "Sealed products sell out fast, so check the shop still has it before you pay.", "After it."),
+    Entry("about.compare.check.rrp.label", T, "Compare page: check 3, in bold", "Recommended retail price.",
+          "The bold start of the third check."),
+    Entry("about.compare.check.rrp.text", T, "Compare page: check 3",
+          "If every shop is well above it, waiting for a restock can save real money.", "After it."),
+    Entry("about.compare.check.preorder.label", T, "Compare page: check 4, in bold", "Pre-order terms.",
+          "The bold start of the fourth check."),
+    Entry("about.compare.check.preorder.text", T, "Compare page: check 4",
+          "Check whether you pay now or on dispatch, and whether you can cancel.", "After it."),
+    Entry("about.compare.parents", T, "Compare page: the parents' guide", "Buying as a gift or for a child?",
+          "Under the checks, before a link to the published guide for parents. Left out while none is published."),
+    Entry("about.compare.alerts.title", H, "Compare page: restocks heading", "Restocks and price drops",
+          "Heading over the alerts section."),
+    Entry("about.compare.alerts.body", T, "Compare page: restocks and price drops",
+          "RipRaptor also tracks restocks and price drops, and the [Deals page](/deals/) lists them. Join the "
+          "Discord, or set an alert on any product page, to hear when a sealed product comes back in stock or drops "
+          "in price. Then compare the delivered price here before you buy.",
+          "Under the heading, before the Discord link."),
+    Entry("about.compare.alerts.discord", B, "Compare page: Discord link", "Join the RipRaptor Discord",
+          "The link to the Discord invite, after the restocks text. It opens in a new tab."),
+    Entry("about.compare.index.title", H, "Compare page: Fair-Price Index heading", "The UK Sealed Fair-Price Index",
+          "Heading of the index section, shown once the first report is published."),
+    Entry("about.compare.index.body", T, "Compare page: Fair-Price Index",
+          "Each month RipRaptor publishes the [UK Sealed Fair-Price Index](/reports/sealed-fair-price-index/), a "
+          "dated report on what sealed products actually cost against their recommended retail price across UK "
+          "shops, with the figures free to download and cite.",
+          "Under the heading, once the first report is published."),
+    Entry("about.compare.faq.title", H, "Compare page: questions heading", "Questions",
+          "Heading over the questions, which are the page's FAQ data for search engines word for word."),
+    Entry("about.compare.faq.best.q", T, "Compare page: question 1",
+          "What is the best UK website to compare prices for sealed trading cards?",
+          "A question on the compare page, word for word as people ask it. Plain text, no links."),
+    Entry("about.compare.faq.best.a", T, "Compare page: answer 1",
+          "RipRaptor compares sealed trading card prices across {shops} UK shops, cheapest delivered price first "
+          "with postage included. It covers Pokémon, Magic: The Gathering, Yu-Gi-Oh, One Piece, Lorcana and more, "
+          "sealed products only.",
+          "Its answer. {shops} is the live count of UK shops compared.", placeholders=("shops",)),
+    Entry("about.compare.faq.postage.q", T, "Compare page: question 2", "Does RipRaptor include postage in its prices?",
+          "A question on the compare page."),
+    Entry("about.compare.faq.postage.a", T, "Compare page: answer 2",
+          "Yes. Every price includes the shop's standard UK delivery, so the cheapest listing is the cheapest total, "
+          "not just the cheapest shelf price.", "Its answer."),
+    Entry("about.compare.faq.sells.q", T, "Compare page: question 3", "Does RipRaptor sell trading cards?",
+          "A question on the compare page."),
+    Entry("about.compare.faq.sells.a", T, "Compare page: answer 3",
+          "No. RipRaptor compares prices and links you to the shop. You buy from the shop as normal.", "Its answer."),
+    Entry("about.compare.faq.games.q", T, "Compare page: question 4", "Which games does RipRaptor cover?",
+          "A question on the compare page."),
+    Entry("about.compare.faq.games.a", T, "Compare page: answer 4",
+          "Pokémon, Magic: The Gathering, Yu-Gi-Oh, One Piece, Lorcana and other trading card games, across booster "
+          "packs, booster boxes, Elite Trainer Boxes, tins, decks, bundles and collections.", "Its answer."),
+    Entry("about.compare.faq.money.q", T, "Compare page: question 5", "How does RipRaptor make money?",
+          "A question on the compare page."),
+    Entry("about.compare.faq.money.a", T, "Compare page: answer 5",
+          "Some links to shops are affiliate links. If you buy after following one, the shop may pay RipRaptor a "
+          "commission, and you pay the same price either way. Price comparisons are always sorted by delivered "
+          "price, cheapest first, and shops cannot pay to change that order. The Rip's Deals row on the home page is "
+          "different: it favours deals at shops that pay a commission, and every deal in it is still a genuine low "
+          "price or saving.",
+          "Its answer: the how it works page's commission wording, kept to what is true.", legal=True),
+    Entry("about.compare.faq.legit.q", T, "Compare page: question 6", "Is RipRaptor legit?",
+          "A question on the compare page."),
+    Entry("about.compare.faq.legit.a", T, "Compare page: answer 6",
+          "RipRaptor is an independent price comparison site for UK buyers. It does not take payment for cards: you "
+          "always pay the shop you choose, on that shop's own website. Every price says when it was checked, and "
+          "shops cannot pay to change the order.",
+          "Its answer. Name the company that runs the site here once you have its registered name.", legal=True),
+    Entry("about.compare.guide_tile", T, "Compare page: line on the Guides page", "Live shop count, updated through the day",
+          "Under the page's link on the Guides page, where the guides give a reading time."),
 
     # Footer ---------------------------------------------------------------
     Entry("footer.follow", T, "Footer follow heading", "Follow us", "Above the social media icons in the footer."),

@@ -15,7 +15,13 @@
         holder.innerHTML = html;
         const fresh = holder.querySelector("#reader-panel");
         const now = document.getElementById("reader-panel");
-        if (fresh && now) now.replaceWith(fresh);
+        if (!fresh || !now) return;
+        // A part folded away (details[data-keep]) stays folded through the refresh.
+        now.querySelectorAll("details[data-keep]").forEach((part) => {
+          const same = fresh.querySelector(`details[data-keep="${part.dataset.keep}"]`);
+          if (same) same.open = part.open;
+        });
+        now.replaceWith(fresh);
       })
       .catch(() => {});
   };

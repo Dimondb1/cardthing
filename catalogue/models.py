@@ -2884,7 +2884,7 @@ class CrawlerSettings(models.Model):
     - The processors are measured every few seconds and averaged over ``cpu_window_seconds``. At ``cpu_pause_percent``
       or over, no new job starts; the jobs running finish as usual. Under ``cpu_resume_percent``, jobs start again.
     - At ``cpu_max_percent`` or over, each request a running job makes waits ``slow_seconds`` more, so they use less.
-    - After a job starts or ends, the next waits ``job_gap_seconds``.
+    - After a job starts, the next waits ``job_gap_seconds`` (a job ending does not start the wait again).
     - A shop goes unread for at most ``read_at_least_every_minutes`` (0: as long as its own setting says).
     """
 
@@ -2919,8 +2919,9 @@ class CrawlerSettings(models.Model):
     )
     job_gap_seconds = models.PositiveSmallIntegerField(
         "Wait between jobs (seconds)", default=5, validators=[MaxValueValidator(600)],
-        help_text="After one job starts or ends, the next waits at least this long. 0 starts the next at the "
-                  "reader's next look, within 5 seconds.",
+        help_text="After one job starts, the next waits at least this long, so the slots fill one at a time. A job "
+                  "ending does not start the wait again. 0 starts the next at the reader's next look, within 5 "
+                  "seconds.",
     )
     # Card prices (catalogue/card_prices.py): Cardmarket's sealed prices and each set's chase cards with their
     # pictures, read once a morning when switched on, or when Read card prices now is tapped; Stop ends a read that is

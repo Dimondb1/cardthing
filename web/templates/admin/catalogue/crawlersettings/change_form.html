@@ -42,5 +42,21 @@
   .reader-panel .key { display: inline-block; flex: none; width: 1rem; height: 0.8rem; border-radius: 3px; }
   .reader-panel .key.slow { border-left: 2px dashed #ba2121; width: 0.5rem; border-radius: 0; }
   .reader-panel .key.now { background: var(--body-fg); width: 4px; }
+  .reader-panel h4 { margin: 4px 0 6px; font-size: 0.95em; }
+  .reader-panel .queue { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+  .reader-panel ol.queue-list { margin: 0; padding-left: 1.6rem; display: grid; gap: 3px; }
+  .reader-panel ol.queue-list li { overflow-wrap: anywhere; }
+  .reader-panel .queue-what { font-weight: 600; }
+  .reader-panel details.last-reads > summary { cursor: pointer; }
+  .reader-panel details.last-reads > summary h3 { display: inline; }
+  .reader-panel ul.shop-bars { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+  .reader-panel ul.shop-bars li { list-style-type: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .reader-panel .shop-name { flex: 1 1 10rem; font-weight: 600; overflow-wrap: anywhere; }
+  .reader-panel .shop-bar { order: 3; flex: 1 0 100%; display: block; height: 10px; border-radius: 5px; background: var(--darkened-bg); overflow: hidden; }
+  .reader-panel .shop-bar .fill { display: block; height: 100%; background: #3f9a5b; }
+  .reader-panel li.late .shop-bar .fill { background: #c98a1b; }
+  .reader-panel li.stopped .shop-bar .fill { background: #ba2121; }
+  .reader-panel li.aside .shop-bar .fill, .reader-panel li.closed .shop-bar .fill, .reader-panel li.waiting .shop-bar .fill { background: var(--body-quiet-color); }
+  .reader-panel .shop-ago { flex: 0 1 auto; font-size: 0.85em; color: var(--body-quiet-color); }
 </style>{% endblock %}
 {% block content %}{{ block.super }}<div data-panel="{% url 'admin:catalogue_crawlersettings_panel' %}">{% include "admin/reader_panel.html" %}</div>{% endblock %}

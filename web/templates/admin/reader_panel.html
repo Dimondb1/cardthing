@@ -1,4 +1,4 @@
-{# The reader's slots (catalogue/reader_panel.py), under the Crawler settings: each slot and the job in it, how far a shop's read has got, why it is not reading more, and the processors against the settings. The page's script (reader-panel.js) fetches it again every 10 seconds; without script it is as the page was loaded. #}
+{# The reader's slots (catalogue/reader_panel.py), under the Crawler settings: each slot and the job in it, how far a shop's read has got, why it is not reading more, what is next in line, the processors against the settings, and a bar for each shop of the time since its last read. The page's script (reader-panel.js) fetches it again every 10 seconds; without script it is as the page was loaded. #}
 <section class="reader-panel" id="reader-panel" aria-labelledby="reader-panel-title">
   <h2 id="reader-panel-title">The reader now</h2>
   <p class="quiet">{% if panel.alive %}As of the reader's last heartbeat, {{ panel.as_of }}. This part refreshes itself every 10 seconds.{% else %}The background reader is not running.{% endif %}</p>
@@ -21,6 +21,17 @@
   <h3>Why it is not reading more</h3>
   <ul class="reasons">{% for level, words in panel.reasons %}<li class="{{ level }}">{{ words }}</li>{% endfor %}</ul>
 
+  <h3>Next in line</h3>
+  {% with q=panel.in_line %}
+  {% if q.reads or q.checks %}
+  <p class="quiet">In the reader's own order at its last plan{% if q.at %}, {{ q.at }}{% endif %}: a shop read starts whenever a reading slot is free, and checks fill the other slots.</p>
+  <div class="queue">
+    <div><h4>Shop reads</h4>{% if q.reads %}<ol class="queue-list">{% for item in q.reads %}<li><span class="queue-what">{{ item.label }}</span> <span class="quiet">{{ item.words }}</span></li>{% endfor %}</ol>{% if q.more_reads %}<p class="quiet">and {{ q.more_reads }} more</p>{% endif %}{% else %}<p class="quiet">None due.</p>{% endif %}</div>
+    <div><h4>Checks and pre-order looks</h4>{% if q.checks %}<ol class="queue-list">{% for label in q.checks %}<li><span class="queue-what">{{ label }}</span></li>{% endfor %}</ol>{% if q.more_checks %}<p class="quiet">and {{ q.more_checks }} more</p>{% endif %}{% else %}<p class="quiet">None waiting.</p>{% endif %}</div>
+  </div>
+  {% else %}<p class="quiet">Nothing is waiting{% if q.at %} at the reader's last plan, {{ q.at }}{% endif %}.</p>{% endif %}
+  {% endwith %}
+
   <h3>Processors</h3>
   {% with p=panel.processors %}
   <div class="cpu-bar" aria-hidden="true">
@@ -38,4 +49,14 @@
   {% endwith %}
   {% if panel.memory %}<p>The reader uses {{ panel.memory.used }} MB{% if panel.memory.limit %} of its {{ panel.memory.limit }} MB{% endif %}.</p>{% endif %}
   {% if panel.requests is not None %}<p>{{ panel.requests }} request{{ panel.requests|pluralize }} to shops in the last hour, {{ panel.errors }} failed.</p>{% endif %}
+
+  {% if panel.shops %}
+  <details class="last-reads" open data-keep="last-reads">
+    <summary><h3>When each shop was last read</h3></summary>
+    <p class="quiet">Each bar is the time since the shop's last good read, full at {{ panel.bar_hours }} hours or more, coloured as on <a href="{% url 'crawl' %}">Crawl health</a>: green up to date, amber late, red not going, grey set aside, closed or waiting for Amazon. The longest since come first.</p>
+    <ul class="shop-bars">
+      {% for shop in panel.shops %}<li class="{{ shop.light }}"><span class="shop-name">{{ shop.name }}</span><span class="shop-bar" aria-hidden="true"><span class="fill" style="width: {{ shop.percent }}%"></span></span><span class="shop-ago">{{ shop.ago }} · {{ shop.word }}{% if shop.reading %} · reading now{% endif %}</span></li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
 </section>

@@ -100,6 +100,46 @@ class PanelTests(TestCase):
         self.assertIn('id="reader-panel"', fragment.content.decode())
         self.assertNotIn("<html", fragment.content.decode())
 
+    def test_the_queue_in_the_readers_order_and_a_bar_for_each_shop(self):
+        # The owner, 14 Dec 2026: "show a list of sites that are in the queue. Also is there a visual you can build
+        # where I can see easily the last time a shop was updated?"
+        Retailer.objects.filter(pk=self.slow.pk).update(next_read_at=self.now - timedelta(minutes=40),
+                                                        last_ok_at=self.now - timedelta(minutes=10))
+        Retailer.objects.filter(pk=self.big.pk).update(last_ok_at=self.now - timedelta(hours=2))
+        worklog.note_plan({"at": self.now.isoformat(), "queue": {"reads": 5, "reads_with_room": 1, "checks": 2,
+                                                                 "pulses": 1}, "lock": {"refused": False},
+                           "next_reads": [{"label": "Read Kestrel Cards", "retailer": self.slow.pk}],
+                           "next_checks": ["Check 12 listings at Moor Toys"]})
+        panel = reader_panel.build(self.now)
+        line = panel["in_line"]
+        self.assertEqual(line["reads"], [{"label": "Read Kestrel Cards", "words": "due 40 minutes ago"}])
+        self.assertEqual((line["more_reads"], line["checks"], line["more_checks"]),
+                         (4, ["Check 12 listings at Moor Toys"], 2))
+        bars = {shop["name"]: shop for shop in panel["shops"]}
+        names = [shop["name"] for shop in panel["shops"]]
+        self.assertLess(names.index("Harbour Games"), names.index("Kestrel Cards"))   # the longest since first
+        self.assertEqual((bars["Harbour Games"]["ago"], bars["Harbour Games"]["percent"], bars["Harbour Games"]["light"]),
+                         ("2 hours ago", 33, "late"))
+        self.assertEqual((bars["Kestrel Cards"]["ago"], bars["Kestrel Cards"]["light"]), ("10 minutes ago", "ok"))
+        page = self.client.get(reverse("admin:catalogue_crawlersettings_panel")).content.decode()
+        for words in ("Next in line", "Read Kestrel Cards", "due 40 minutes ago", "and 4 more",
+                      "When each shop was last read", "2 hours ago · Late", 'style="width: 33%"'):
+            self.assertIn(words, page)
+
+    def test_a_new_reader_memory_and_the_wait_between_jobs_are_said(self):
+        WorkerState.objects.filter(pk=1).update(started_at=self.now - timedelta(seconds=30))
+        words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
+        self.assertTrue(any(text.startswith("The reader started at") and text.endswith(
+            "is filling its slots one job at a time, one every 5 seconds (Wait between jobs).") for text in words))
+        WorkerState.objects.filter(pk=1).update(started_at=self.now - timedelta(hours=1), memory_mb=500)
+        words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
+        self.assertIn("The reader uses 500 MB of its 900 MB, over half, so it reads one shop at a time until it "
+                      "hands memory back.", words)
+        self.assertIn("Shop reads are at their most at once (1): the other slots are kept for stock checks and "
+                      "pre-order looks, so a big read never holds every slot.", words)
+        self.assertIn("Free slots fill one at a time: a job starts at most every 5 seconds after the last one "
+                      "started (Wait between jobs). 0 fills them at the reader's next look.", words)
+
     def test_threads_fewer_than_the_setting_are_said(self):
         with override_settings(RIPRAPTOR_WORKER_THREADS=4):
             panel = reader_panel.build(self.now)

@@ -118,6 +118,7 @@ WEIGHTS = {SHOP_READ: 500, "hot": 1000, "warm": 100, "cold": 10, PULSE: 300, FIN
 NEVER_READ_MINUTES = 60
 
 MAX_READS = 3
+NEXT_SHOWN = 12   # the reads and the checks next in line the plan note keeps (note_plan)
 MAX_WEBSITE_READS = 2
 # Longer than any healthy job, short enough that a wedged thread cannot hide behind a green heartbeat.
 # A website read fetches up to 600 pages at one every 2 seconds, 20 minutes on its own, so it gets 45.
@@ -659,7 +660,7 @@ class Worker:
         # The crawler controls (CrawlerSettings, read again every SETTINGS_EVERY): the processors looked at every turn
         # by ``meter`` (run_worker passes a server_health.CpuMeter; without one they are never measured, so nothing is
         # held or slowed), their average over the settings' window, since when new jobs are held, whether running jobs
-        # are slowed, and when the last job started and ended, for the gap between jobs.
+        # are slowed, and when the last job started, for the gap between jobs (too_soon).
         self.meter = meter
         self.controls = None
         self.controls_at = None
@@ -667,8 +668,8 @@ class Worker:
         self.held_since = None
         self.slowed = False
         self.last_start = None
-        self.last_end = None
         self.last_kind = ""
+        self.noted_jobs = None   # the jobs note_jobs last wrote, so it writes only a change
         # Seconds of this process's own processor time by kind of work (WORK) since the last sample took them.
         self.work = dict.fromkeys(WORK, 0.0)
 
@@ -804,6 +805,10 @@ class Worker:
             "running": [{"label": task.label, "minutes": int(minutes(now - started))} for task, started in running],
             "queue": {"reads": len(reads), "reads_with_room": len(chosen), "checks": len(probes), "pulses": len(pulses),
                       "other": len(extra)},
+            # The front of the queue in the order the reader takes it (the owner, 14 Dec 2026: "show a list of sites
+            # that are in the queue"), for the reader's slots under the Crawler settings.
+            "next_reads": [{"label": task.label, "retailer": task.retailer_id} for task in reads[:NEXT_SHOWN]],
+            "next_checks": [task.label for task in sorted(probes + pulses + extra, key=lambda t: -t.priority)[:NEXT_SHOWN]],
             "ebay": {
                 "running": ebay_running.label if ebay_running else "",
                 "read": "" if ebay_read is None else ("due, with room to start" if ebay_read in chosen
@@ -933,10 +938,11 @@ class Worker:
         return list(self.queue)
 
     def too_soon(self, now):
-        """True while the settings' gap since the last job started or ended has not passed."""
+        """True while the settings' gap since the last job started has not passed. A job ending does not start it
+        again: with it, every quick check that ended put the next start off, so free slots stayed empty while reads
+        were due (the owner, 14 Dec 2026, of four slots and one job running: "Only allowing one slot to be used")."""
         gap = timedelta(seconds=self.settings_now(now).job_gap_seconds)
-        last = max((at for at in (self.last_start, self.last_end) if at is not None), default=None)
-        return bool(gap) and last is not None and now - last < gap
+        return bool(gap) and self.last_start is not None and now - self.last_start < gap
 
     def dispatch(self, now, spaced=True):
         """Start every queued job there is room for: none while new jobs are held for the processors, no more than
@@ -1069,7 +1075,6 @@ class Worker:
                 self.running.pop(task.retailer_id, None)
                 self.jobs_done += 1
                 self.last_job = task.label[:120]
-                self.last_end = self.clock()
             if task.kind == SHOP_READ:
                 self.import_lock.release()
                 if self.limit:
@@ -1236,17 +1241,35 @@ class Worker:
 
     # Health -----------------------------------------------------------------------------------
 
+    def jobs_now(self, now):
+        """(the shop reads in flight, the jobs running) as the heartbeat writes them, oldest first."""
+        with self.lock:
+            jobs = sorted(self.running.items(), key=lambda item: item[1].started)
+        reads = [{"retailer": pk, "since": job.started.isoformat()} for pk, job in jobs if job.task.kind == SHOP_READ]
+        running = [{"label": job.task.label, "since": job.started.isoformat(),
+                    "minutes": int(minutes(now - job.started))} for _pk, job in jobs]
+        return reads, running
+
+    def note_jobs(self, now):
+        """Write the jobs running as soon as they change, a job started or ended, so the reader's slots under the
+        Crawler settings (catalogue/reader_panel.py) are never a heartbeat behind. One small write a change; none
+        while nothing changes. Never stops the loop."""
+        reads, running = self.jobs_now(now)
+        mark = [(job["label"], job["since"]) for job in running]
+        if mark == self.noted_jobs:
+            return
+        try:
+            WorkerState.objects.filter(pk=1).update(in_flight=reads, running=running)
+            self.noted_jobs = mark
+        except Exception:  # noqa: BLE001 - the heartbeat writes them anyway
+            logger.exception("Could not note the jobs running")
+
     def beat(self, now):
         """Heartbeat: the row the Crawl health page reads, then systemd's watchdog. A heartbeat the database will not
         take closes this thread's connection, so the next one starts clean; BEAT_FAILURES in a row and the reader
         ends for systemd to start it afresh, rather than look well to the watchdog while it writes nothing."""
+        reads, running = self.jobs_now(now)
         with self.lock:
-            reads = [
-                {"retailer": pk, "since": job.started.isoformat()}
-                for pk, job in self.running.items() if job.task.kind == SHOP_READ
-            ]
-            running = [{"label": job.task.label, "since": job.started.isoformat(),
-                        "minutes": int(minutes(now - job.started))} for job in self.running.values()]
             done, last = self.jobs_done, self.last_job
         try:
             WorkerState.objects.update_or_create(pk=1, defaults={
@@ -1352,7 +1375,10 @@ class Worker:
                 Retailer.objects.filter(pk=entry["retailer"]).update(next_read_at=now)
             closed += cut
         closed += importers.close_abandoned_runs(now=now)
-        fields = {"in_flight": [], "started_at": now, "heartbeat_at": now, "jobs_done": 0}
+        # The last process's jobs, processors and hold go too: the slots under the Crawler settings showed its jobs as
+        # running until this one's first heartbeat (the owner, 14 Dec 2026, just after an update).
+        fields = {"in_flight": [], "running": [], "started_at": now, "heartbeat_at": now, "jobs_done": 0,
+                  "held_since": None, "cpu_now": None, "slowed": False}
         last = state.heartbeat_at
         if last is not None and now - last >= DOWN_NOTE:
             # Stopped and left stopped (an update cut short), or the server was off: say for how long, on Crawl health
@@ -1391,6 +1417,8 @@ class Worker:
         except Exception:  # noqa: BLE001 - tried again on the next turn
             logger.exception("The planning pass failed")
             return
+        with self.spent(UPKEEP):
+            self.note_jobs(now)
         if planned:
             self.notify_safely(now)
         self.keep_pages_warm(now)   # counted as building the page lists (LISTS), inside

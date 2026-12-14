@@ -17,7 +17,7 @@ from django.urls import reverse
 
 from . import crawl, crawl_gate, response_times, worker
 from .models import CrawlerSettings, Product, ReadPriority, Retailer, WorkerState
-from .tests_worker import HeldExecutor, WorkerTestCase
+from .tests_worker import HeldExecutor, WorkerTestCase, shop_answers
 
 
 class Meter:
@@ -187,6 +187,23 @@ class LimitTests(ReaderTestCase):
         self.clock.advance(seconds=10)
         self.assertEqual(reader.dispatch(self.clock()), 1)
 
+    def test_a_job_ending_does_not_put_the_next_start_off(self):
+        # The owner, 14 Dec 2026, of four slots and one job running: "Only allowing one slot to be used". Each quick
+        # job that ended started the wait again, so the free slots stayed empty.
+        self.controls(max_jobs=4, job_gap_seconds=30)
+        for name in ("Shop A", "Shop B"):
+            self.shop(name, due=True)
+        reader = self.make_worker(fetch=shop_answers({"https://shop-a.example": [], "https://shop-b.example": []}),
+                                  executor=HeldExecutor())
+        reader.queue = reader.plan(self.clock())
+        self.assertEqual(reader.dispatch(self.clock()), 1)
+        self.clock.advance(seconds=25)
+        job = next(iter(reader.running.values()))
+        reader.run_job(job)                                   # it ends 25 seconds in
+        self.assertNotIn(job.task.retailer_id, reader.running)
+        self.clock.advance(seconds=5)
+        self.assertEqual(reader.dispatch(self.clock()), 1)   # 30 seconds after the last start, not after the end
+
     def test_with_one_job_reads_and_checks_take_turns(self):
         for name in ("Shop A", "Shop B"):
             self.shop(name, due=True)
@@ -212,6 +229,45 @@ class LimitTests(ReaderTestCase):
         note.write_text("999999999")
         self.assertEqual(crawl_gate.running_elsewhere(str(self.folder)), [])
         self.assertFalse(note.exists())
+
+
+class JobNoteTests(ReaderTestCase):
+    """The reader's slots under the Crawler settings showed the last process's jobs for 30 seconds after an update,
+    and a job a heartbeat late (the owner, 14 Dec 2026: "Only allowing one slot to be used")."""
+
+    def test_the_jobs_are_written_as_they_change_and_cleared_on_a_restart(self):
+        old = (self.clock() - timedelta(minutes=9)).isoformat()
+        WorkerState.objects.update_or_create(pk=1, defaults={
+            "running": [{"label": "Read Old Shop", "since": old, "minutes": 9}],
+            "in_flight": [{"retailer": 999, "since": old}], "cpu_now": 50.0, "slowed": True})
+        self.controls(max_jobs=4, job_gap_seconds=0)
+        self.shop("Shop A", due=True)
+        reader = self.make_worker(executor=HeldExecutor())
+        reader.begin()
+        state = WorkerState.objects.get(pk=1)
+        self.assertEqual((state.running, state.in_flight, state.cpu_now, state.slowed), ([], [], None, False))
+        reader.tick(self.clock())
+        state.refresh_from_db()
+        self.assertIn("Read Shop A", [job["label"] for job in state.running])
+        read = next(job for job in state.running if job["label"] == "Read Shop A")
+        self.assertEqual([entry["since"] for entry in state.in_flight], [read["since"]])
+        with self.assertNumQueries(0):
+            reader.note_jobs(self.clock())                    # nothing changed: nothing written
+        reader.running.clear()
+        reader.note_jobs(self.clock())
+        state.refresh_from_db()
+        self.assertEqual((state.running, state.in_flight), ([], []))
+
+    def test_the_plan_keeps_the_front_of_the_queue(self):
+        from . import worklog
+
+        for name in ("Shop A", "Shop B"):
+            self.shop(name, due=True)
+        reader = self.make_worker(executor=HeldExecutor())
+        reader.plan(self.clock())
+        plan = worklog.last_plan()
+        self.assertEqual(sorted(item["label"] for item in plan["next_reads"]), ["Read Shop A", "Read Shop B"])
+        self.assertEqual(plan["next_checks"], [])
 
 
 class HoldTests(ReaderTestCase):

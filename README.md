@@ -930,7 +930,7 @@ over background scraping activity".
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Most jobs at once | 1 | Shop reads, stock checks, pre-order looks, the stockist finder and release scans running together. Never more than the reader's threads (`RIPRAPTOR_WORKER_THREADS`, 4). |
-| Wait between jobs | 5 s | After a job starts or ends, the next waits this long. |
+| Wait between jobs | 5 s | After a job starts, the next waits this long, so the slots fill one at a time. A job ending does not start the wait again (the owner, 14 Dec 2026: with it, quick checks ending kept free slots empty). |
 | Read card prices every morning | on | Cardmarket's prices and the chase cards with their pictures, from 6:44, and missing pictures each hour. Read card prices now and Stop are beside it. Read by cron, not the reader (see Card prices: Crawler settings). |
 | Hold new jobs at | 75% | At this average or over, no new job starts and nothing is planned. Jobs already running finish as usual. |
 | Start again under | 55% | Held jobs start again below this. Must be lower than the hold figure. |
@@ -971,6 +971,24 @@ is as of the page load.
 - **Processors**: a bar with the start, keep-going and hold bands from the
   settings, the slow mark and where the processors are now, the last minute's
   sample by program, memory, and requests to shops in the last hour.
+- **Next in line** (the owner, 14 Dec 2026: "show a list of sites that are in
+  the queue"): the first 12 shop reads and checks of the reader's own queue at
+  its last plan (`Worker.note_plan`, `next_reads` and `next_checks`), each read
+  with how long it has been due, and how many more wait.
+- **When each shop was last read** ("a visual ... where I can see easily the
+  last time a shop was updated"): a bar for every shop of the time since its
+  last good read, full at 6 hours, coloured by its Crawl health light, the
+  longest since first. It can be folded away and stays folded as the panel
+  refreshes.
+
+The reader writes its jobs whenever one starts or ends (`Worker.note_jobs`,
+checked each turn, written only on a change), not only at its 30-second
+heartbeat, and a new reader clears the last one's jobs, processors and hold as
+it starts (`Worker.begin`): just after an update the slots showed the old
+process's one job while the new one had three reads going. The reasons also
+say when the reader has just started, when memory has it reading one shop at a
+time or about to restart, when a command reading shops outside it takes a
+slot, and when free slots are waiting on the Wait between jobs.
 
 ### Quiet shops
 

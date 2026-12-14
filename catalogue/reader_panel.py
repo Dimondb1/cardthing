@@ -5,9 +5,12 @@ processors against the settings' figures. The owner, 14 Dec 2026: "a gui the slo
 percentage so the 8 slots and who is being read, underneath all the configurable settings. And a reason why it's not
 reading something. Should show processor and the acceptable ranges ... ensure that the crawls are good as can be".
 
-Everything comes from what the reader already writes: its heartbeat (WorkerState, every 30 seconds), its last plan
-(worklog.last_plan, each minute) and the server's last sample (ServerSample, each minute). A handful of queries and
-nothing asked of the reader. A read's progress is an estimate from how long the shop's last good read took
+Everything comes from what the reader already writes: its jobs as they start and end and its heartbeat (WorkerState,
+Worker.note_jobs and every 30 seconds), its last plan with the front of its queue (worklog.last_plan, each minute) and
+the server's last sample (ServerSample, each minute). The owner, 14 Dec 2026, also asked for "a list of sites that are
+in the queue" and "a visual ... where I can see easily the last time a shop was updated": the reads and checks next in
+line, and a bar for each shop of the time since its last good read, coloured as Crawl health colours it. A handful of
+queries and nothing asked of the reader. A read's progress is an estimate from how long the shop's last good read took
 (Retailer.last_read_seconds): the reader cannot know how many pages a shop has until it has read them all, so it says
 "about" and never 100% until the read ends.
 """
@@ -21,6 +24,8 @@ from .insights import clock
 from .models import CrawlerSettings, Retailer, ServerSample, WorkerState
 
 OK, WARN, BAD, INFO = "ok", "warn", "bad", "info"
+JUST_STARTED_SECONDS = 120   # a reader this new is still filling its slots after an update or a restart
+BAR_HOURS = 6                # a shop's bar is full at this long since its last good read
 
 
 def moment(text):
@@ -36,6 +41,18 @@ def minutes_words(seconds):
     if whole < 1:
         return "under a minute"
     return f"{whole} minute{'s' if whole != 1 else ''}"
+
+
+def age_words(seconds):
+    """A time since, in the fewest words: "12 minutes", "3 hours 10 minutes", "2 days"."""
+    whole = max(0, int(round(seconds / 60)))
+    if whole < 60:
+        return minutes_words(seconds)
+    hours, left = divmod(whole, 60)
+    if hours < 48:
+        return f"{hours} hour{'s' if hours != 1 else ''}" + (f" {minutes_words(left * 60)}" if left else "")
+    days = hours // 24
+    return f"{days} days"
 
 
 def slots(state, limit, now):
@@ -77,8 +94,8 @@ def next_due(now):
 
 def reasons(state, controls, plan, limit, now):
     """[(level, words)]: why more is not being read now, most important first."""
-    from . import crawl
-    from .worker import MAX_READS
+    from . import crawl, crawl_gate
+    from .worker import MAX_READS, MEMORY_ONE_READ, MEMORY_SHARE
 
     if state is None or not state.alive(now):
         return [(BAD, "The background reader is not running, so nothing is read. The server starts it again within "
@@ -97,16 +114,40 @@ def reasons(state, controls, plan, limit, now):
     if state.slowed:
         found.append((WARN, f"The processors are over {controls.cpu_max_percent}%, so each request of a running job "
                             f"waits {controls.slow_seconds} seconds more."))
-    running = len(state.running or [])
+    gap = controls.job_gap_seconds
+    started = state.started_at
+    just_started = started is not None and (now - started).total_seconds() < JUST_STARTED_SECONDS
+    if just_started:
+        found.append((INFO, f"The reader started at {clock(started, now)} (an update or a restart) and is filling its "
+                            "slots one job at a time" + (f", one every {gap} seconds (Wait between jobs)." if gap
+                                                         else ", one each look.")))
+    used, cap = state.memory_mb, state.memory_limit_mb
+    memory_one = bool(used and cap and used > cap * MEMORY_ONE_READ)
+    if used and cap and used > cap * MEMORY_SHARE:
+        found.append((WARN, f"The reader uses {used} MB of its {cap} MB: it starts no new job and restarts itself once "
+                            "the jobs running finish, to hand the memory back."))
+    elif memory_one:
+        found.append((WARN, f"The reader uses {used} MB of its {cap} MB, over half, so it reads one shop at a time "
+                            "until it hands memory back."))
+    elsewhere = crawl_gate.running_elsewhere()
+    if elsewhere:
+        found.append((INFO, f"{', '.join(elsewhere).capitalize()} {'is' if len(elsewhere) == 1 else 'are'} reading "
+                            "shops outside the reader and takes a slot while it runs."))
+    running = len(state.running or []) + len(elsewhere)
     reads = len(state.in_flight or [])
-    most_reads = max(1, min(MAX_READS, limit - 1))
-    if running >= limit:
-        found.append((INFO, f"All {limit} slots are in use: the next job starts as soon as one ends."))
-    elif reads >= most_reads:
-        found.append((INFO, f"Shop reads are at their most at once ({most_reads}): the other slots are kept for stock "
-                            "checks and pre-order looks, so a big read never holds every slot."))
+    most_reads = 1 if memory_one else max(1, min(MAX_READS, limit - 1))
     plan = plan or {}
     queue = plan.get("queue") or {}
+    waiting = (queue.get("reads_with_room") or 0) + (queue.get("checks") or 0) + (queue.get("pulses") or 0)
+    if running >= limit:
+        found.append((INFO, f"All {limit} slots are in use: the next job starts as soon as one ends."))
+    else:
+        if reads >= most_reads:
+            found.append((INFO, f"Shop reads are at their most at once ({most_reads}): the other slots are kept for "
+                                "stock checks and pre-order looks, so a big read never holds every slot."))
+        if gap and waiting and not just_started and not state.held_since:
+            found.append((INFO, f"Free slots fill one at a time: a job starts at most every {gap} seconds after the "
+                                "last one started (Wait between jobs). 0 fills them at the reader's next look."))
     lock = plan.get("lock") or {}
     if lock.get("refused"):
         since = moment(lock.get("refused_since"))
@@ -168,6 +209,53 @@ def processors(state, controls, sample):
     }
 
 
+def in_line(plan, now):
+    """The front of the reader's queue at its last plan, in the order it takes it: {"at", "reads": [{"label",
+    "words"}], "more_reads", "checks", "more_checks"}. One query."""
+    plan = plan or {}
+    queue = plan.get("queue") or {}
+    reads = plan.get("next_reads") or []
+    due = dict(Retailer.objects.filter(pk__in=[item.get("retailer") for item in reads])
+               .values_list("pk", "next_read_at")) if reads else {}
+    rows = []
+    for item in reads:
+        when = due.get(item.get("retailer"))
+        if when is None:
+            words = "never read yet"
+        elif when <= now:
+            words = f"due {age_words((now - when).total_seconds())} ago"
+        else:
+            words = "due now"
+        rows.append({"label": item.get("label", ""), "words": words})
+    checks = plan.get("next_checks") or []
+    waiting = (queue.get("checks") or 0) + (queue.get("pulses") or 0) + (queue.get("other") or 0)
+    at = moment(plan.get("at")) if plan.get("at") else None
+    return {"at": clock(at, now) if at else "", "reads": rows,
+            "more_reads": max(0, (queue.get("reads") or 0) - len(rows)),
+            "checks": checks, "more_checks": max(0, waiting - len(checks))}
+
+
+def last_reads(state, now):
+    """Every shop read on a schedule with the time since its last good read, as a bar full at BAR_HOURS, coloured by
+    its Crawl health light: the longest since first, the grey ones (set aside, closed, waiting for Amazon) last. One
+    query (crawl.shops)."""
+    from . import crawl
+
+    grey = (crawl.ASIDE, crawl.CLOSED, crawl.WAITING)
+    found = []
+    for row in crawl.shops(now, state):
+        shop = row["retailer"]
+        seconds = (now - shop.last_ok_at).total_seconds() if shop.last_ok_at else None
+        found.append({
+            "name": shop.name, "light": row["light"], "word": row["word"], "reading": row["doing"] == "Reading now",
+            "ago": "never read" if seconds is None else f"{age_words(seconds)} ago",
+            "percent": 100 if seconds is None else max(1, min(100, int(seconds * 100 / (BAR_HOURS * 3600)))),
+            "grey": row["light"] in grey, "seconds": float("inf") if seconds is None else seconds,
+        })
+    found.sort(key=lambda item: (item["grey"], -item["seconds"], item["name"].lower()))
+    return found
+
+
 def build(now=None):
     """Everything the panel shows."""
     now = now or timezone.now()
@@ -187,5 +275,7 @@ def build(now=None):
         "reasons": reasons(state, controls, plan, limit, now),
         "processors": processors(state if alive else None, controls, sample),
         "memory": ({"used": state.memory_mb, "limit": state.memory_limit_mb} if alive and state.memory_mb else None),
+        "in_line": in_line(plan if alive else {}, now),
+        "shops": last_reads(state, now), "bar_hours": BAR_HOURS,
         "requests": state.requests_last_hour if alive else None, "errors": state.errors_last_hour if alive else None,
     }

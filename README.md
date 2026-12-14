@@ -4600,7 +4600,8 @@ importer as its own reads (`catalogue/helper.py`, `web/helper_api.py`,
 **Shops at once** (8 by default, 20 at most) and **pages a second, all shops
 together** (4 by default, 10 at most) are set on the helper in Admin and take
 effect within a minute. **Reading** unticked stops it being given shops. **Make
-a new key** replaces a lost key. The old one stops working at once.
+a new key** replaces a lost key. The old one stops working at once, and the helper forgets it, so its next
+start asks for the new one.
 
 **What it is given.** Due Shopify shops the server reads well from their own
 pages, High reading priority first, then the longest waiting. Never a shop that
@@ -4626,7 +4627,9 @@ own read would.
 **Politeness is the same as the server's.** Each shop is asked one page at a
 time, no faster than one a second or the shop's own **Wait between requests**,
 with the same user agent, the same backoff and the same Retry-After rules (see
-Asking shops politely). Any 429 holds every shop on that computer for a minute.
+Asking shops politely). Any 429 holds every shop on that computer for a minute. So does a connection the other end cuts off
+(Windows' error 10054), which also halves how many shops it reads at once, adding one back every two minutes
+without another: the owner's laptop, 14 Dec 2026, at 20 shops at once, had about four reads in ten cut off.
 A shop that refuses (403, 429, or a Retry-After over 30 seconds) is asked
 nothing more. The helper sends what it has, the refusal is logged with its
 headers and the start of its answer, sanitised, and the shop cools down on the
@@ -4636,7 +4639,8 @@ never the home network, and only the pages the server names.
 
 **When something goes wrong.** A page the helper did not read counts as a page
 that could not be read, so the products it would have shown keep their stock.
-A shop the helper cannot reach at all is handed back for the server to read. A
+A shop the helper cannot reach at all is handed back for the server to read, and is not given to that
+helper again for 6 hours (before, it came due at once and the laptop took it again, so nobody read it). A
 read not heard of for 10 minutes (the laptop closed or asleep) goes back to the
 server on its own. Pages sent but not saved within 2 hours are dropped. A save
 cut short by a restart is read again by the server.

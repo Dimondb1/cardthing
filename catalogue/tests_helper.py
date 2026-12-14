@@ -101,11 +101,16 @@ class ClientServer(laptop.Server):
 
 
 class NoPace:
+    cuts = 0
+
     def turn(self):
         pass
 
     def hold(self, seconds):
         self.held = seconds
+
+    def cut(self):
+        self.cuts += 1
 
 
 class HelperCase(TestCase):
@@ -423,6 +428,20 @@ class LaptopReadTests(HelperCase):
         shop.refresh_from_db()
         self.assertEqual(read.status, HelperRead.Status.HANDED_BACK)
         self.assertLessEqual(shop.next_read_at, timezone.now())
+        # Due again for the server, but not this laptop's for six hours: it went round in circles before (the
+        # owner's laptop, 14 Dec 2026). Another helper may take it, and so may this one once the six hours are up.
+        later = timezone.now() + timedelta(minutes=1)
+        self.assertEqual(helper.claim(self.helper, 5, now=later), [])
+        other_key, other_hash = helper.new_key()
+        other = Helper.objects.create(name="Desktop", key_hash=other_hash)
+        self.assertTrue(helper.eligible(later, other).filter(pk=shop.pk).exists())
+        self.assertTrue(helper.eligible(later + helper.UNREACHABLE_REST, self.helper).filter(pk=shop.pk).exists())
+
+    def test_a_read_handed_back_because_the_helper_closed_is_not_held_against_the_shop(self):
+        shop = self.shop("Closing Shop")
+        read = helper.claim(self.helper, 1, now=self.now)[0]
+        helper.hand_back(read, "Handed back by the helper: the helper was closed")
+        self.assertTrue(helper.eligible(timezone.now(), self.helper).filter(pk=shop.pk).exists())
 
     def test_a_product_the_laptop_did_not_read_keeps_its_stock(self):
         shop, base, fake = self.setup_shop("Short Shop")
@@ -631,6 +650,36 @@ class LaptopScriptTests(TestCase):
         self.assertEqual(record["status"], 200)
         self.assertEqual(pace.held, laptop.HOLD_AFTER_429)
         self.assertIn(5.0, waits)
+
+    def test_a_cut_off_connection_pauses_every_shop_and_halves_the_shops_read_at_once(self):
+        clock = [1000.0]
+        pace = laptop.Pace(4, clock=lambda: clock[0], wait=lambda seconds: None)
+        self.assertEqual(pace.shops_now(8), 8)
+        self.assertEqual(pace.cut(), 4)
+        self.assertEqual(pace.held_until, 1000.0 + laptop.HOLD_AFTER_CUT)
+        self.assertIsNone(pace.cut())               # the others cut off together count once
+        self.assertEqual(pace.shops_now(8), 4)
+        clock[0] += laptop.HOLD_AFTER_CUT
+        self.assertEqual(pace.cut(), 2)             # a minute later, halved again
+        for expected in (3, 4, 5, 6, 7, 8):
+            clock[0] += laptop.RECOVER_EVERY
+            self.assertEqual(pace.shops_now(8), expected)
+        self.assertIsNone(pace.limit)
+
+    def test_a_reset_connection_is_told_from_a_shop_that_does_not_answer(self):
+        import urllib.error
+
+        reset = urllib.error.URLError(ConnectionResetError(10054, "An existing connection was forcibly closed by the "
+                                                                   "remote host"))
+        self.assertTrue(laptop.cut_off(reset))
+        self.assertFalse(laptop.cut_off(urllib.error.URLError(TimeoutError("timed out"))))
+        pace = NoPace()
+        answers = [laptop.Answer(0, error="reset", cut_off=True), laptop.Answer(200, b"{}")]
+        reader = laptop.Shop({"id": 1, "shop": "S", "base": "https://card-shop.example", "first": []}, None, pace,
+                             "agent", helper.PART_BYTES, helper.PAGE_BYTES, get=lambda *a: answers.pop(0),
+                             wait=lambda s: None)
+        self.assertEqual(reader.fetch("https://card-shop.example/meta.json")["status"], 200)
+        self.assertEqual(pace.cuts, 1)
 
     def test_only_public_https_addresses_are_read(self):
         answer = laptop.web_get("http://card-shop.example/meta.json", "agent", 100)

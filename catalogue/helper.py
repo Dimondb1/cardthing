@@ -27,7 +27,8 @@ Each shop is asked one page at a time, no faster than one a second or its own wa
 with the importer's backoff and Retry-After rules. A shop that refuses (403, 429, or a Retry-After longer than a
 read waits) is asked nothing more: the helper sends what it has, and the shop cools down here (shop_limits.start)
 exactly as if the server had been refused. A helper that cannot reach a shop at all hands the read back (hand_back)
-so the server reads it, and a read not heard of for its lease (LEASE) goes back on its own (expire).
+so the server reads it, and is not given that shop again for UNREACHABLE_REST; a read not heard of for its lease
+(LEASE) goes back on its own (expire).
 """
 
 import gzip
@@ -70,6 +71,12 @@ WAIT_BUSY = 5
 SHORT, EMPTY = "short", "empty"          # a listing ends at a page of fewer than 250, or at an empty page
 COLLECTION_PAGES = 20                    # importers.collection_handles' limit
 JS_PRODUCT = re.compile(r"/products/([^/?#]+)\.js$")
+# A shop a helper handed back because it could not reach it (its note says so, as the helper's script writes it) goes to
+# the server, and is not given to that helper again for this long. The owner's laptop, 14 Dec 2026: shops that cut its
+# connections were handed back, came due at once, and were taken by the laptop again before the server could read
+# them, two and three times, so nobody read them.
+UNREACHABLE = "could not reach the shop"
+UNREACHABLE_REST = timedelta(hours=6)
 
 
 class BadUpload(Exception):
@@ -107,16 +114,21 @@ def due_now(now):
             & (Q(backoff_until__isnull=True) | Q(backoff_until__lte=now)))
 
 
-def eligible(now):
-    """Due shops a helper may read, High reading priority first, then the one waiting longest."""
-    return (
+def eligible(now, helper=None):
+    """Due shops a helper may read, High reading priority first, then the one waiting longest. Not one ``helper``
+    handed back in the last UNREACHABLE_REST because it could not reach it: the server reads that one."""
+    found = (
         Retailer.due(now)
         .filter(source_type=Retailer.Source.SHOPIFY, session_url="", feed_url="", closed_since__isnull=True,
                 error_streak=0, last_ok_at__isnull=False)
         .exclude(source_url="")
         .exclude(helper_reads__status__in=HelperRead.OPEN)
-        .order_by("-read_priority", F("next_read_at").asc(nulls_first=True), "name")
     )
+    if helper is not None:
+        found = found.exclude(pk__in=HelperRead.objects.filter(
+            helper=helper, status=HelperRead.Status.HANDED_BACK, note__contains=UNREACHABLE,
+            finished_at__gte=now - UNREACHABLE_REST).values("retailer_id"))
+    return found.order_by("-read_priority", F("next_read_at").asc(nulls_first=True), "name")
 
 
 def gap_for(shop):
@@ -138,7 +150,7 @@ def claim(helper, want, now=None, version=""):
     if not room:
         return []
     taken = []
-    for shop in eligible(now)[:room * 3]:
+    for shop in eligible(now, helper)[:room * 3]:
         if len(taken) >= room:
             break
         if shop_limits.cooling(shop.source_url, now) is not None:

@@ -32,7 +32,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-VERSION = "1.0"
+VERSION = "1.1"
 PROTOCOL = 1
 SITE = "https://ripraptor.com"
 SELF_AGENT = f"RipRaptor laptop helper/{VERSION}"
@@ -46,6 +46,13 @@ INLINE_WAIT_MOST = 30.0
 ERROR_BODY_BYTES = 64 * 1024
 HOLD_AFTER_429 = 60.0         # every shop waits this long after any shop says 429: it may be about this computer
 HOLD_LONGEST = 600.0
+# A connection the other end cuts off (Windows' error 10054, "connection reset") is read as "too much at once": every
+# shop waits HOLD_AFTER_CUT, the shops read at once are halved (at most once a HOLD_AFTER_CUT), and one more is
+# added back each RECOVER_EVERY without another. The owner's laptop, 14 Dec 2026, at 20 shops at once: about four
+# reads in ten cut off.
+HOLD_AFTER_CUT = 60.0
+RECOVER_EVERY = 120.0
+CUT_OFF = ("10054", "forcibly closed", "connection reset", "reset by peer", "remote end closed connection")
 PART_MARGIN = 1024 * 1024     # a part is sent once it comes this close to the server's limit
 SHORT, EMPTY = "short", "empty"
 
@@ -108,8 +115,17 @@ def is_refusal(record):
 
 
 class Answer:
-    def __init__(self, status, body=b"", headers=None, error=""):
+    def __init__(self, status, body=b"", headers=None, error="", cut_off=False):
         self.status, self.body, self.headers, self.error = status, body, headers or {}, error
+        self.cut_off = cut_off   # the other end cut the connection off
+
+
+def cut_off(exc):
+    """Whether a failed request was cut off by the other end, rather than not answered at all."""
+    reason = getattr(exc, "reason", exc)
+    if isinstance(exc, ConnectionResetError) or isinstance(reason, ConnectionResetError):
+        return True
+    return any(words in str(exc).lower() for words in CUT_OFF)
 
 
 class SafeRedirects(urllib.request.HTTPRedirectHandler):
@@ -146,13 +162,14 @@ def web_get(url, agent, page_bytes):
             body = b""
         return Answer(exc.code, body, dict(exc.headers.items()) if exc.headers else {})
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
-        return Answer(0, error=str(exc)[:300])
+        return Answer(0, error=str(exc)[:300], cut_off=cut_off(exc))
 
 
 # The pace -----------------------------------------------------------------------------------------------------
 
 class Pace:
-    """The most pages a second across every shop, and a hold on all of them after a 429."""
+    """The most pages a second across every shop, a hold on all of them after a 429 or a cut-off connection, and how
+    many shops are read at once (fewer for a while after a cut-off)."""
 
     def __init__(self, rate, clock=time.monotonic, wait=None):
         self.rate = max(1, rate)
@@ -161,6 +178,36 @@ class Pace:
         self.lock = threading.Lock()
         self.next_at = 0.0
         self.held_until = 0.0
+        self.wanted = 1          # Shops at once, as set in Admin
+        self.limit = None        # fewer than that after a cut-off, or None
+        self.changed_at = 0.0
+
+    def cut(self):
+        """A connection was cut off: every shop waits, and fewer are read at once. Returns the new number of shops at
+        once when it was lowered just now, else None."""
+        with self.lock:
+            now = self.clock()
+            self.held_until = max(self.held_until, now + HOLD_AFTER_CUT)
+            if self.limit is not None and now - self.changed_at < HOLD_AFTER_CUT:
+                return None   # the others cut off together count once
+            self.limit = max(1, (self.limit or self.wanted) // 2)
+            self.changed_at = now
+            return self.limit
+
+    def shops_now(self, wanted):
+        """How many shops to read at once now: ``wanted``, or fewer after a cut-off, one more each RECOVER_EVERY."""
+        with self.lock:
+            self.wanted = max(1, wanted)
+            if self.limit is None:
+                return self.wanted
+            now = self.clock()
+            if now - self.changed_at >= RECOVER_EVERY:
+                self.limit += 1
+                self.changed_at = now
+            if self.limit >= self.wanted:
+                self.limit = None
+                return self.wanted
+            return self.limit
 
     def turn(self):
         with self.lock:
@@ -283,6 +330,10 @@ class Shop:
             if answer.status == 200:
                 return {"url": url, "status": 200, "body": answer.body.decode("utf-8", "replace")}
             if answer.status == 0:
+                if answer.cut_off:
+                    lowered = self.pace.cut()
+                    if lowered is not None:
+                        say(f"A shop cut the connection off: every shop waits a minute, then {lowered} at once")
                 if attempt < RETRIES:
                     self.wait(backoff_delay(attempt))
                     continue
@@ -488,7 +539,7 @@ def main(argv=None):
         while True:
             now = time.monotonic()
             with lock:
-                free = state["shops"] - len(state["active"])
+                free = pace.shops_now(state["shops"]) - len(state["active"])
                 due = now >= state["next_claim"]
             if due:
                 # Asked at least every minute even when every slot is busy: RipRaptor then knows this computer is
@@ -499,7 +550,12 @@ def main(argv=None):
                     if exc.status in (401, 409):
                         say(str(exc))
                         if exc.status == 401:
-                            say("Run it again with --new-key, or make a new key in Admin.")
+                            # A key replaced in Admin: the saved one is forgotten, so the next start asks for the new one.
+                            try:
+                                os.remove(path)
+                            except OSError:
+                                pass
+                            say("That key no longer works. Start the helper again and paste the new key from Admin.")
                         break
                     say(f"{exc}; trying again in a minute")
                     with lock:

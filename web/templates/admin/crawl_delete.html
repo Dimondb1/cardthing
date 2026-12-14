@@ -9,7 +9,9 @@
   .crawl-delete .quiet { color: var(--body-quiet-color); overflow-wrap: anywhere; }
   .crawl-delete .warn { color: var(--error-fg, #ba2121); font-weight: 600; }
   .crawl-delete .row { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; }
-  .crawl-delete form { margin: 0; }
+  .crawl-delete form { margin: 0; display: grid; gap: 10px; }
+  .crawl-delete label { display: grid; gap: 4px; font-weight: 600; }
+  .crawl-delete select, .crawl-delete input[type=text] { max-width: 100%; min-height: 36px; }
   .crawl-delete input.danger { min-height: 40px; background: var(--delete-button-bg, #ba2121); }
   .crawl-delete input.danger:hover, .crawl-delete input.danger:focus { background: var(--delete-button-hover-bg, #a41515); }
 </style>{% endblock %}
@@ -24,10 +26,15 @@
     <li>{{ gone.clicks }} click{{ gone.clicks|pluralize }} to it, which leave{{ gone.clicks|pluralize:"s," }} your click counts.</li>
     {% if gone.sales %}<li class="warn">{{ gone.sales }} sale{{ gone.sales|pluralize }} earning &pound;{{ gone.earned|floatformat:2 }}, which leave{{ gone.sales|pluralize:"s," }} your earnings figures.</li>{% endif %}
   </ul>
-  <p>Updates will not add it back. To bring it back, add it again under Retailers. To stop reading it and keep all of this, tap Pause instead.</p>
+  <p>Updates will not add it back. To bring it back, add it again under Retailers. To stop reading it and keep all of this, set it aside on Crawl health instead.</p>
   {% if reading %}<p class="warn">It is being read now. Tap Pause, then delete it once the read ends.</p>{% endif %}
   <div class="row">
-    {% if not reading %}<form method="post">{% csrf_token %}<input type="submit" class="danger" value="Delete {{ shop.name }}"></form>{% endif %}
+    {% if not reading %}<form method="post">{% csrf_token %}
+      <label for="delete-reason">Why (kept in the shop's history on Crawl health)
+        <select name="reason" id="delete-reason"><option value="">No reason given</option>{% for value, label in reasons %}<option value="{{ value }}"{% if value == shop.aside_reason %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label for="delete-note">Note (optional)<input type="text" name="note" id="delete-note" maxlength="200" value="{{ shop.aside_note }}"></label>
+      <input type="submit" class="danger" value="Delete {{ shop.name }}">
+    </form>{% endif %}
     <a href="{{ back }}">Keep it</a>
   </div>
 </div>

@@ -22,19 +22,24 @@
   .crawl .dot { display: inline-block; flex: none; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--light-ok); }
   .crawl .late .dot { background: var(--light-late); }
   .crawl .stopped .dot { background: var(--light-stopped); }
-  .crawl .waiting .dot, .crawl .closed .dot { background: var(--body-quiet-color); }
+  .crawl .waiting .dot, .crawl .closed .dot, .crawl .aside .dot { background: var(--body-quiet-color); }
   .crawl .controls { margin: 4px 0 8px; }
   .crawl ul.shops { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   .crawl ul.shops li.item { list-style-type: none; padding: 10px 12px; border: 1px solid var(--hairline-color); border-left: 4px solid var(--light-ok); border-radius: 6px; background: var(--body-bg); }
   .crawl ul.shops li.late { border-left-color: var(--light-late); }
   .crawl ul.shops li.stopped { border-left-color: var(--light-stopped); }
-  .crawl ul.shops li.waiting, .crawl ul.shops li.closed { border-left-color: var(--body-quiet-color); }
+  .crawl ul.shops li.waiting, .crawl ul.shops li.closed, .crawl ul.shops li.aside { border-left-color: var(--body-quiet-color); }
   .crawl .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; }
   .crawl .word { font-weight: 600; }
   .crawl .item.ok .word { color: var(--light-ok); }
   .crawl .item.late .word { color: var(--light-late); }
   .crawl .item.stopped .word { color: var(--light-stopped); }
-  .crawl .item.waiting .word, .crawl .item.closed .word { color: var(--body-quiet-color); }
+  .crawl .item.waiting .word, .crawl .item.closed .word, .crawl .item.aside .word { color: var(--body-quiet-color); }
+  .crawl .aside-form select, .crawl .aside-form input[type=text] { min-height: 36px; max-width: 100%; }
+  .crawl .aside-form input[type=text] { flex: 1 1 12rem; }
+  .crawl .history { width: 100%; border-collapse: collapse; }
+  .crawl .history th, .crawl .history td { text-align: left; vertical-align: top; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--hairline-color); overflow-wrap: anywhere; }
+  .crawl .history .when { white-space: nowrap; }
   .crawl #shops h2 + ul, .crawl #shops ul + h2 { margin-top: 12px; }
   .crawl .doing { border: 1px solid var(--hairline-color); border-radius: 999px; padding: 0 8px; font-size: 0.85em; }
   .crawl .facts { margin: 4px 0 0; overflow-wrap: anywhere; }
@@ -99,6 +104,11 @@
     <p class="note" id="closed-line">Not counted above: shops whose own website is behind its password page. Their prices are off the site, each is looked at once a day, and the first read that works brings it back.</p>
     <ul class="shops">{% for row in closed %}{% include "admin/crawl_shop.html" %}{% endfor %}</ul>
     {% endif %}
+    {% if aside %}
+    <h2>Set aside ({{ aside|length }})</h2>
+    <p class="note" id="aside-line">Not counted above and not read: shops you set aside, with why and since when. Tap Back to normal to read one again.</p>
+    <ul class="shops">{% for row in aside %}{% include "admin/crawl_shop.html" %}{% endfor %}</ul>
+    {% endif %}
     {% if fine %}
     <details id="up-to-date"{% if not problems or show == "ok" %} open{% endif %}>
       <summary>Up to date <span>{{ fine|length }} shop{{ fine|length|pluralize }}</span></summary>
@@ -106,6 +116,19 @@
     </details>
     {% endif %}
   </section>
+
+  {% if history %}
+  <details id="shop-history">
+    <summary>Shop history <span>why shops were set aside, brought back or deleted</span></summary>
+    <table class="history">
+      <thead><tr><th scope="col">When</th><th scope="col">Shop</th><th scope="col">What</th><th scope="col">Note</th><th scope="col">Who</th></tr></thead>
+      <tbody>{% for note in history %}
+        <tr><td class="when">{{ note.at|date:"j M Y, H:i" }}</td><td>{{ note.shop_name }}</td><td>{{ note.get_reason_display }}{% if note.why_deleted %}: {{ note.get_why_deleted_display|lower }}{% endif %}</td><td>{{ note.note }}</td><td>{{ note.by }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    <p class="note">The latest {{ history|length }}. Every one is in <a href="{% url 'admin:catalogue_shopnote_changelist' %}">Shop notes</a>, where you can search by shop.</p>
+  </details>
+  {% endif %}
 
   <details id="drop-day"{% if fast %} open{% endif %}>
     <summary>Drop day <span>{% if fast %}faster reads on{% else %}read every shop more often for a while{% endif %}</span></summary>

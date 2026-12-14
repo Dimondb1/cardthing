@@ -13,7 +13,7 @@ from . import pricing, sanity
 from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
     PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
-    ProductBarcode, FairPriceReport, IndexProduct,
+    ProductBarcode, FairPriceReport, IndexProduct, ShopNote,
 )
 
 # A listing field the product page shows. Changing one here stamps the listing's changed_at, the sitemap's
@@ -1541,6 +1541,23 @@ class FairPriceReportAdmin(admin.ModelAdmin):
         from django.utils.html import format_html
 
         return format_html('<a href="{}">Open the report</a>', obj.get_absolute_url())
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ShopNote)
+class ShopNoteAdmin(admin.ModelAdmin):
+    """Every time a shop was set aside, brought back or deleted on Crawl health, with why, when and who: kept after a
+    shop is deleted. Read only: the history stays as it happened."""
+
+    list_display = ("at", "shop_name", "reason", "why_deleted", "note", "by")
+    list_filter = ("reason", "why_deleted")
+    search_fields = ("shop_name", "shop_slug", "note")
+    date_hierarchy = "at"
 
     def has_add_permission(self, request):
         return False

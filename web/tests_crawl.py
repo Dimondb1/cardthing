@@ -298,9 +298,9 @@ class CrawlPageTests(TestCase):
             page = self.client.get(self.url)
         self.assertContains(page, "Need a look (49)")
         # Session, user, the last finished read, the background reader's row, four for how hot each product
-        # is, the shops, the last hour's reads for the log, the crawler settings for the log, and three to renew the
-        # admin sign-in (SESSION_SAVE_EVERY_REQUEST).
-        self.assertEqual(few, 14)
+        # is, the shops, the last hour's reads for the log, the crawler settings for the log, the shop history
+        # (catalogue.ShopNote), and three to renew the admin sign-in (SESSION_SAVE_EVERY_REQUEST).
+        self.assertEqual(few, 15)
 
     def test_copy_has_no_em_dashes_or_exclamation_marks(self):
         self.make_shop("Waiting Shop", backoff_until=self.now + timedelta(minutes=20), error_streak=1, last_error="Timed out")
@@ -487,7 +487,7 @@ class LightTests(TestCase):
             "New Cards": ("stopped", "Never read"),
         })
         self.assertEqual(crawl.lights(rows.values()), {"ok": 1, "late": 1, "stopped": 4, "waiting": 0,
-                                                       "closed": 0})
+                                                       "closed": 0, "aside": 0})
         # Not going first (failing, then paused, then the rest), then late, then up to date.
         self.assertEqual([row["retailer"].name for row in crawl.shops(self.now)],
                          ["Broken Cards", "Held Cards", "New Cards", "Old Cards", "Slow Cards", "Fresh Cards"])
@@ -541,7 +541,8 @@ class LightTests(TestCase):
                   last_error="Amazon API 403 AccessDeniedException AssociateNotEligible: Your account does not "
                              "currently meet the eligibility requirements.")
         rows = crawl.shops(self.now)
-        self.assertEqual(crawl.lights(rows), {"ok": 1, "late": 0, "stopped": 0, "waiting": 1, "closed": 0})
+        self.assertEqual(crawl.lights(rows), {"ok": 1, "late": 0, "stopped": 0, "waiting": 1, "closed": 0,
+                                              "aside": 0})
         amazon_row = next(row for row in rows if row["retailer"].name == "Amazon")
         self.assertEqual((amazon_row["word"], amazon_row["problem"]), ("Waiting for Amazon", False))
         self.assertTrue(amazon_row["doing"].startswith("Asked again "))

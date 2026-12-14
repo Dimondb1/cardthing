@@ -4510,6 +4510,18 @@ aren't going ... nothing feels like it works"):
   started in the last hour is not deleted: tap Pause and delete it once the
   read ends. Only a login allowed to delete shops sees it, and never on eBay
   or Amazon, which are set up on their own pages.
+- **Set aside with a reason** (the owner, 14 Dec 2026, of shops whose owners
+  go on holiday, block the reader or close down: "So we've got a reason and a
+  timestamp ... why did I get rid of that shop?"). A shop that needs a look,
+  or is closed, has a menu (Temporarily closed, Holiday or family emergency,
+  Blocks our reader, Website does not work, Closed down, Something else), an
+  optional note and **Set aside**: it is paused, keeps the reason, note and
+  time (`Retailer.aside_*`), and moves to its own grey **Set aside** list, not
+  counted as late or not going and never alerted about (`crawl.ASIDE`).
+  **Back to normal** (or Resume) reads it again. Every change is kept in
+  `catalogue.ShopNote` with when and who, shown as **Shop history** at the
+  foot of Crawl health and in full under Admin, Shop notes; the delete page
+  asks why too, and the note is kept after the shop is gone.
 - **Read all** puts every shop that is not paused in line at once and forgets
   its errors; paused shops stay paused and the message says how many.
 - **Pause all** stops every scheduled read and stock check until you tap

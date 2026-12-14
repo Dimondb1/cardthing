@@ -871,6 +871,12 @@ class Retailer(models.Model):
         help_text="Why the shop's reading was paused for you, when it was not paused here: kept after it is unpaused, "
         "so it is never paused again for the same reason.",
     )
+    # Set aside on Crawl health (ShopNote): why the owner stopped reading a shop that went quiet, with when. The
+    # owner, 14 Dec 2026: "click a drop down which is like temporarily closed ... family emergency, or bot blocked ...
+    # website closed down. So we've got a reason and a timestamp". Empty while the shop is read as usual.
+    aside_reason = models.CharField("set aside because", max_length=20, blank=True, editable=False)
+    aside_note = models.CharField("set aside: note", max_length=200, blank=True, editable=False)
+    aside_at = models.DateTimeField("set aside on", null=True, blank=True, editable=False)
     # The pre-order pulse (importers.poll_collections): when the shop's collection list was last looked at,
     # and whether it has one. A Shopify shop without /collections.json is looked at once a week.
     collections_polled_at = models.DateTimeField("collections last looked at", null=True, blank=True)
@@ -2137,6 +2143,47 @@ class ShopLookup(models.Model):
 
     def __str__(self):
         return f"{self.retailer.name}: {self.get_status_display()}"
+
+
+class ShopNote(models.Model):
+    """Each time the owner set a shop aside on Crawl health, brought it back or deleted it, with the reason and when:
+    the shop's history, kept after the shop is deleted (its name and slug are copied), so "why did I get rid of that
+    shop?" always has an answer. The owner, 14 Dec 2026."""
+
+    class Reason(models.TextChoices):
+        CLOSED_FOR_NOW = "closed_for_now", "Temporarily closed"
+        AWAY = "away", "Holiday or family emergency"
+        BLOCKED = "blocked", "Blocks our reader (bot protection)"
+        BROKEN = "broken", "Website does not work"
+        CLOSED_DOWN = "closed_down", "Closed down"
+        OTHER = "other", "Something else"
+        BACK = "back", "Back to normal"
+        DELETED = "deleted", "Deleted"
+
+    retailer = models.ForeignKey(Retailer, on_delete=models.SET_NULL, null=True, blank=True, related_name="notes")
+    shop_name = models.CharField("shop", max_length=120)
+    shop_slug = models.SlugField(max_length=120, db_index=True)
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    why_deleted = models.CharField("deleted because", max_length=20, choices=Reason.choices, blank=True,
+                                   help_text="For a deletion: the reason chosen with it.")
+    note = models.CharField(max_length=200, blank=True)
+    at = models.DateTimeField("when", default=timezone.now, db_index=True)
+    by = models.CharField("who", max_length=150, blank=True)
+
+    # The reasons a shop can be set aside for, in the order the menu offers them.
+    ASIDE = [Reason.CLOSED_FOR_NOW, Reason.AWAY, Reason.BLOCKED, Reason.BROKEN, Reason.CLOSED_DOWN, Reason.OTHER]
+
+    class Meta:
+        ordering = ["-at", "-pk"]
+        verbose_name = "shop note"
+
+    def __str__(self):
+        return f"{self.shop_name}: {self.get_reason_display()}"
+
+    @classmethod
+    def record(cls, retailer, reason, note="", by="", why_deleted=""):
+        return cls.objects.create(retailer=retailer, shop_name=retailer.name, shop_slug=retailer.slug, reason=reason,
+                                  note=note[:200], by=by[:150], why_deleted=why_deleted)
 
 
 class RemovedShop(models.Model):

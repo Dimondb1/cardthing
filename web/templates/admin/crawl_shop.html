@@ -2,6 +2,20 @@
   <p class="head"><i class="dot" aria-hidden="true"></i><b>{{ shop.name }}</b><span class="word">{{ row.word }}</span>{% if row.doing == "Reading now" %}<span class="doing">Reading now</span>{% endif %}</p>
   <p class="facts">{{ row.why }}{% if row.doing and row.doing != "Reading now" %} &middot; {{ row.doing }}{% endif %}{% if shop.last_read_seconds is not None %} &middot; took {{ shop.last_read_seconds }} s{% endif %}{% if shop.error_streak %} &middot; errors in a row: {{ shop.error_streak }}{% endif %}</p>
   {% if row.last_error and row.light != "ok" and row.light != "waiting" and row.light != "closed" %}<p class="error">Last error: {{ row.last_error }}{% if row.failed_run %} <a href="{% url 'admin:catalogue_importrun_change' row.failed_run %}">See what happened</a>{% endif %}</p>{% endif %}
+  {% if row.light == "aside" %}
+  <div class="row">
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="back_to_normal"><input type="hidden" name="shop" value="{{ shop.pk }}"><input type="submit" value="Back to normal"></form>
+    <a href="{% url 'shop_stock_shop' shop.slug %}">See its stock</a>
+    {% if can_delete and shop.source_type != "ebay" and shop.source_type != "amazon" %}<a class="delete" href="{% url 'crawl_delete' shop.pk %}">Delete shop</a>{% endif %}
+  </div>
+  {% else %}
+  {% if row.light == "stopped" or row.light == "late" or row.light == "closed" %}
+  <form method="post" class="row aside-form">{% csrf_token %}<input type="hidden" name="action" value="set_aside"><input type="hidden" name="shop" value="{{ shop.pk }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+    <select name="reason" aria-label="Why set {{ shop.name }} aside">{% for value, label in aside_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+    <input type="text" name="note" aria-label="Note for {{ shop.name }}" maxlength="200" placeholder="Note (optional)">
+    <input type="submit" value="Set aside">
+  </form>
+  {% endif %}
   <div class="row">
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="read_now"><input type="hidden" name="shop" value="{{ shop.pk }}">{% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}<input type="submit" value="Read now"></form>
     {% if shop.reading_paused %}
@@ -12,4 +26,5 @@
     <a href="{% url 'shop_stock_shop' shop.slug %}">See its stock</a>
     {% if can_delete and shop.source_type != "ebay" and shop.source_type != "amazon" %}<a class="delete" href="{% url 'crawl_delete' shop.pk %}">Delete shop</a>{% endif %}
   </div>
+  {% endif %}
 </li>{% endwith %}

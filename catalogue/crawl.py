@@ -228,8 +228,25 @@ TURN_ROOM = UP_TO_DATE_FOR - timedelta(minutes=60)
 # A Shopify shop whose own website is behind its password page (importers.SHOP_CLOSED, Retailer.closed_for_now) is
 # grey too, under Closed: its prices are off the site and it is looked at once a day, and nothing on our side is
 # wrong. The owner, 11 Dec 2026, of two such shops in red: "What's this password message"; then "Just grey them".
-OK, LATE, STOPPED, WAITING, CLOSED = "ok", "late", "stopped", "waiting", "closed"
-WORDS = {OK: "Up to date", LATE: "Late", STOPPED: "Not going", WAITING: "Waiting for Amazon", CLOSED: "Closed"}
+# A shop the owner set aside with a reason (Retailer.aside_reason, models.ShopNote) is grey too, under Set aside: it is
+# paused, so it is not read, counted as behind or alerted about, and it says why and since when. The owner, 14 Dec 2026:
+# "we basically click a drop down which is like temporarily closed or whatever ... So we've got a reason and a
+# timestamp".
+OK, LATE, STOPPED, WAITING, CLOSED, ASIDE = "ok", "late", "stopped", "waiting", "closed", "aside"
+WORDS = {OK: "Up to date", LATE: "Late", STOPPED: "Not going", WAITING: "Waiting for Amazon", CLOSED: "Closed",
+         ASIDE: "Set aside"}
+
+
+def aside_words(retailer):
+    """Why and since when a shop is set aside: "Temporarily closed since 14 Dec 2026, 21:05: back in January"."""
+    from .models import ShopNote
+
+    try:
+        label = ShopNote.Reason(retailer.aside_reason).label
+    except ValueError:
+        label = retailer.aside_reason
+    since = f" since {timezone.localtime(retailer.aside_at):%-d %b %Y, %H:%M}" if retailer.aside_at else ""
+    return f"{label}{since}" + (f": {retailer.aside_note}" if retailer.aside_note else "")
 
 
 def ordinal(n):
@@ -255,6 +272,8 @@ def light_for(retailer, now, everything_paused, every=None):
         late = max(late, 2 * timedelta(minutes=every))
 
     ok_at = retailer.last_ok_at
+    if retailer.reading_paused and retailer.aside_reason:
+        return ASIDE, aside_words(retailer)
     if everything_paused:
         return STOPPED, "Pause all is on"
     if retailer.reading_paused:
@@ -326,7 +345,7 @@ def shops(now, state=_UNREAD):
         row = {
             "retailer": retailer,
             "state": state,
-            "problem": backing_off and light not in (WAITING, CLOSED),
+            "problem": backing_off and light not in (WAITING, CLOSED, ASIDE),
             "light": light, "word": WORDS[light], "why": why,
             "doing": "Reading now" if retailer.reading else "",
             "last_ok": clock(retailer.last_ok_at, now) if retailer.last_ok_at else "never",
@@ -334,7 +353,7 @@ def shops(now, state=_UNREAD):
             "last_error": retailer.last_error[:160],
             "failed_run": retailer.failed_run,
             "every": every, "controls": controls,
-            "order": ({STOPPED: 0, LATE: 1, WAITING: 2, CLOSED: 3, OK: 4}[light],
+            "order": ({STOPPED: 0, LATE: 1, WAITING: 2, CLOSED: 3, ASIDE: 4, OK: 5}[light],
                       0 if backing_off or retailer.error_streak else 1 if retailer.reading_paused else 2,
                       retailer.name.lower()),
         }
@@ -357,7 +376,7 @@ def shops(now, state=_UNREAD):
 
 def lights(rows):
     """How many shops are OK, LATE and STOPPED."""
-    counts = {OK: 0, LATE: 0, STOPPED: 0, WAITING: 0, CLOSED: 0}
+    counts = {OK: 0, LATE: 0, STOPPED: 0, WAITING: 0, CLOSED: 0, ASIDE: 0}
     for row in rows:
         counts[row["light"]] += 1
     return counts

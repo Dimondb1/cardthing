@@ -48,7 +48,8 @@ class CrawlFilterTests(TestCase):
                          ("closed", "Its website is behind its own password page; last open 9 Dec"))
         self.assertFalse(rows["Zen Cards"]["problem"])
         self.assertTrue(rows["Zen Cards"]["doing"].startswith("Looked at again "))
-        self.assertEqual(crawl.lights(rows.values()), {"ok": 1, "late": 1, "stopped": 1, "waiting": 0, "closed": 1})
+        self.assertEqual(crawl.lights(rows.values()), {"ok": 1, "late": 1, "stopped": 1, "waiting": 0, "closed": 1,
+                                                        "aside": 0})
         html = self.client.get(self.url).content.decode()
         self.assertEqual(self.names(html, "Need a look (2)"), ["Slow Cards", "Broken Cards"])
         self.assertEqual(self.names(html, "Closed (1)"), ["Zen Cards"])

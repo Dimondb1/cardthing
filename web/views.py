@@ -6033,6 +6033,9 @@ def release_tap(request, action):
                               "are filed under it.")
 
 
+HISTORY_SHOWN = 50   # shop notes at the foot of Crawl health; Admin's Shop notes has them all
+
+
 @staff_member_required
 @not_for_editors
 def crawl_page(request):
@@ -6041,7 +6044,7 @@ def crawl_page(request):
     from django.db import DatabaseError
 
     from catalogue import crawl, heat, notify
-    from catalogue.models import WorkerState
+    from catalogue.models import ShopNote, WorkerState
 
     # The count boxes at the top filter the shops (the owner, 11 Dec 2026: "Can we also filter by not going going and
     # behind"): up to date, late or not going, kept across the buttons on each shop.
@@ -6103,6 +6106,34 @@ def crawl_page(request):
                 if action == "fast_on" and not (state is not None and state.alive()):
                     note += " The background reader is not running, so until it is back the hourly schedule reads the shops."
                 messages.success(request, note)
+        elif action in ("set_aside", "back_to_normal"):
+            # Set a shop aside with a reason, or bring it back (catalogue.ShopNote): the owner, 14 Dec 2026, of shops
+            # whose owners go on holiday, block the reader or close down: "So we've got a reason and a timestamp ...
+            # then we can look back and see, like, why did I get rid of that shop?"
+            pk = request.POST.get("shop", "")
+            if not pk.isdigit():
+                raise Http404("No such shop.")
+            shop = get_object_or_404(
+                Retailer.objects.filter(is_active=True).exclude(source_type=Retailer.Source.MANUAL), pk=pk
+            )
+            by = request.user.get_username()
+            if action == "set_aside":
+                reason = request.POST.get("reason", "")
+                if reason not in ShopNote.ASIDE:
+                    raise Http404("No such reason.")
+                note = request.POST.get("note", "").strip()[:200]
+                shop.reading_paused, shop.aside_reason, shop.aside_note = True, reason, note
+                shop.aside_at = timezone.now()
+                shop.save(update_fields=["reading_paused", "aside_reason", "aside_note", "aside_at"])
+                ShopNote.record(shop, reason, note, by)
+                messages.success(request, f"{shop.name} is set aside: {ShopNote.Reason(reason).label.lower()}. It is "
+                                          "not read until you tap Back to normal.")
+            else:
+                ShopNote.record(shop, ShopNote.Reason.BACK, request.POST.get("note", "").strip()[:200], by)
+                shop.reading_paused, shop.aside_reason, shop.aside_note, shop.aside_at = False, "", "", None
+                shop.save(update_fields=["reading_paused", "aside_reason", "aside_note", "aside_at"])
+                crawl.read_now(shop)
+                messages.success(request, f"{shop.name} is back to normal and will be read soon.")
         elif action in ("read_now", "pause", "resume"):
             pk = request.POST.get("shop", "")
             if not pk.isdigit():
@@ -6124,9 +6155,13 @@ def crawl_page(request):
                     note += " Reading is paused for every shop: tap Resume all as well."
                 messages.success(request, note)
             else:
-                # Set rather than toggled, so a second tap from a page loaded earlier cannot undo the first.
+                # Set rather than toggled, so a second tap from a page loaded earlier cannot undo the first. Resume
+                # also ends a shop's setting aside, noted in its history like Back to normal.
                 shop.reading_paused = action == "pause"
-                shop.save(update_fields=["reading_paused"])
+                if action == "resume" and shop.aside_reason:
+                    ShopNote.record(shop, ShopNote.Reason.BACK, "", request.user.get_username())
+                    shop.aside_reason, shop.aside_note, shop.aside_at = "", "", None
+                shop.save(update_fields=["reading_paused", "aside_reason", "aside_note", "aside_at"])
                 if shop.reading_paused:
                     messages.success(request, f"{shop.name} is paused. It is not read or stock checked until you tap Resume.")
                 else:
@@ -6148,6 +6183,10 @@ def crawl_page(request):
                      and row["light"] != crawl.OK],
         "waiting": [] if show else [row for row in rows if row["light"] == crawl.WAITING],
         "closed": [] if show else [row for row in rows if row["light"] == crawl.CLOSED],
+        "aside": [] if show else [row for row in rows if row["light"] == crawl.ASIDE],
+        # The reasons a shop can be set aside for, and every shop's history of them, newest first (catalogue.ShopNote).
+        "aside_reasons": [(reason.value, reason.label) for reason in ShopNote.ASIDE],
+        "history": list(ShopNote.objects.all()[:HISTORY_SHOWN]),
         "fine": [row for row in rows if row["light"] == crawl.OK] if show in ("", crawl.OK) else [],
         "show": show, "show_word": crawl.WORDS.get(show, "").lower(),
         "log": crawl.log_text(now, state, rows, worker, everything_paused),
@@ -6197,7 +6236,7 @@ def crawl_delete(request, pk):
     from django.core.exceptions import PermissionDenied
     from django.db import transaction
 
-    from catalogue.models import ImportRun, RemovedShop
+    from catalogue.models import ImportRun, RemovedShop, ShopNote
     from catalogue.signals import clear_list_caches
 
     if not request.user.has_perm("catalogue.delete_retailer"):
@@ -6215,7 +6254,11 @@ def crawl_delete(request, pk):
             return HttpResponseRedirect(back)
         name = shop.name
         gone = shop_to_delete(shop)
+        reason = request.POST.get("reason", "")
         with transaction.atomic():
+            # Kept after the shop is gone: why it was deleted, with when and who (catalogue.ShopNote).
+            ShopNote.record(shop, ShopNote.Reason.DELETED, request.POST.get("note", "").strip()[:200],
+                            request.user.get_username(), why_deleted=reason if reason in ShopNote.ASIDE else "")
             RemovedShop.record(shop)
             shop.delete()
         clear_list_caches(force=True)
@@ -6225,6 +6268,7 @@ def crawl_delete(request, pk):
     return render(request, "admin/crawl_delete.html", {
         **admin.site.each_context(request), "title": f"Delete {shop.name}", "shop": shop, "back": back,
         "gone": shop_to_delete(shop), "reading": reading,
+        "reasons": [(reason.value, reason.label) for reason in ShopNote.ASIDE],
     })
 
 

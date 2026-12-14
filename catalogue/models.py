@@ -2919,6 +2919,75 @@ class WorkerState(models.Model):
         return cls.objects.filter(pk=1, heartbeat_at__gt=now - timedelta(minutes=minutes)).exists()
 
 
+class Helper(models.Model):
+    """A computer of the owner's that reads shops for the background reader (catalogue/helper.py): it takes due
+    Shopify shops, reads each one at the shop's own pace, several shops at once, and sends the pages back; the reader
+    saves them through the importer it uses for its own reads. Known by a key made in Admin and shown once: only its
+    SHA-256 is kept. The owner, 14 Dec 2026: "The idea is that a laptop could do way more shops at the same time"."""
+
+    MOST_SHOPS = 20
+    MOST_RATE = 10
+
+    name = models.CharField(max_length=60, unique=True, help_text="Which computer this is, for example “Laptop”.")
+    key_hash = models.CharField(max_length=64, unique=True, editable=False)
+    is_active = models.BooleanField("reading", default=True, help_text="Untick to stop giving this computer shops.")
+    max_shops = models.PositiveSmallIntegerField(
+        "shops at once", default=8, validators=[MinValueValidator(1), MaxValueValidator(MOST_SHOPS)],
+        help_text=f"How many different shops it reads at the same time, at most {MOST_SHOPS}. Each shop is still asked "
+                  "one page at a time, at its own pace.")
+    requests_per_second = models.PositiveSmallIntegerField(
+        "pages a second, all shops together", default=4, validators=[MinValueValidator(1), MaxValueValidator(MOST_RATE)],
+        help_text=f"The most pages it asks for each second across every shop, at most {MOST_RATE}. Each shop gets one "
+                  "page a second at most, or less when it asked for a longer wait.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField("last heard from", null=True, blank=True, editable=False)
+    version = models.CharField(max_length=20, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "laptop helper"
+
+    def __str__(self):
+        return self.name
+
+
+class HelperRead(models.Model):
+    """One shop read a helper took (catalogue/helper.py): handed out, its pages sent back, then saved by the reader.
+    Its pages wait on disk (RIPRAPTOR_HELPER_DIR) until then and are deleted once saved."""
+
+    class Status(models.TextChoices):
+        READING = "reading", "Reading"
+        WAITING = "waiting", "Waiting to be saved"
+        SAVING = "saving", "Saving"
+        SAVED = "saved", "Saved"
+        FAILED = "failed", "Failed"
+        HANDED_BACK = "handed_back", "Handed back"
+        TIMED_OUT = "timed_out", "Timed out"
+
+    OPEN = (Status.READING, Status.WAITING, Status.SAVING)
+
+    helper = models.ForeignKey(Helper, on_delete=models.CASCADE, related_name="reads")
+    retailer = models.ForeignKey(Retailer, on_delete=models.CASCADE, related_name="helper_reads")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.READING, db_index=True)
+    claimed_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    uploaded_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    parts = models.PositiveSmallIntegerField(default=0)
+    bytes_sent = models.PositiveIntegerField("bytes sent (compressed)", default=0)
+    bytes_read = models.PositiveBigIntegerField("bytes of pages", default=0)
+    pages = models.PositiveIntegerField(default=0)
+    fetch_seconds = models.PositiveIntegerField("reading took (seconds)", null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    run = models.ForeignKey(ImportRun, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-claimed_at"]
+        verbose_name = "laptop helper read"
+
+    def __str__(self):
+        return f"{self.retailer} by {self.helper}"
+
 
 class CrawlerSettings(models.Model):
     """The one row of the owner's controls for the background reader (catalogue/worker.py), edited in Admin and read by

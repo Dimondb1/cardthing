@@ -256,6 +256,17 @@ def last_reads(state, now):
     return found
 
 
+def helpers(now):
+    """The laptop helpers (catalogue/helper.py) with what each is doing, in words. Two queries."""
+    from . import helper
+
+    shown = []
+    for row in helper.summary(now):
+        seen = f"last heard from {age_words((now - row['seen']).total_seconds())} ago" if row["seen"] else "never heard from"
+        shown.append({**row, "seen_words": seen})
+    return shown
+
+
 def build(now=None):
     """Everything the panel shows."""
     now = now or timezone.now()
@@ -277,5 +288,6 @@ def build(now=None):
         "memory": ({"used": state.memory_mb, "limit": state.memory_limit_mb} if alive and state.memory_mb else None),
         "in_line": in_line(plan if alive else {}, now),
         "shops": last_reads(state, now), "bar_hours": BAR_HOURS,
+        "helpers": helpers(now),
         "requests": state.requests_last_hour if alive else None, "errors": state.errors_last_hour if alive else None,
     }

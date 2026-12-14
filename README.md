@@ -4542,6 +4542,81 @@ as before. Insights shows each shop's schedule under Shop health, and a
 shop counts as not updating when its last good read is older than 6 hours
 or two of its intervals, whichever is longer.
 
+### Laptop helpers: reading many shops at once from another computer
+
+The owner, 14 Dec 2026: "is there any way if the server gets too busy if this
+laptop is available this laptop could speed read the sites instead and feed
+ripraptor to help out", then "The idea is that a laptop could do way more shops
+at the same time".
+
+A Shopify read spends most of its time waiting politely between pages, and the
+server has three read slots to wait in. A laptop helper waits for many shops at
+once and sends the pages back; the server only saves them, through the same
+importer as its own reads (`catalogue/helper.py`, `web/helper_api.py`,
+`helper/ripraptor_helper.py`).
+
+**Setting one up.**
+
+1. Admin, **Laptop helpers**, Add. Give it a name. The key shows once at the
+   top of the page: copy it.
+2. Install Python on the laptop from python.org (free, tick "Add python.exe to
+   PATH").
+3. On the helper's Admin page, **Download the helper**, unzip it and
+   double-click **Start RipRaptor helper.bat**. Paste the key when it asks. It is
+   kept on that computer only (`AppData\Roaming\RipRaptor\helper-key.txt`).
+4. Leave the window open while it helps. Close it to stop: the shops it was
+   reading go back to the server within 10 minutes.
+
+**Shops at once** (8 by default, 20 at most) and **pages a second, all shops
+together** (4 by default, 10 at most) are set on the helper in Admin and take
+effect within a minute. **Reading** unticked stops it being given shops. **Make
+a new key** replaces a lost key. The old one stops working at once.
+
+**What it is given.** Due Shopify shops the server reads well from their own
+pages, High reading priority first, then the longest waiting. Never a shop that
+needs a session, is read from an approved feed, is closed behind its password
+page, failed its last read, is cooling down or waiting after errors, or has
+never had a read that worked. Those, website shops, Amazon and eBay stay with
+the server. A shop the helper takes has its next read moved on, as the server
+does when it starts a read, so the two never read it at once.
+
+**How a read goes.**
+
+1. The helper reads the shop's `/meta.json` and collection list and sends them.
+2. The server works out from them, with the importer's own functions, which
+   collections, sections and single products the importer will want.
+3. The helper reads those and sends them back, in parts of at most 9 MB,
+   well under the web server's 25 MB limit.
+4. The reader saves the read before any read of its own starts (it counts as a
+   read for the limits), every page served from what was sent.
+
+The tests check that the helper asks a shop for exactly the pages the server's
+own read would.
+
+**Politeness is the same as the server's.** Each shop is asked one page at a
+time, no faster than one a second or the shop's own **Wait between requests**,
+with the same user agent, the same backoff and the same Retry-After rules (see
+Asking shops politely). Any 429 holds every shop on that computer for a minute.
+A shop that refuses (403, 429, or a Retry-After over 30 seconds) is asked
+nothing more. The helper sends what it has, the refusal is logged with its
+headers and the start of its answer, sanitised, and the shop cools down on the
+server exactly as if the server had been refused. A refused shop is never read
+from another address. Only https addresses on the public internet are read,
+never the home network, and only the pages the server names.
+
+**When something goes wrong.** A page the helper did not read counts as a page
+that could not be read, so the products it would have shown keep their stock.
+A shop the helper cannot reach at all is handed back for the server to read. A
+read not heard of for 10 minutes (the laptop closed or asleep) goes back to the
+server on its own. Pages sent but not saved within 2 hours are dropped. A save
+cut short by a restart is read again by the server.
+
+**Where to see it.** Crawler settings, **The reader now**, Laptop helpers:
+each helper's shops being read, waiting to be saved, and the last 24 hours'
+saved, failed and handed back. Admin, **Laptop helper reads** lists each read
+for two days. The pages wait in `RIPRAPTOR_HELPER_DIR` until saved, then are
+deleted.
+
 ## Website shop pages
 
 A website shop has no product list to read in one go, so each read takes a
@@ -5511,6 +5586,7 @@ index.
 | `RIPRAPTOR_LIST_MAX_STALE_SECONDS` | 1200 | A cached page list is never served once its build started longer ago than this: the visitor who finds it builds it first. Keep it at twice `RIPRAPTOR_LIST_REBUILD_SECONDS` or more, so the jobs reach a list before a visitor must build it. |
 | `RIPRAPTOR_CACHE_DIR`          | `/var/lib/ripraptor/cache` (`.cache` with `DJANGO_DEBUG` on) | The cache folder the site and every command share. Must be writable by the user the site runs as. |
 | `RIPRAPTOR_WORKER_THREADS`     | 4       | Jobs the background reader runs at once. 2 suits a server with under 1.5 GB of memory, and `deploy/install.sh` writes 2 on such a server when the setting is missing, and removes that 2 once the server has 1.5 GB or more. Restart `ripraptor-worker` after changing it. |
+| `RIPRAPTOR_HELPER_DIR`         | `helper-reads` in the cache folder | Where the pages a laptop helper sent wait until the reader saves them (then they are deleted). The website and the reader must both be able to write there. |
 | `RIPRAPTOR_AMAZON_CREDENTIAL_ID` |       | Creators API Credential ID from Amazon Associates. Usually typed in Admin, Amazon instead; set here, it wins. |
 | `RIPRAPTOR_AMAZON_CREDENTIAL_SECRET` |   | Its Credential Secret. |
 | `RIPRAPTOR_AMAZON_PARTNER_TAG` |         | The Associates tracking tag, for example `ripraptor-21`. Alone, it tags the Amazon search links; with a credential, Amazon is read every 6 hours. |

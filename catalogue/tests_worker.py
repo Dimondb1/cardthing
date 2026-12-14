@@ -264,9 +264,10 @@ class PlanTests(WorkerTestCase):
             for m in range(3):
                 self.listing(self.product(f"box-{n}-{m}", views=m), shop, 20 + 30 * m)
         self.assertEqual(count(), few)
-        # Pause all, the crawler settings, the shops due, four for how hot each product is, the listings to check and
-        # the shops due a pre-order pulse.
-        self.assertEqual(few, 9)
+        # Pause all, the crawler settings, the laptop helpers' reads to hand back or forget and those waiting to be
+        # saved (catalogue/helper.py), the shops due, four for how hot each product is, the listings to check and the
+        # shops due a pre-order pulse.
+        self.assertEqual(few, 11)
 
 
 class PolitenessTests(WorkerTestCase):

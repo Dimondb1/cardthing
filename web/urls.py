@@ -3,8 +3,8 @@ from django.urls import path, re_path
 
 from guides import views as guides
 
-from . import (android_app, black_friday, chatgpt_feed, dashboard, embed, price_list, push_views, refer_views,
-               report, reports, site_verification, views, weekly_views)
+from . import (android_app, black_friday, chatgpt_feed, dashboard, embed, helper_api, price_list, push_views,
+               refer_views, report, reports, site_verification, views, weekly_views)
 from .feeds import DealsFeed
 from .sitemaps import SITEMAPS
 
@@ -18,6 +18,11 @@ urlpatterns = [
     path("api/recent/", views.recent_api, name="recent_api"),
     path("api/picks/", views.picks_api, name="picks_api"),
     path("api/note/", views.note_api, name="note_api"),
+    # A laptop helper's reads (web/helper_api.py, catalogue/helper.py): its key, never a visitor.
+    path("api/helper/claim/", helper_api.claim, name="helper_claim"),
+    path("api/helper/<int:read_id>/plan/", helper_api.plan, name="helper_plan"),
+    path("api/helper/<int:read_id>/pages/", helper_api.pages, name="helper_pages"),
+    path("api/helper/<int:read_id>/hand-back/", helper_api.hand_back, name="helper_hand_back"),
     path("swipe/", views.deck, name="deck"),
     path("deals/", views.deals, name="deals"),
     path("black-friday/", black_friday.hub, name="black_friday"),

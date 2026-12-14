@@ -13,7 +13,7 @@ from . import pricing, sanity
 from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
     PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
-    ProductBarcode, FairPriceReport, IndexProduct, ShopNote,
+    ProductBarcode, FairPriceReport, IndexProduct, ShopNote, Helper, HelperRead,
 )
 
 # A listing field the product page shows. Changing one here stamps the listing's changed_at, the sitemap's
@@ -908,6 +908,109 @@ class VisitorCheckAdmin(admin.ModelAdmin):
         from django.urls import reverse
 
         return HttpResponseRedirect(reverse("admin:catalogue_visitorcheck_change", args=[VisitorCheck.load().pk]))
+
+
+HELPER_FILES = ("ripraptor_helper.py", "Start RipRaptor helper.bat", "Read me.txt")
+
+
+@admin.register(Helper)
+class HelperAdmin(admin.ModelAdmin):
+    """Laptop helpers (catalogue/helper.py): computers of the owner's that read Shopify shops for the reader, several
+    at once. Adding one makes its key, shown once; only its hash is kept. Make a new key replaces a lost one, and the
+    helper itself is downloaded from here, ready for this site."""
+
+    list_display = ("name", "is_active", "max_shops", "requests_per_second", "last_seen_at", "reading_now")
+    list_editable = ("is_active", "max_shops", "requests_per_second")
+    readonly_fields = ("setup", "last_seen_at", "version")
+    actions = ["make_new_key"]
+
+    def get_fields(self, request, obj=None):
+        fields = ["name", "is_active", "max_shops", "requests_per_second", "setup"]
+        return fields + ["last_seen_at", "version"] if obj is not None else fields
+
+    @admin.display(description="Reading now")
+    def reading_now(self, obj):
+        return obj.reads.filter(status=HelperRead.Status.READING).count()
+
+    @admin.display(description="Setting it up")
+    def setup(self, obj=None):
+        return format_html(
+            "1. Install Python from python.org on the laptop (free; tick “Add python.exe to PATH”).<br>"
+            "2. <a href=\"{}\">Download the helper</a> and unzip it.<br>"
+            "3. Double-click “Start RipRaptor helper.bat” and paste this helper's key when it asks. The key is shown "
+            "once, when the helper is added or given a new key.",
+            reverse("admin:catalogue_helper_download"))
+
+    def save_model(self, request, obj, form, change):
+        key = None
+        if not obj.key_hash:
+            from . import helper
+
+            key, obj.key_hash = helper.new_key()
+        super().save_model(request, obj, form, change)
+        if key:
+            self.show_key(request, obj, key)
+
+    def show_key(self, request, obj, key):
+        messages.warning(request, format_html(
+            "The key for {}: <code>{}</code> Copy it now and paste it into the helper when it asks: it is not shown "
+            "again.", obj.name, key))
+
+    @admin.action(description="Make a new key (the old one stops working)")
+    def make_new_key(self, request, queryset):
+        from . import helper
+
+        for obj in queryset:
+            key, obj.key_hash = helper.new_key()
+            obj.save(update_fields=["key_hash"])
+            self.show_key(request, obj, key)
+
+    def get_urls(self):
+        from django.urls import path
+
+        return [path("download/", self.admin_site.admin_view(self.download_view), name="catalogue_helper_download"),
+                *super().get_urls()]
+
+    def download_view(self, request):
+        """The helper as a zip: the script, set to this site's address, its Windows launcher and its read me."""
+        import io
+        import zipfile
+
+        from django.conf import settings
+        from django.core.exceptions import PermissionDenied
+        from django.http import HttpResponse
+
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        folder = settings.BASE_DIR / "helper"
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name in HELPER_FILES:
+                data = (folder / name).read_bytes()
+                if name.endswith(".py"):
+                    site = getattr(settings, "RIPRAPTOR_SITE_URL", "").rstrip("/") or "https://ripraptor.com"
+                    data = data.replace(b'SITE = "https://ripraptor.com"', f'SITE = "{site}"'.encode(), 1)
+                archive.writestr(f"RipRaptor helper/{name}", data)
+        response = HttpResponse(buffer.getvalue(), content_type="application/zip")
+        response["Content-Disposition"] = 'attachment; filename="RipRaptor helper.zip"'
+        response["Cache-Control"] = "no-store"
+        return response
+
+
+@admin.register(HelperRead)
+class HelperReadAdmin(admin.ModelAdmin):
+    """Each shop read a laptop helper took, the last two days of them (catalogue/helper.py)."""
+
+    list_display = ("retailer", "helper", "status", "claimed_at", "pages", "fetch_seconds", "note")
+    list_filter = ("status", "helper")
+    list_select_related = ("retailer", "helper")
+    readonly_fields = [field.name for field in HelperRead._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(CrawlerSettings)

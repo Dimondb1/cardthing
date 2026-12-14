@@ -162,6 +162,8 @@ CACHES = {"default": dict(MEMORY_CACHE)} if TESTING else shared_caches(RIPRAPTOR
 if TESTING:
     # Pause all (catalogue/crawl.py) is a file in this folder: the tests never see the development site's.
     RIPRAPTOR_CACHE_DIR = Path(tempfile.gettempdir()) / f"ripraptor-tests-{os.getpid()}"
+# The pages a laptop helper sent back wait here until the reader saves them (catalogue/helper.py), then are deleted.
+RIPRAPTOR_HELPER_DIR = Path(os.environ.get("RIPRAPTOR_HELPER_DIR", "").strip() or RIPRAPTOR_CACHE_DIR / "helper-reads")
 
 # A clear of the list caches triggered by a save is skipped when this process
 # cleared them less than this many seconds ago; the end of an import, a restock

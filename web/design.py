@@ -93,6 +93,7 @@ NOT_PAGES = {
     "push_on", "push_off", "yandex_verification", "fair_price_csv",
     "fair_price_record_csv",
     "embed_box",   # a product's price box in another site's frame (web/embed.py): a document of its own, not a page
+    "helper_claim", "helper_plan", "helper_pages", "helper_hand_back",   # a laptop helper's reads (web/helper_api.py)
 }
 
 # Pages that list products but keep the usual shell for now (see the notes above).

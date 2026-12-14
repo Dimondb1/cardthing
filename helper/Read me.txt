@@ -1,0 +1,18 @@
+RipRaptor laptop helper
+
+This computer reads Shopify shops for RipRaptor, several at the same time, and sends the pages
+back for RipRaptor to save. Each shop is still asked one page at a time, at its own pace.
+
+Setting it up (once)
+1. Install Python from https://www.python.org/downloads/ (free). Tick "Add python.exe to PATH".
+2. In RipRaptor's Admin, open Laptop helpers and add one. Copy the key it shows: it is shown once.
+3. Double-click "Start RipRaptor helper.bat" and paste the key when it asks.
+
+Using it
+- Leave the window open while you want it to help. It says each shop it reads and sends.
+- Close the window, or press Ctrl+C, to stop. Shops it was reading go back to RipRaptor.
+- How many shops at once, and how many pages a second in all, are set in Admin under Laptop helpers.
+- To use a new key: run it with --new-key, for example from a Command Prompt in this folder:
+  py -3 ripraptor_helper.py --new-key
+
+The key is kept in your user folder (AppData\Roaming\RipRaptor\helper-key.txt) and nowhere else.

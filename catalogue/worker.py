@@ -81,9 +81,9 @@ from django.db import OperationalError, connections
 from django.db.models import Q
 from django.utils import timezone
 
-from . import (crawl, crawl_gate, finder, heat, importers, mistakes, probe, releases, response_times, server_health,
-               shop_limits, worklog)
-from .models import CrawlerSettings, ImportRun, Listing, ReadPriority, Retailer, WorkerState
+from . import (crawl, crawl_gate, finder, heat, helper, importers, mistakes, probe, releases, response_times,
+               server_health, shop_limits, worklog)
+from .models import CrawlerSettings, HelperRead, ImportRun, Listing, ReadPriority, Retailer, WorkerState
 
 logger = logging.getLogger(__name__)
 
@@ -504,6 +504,7 @@ class Task:
     late: bool = False   # a pulse past PULSE_LATE, which goes before a probe of the same shop
     source: str = ""   # the release source a release scan reads
     rank: int = ReadPriority.NORMAL   # a read's shop's reading priority: High ones go first
+    helped: int | None = None   # a read a laptop helper did (HelperRead id): the reader only saves its pages
 
 
 @dataclass
@@ -741,9 +742,20 @@ class Worker:
         website_free = MAX_WEBSITE_READS - sum(
             1 for t in busy.values() if t.kind == SHOP_READ and t.source_type == Retailer.Source.WEBSITE
         )
+        # A laptop helper's reads whose pages are all in (catalogue/helper.py) are saved before any read starts: the
+        # pages are read already, and they only get older. Each counts as a read, so the limits above hold.
+        helper.expire(now)
+        helped = []
+        for read in helper.waiting():
+            if read.retailer_id in busy or any(t.retailer_id == read.retailer_id for t in helped):
+                continue
+            helped.append(Task(SHOP_READ, read.retailer_id, read.retailer.source_type, WEIGHTS[SHOP_READ],
+                               f"Save {read.retailer.name} (read by {read.helper.name})"[:120],
+                               last_read_seconds=read.retailer.last_read_seconds, rank=read.retailer.read_priority,
+                               helped=read.pk))
         reads = []
         for shop in Retailer.due(now):
-            if shop.pk in busy:
+            if shop.pk in busy or any(t.retailer_id == shop.pk for t in helped):
                 continue
             overdue = minutes(now - shop.next_read_at) if shop.next_read_at else NEVER_READ_MINUTES
             reads.append(Task(SHOP_READ, shop.pk, shop.source_type, WEIGHTS[SHOP_READ] * max(1.0, overdue),
@@ -758,6 +770,7 @@ class Worker:
         # products?"). Then the shops of High reading priority, then Normal, then Low (Crawler settings), the most
         # overdue first in each.
         reads.sort(key=lambda t: (READ_FIRST.get(t.source_type, len(READ_FIRST)), -t.rank, -t.priority))
+        reads = helped + reads
         # The reads there is room for now.
         chosen = []
         for task in reads:
@@ -1022,12 +1035,19 @@ class Worker:
 
     def stamp_read(self, task, now):
         """Move the shop's next read on before the fetch, so a read that crashes or hangs is not retried in a
-        loop, and note the read so a restart can close the run it leaves open. False when it is no longer due."""
-        shop = Retailer.due(now).filter(pk=task.retailer_id).first()
-        if shop is None:
-            return False
-        shop.next_read_at = now + timedelta(minutes=shop.every_minutes)
-        shop.save(update_fields=["next_read_at"])
+        loop, and note the read so a restart can close the run it leaves open. False when it is no longer due.
+
+        A laptop helper's read is not due: its shop's next read moved on when the helper took it (helper.claim). It is
+        marked as being saved, and False when it is no longer waiting."""
+        if task.helped is not None:
+            if not helper.take_for_saving(task.helped):
+                return False
+        else:
+            shop = Retailer.due(now).filter(pk=task.retailer_id).first()
+            if shop is None:
+                return False
+            shop.next_read_at = now + timedelta(minutes=shop.every_minutes)
+            shop.save(update_fields=["next_read_at"])
         reads = [{"retailer": task.retailer_id, "since": now.isoformat()}]
         with self.lock:
             reads += [
@@ -1106,6 +1126,8 @@ class Worker:
         return self.politeness.wrap(retailer, shop_limits.wrap(retailer, base, sleep=self.sleep))
 
     def read_shop(self, job):
+        if job.task.helped is not None:
+            return self.save_helped(job)
         shop = Retailer.objects.filter(pk=job.task.retailer_id).first()
         if shop is None:
             # Deleted in Admin since the read was planned: nothing to read.
@@ -1127,6 +1149,21 @@ class Worker:
         elif shop.source_type == Retailer.Source.EBAY:
             logger.info("eBay: this hour's search finished in %d minutes: %d products searched, %d listings updated",
                         int(seconds // 60), run.offers_found, run.listings_updated)
+        return ok
+
+    def save_helped(self, job):
+        """Save the pages a laptop helper read (catalogue/helper.py) through the importer, and record the read on the
+        shop's own schedule as the reader's own reads are: it took the helper's reading time, from when it took it."""
+        read = HelperRead.objects.select_related("retailer", "helper").filter(pk=job.task.helped).first()
+        if read is None:
+            return True
+        shop = read.retailer
+        began = job.read_began = timezone.now()
+        run = helper.apply(read)
+        now = self.clock()
+        ok = crawl.finish_read(shop, run, began, read.fetch_seconds or 0, since=read.claimed_at, now=now)
+        if not ok and not run.error.startswith(importers.SHOP_CLOSED):
+            logger.error("%s (read by %s): %s", shop, read.helper, run.error)
         return ok
 
     def probe_shop(self, job):
@@ -1379,6 +1416,8 @@ class Worker:
                 Retailer.objects.filter(pk=entry["retailer"]).update(next_read_at=now)
             closed += cut
         closed += importers.close_abandoned_runs(now=now)
+        # A laptop helper's read being saved when the last process stopped: its shop is read again by the server.
+        helper.restarted(now)
         # The last process's jobs, processors and hold go too: the slots under the Crawler settings showed its jobs as
         # running until this one's first heartbeat (the owner, 14 Dec 2026, just after an update).
         fields = {"in_flight": [], "running": [], "started_at": now, "heartbeat_at": now, "jobs_done": 0,

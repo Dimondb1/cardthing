@@ -61,8 +61,8 @@ SEARCH, OTHER = "search", "other"
 # Search engines that send people to the site. Everything else that names itself a bot is OTHER.
 SEARCH_ENGINES = {"Google", "Bing", "Yandex", "DuckDuckGo", "Apple"}
 BUSY, OVER = "busy", "over"            # why a bot was asked to come back
-# Always answered, whoever asks.
-ALWAYS = ("/robots.txt", "/favicon.ico", "/.well-known/", "/static/", "/media/", "/BingSiteAuth.xml")
+# Always answered, whoever asks. A laptop helper's reads (web/helper_api.py) carry its key and are the reader's own work.
+ALWAYS = ("/robots.txt", "/favicon.ico", "/.well-known/", "/static/", "/media/", "/BingSiteAuth.xml", "/api/helper/")
 # Google's and Yandex's files, and the IndexNow key file (catalogue/indexnow.py key: 32 hex characters).
 VERIFICATION = re.compile(r"^/(?:(?:google[0-9a-f]+|yandex_[0-9a-f]+)\.html|[0-9a-f]{32}\.txt)$")
 

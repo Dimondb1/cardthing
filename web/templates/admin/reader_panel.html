@@ -1,4 +1,4 @@
-{# The reader's slots (catalogue/reader_panel.py), under the Crawler settings: each slot and the job in it, how far a shop's read has got, why it is not reading more, what is next in line, the processors against the settings, and a bar for each shop of the time since its last read. The page's script (reader-panel.js) fetches it again every 10 seconds; without script it is as the page was loaded. #}
+{# The reader's slots (catalogue/reader_panel.py), under the Crawler settings: each slot and the job in it, how far a shop's read has got, why it is not reading more, what is next in line, the laptop helpers, the processors against the settings, and a bar for each shop of the time since its last read. The page's script (reader-panel.js) fetches it again every 10 seconds; without script it is as the page was loaded. #}
 <section class="reader-panel" id="reader-panel" aria-labelledby="reader-panel-title">
   <h2 id="reader-panel-title">The reader now</h2>
   <p class="quiet">{% if panel.alive %}As of the reader's last heartbeat, {{ panel.as_of }}. This part refreshes itself every 10 seconds.{% else %}The background reader is not running.{% endif %}</p>
@@ -31,6 +31,14 @@
   </div>
   {% else %}<p class="quiet">Nothing is waiting{% if q.at %} at the reader's last plan, {{ q.at }}{% endif %}.</p>{% endif %}
   {% endwith %}
+
+  {% if panel.helpers %}
+  <h3>Laptop helpers</h3>
+  <p class="quiet">Computers that read Shopify shops for the reader, several at once, and send the pages back to be saved here. Set them up under <a href="{% url 'admin:catalogue_helper_changelist' %}">Laptop helpers</a>.</p>
+  <ul class="helpers">
+    {% for h in panel.helpers %}<li><b>{{ h.name }}</b>: {% if not h.on %}switched off, {% endif %}reading {{ h.reading }} shop{{ h.reading|pluralize }}, {{ h.waiting }} waiting to be saved; {{ h.seen_words }}. In the last 24 hours: {{ h.saved }} saved, {{ h.failed }} failed, {{ h.handed_back }} handed back to the server.</li>{% endfor %}
+  </ul>
+  {% endif %}
 
   <h3>Processors</h3>
   {% with p=panel.processors %}

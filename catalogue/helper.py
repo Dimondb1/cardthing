@@ -1,0 +1,527 @@
+"""
+Laptop helpers: a computer of the owner's reads Shopify shops for the background reader, several shops at once, and
+sends their pages back; the reader saves them with the importer it uses for its own reads (importers.run_import), so
+a read done on the laptop is saved exactly as one done here.
+
+The owner, 14 Dec 2026: "is there any way if the server gets too busy if this laptop is available this laptop could
+speed read the sites instead and feed ripraptor to help out", then "The idea is that a laptop could do way more shops
+at the same time". A Shopify read spends most of its time waiting politely between pages, and the server has three
+read slots to wait in. A helper waits for many shops at once; the server only saves what it sends.
+
+What a helper is given (eligible): due Shopify shops that the reader reads well from their own pages. Never one that
+needs a session, is read from an approved feed, is closed behind its password page, failed its last read, is
+cooling down or waiting after errors (shop_limits, Retailer.backoff_until), or has never had a read that worked. A
+shop that refused us is never asked from another address: it waits out its cooldown like any other.
+
+A read goes in three steps, so that the helper asks a shop for exactly the pages the importer reads:
+
+1. claim: the shop's first pages, its /meta.json and its collection list (job).
+2. plan: the helper sends those back, and the importer's own functions say which collections, sections and single
+   products come next (page_plan).
+3. result: the helper sends the rest, in parts well under the web server's limit on a request (PART_BYTES), and
+   the reader saves the read (apply), every page served from what was sent (Replay). A page the helper did not read
+   is a page the read could not read: the products it would have shown keep their last state
+   (importers.apply_offers), as for any page that fails.
+
+Each shop is asked one page at a time, no faster than one a second or its own wait (Retailer.request_gap_seconds),
+with the importer's backoff and Retry-After rules. A shop that refuses (403, 429, or a Retry-After longer than a
+read waits) is asked nothing more: the helper sends what it has, and the shop cools down here (shop_limits.start)
+exactly as if the server had been refused. A helper that cannot reach a shop at all hands the read back (hand_back)
+so the server reads it, and a read not heard of for its lease (LEASE) goes back on its own (expire).
+"""
+
+import gzip
+import hashlib
+import http
+import io
+import json
+import logging
+import re
+import secrets
+import shutil
+import zlib
+from datetime import timedelta
+from pathlib import Path
+
+from django.conf import settings
+from django.db.models import F, Q
+from django.utils import timezone
+
+from . import crawl, importers, sale_days, shop_limits
+from .models import Helper, HelperRead, Retailer
+
+logger = logging.getLogger(__name__)
+
+PROTOCOL = 1
+KEY_PREFIX = "rrh_"
+# How long a read stays the helper's without word from it: each request it makes (it asks at least every minute)
+# keeps its reads for this long again, so a laptop closed mid-read gives its shops back to the server within minutes.
+LEASE = timedelta(minutes=10)
+WAITING_LONGEST = timedelta(hours=2)     # pages sent but not saved by then are too old to save
+KEPT = timedelta(days=2)                 # finished reads are kept this long, for Admin and the reader panel
+PART_BYTES = 9 * 1024 * 1024             # one request's body, compressed: well under Caddy's 25 MB
+MOST_PARTS = 8
+PAGE_BYTES = 16 * 1024 * 1024            # one page as read
+LINE_BYTES = 2 * PAGE_BYTES + 64 * 1024  # one record as sent (a page written inside JSON grows)
+READ_BYTES = 512 * 1024 * 1024           # every page of one read
+LEAST_GAP = 1.0                          # seconds between two requests to one shop, at least
+WAIT_IDLE = 30                           # seconds before a helper asks again when nothing was due
+WAIT_BUSY = 5
+SHORT, EMPTY = "short", "empty"          # a listing ends at a page of fewer than 250, or at an empty page
+COLLECTION_PAGES = 20                    # importers.collection_handles' limit
+JS_PRODUCT = re.compile(r"/products/([^/?#]+)\.js$")
+
+
+class BadUpload(Exception):
+    """What a helper sent cannot be used. The message is safe to send back."""
+
+
+# Keys ------------------------------------------------------------------------------------------------------------
+
+def new_key():
+    """(key, its hash): the key is shown to the owner once; only the hash is kept."""
+    key = KEY_PREFIX + secrets.token_urlsafe(32)
+    return key, hash_key(key)
+
+
+def hash_key(key):
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def helper_for(header):
+    """The helper whose key is in an Authorization header ("Bearer <key>"), or None. A helper switched off in Admin
+    is still known, so it can be told to stop."""
+    scheme, _, key = (header or "").partition(" ")
+    key = key.strip()
+    if scheme.lower() != "bearer" or not key.startswith(KEY_PREFIX) or len(key) > 200:
+        return None
+    return Helper.objects.filter(key_hash=hash_key(key)).first()
+
+
+# Handing out reads -----------------------------------------------------------------------------------------------
+
+def due_now(now):
+    """The conditions of a due read (Retailer.due), for a guarded update."""
+    return (Q(is_active=True, reading_paused=False)
+            & (Q(next_read_at__isnull=True) | Q(next_read_at__lte=now))
+            & (Q(backoff_until__isnull=True) | Q(backoff_until__lte=now)))
+
+
+def eligible(now):
+    """Due shops a helper may read, High reading priority first, then the one waiting longest."""
+    return (
+        Retailer.due(now)
+        .filter(source_type=Retailer.Source.SHOPIFY, session_url="", feed_url="", closed_since__isnull=True,
+                error_streak=0, last_ok_at__isnull=False)
+        .exclude(source_url="")
+        .exclude(helper_reads__status__in=HelperRead.OPEN)
+        .order_by("-read_priority", F("next_read_at").asc(nulls_first=True), "name")
+    )
+
+
+def gap_for(shop):
+    """Seconds between two requests to the shop: at least LEAST_GAP, or its own wait."""
+    return max(LEAST_GAP, float(shop.request_gap_seconds or 0))
+
+
+def claim(helper, want, now=None, version=""):
+    """Up to ``want`` due shops for ``helper``, within its Shops at once. Each one's next read moves on, as the
+    reader's own does when it starts a read (worker.stamp_read), so the reader does not read it too. Every call keeps
+    the reads the helper holds for another LEASE: it is still reading them."""
+    now = now or timezone.now()
+    expire(now)
+    Helper.objects.filter(pk=helper.pk).update(last_seen_at=now, version=str(version or "")[:20])
+    holding = HelperRead.objects.filter(helper=helper, status=HelperRead.Status.READING).update(expires_at=now + LEASE)
+    if not helper.is_active or crawl.all_paused():
+        return []
+    room = max(0, min(int(want or 0), helper.max_shops - holding))
+    if not room:
+        return []
+    taken = []
+    for shop in eligible(now)[:room * 3]:
+        if len(taken) >= room:
+            break
+        if shop_limits.cooling(shop.source_url, now) is not None:
+            continue
+        moved = Retailer.objects.filter(due_now(now), pk=shop.pk).update(
+            next_read_at=now + timedelta(minutes=shop.every_minutes))
+        if not moved:
+            continue   # the reader started it a moment ago
+        taken.append(HelperRead.objects.create(helper=helper, retailer=shop, claimed_at=now, expires_at=now + LEASE))
+    return taken
+
+
+def job(read):
+    """What a helper needs to start a read: the shop, its pace, and its first pages."""
+    shop = read.retailer
+    base = shop.source_url.rstrip("/")
+    return {
+        "id": read.pk,
+        "shop": shop.name,
+        "base": base,
+        "gap": gap_for(shop),
+        "lease": int(LEASE.total_seconds()),
+        # The importer asks for collections.json?limit=250 and, when it picks sealed sections, page by page: one
+        # listing serves both (Replay).
+        "first": [page(f"{base}/meta.json"),
+                  listing(f"{base}/collections.json", "collections", importers.SECTION_LIST_PAGES, SHORT)],
+    }
+
+
+def page(url):
+    return {"url": url}
+
+
+def listing(url, key, most, until, seen=False):
+    """A paged listing the helper reads as ``{url}?limit=250&page=N`` from 1 to ``most``, ending as ``until`` says or
+    at a page that repeats the first. ``seen``: its products count as read for the single products (page_plan)."""
+    return {"listing": url, "key": key, "most": most, "until": until, "seen": seen}
+
+
+def repick_soon(shop, now):
+    """Whether the importer may pick the shop's sealed sections again before the read is saved: it does so a week
+    after it last picked (importers.AUTO_SECTIONS_EVERY)."""
+    return shop.auto_collection_at is None or now + LEASE - shop.auto_collection_at >= importers.AUTO_SECTIONS_EVERY
+
+
+def page_plan(shop, fetch, now=None):
+    """Which listings and single products the importer will read after the shop's first pages (``fetch`` serves
+    those), worked out with its own functions (importers.shopify_offers): {"listings": [...], "extras": [urls]}."""
+    now = now or timezone.now()
+    base = shop.source_url.rstrip("/")
+    currency = importers.shop_currency(base, fetch=fetch)
+    if currency and currency != "GBP":
+        return {"listings": [], "extras": []}   # the read stops there, as the server's own would
+    listed = importers.shop_collections(base, fetch=fetch)
+    names = list(importers.preorder_collections(base, fetch=fetch, listed=listed if listed is not None else []))
+    if listed is not None:
+        names += [c.get("handle", "") for c in listed if importers.deal_terms(c) is not None]
+        if sale_days.on():
+            names += [c.get("handle", "") for c in listed
+                      if importers.SALE_WORDS.search(f"{c.get('handle') or ''} {c.get('title') or ''}")]
+    listings = [listing(f"{base}/collections/{name}/products.json", "products", COLLECTION_PAGES, SHORT)
+                for name in dict.fromkeys(names)]
+    own = bool((shop.collection or "").strip())
+    sections = importers.section_handles(shop)
+    if sections and not own and repick_soon(shop, now):
+        sections = list(dict.fromkeys(sections + importers.sealed_sections(base, fetch=fetch)))
+    if not sections:
+        listings.append(listing(f"{base}/products.json", "products", importers.MAX_SHOPIFY_PAGES, EMPTY))
+        return {"listings": listings, "extras": []}
+    listings += [listing(f"{base}/collections/{name}/products.json", "products", importers.MAX_SHOPIFY_PAGES,
+                         EMPTY, seen=True) for name in sections]
+    listings.append(listing(f"{base}/products.json", "products", importers.NEWEST_PAGES, EMPTY, seen=True))
+    kept = (shop.extra_products or "").split()
+    if not own:
+        kept = [h for h in importers.known_handles(shop) if h not in kept] + kept
+    extras = list(dict.fromkeys(kept))[-importers.MAX_EXTRA_PRODUCTS:]
+    return {"listings": listings, "extras": [f"{base}/products/{handle}.js" for handle in extras]}
+
+
+# What a helper sends ---------------------------------------------------------------------------------------------
+
+def folder(read):
+    return Path(settings.RIPRAPTOR_HELPER_DIR) / str(read.pk)
+
+
+def discard(read):
+    shutil.rmtree(folder(read), ignore_errors=True)
+
+
+def checked(record, base):
+    """One record a helper sent, checked and in the shape Replay reads: url, status, body, retry_after, headers,
+    note. Raises BadUpload."""
+    if not isinstance(record, dict):
+        raise BadUpload("a record is not an object")
+    url, status = record.get("url"), record.get("status")
+    if not isinstance(url, str) or not url.startswith(f"{base}/") or len(url) > 2000:
+        raise BadUpload("a page is not on the shop's own address")
+    if not isinstance(status, int) or isinstance(status, bool) or not 0 <= status < 600:
+        raise BadUpload("a page has no status")
+    body = record.get("body") or ""
+    if not isinstance(body, str):
+        raise BadUpload("a page's text is not text")
+    retry_after = record.get("retry_after")
+    if retry_after is not None and (not isinstance(retry_after, (int, float)) or isinstance(retry_after, bool)
+                                    or not 0 <= retry_after < 10 ** 7):
+        retry_after = None
+    headers = record.get("headers") or {}
+    if not isinstance(headers, dict):
+        headers = {}
+    headers = {str(k)[:100]: str(v)[:500] for k, v in list(headers.items())[:60]}
+    return {"url": url, "status": status, "body": body if status == 200 else body[:importers.ERROR_BODY_BYTES],
+            "retry_after": float(retry_after) if retry_after is not None else None, "headers": headers,
+            "note": str(record.get("note") or "")[:300]}
+
+
+def records_in(raw, base, budget):
+    """Each record in one part a helper sent (gzip of JSON lines), checked, one at a time. ``budget`` is a one-item
+    list of the bytes still allowed. Raises BadUpload."""
+    try:
+        stream = gzip.GzipFile(fileobj=io.BytesIO(raw))
+        while True:
+            line = stream.readline(LINE_BYTES + 1)
+            if not line:
+                return
+            if len(line) > LINE_BYTES:
+                raise BadUpload("a page is too big")
+            budget[0] -= len(line)
+            if budget[0] < 0:
+                raise BadUpload("the read is too big")
+            if line.strip():
+                yield checked(json.loads(line), base)
+    except (OSError, EOFError, zlib.error, ValueError) as exc:
+        raise BadUpload(f"what was sent could not be read ({type(exc).__name__})") from exc
+
+
+def stored_records(read):
+    """Every record the helper sent for ``read``, part by part."""
+    base = read.retailer.source_url.rstrip("/")
+    budget = [READ_BYTES]
+    for path in sorted(folder(read).glob("*.gz")):
+        yield from records_in(path.read_bytes(), base, budget)
+
+
+def refusal(record):
+    """Whether a record is the shop saying stop: a 403 or 429, or a wait longer than a read waits."""
+    retry_after = record.get("retry_after")
+    return record["status"] in importers.LOGGED_STATUSES or (
+        record["status"] >= 400 and retry_after is not None and retry_after > importers.INLINE_WAIT_MOST)
+
+
+def note_refusal(record):
+    """Log a refusal the helper met, as importers.log_refusal does for the server's own, and cool the shop down."""
+    logger.warning("HTTP %s from %s (read by a laptop helper). Headers: %s. Answer (first %d characters, "
+                   "sanitised): %s", record["status"], record["url"],
+                   importers.sanitised_headers(record["headers"]) or "none",
+                   importers.ERROR_BODY_CHARS, importers.sanitised_text(record["body"]) or "empty")
+    shop_limits.start(record["url"], record["status"], record["retry_after"])
+
+
+def receive(read, raw, last=False, seconds=None, now=None):
+    """Keep one part of what a helper read for ``read``. With ``last``, the read waits for the reader to save it.
+    Returns the pages in this part. Raises BadUpload."""
+    now = now or timezone.now()
+    if read.status != HelperRead.Status.READING:
+        raise BadUpload("this read is no longer the helper's")
+    if len(raw) > PART_BYTES:
+        raise BadUpload("the part is too big")
+    if read.parts >= MOST_PARTS:
+        raise BadUpload("the read has too many parts")
+    base = read.retailer.source_url.rstrip("/")
+    budget = [READ_BYTES - read.bytes_read]
+    pages = 0
+    for record in records_in(raw, base, budget):
+        pages += 1
+        if refusal(record):
+            note_refusal(record)
+    target = folder(read)
+    target.mkdir(parents=True, exist_ok=True)
+    (target / f"{read.parts + 1:02d}.gz").write_bytes(raw)
+    read.parts += 1
+    read.pages += pages
+    read.bytes_sent += len(raw)
+    read.bytes_read = READ_BYTES - budget[0]
+    read.expires_at = now + LEASE
+    fields = ["parts", "pages", "bytes_sent", "bytes_read", "expires_at"]
+    if last:
+        read.status, read.uploaded_at = HelperRead.Status.WAITING, now
+        if isinstance(seconds, (int, float)) and not isinstance(seconds, bool):
+            read.fetch_seconds = int(min(max(seconds, 0), LEASE.total_seconds() * 2))
+        fields += ["status", "uploaded_at", "fetch_seconds"]
+    HelperRead.objects.filter(pk=read.pk, status=HelperRead.Status.READING).update(
+        **{name: getattr(read, name) for name in fields})
+    return pages
+
+
+def plan(read, raw, now=None):
+    """Keep the shop's first pages (claim's job) and say what to read next (page_plan)."""
+    receive(read, raw, now=now)
+    replay = Replay(read.retailer.source_url.rstrip("/"), stored_records(read))
+    return page_plan(read.retailer, replay, now=now)
+
+
+def finish(read, status, note="", now=None, run=None):
+    """Close ``read``: its pages are deleted, and a read the server should do itself (handed back, timed out) makes the
+    shop due now."""
+    now = now or timezone.now()
+    HelperRead.objects.filter(pk=read.pk).update(status=status, note=str(note or "")[:300], finished_at=now,
+                                                 **({"run": run} if run is not None else {}))
+    discard(read)
+    if status in (HelperRead.Status.HANDED_BACK, HelperRead.Status.TIMED_OUT, HelperRead.Status.FAILED) and run is None:
+        Retailer.objects.filter(pk=read.retailer_id, next_read_at__gt=now).update(next_read_at=now)
+
+
+def hand_back(read, note="", now=None):
+    """The helper gives a read back unfinished: the server reads the shop itself."""
+    if read.status == HelperRead.Status.READING:
+        finish(read, HelperRead.Status.HANDED_BACK, note or "Handed back by the helper.", now)
+
+
+def expire(now=None):
+    """Reads not heard of for their lease go back to the server; pages sent but never saved go once too old; finished
+    reads are forgotten after KEPT. One query when there is nothing to do."""
+    now = now or timezone.now()
+    found = HelperRead.objects.filter(
+        Q(status=HelperRead.Status.READING, expires_at__lt=now)
+        | Q(status=HelperRead.Status.WAITING, uploaded_at__lt=now - WAITING_LONGEST)
+        | (Q(finished_at__lt=now - KEPT) & ~Q(status__in=HelperRead.OPEN))
+    )
+    for read in found:
+        if read.status == HelperRead.Status.READING:
+            finish(read, HelperRead.Status.TIMED_OUT, "The helper did not finish in time.", now)
+        elif read.status == HelperRead.Status.WAITING:
+            finish(read, HelperRead.Status.TIMED_OUT, "Not saved in time.", now)
+        else:
+            discard(read)
+            read.delete()
+
+
+def waiting():
+    """Reads whose pages are all in, waiting for the reader to save them, oldest first."""
+    return HelperRead.objects.filter(status=HelperRead.Status.WAITING).select_related("retailer", "helper") \
+        .order_by("uploaded_at")
+
+
+def take_for_saving(read_id):
+    """Mark a waiting read as being saved. False when it is no longer waiting."""
+    return bool(HelperRead.objects.filter(pk=read_id, status=HelperRead.Status.WAITING)
+                .update(status=HelperRead.Status.SAVING))
+
+
+def restarted(now=None):
+    """Reads the reader was saving when it stopped: failed, and their shops read again by the server."""
+    now = now or timezone.now()
+    for read in HelperRead.objects.filter(status=HelperRead.Status.SAVING):
+        finish(read, HelperRead.Status.FAILED, "The reader restarted while saving it.", now)
+
+
+def apply(read, now=None):
+    """Save a read whose pages are all in, with the importer (importers.run_import), and return its run."""
+    shop = read.retailer
+    try:
+        replay = Replay(shop.source_url.rstrip("/"), stored_records(read))
+        run = importers.run_import(shop, fetch=replay)
+    except Exception as exc:
+        finish(read, HelperRead.Status.FAILED, f"Could not be saved: {type(exc).__name__}: {exc}", now)
+        raise
+    finish(read, HelperRead.Status.FAILED if run.error else HelperRead.Status.SAVED, run.error, now, run=run)
+    return run
+
+
+# Serving the pages to the importer -------------------------------------------------------------------------------
+
+def as_js(product):
+    """A products.json entry in the /products/<handle>.js shape (importers.js_product reads it back): the same
+    product, from the same read."""
+    def pence(value):
+        amount = importers.money(value)
+        return int(amount * 100) if amount is not None else None
+
+    return {
+        "handle": product.get("handle", ""), "title": product.get("title", ""),
+        "type": product.get("product_type", ""), "vendor": product.get("vendor", ""), "tags": product.get("tags") or [],
+        "published_at": product.get("published_at"),
+        "description": product.get("body_html") or "",
+        "images": [image.get("src") for image in product.get("images") or [] if isinstance(image, dict)],
+        "variants": [
+            {"id": v.get("id"), "title": v.get("title"), "available": bool(v.get("available")),
+             "barcode": v.get("barcode"), "price": pence(v.get("price")),
+             "compare_at_price": pence(v.get("compare_at_price")),
+             "featured_image": {"src": (v.get("featured_image") or {}).get("src")}}
+            for v in product.get("variants") or [] if isinstance(v, dict)
+        ],
+    }
+
+
+def failure(url, record):
+    """The error the server's own fetch raises for an answer like ``record``'s (importers.open_with_retries)."""
+    status = record["status"]
+    if status == 0:
+        return importers.ImportError_(f"Could not fetch {url}: {record['note'] or 'no answer'}")
+    try:
+        reason = http.HTTPStatus(status).phrase
+    except ValueError:
+        reason = ""
+    retry_after = record["retry_after"]
+    said = f"; asked to wait {int(round(retry_after))} seconds" if retry_after is not None else ""
+    return importers.HttpRefused(f"Could not fetch {url}: HTTP Error {status}: {reason}{said}", status, retry_after)
+
+
+class Replay:
+    """A fetch that serves the importer the pages a helper read, kept compressed one by one so a big shop's read
+    never sits in memory whole.
+
+    - A page asked for as ``collections.json?limit=250`` is served from page 1 of the collection list (job).
+    - A single product (``products/<handle>.js``) the helper did not ask for, because the shop's newest products
+      showed it, is served from that same answer (as_js): the importer asks for it only when it is not one of ours.
+    - A page the helper did not read raises as a page that could not be read; after the shop refused the helper,
+      as a shop cooling down (importers.CoolingDown)."""
+
+    def __init__(self, base, records):
+        self.base = base
+        self.pages, self.failed, self.newest = {}, {}, {}
+        self.refused = None
+        newest = {f"{base}/products.json?limit=250&page={n}" for n in range(1, importers.NEWEST_PAGES + 1)}
+        for record in records:
+            url = record["url"]
+            if record["status"] != 200:
+                self.failed[url] = record
+                if self.refused is None and refusal(record):
+                    self.refused = record
+                continue
+            body = record["body"].encode()
+            self.pages[url] = zlib.compress(body, 1)
+            if url in newest:
+                self.keep_newest(body)
+
+    def keep_newest(self, body):
+        try:
+            products = json.loads(body).get("products") or []
+        except (ValueError, AttributeError):
+            return
+        for product in products:
+            if isinstance(product, dict) and product.get("handle"):
+                self.newest.setdefault(product["handle"], product)
+
+    def __call__(self, url, *args, **kwargs):
+        if url.endswith("/collections.json?limit=250"):
+            url += "&page=1"
+        if url in self.pages:
+            return zlib.decompress(self.pages[url])
+        if url in self.failed:
+            raise failure(url, self.failed[url])
+        found = JS_PRODUCT.search(url)
+        if found and url.startswith(f"{self.base}/products/") and found.group(1) in self.newest:
+            return json.dumps(as_js(self.newest[found.group(1)])).encode()
+        if self.refused is not None:
+            raise importers.CoolingDown(f"Not asked for {url}: the shop refused the helper with HTTP Error "
+                                        f"{self.refused['status']}")
+        raise importers.ImportError_(f"Could not fetch {url}: the helper did not read it")
+
+
+# For the reader panel and Admin ----------------------------------------------------------------------------------
+
+def summary(now=None):
+    """Each helper with what it is doing: [{"name", "on", "seen", "reading", "waiting", "saved", "failed",
+    "handed_back"}], the last three over the last 24 hours. Two queries."""
+    from django.db.models import Count
+
+    now = now or timezone.now()
+    day = now - timedelta(hours=24)
+    counts = {}
+    rows = (HelperRead.objects.filter(Q(status__in=HelperRead.OPEN) | Q(finished_at__gte=day))
+            .values("helper_id", "status").annotate(n=Count("pk")))
+    for row in rows:
+        counts.setdefault(row["helper_id"], {})[row["status"]] = row["n"]
+    shown = []
+    for helper in Helper.objects.all():
+        mine = counts.get(helper.pk, {})
+        shown.append({
+            "name": helper.name, "on": helper.is_active, "seen": helper.last_seen_at,
+            "reading": mine.get(HelperRead.Status.READING, 0),
+            "waiting": mine.get(HelperRead.Status.WAITING, 0) + mine.get(HelperRead.Status.SAVING, 0),
+            "saved": mine.get(HelperRead.Status.SAVED, 0), "failed": mine.get(HelperRead.Status.FAILED, 0),
+            "handed_back": mine.get(HelperRead.Status.HANDED_BACK, 0) + mine.get(HelperRead.Status.TIMED_OUT, 0),
+        })
+    return shown

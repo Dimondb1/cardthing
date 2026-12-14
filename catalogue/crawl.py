@@ -121,6 +121,10 @@ def read_now(shop, now=None):
     shop.backoff_until = None
     shop.error_streak = 0
     shop.save(update_fields=["next_read_at", "backoff_until", "error_streak"])
+    # The owner's Read now ends a cooldown the shop was in after a 429 or 403 (catalogue/shop_limits.py).
+    from . import shop_limits
+
+    shop_limits.forget(shop)
 
 
 def make_all_due(now=None):

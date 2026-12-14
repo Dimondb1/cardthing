@@ -228,6 +228,8 @@ def searchable_shops(now=None, busy=()):
     return list(
         Retailer.objects.filter(is_active=True, reading_paused=False, source_type__in=SEARCHABLE)
         .exclude(source_url="")
+        # A shop read from the feed it approved is never searched on its own pages (importers.reads_feed).
+        .filter(feed_url="")
         .exclude(pk__in=list(busy))
         .filter(Q(backoff_until__isnull=True) | Q(backoff_until__lte=now))
         .alias(unpaid=Case(When(affiliate_url_template="", then=Value(1)), default=Value(0), output_field=IntegerField()))

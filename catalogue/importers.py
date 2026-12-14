@@ -18,12 +18,14 @@ missing barcodes can be added in admin.
 
 import csv
 import dataclasses
+import email.utils
 import html as html_
 import http.client
 import io
 import ipaddress
 import json
 import logging
+import random
 import re
 import socket
 import time
@@ -143,6 +145,20 @@ NO_LIST_PRICE = Decimal("0")
 
 class ImportError_(Exception):
     pass
+
+
+class CoolingDown(ImportError_):
+    """A request not sent: its shop is cooling down after a 429 or 403 (catalogue/shop_limits.py). Its message says
+    "HTTP Error" and the status, so it is taken as the shop's own answer was."""
+
+
+class HttpRefused(ImportError_):
+    """A shop's answer with an HTTP error status. ``status`` is the code; ``retry_after`` the seconds its Retry-After
+    header asked for, or None. Its message still says "HTTP Error 429", as every page that reads one expects."""
+
+    def __init__(self, message, status=None, retry_after=None):
+        super().__init__(message)
+        self.status, self.retry_after = status, retry_after
 
 
 def unmatched_text(lines):
@@ -379,30 +395,140 @@ def same_site(url, base):
     return bool(own and other) and (other == own or other.endswith("." + own) or own.endswith("." + other))
 
 
-def fetch(url, retries=2, deadline=None, limit=MAX_BODY_BYTES):
-    """The page at ``url``. ``deadline`` (a time.monotonic() value) caps the whole request, every try included, and
-    ``limit`` its length. Only a web address on the public internet is read (NotPublic, an ImportError_, otherwise)."""
-    url = web_address(safe_url(url))
+# Trying a request again ---------------------------------------------------------------------------------------
+# A busy shop (429, or a 5xx) is asked again after a wait that doubles each try, from BACKOFF_FIRST up to BACKOFF_MOST,
+# with jitter (a random 50 to 100% of it), so readers that failed together do not come back together. A shop that says
+# how long to wait (Retry-After, seconds or a date) is waited out when that is at most INLINE_WAIT_MOST; a longer wait
+# is not spent holding a reader's slot: the request fails at once with ``retry_after`` and the shop cools down for that
+# long (catalogue/shop_limits.py). A 403 is never asked again: it is the shop, or its protection, saying no.
+# A 403 or 429 is logged with its headers and the start of its answer, sanitised (log_refusal), so a block can be
+# told from a slow shop without guessing.
+RETRY_STATUSES = (429, 500, 502, 503, 504)
+LOGGED_STATUSES = (403, 429)
+BACKOFF_FIRST = 2.0
+BACKOFF_MOST = 60.0
+INLINE_WAIT_MOST = 30.0
+ERROR_BODY_CHARS = 500
+ERROR_BODY_BYTES = 64 * 1024
+# Headers that may carry something private (a cookie, a session, a key) are never logged.
+PRIVATE_HEADER = re.compile(r"cookie|authori[sz]ation|token|secret|session|api[-_]?key|password|signature", re.I)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+IPV6 = re.compile(r"\b(?:[0-9a-f]{1,4}:){3,7}[0-9a-f]{1,4}\b", re.I)
+LONG_TOKEN = re.compile(r"[A-Za-z0-9_\-]{32,}")
 
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+
+def retry_after_seconds(headers, now=None):
+    """The seconds a Retry-After header asks for, given as seconds or as an HTTP date, or None without one."""
+    value = (headers.get("Retry-After") if headers is not None else None) or ""
+    value = value.strip()
+    if not value:
+        return None
+    if value.isdigit():
+        return float(value)
+    try:
+        when = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt_timezone.utc)
+    now = now or datetime.now(dt_timezone.utc)
+    return max(0.0, (when - now).total_seconds())
+
+
+def backoff_delay(attempt, retry_after=None):
+    """Seconds to wait before trying again after try ``attempt`` (0 for the first): the shop's Retry-After when it
+    gave one, else BACKOFF_FIRST doubled each try, at most BACKOFF_MOST, with jitter."""
+    if retry_after is not None:
+        return retry_after
+    return min(BACKOFF_MOST, BACKOFF_FIRST * 2 ** attempt) * random.uniform(0.5, 1.0)
+
+
+def sanitised_text(raw, limit=ERROR_BODY_CHARS):
+    """An answer's words, safe to keep in a log: scripts, styles and tags out, entities read, addresses, email
+    addresses and long tokens (keys, sessions, challenge codes) blanked, spaces squeezed, at most ``limit`` long."""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw or "")
+    text = DESCRIPTION_SCRIPTS.sub(" ", text)
+    text = DESCRIPTION_TAGS.sub(" ", text)
+    text = html_.unescape(text)
+    text = DESCRIPTION_CONTROLS.sub(" ", text)
+    text = EMAIL.sub("[email]", text)
+    text = IPV6.sub("[address]", IPV4.sub("[address]", text))
+    text = LONG_TOKEN.sub("[token]", text)
+    return re.sub(r"\s+", " ", text).strip()[:limit]
+
+
+def sanitised_headers(headers):
+    """An answer's headers for a log, as "Name: value; ...": none that may carry something private, each value
+    cut to 200 characters."""
+    if headers is None:
+        return ""
+    shown = []
+    for name, value in headers.items():
+        if PRIVATE_HEADER.search(name):
+            continue
+        shown.append(f"{name}: {DESCRIPTION_CONTROLS.sub(' ', str(value))[:200]}")
+    return "; ".join(shown)
+
+
+def log_refusal(url, exc):
+    """Log a 403 or 429: the status, the address, the headers and the first ERROR_BODY_CHARS of the answer, all
+    sanitised. Never raises."""
+    try:
+        body = exc.read(ERROR_BODY_BYTES) if exc.fp is not None else b""
+    except Exception:  # noqa: BLE001 - the log is a help, never a reason to fail differently
+        body = b""
+    logger.warning("HTTP %s from %s. Headers: %s. Answer (first %d characters, sanitised): %s", exc.code, url,
+                   sanitised_headers(exc.headers) or "none", ERROR_BODY_CHARS, sanitised_text(body) or "empty")
+
+
+def open_with_retries(open_once, url, retries, deadline, limit):
+    """The body of ``url``, read with ``open_once(timeout)`` and tried again as the notes above say. Nothing is sent
+    to a shop cooling down (shop_limits); a 429, a 403 or a Retry-After too long to wait out starts its cooldown."""
+    from . import shop_limits
+
     last = None
     for attempt in range(retries + 1):
+        cooling = shop_limits.cooling(url)
+        if cooling is not None:
+            raise CoolingDown(f"Not asked for {url}: the shop is cooling down until "
+                              f"{timezone.localtime(cooling['until']):%H:%M} after HTTP Error {cooling['status']}")
         try:
-            with open_public(request, timeout=socket_timeout(deadline)) as response:
+            with open_once(socket_timeout(deadline)) as response:
                 return read_body(response, deadline, limit)
         except urllib.error.HTTPError as exc:
-            if exc.code in (429, 500, 502, 503, 504) and attempt < retries and not out_of_time(deadline):
-                time.sleep(2 * (attempt + 1))
+            retry_after = retry_after_seconds(exc.headers)
+            if exc.code in LOGGED_STATUSES:
+                log_refusal(url, exc)
+            wait = backoff_delay(attempt, retry_after)
+            left = time_left(deadline)
+            if (exc.code in RETRY_STATUSES and attempt < retries and wait <= INLINE_WAIT_MOST
+                    and (left is None or wait < left)):
+                time.sleep(wait)
                 last = exc
                 continue
-            raise ImportError_(f"Could not fetch {url}: {exc}") from exc
+            said = f"; asked to wait {int(round(retry_after))} seconds" if retry_after is not None else ""
+            if exc.code in LOGGED_STATUSES or (retry_after is not None and retry_after > INLINE_WAIT_MOST):
+                shop_limits.start(url, exc.code, retry_after)
+            raise HttpRefused(f"Could not fetch {url}: {exc}{said}", exc.code, retry_after) from exc
         except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
             last = exc
             if attempt < retries and not out_of_time(deadline):
-                time.sleep(2 * (attempt + 1))
+                time.sleep(backoff_delay(attempt))
                 continue
             break
     raise ImportError_(f"Could not fetch {url}: {last}")
+
+
+def fetch(url, retries=2, deadline=None, limit=MAX_BODY_BYTES):
+    """The page at ``url``. ``deadline`` (a time.monotonic() value) caps the whole request, every try included, and
+    ``limit`` its length. Only a web address on the public internet is read (NotPublic, an ImportError_, otherwise).
+    A busy shop is asked again with backoff and its Retry-After respected (open_with_retries)."""
+    url = web_address(safe_url(url))
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    return open_with_retries(lambda timeout: open_public(request, timeout=timeout), url, retries, deadline, limit)
 
 
 def out_of_time(deadline):
@@ -498,35 +624,26 @@ def session_fetch(session_url, timeout=None):
                 fetch_with_cookies(session_url, retries=retries, deadline=deadline)
             except ImportError_:
                 pass
-        request = urllib.request.Request(web_address(safe_url(url)), headers={"User-Agent": USER_AGENT})
-        last = None
-        for attempt in range(retries + 1):
-            try:
-                wait = socket_timeout(deadline) if deadline is not None else (timeout or TIMEOUT)
-                with opener.open(request, timeout=wait) as response:
-                    return read_body(response, deadline)
-            except urllib.error.HTTPError as exc:
-                last = exc
-                if exc.code in (429, 500, 502, 503, 504) and attempt < retries and not out_of_time(deadline):
-                    time.sleep(2 * (attempt + 1))
-                    continue
-                raise ImportError_(f"Could not fetch {url}: HTTP Error {exc.code}") from exc
-            except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
-                last = exc
-                if attempt < retries and not out_of_time(deadline):
-                    time.sleep(2 * (attempt + 1))
-                    continue
-                raise ImportError_(f"Could not fetch {url}: {exc}") from exc
-        raise ImportError_(f"Could not fetch {url}: {last}")
+        address = web_address(safe_url(url))
+        request = urllib.request.Request(address, headers={"User-Agent": USER_AGENT})
+
+        def open_once(wait):
+            return opener.open(request, timeout=wait if deadline is not None else (timeout or TIMEOUT))
+
+        return open_with_retries(open_once, address, retries, deadline, MAX_BODY_BYTES)
 
     return fetch_with_cookies
 
 
 def retailer_fetch(retailer, fetch=None):
-    """The fetch to read this retailer with: cookie-keeping when it needs a session."""
-    if retailer.session_url and fetch is None:
-        return session_fetch(retailer.session_url)
-    return fetch or globals()["fetch"]
+    """The fetch to read this retailer with: cookie-keeping when it needs a session, and the shop's own wait between
+    requests (shop_limits.wrap). A fetch given (the reader's, already paced) is used as it is."""
+    from . import shop_limits
+
+    if fetch is not None:
+        return fetch
+    base = session_fetch(retailer.session_url) if retailer.session_url else globals()["fetch"]
+    return shop_limits.wrap(retailer, base) if retailer.request_gap_seconds else base
 
 
 def shop_currency(base, fetch=fetch):
@@ -1119,9 +1236,13 @@ def shopify_offers(retailer, fetch=fetch, pause=0.0, short=None):
             yield from offers_of(product)
     except ImportError_ as exc:
         logger.warning("%s: newest products not read: %s", retailer.name, exc)
+        if short is not None:
+            # A product only found among the newest is left as it was, not taken as gone.
+            short.append(f"the newest products of {base} were not read ({exc})")
     # Then every extra not met above, one by one, the newest kept when there are too many. One the shop
     # has deleted, or that is no longer ours, goes.
     extras = extras[-MAX_EXTRA_PRODUCTS:]
+    unread = []
     for handle in list(extras):
         if handle in seen:
             continue
@@ -1129,10 +1250,17 @@ def shopify_offers(retailer, fetch=fetch, pause=0.0, short=None):
             time.sleep(pause)
         try:
             product = js_product(json.loads(fetch(f"{base}/products/{handle}.js")))
+        except CoolingDown as exc:
+            # The shop asked us to stop: nothing more is asked, and the products not read keep their last state.
+            unread.append(f"{base}/products/{handle}.js and the extras after it were not read ({exc})")
+            break
         except ImportError_ as exc:
             if gone(exc):
                 extras.remove(handle)
-            continue  # a busy shop keeps the handle for the next read
+            else:
+                # A busy shop keeps the handle for the next read, and its product keeps its last state.
+                unread.append(f"{base}/products/{handle}.js was not read ({exc})")
+            continue
         except json.JSONDecodeError:
             continue
         if not ours(product):
@@ -1140,6 +1268,11 @@ def shopify_offers(retailer, fetch=fetch, pause=0.0, short=None):
             continue
         seen.add(handle)
         yield from offers_of(product)
+    if unread:
+        logger.warning("%s: %d of its products read one by one were not read, so they keep their last state: %s",
+                       retailer.name, len(unread), unread[0])
+        if short is not None:
+            short.extend(unread)
     text = "\n".join(extras)
     if text != (retailer.extra_products or ""):
         type(retailer).objects.filter(pk=retailer.pk).update(extra_products=text)
@@ -2553,8 +2686,10 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         remove_not_sealed(pk for pk, url in Listing.objects.filter(retailer=retailer).values_list("pk", "url")
                           if link_key(url) in not_sealed)
 
-    # Anything the retailer no longer lists is out of stock there, once every page of the shop was read.
-    if complete and not short:
+    # Anything the retailer no longer lists is out of stock there, once every page of the shop was read. A read that
+    # found nothing at all (a feed or a page that answered empty) is not taken as the shop having nothing: every listing
+    # stays as it was (the owner, 14 Dec 2026: "Never mark products as out of stock following an unsuccessful import").
+    if complete and not short and found:
         gone = Listing.objects.filter(retailer=retailer).exclude(product_id__in=seen_products)
         if covered is not None:
             gone = gone.filter(product_id__in=set(covered))
@@ -2922,10 +3057,22 @@ def run_import(retailer, feed_path=None, fetch=None, page_pause=0.0):
 
 
 # A Shopify shop closed behind its password page ("The store is temporarily unavailable"): Shopify answers its
-# product list with 401. Its prices come off the site at once (nobody is sent to a shop they cannot buy from), it is
-# read again a day later rather than every few minutes (Retailer.closed_for_now), and a read that works brings it
-# back. The owner's log, 23 Nov 2026: Tayler TCG and Tier Zero Games failing on every read and pre-order check.
+# product list with 401. Its prices come off the site at once (nobody is sent to a shop they cannot buy from:
+# Retailer.closed_since keeps them out of fresh), their stock is left as it was, it is read again a day later rather
+# than every few minutes (Retailer.closed_for_now), and a read that works brings it back. The owner's log, 23 Nov
+# 2026: Tayler TCG and Tier Zero Games failing on every read and pre-order check.
 SHOP_CLOSED = "Closed for now: the shop's website is behind its password page"
+
+
+# The shops an approved feed can stand in for (Retailer.feed_url): the ones read from their own pages. A feed shop is
+# read from its source address already; Amazon and eBay from their own APIs.
+APPROVED_FEED_SOURCES = (Retailer.Source.SHOPIFY, Retailer.Source.WEBSITE)
+
+
+def reads_feed(retailer):
+    """Whether the shop is read from a feed it approved instead of its own pages, so its pages are never checked one
+    by one (no stock checks, pre-order looks or stockist searches)."""
+    return bool(retailer.feed_url) and retailer.source_type in APPROVED_FEED_SOURCES
 
 
 def closed_behind_password(retailer, error):
@@ -2938,7 +3085,10 @@ def _run_import(run, retailer, feed_path, fetch, page_pause):
     short = []   # pages of the shop that could not be read, filled in as the offers come
     covered = None   # the products an Amazon read asked about (amazon_offers, asked)
     try:
-        if retailer.source_type == Retailer.Source.SHOPIFY:
+        if retailer.feed_url and retailer.source_type in APPROVED_FEED_SOURCES:
+            # The feed the shop approved for us, instead of its own pages (Retailer.feed_url): its whole range.
+            offers = feed_offers(fetch(retailer.feed_url).decode("utf-8-sig"))
+        elif retailer.source_type == Retailer.Source.SHOPIFY:
             if not retailer.source_url:
                 raise ImportError_("Set the shop address on the retailer first.")
             offers = shopify_offers(retailer, fetch=fetch, pause=page_pause, short=short)
@@ -2984,7 +3134,8 @@ def _run_import(run, retailer, feed_path, fetch, page_pause):
                 raise ImportError_(str(exc)) from exc
         else:
             raise ImportError_("This retailer's prices are entered by hand.")
-        complete = retailer.source_type not in (Retailer.Source.WEBSITE, Retailer.Source.EBAY)
+        complete = bool(retailer.feed_url and retailer.source_type in APPROVED_FEED_SOURCES) or \
+            retailer.source_type not in (Retailer.Source.WEBSITE, Retailer.Source.EBAY)
         found, updated, unmatched = apply_offers(retailer, offers, run=run, complete=complete, short=short,
                                                  covered=covered)
         run.offers_found = found
@@ -2992,10 +3143,11 @@ def _run_import(run, retailer, feed_path, fetch, page_pause):
         run.unmatched = unmatched_text(unmatched)
     except (ImportError_, OSError) as exc:
         if closed_behind_password(retailer, exc):
+            # Its prices come off the site while it is closed (Retailer.closed_since, set by crawl.finish_read, keeps
+            # them out of fresh), and their stock is left as it was: a read that failed takes nothing out of stock.
             run.error = f"{SHOP_CLOSED} ({exc})"[:500]
-            shut = Listing.objects.filter(retailer=retailer, is_active=True, availability__in=Listing.BUYABLE).update(
-                availability=Listing.Availability.OUT_OF_STOCK, last_checked=timezone.now())
-            logger.warning("%s: %s; its %d prices are off the site until it reopens", retailer, SHOP_CLOSED, shut)
+            logger.warning("%s: %s; its prices are off the site until it reopens, their stock left as it was",
+                           retailer, SHOP_CLOSED)
         else:
             run.error = str(exc)
             logger.error("Import for %s failed: %s", retailer, exc)

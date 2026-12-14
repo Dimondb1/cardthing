@@ -58,14 +58,18 @@ def listing_stale_cutoff(listing, now=None, loaded_only=False):
 
 def fresh(prefix="", now=None):
     """A Q for a listing checked recently enough for its price to count: within the shops' window, and an eBay one
-    within eBay's. ``prefix`` is the way to the listing ("listings__" from a product). Only positive conditions, so
-    from a product every part of it is about the same listing."""
+    within eBay's, at a shop that is not closed behind its password page (Retailer.closed_since: its stock is left as
+    it was, never taken out by a read that failed, and its prices are not shown while it is closed). ``prefix`` is the
+    way to the listing ("listings__" from a product). Only positive conditions, so from a product every part of it is
+    about the same listing."""
     cutoff, ebay_cutoff = stale_cutoff(now), ebay_stale_cutoff(now)
     shops = [value for value in Retailer.Source.values if value not in (EBAY, AMAZON)]
+    open_ = {f"{prefix}retailer__closed_since__isnull": True}
     if ebay_cutoff <= cutoff:
-        return Q(**{f"{prefix}last_checked__gte": cutoff, f"{prefix}retailer__source_type__in": shops + [EBAY]})
-    return (Q(**{f"{prefix}last_checked__gte": ebay_cutoff, f"{prefix}retailer__source_type": EBAY})
-            | Q(**{f"{prefix}last_checked__gte": cutoff, f"{prefix}retailer__source_type__in": shops}))
+        return Q(**{f"{prefix}last_checked__gte": cutoff, f"{prefix}retailer__source_type__in": shops + [EBAY]},
+                 **open_)
+    return (Q(**{f"{prefix}last_checked__gte": ebay_cutoff, f"{prefix}retailer__source_type": EBAY}, **open_)
+            | Q(**{f"{prefix}last_checked__gte": cutoff, f"{prefix}retailer__source_type__in": shops}, **open_))
 
 
 def shown_change(at):
@@ -771,6 +775,33 @@ class Retailer(models.Model):
         "its sitemap and read for schema.org product data. Leave empty for a local file "
         "passed to import_prices.",
     )
+    # A product feed the shop has approved for us (importers.read_offers): read instead of the shop's own pages, and
+    # its pages are then never checked one by one. The owner, 14 Dec 2026: "Support retailer-approved alternative
+    # product feeds".
+    feed_url = models.URLField(
+        "approved product feed",
+        max_length=500,
+        blank=True,
+        help_text="A product feed the shop has approved for us (CSV with Google Merchant or Awin columns, or Google "
+        "Shopping XML). When set, the shop is read from it instead of its own pages, and its pages are not checked one "
+        "by one. Leave empty to read the shop as usual.",
+    )
+    feed_note = models.CharField(
+        "feed approved by",
+        max_length=200,
+        blank=True,
+        help_text="Who at the shop approved the feed, and when, so it is clear why it is read.",
+    )
+    # The shop's own wait between requests (shop_limits.pace), for a shop that asked for one.
+    request_gap_seconds = models.DecimalField(
+        "wait between requests (seconds)",
+        max_digits=4,
+        decimal_places=1,
+        default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("60"))],
+        help_text="Every request to this shop waits at least this long after the last one began. 0: the usual for its "
+        "kind (a Shopify shop, one a second). Set more for a shop that asked us to go slower.",
+    )
     collection = models.CharField(
         "Shopify collections",
         max_length=300,
@@ -885,6 +916,11 @@ class Retailer(models.Model):
     # something that is not JSON is not asked again for a week; its last full read is still searched.
     suggest_ok = models.BooleanField("search answers", default=True)
     suggest_failed_at = models.DateTimeField("search last failed", null=True, blank=True)
+    # When the shop was found closed behind its password page (closed_for_now); cleared by a read that works. While
+    # set, its prices are not shown (fresh), and their stock is left as it was: a read that failed never takes
+    # anything out of stock (the owner, 14 Dec 2026: "Never mark products as out of stock following an unsuccessful
+    # import").
+    closed_since = models.DateTimeField("closed since", null=True, blank=True, editable=False)
 
     # A failed read waits 5 minutes, then 10, 20 and so on up to 6 hours. A shop that says it is being
     # asked too often (HTTP 429) waits at least 30 minutes at once.
@@ -945,6 +981,8 @@ class Retailer(models.Model):
         return (
             cls.objects.filter(is_active=True, reading_paused=False, source_type=cls.Source.SHOPIFY)
             .exclude(source_url="")
+            # A shop read from the feed it approved is not looked at page by page (importers.reads_feed).
+            .filter(feed_url="")
             .filter(Q(backoff_until__isnull=True) | Q(backoff_until__lte=now))
             .filter(
                 Q(collections_polled_at__isnull=True)
@@ -1031,14 +1069,15 @@ class Retailer(models.Model):
         self.error_streak = 0
         self.backoff_until = None
         self.failing_since = None
+        self.closed_since = None
         self.last_error = ""
         self.last_ok_at = ok_at or now
         self.last_read_seconds = int(seconds)
         minutes, self.read_quiet = self.read_minutes(now)
         self.next_read_at = self.cadence_for(now, seconds, since=since, minutes=minutes)
         self.save(update_fields=[
-            "error_streak", "backoff_until", "failing_since", "last_error", "last_ok_at", "last_read_seconds",
-            "next_read_at", "read_quiet",
+            "error_streak", "backoff_until", "failing_since", "closed_since", "last_error", "last_ok_at",
+            "last_read_seconds", "next_read_at", "read_quiet",
         ])
 
     def closed_for_now(self, now, error):
@@ -1048,8 +1087,10 @@ class Retailer(models.Model):
         self.backoff_until = self.next_read_at = now + self.CLOSED_WAIT
         self.error_streak = 0
         self.failing_since = None
+        self.closed_since = self.closed_since or now
         self.last_error = error[:300]
-        self.save(update_fields=["backoff_until", "next_read_at", "error_streak", "failing_since", "last_error"])
+        self.save(update_fields=["backoff_until", "next_read_at", "error_streak", "failing_since", "closed_since",
+                                 "last_error"])
 
     @property
     def awaiting_access(self):
@@ -1066,12 +1107,18 @@ class Retailer(models.Model):
         self.save(update_fields=["backoff_until", "next_read_at", "error_streak", "failing_since", "last_error"])
 
     def read_failed(self, now, status=None, error=""):
-        """Record a failed read and wait longer after each one in a row."""
+        """Record a failed read and wait longer after each one in a row. A cooldown the shop is already in (a 429 or
+        403 seen during the read, shop_limits.start) is never shortened."""
         self.error_streak = min(self.error_streak + 1, 32767)
         wait = min(self.BACKOFF_FIRST * 2 ** min(self.error_streak - 1, 20), self.BACKOFF_LONGEST)
         if status == 429:
             wait = max(wait, self.BACKOFF_TOO_MANY)
-        self.backoff_until = now + wait
+        until = now + wait
+        if self.pk is not None:
+            kept = type(self).objects.filter(pk=self.pk).values_list("backoff_until", flat=True).first()
+            if kept is not None and kept > until:
+                until = kept
+        self.backoff_until = until
         if self.failing_since is None:
             self.failing_since = now
         if error:

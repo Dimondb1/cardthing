@@ -39,10 +39,15 @@ class ClosedShopTests(TestCase):
         self.assertTrue(run.error.startswith(importers.SHOP_CLOSED))
         self.assertIn("HTTP Error 401", run.error)
         self.listing.refresh_from_db()
-        self.assertEqual(self.listing.availability, Listing.Availability.OUT_OF_STOCK)
+        # Its stock is left as it was: a read that failed takes nothing out of stock (the owner, 14 Dec 2026:
+        # "Never mark products as out of stock following an unsuccessful import").
+        self.assertEqual(self.listing.availability, Listing.Availability.IN_STOCK)
         now = timezone.now()
         self.assertFalse(crawl.finish_read(self.shop, run, began, 2, now=now))
         self.shop.refresh_from_db()
+        # Its prices are off the site while it is closed: nobody is sent to a shop they cannot buy from.
+        self.assertIsNotNone(self.shop.closed_since)
+        self.assertFalse(Listing.objects.current().filter(pk=self.listing.pk).exists())
         # Not a failing shop: nobody is told each day, and nothing is tried until tomorrow.
         self.assertEqual((self.shop.error_streak, self.shop.failing_since), (0, None))
         self.assertEqual((self.shop.backoff_until, self.shop.next_read_at), (now + timedelta(hours=24), now + timedelta(hours=24)))
@@ -59,7 +64,7 @@ class ClosedShopTests(TestCase):
         self.assertEqual(run.error, "")
         self.assertTrue(crawl.finish_read(self.shop, run, later - timedelta(minutes=1), 2, now=later))
         self.shop.refresh_from_db()
-        self.assertEqual(self.shop.last_error, "")
+        self.assertEqual((self.shop.last_error, self.shop.closed_since), ("", None))
 
     def test_any_other_failure_is_an_ordinary_failed_read(self):
         def busy(url):

@@ -347,9 +347,12 @@ class RetailerAdmin(admin.ModelAdmin):
                                    "the link of a listing you add by hand under the product (any price; "
                                    "the import corrects it). Unmatched shop products are listed on each "
                                    "price import with their links."}),
-        ("Reading", {"fields": ("read_every_minutes", "read_priority", "next_read_at", "last_read_seconds", "last_ok_at",
-                                "error_streak", "backoff_until", "last_error", "reading_paused", "paused_note",
-                                "collections_polled_at", "collections_ok")}),
+        ("Approved product feed", {"fields": ("feed_url", "feed_note"),
+                                   "description": "A feed the shop has approved for us: read instead of its own "
+                                                  "pages, and its pages are then not checked one by one."}),
+        ("Reading", {"fields": ("read_every_minutes", "read_priority", "request_gap_seconds", "next_read_at",
+                                "last_read_seconds", "last_ok_at", "error_streak", "backoff_until", "last_error",
+                                "reading_paused", "paused_note", "collections_polled_at", "collections_ok")}),
         ("Links", {"fields": ("affiliate_url_template",)}),
         ("Discount code", {"fields": ("discount_code", "discount_terms", "discount_ends"),
                            "description": "Shown beside this shop's prices, in the price box when it leads, on the "

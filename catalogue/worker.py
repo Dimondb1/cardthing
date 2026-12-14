@@ -82,7 +82,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from . import (crawl, crawl_gate, finder, heat, importers, mistakes, probe, releases, response_times, server_health,
-               worklog)
+               shop_limits, worklog)
 from .models import CrawlerSettings, ImportRun, Listing, ReadPriority, Retailer, WorkerState
 
 logger = logging.getLogger(__name__)
@@ -872,6 +872,8 @@ class Worker:
                 last_checked__lt=now - RECENTLY_CHECKED,
             )
             .exclude(retailer__source_type__in=probe.NEVER_CHECKED)
+            # A shop read from the feed it approved is not checked page by page (importers.reads_feed).
+            .filter(retailer__feed_url="")
             .exclude(retailer_id__in=skip)
             .filter(Q(retailer__backoff_until__isnull=True) | Q(retailer__backoff_until__lte=now))
             .exclude(product__check_priority=ReadPriority.LOW)
@@ -1086,7 +1088,9 @@ class Worker:
                 connections.close_all()
 
     def fetch_for(self, retailer, probing=False):
-        """The fetch a job uses for this shop: the injected one, or the real one, behind the shop's buckets."""
+        """The fetch a job uses for this shop: the injected one, or the real one, behind the shop's buckets and its own
+        wait between requests (shop_limits.wrap). A shop cooling down is refused inside the real one
+        (importers.open_with_retries)."""
         if self.fetch is not None:
             base = self.fetch
         elif retailer.session_url:
@@ -1099,7 +1103,7 @@ class Worker:
         else:
             def base(url, *args, **kwargs):
                 return importers.fetch(url, *args, **kwargs)
-        return self.politeness.wrap(retailer, base)
+        return self.politeness.wrap(retailer, shop_limits.wrap(retailer, base, sleep=self.sleep))
 
     def read_shop(self, job):
         shop = Retailer.objects.filter(pk=job.task.retailer_id).first()

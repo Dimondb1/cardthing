@@ -175,10 +175,19 @@ class ShopifyTests(TestCase):
 
     def test_products_missing_from_the_shop_go_out_of_stock(self):
         make_listing(self.etb, self.retailer, price="40.00")
-        fetch = self.fake_fetch([[]])
+        fetch = self.fake_fetch([[{"handle": "mystery", "title": "Mystery Box", "tags": [],
+                                   "variants": [{"price": "10.00", "available": True, "barcode": ""}]}]])
         run_import(self.retailer, fetch=fetch)
         listing = Listing.objects.get(product=self.etb, retailer=self.retailer)
         self.assertEqual(listing.availability, Listing.Availability.OUT_OF_STOCK)
+
+    def test_a_shop_that_answers_with_nothing_at_all_keeps_its_stock(self):
+        # The owner, 14 Dec 2026: "Never mark products as out of stock following an unsuccessful import." An empty
+        # answer is far likelier a block or a fault than a shop that sells nothing.
+        make_listing(self.etb, self.retailer, price="40.00")
+        run_import(self.retailer, fetch=self.fake_fetch([[]]))
+        listing = Listing.objects.get(product=self.etb, retailer=self.retailer)
+        self.assertEqual(listing.availability, Listing.Availability.IN_STOCK)
 
     def test_fetch_failure_is_recorded_not_raised(self):
         def fetch(url):
@@ -2663,11 +2672,14 @@ class ShopifyPageLostTests(TestCase):
         gone = make_product(pset, name="Surging Sparks Booster Box", product_type="booster_box")
         make_listing(gone, retailer, availability="in_stock", url="https://shop.example/products/surging-sparks-booster-box")
 
+        other = {"handle": "mystery", "title": "Mystery Box", "tags": [],
+                 "variants": [{"price": "10.00", "available": True, "barcode": ""}]}
+
         def fetch(url):
             if url.endswith("/meta.json"):
                 return b'{"currency": "GBP"}'
             if "page=" in url and "/collections/" not in url:
-                return shopify_page([])
+                return shopify_page([other] if url.endswith("page=1") else [])
             raise ImportError_("none")
 
         run = run_import(retailer, fetch=fetch)

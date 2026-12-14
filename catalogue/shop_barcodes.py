@@ -50,7 +50,8 @@ def due(now=None):
     now = now or timezone.now()
     rows = (Listing.objects
             .filter(is_active=True, product__is_active=True, retailer__is_active=True, retailer__reading_paused=False,
-                    retailer__source_type=Retailer.Source.SHOPIFY, url__contains="/products/")
+                    retailer__source_type=Retailer.Source.SHOPIFY, url__contains="/products/",
+                    retailer__feed_url="")   # a shop read from its approved feed is not asked page by page
             .filter(Q(shop_ean__isnull=True) | Q(shop_ean=""))
             .filter(Q(barcode_read_at__isnull=True) | Q(barcode_read_at__lt=now - READ_AGAIN))
             .filter(Q(retailer__backoff_until__isnull=True) | Q(retailer__backoff_until__lte=now))

@@ -4473,12 +4473,60 @@ shop's page in Admin > Retailers:
   check sometimes blocks the reads. Untick Reading paused to try it again.
 - **Closed for now**: a Shopify shop whose website is behind its password
   page answers HTTP 401. That read takes the shop's prices off the site
-  (marked out of stock, checked now) and the shop is looked at again in 24
+  (`Retailer.closed_since` keeps its listings out of the prices shown; their
+  stock is left as it was, since a read that failed never takes anything out
+  of stock) and the shop is looked at again in 24
   hours, without counting as a failing shop: no growing wait, no daily
   warning, the log says so once as a warning. Its Crawl health row says
   "Closed for now: the shop's website is behind its password page, looked
   at again" with the time, and a paused shop's row shows its note. The
   first read that works once it reopens brings the prices back.
+
+### Asking shops politely: limits, backoff, cooldowns and approved feeds
+
+The owner, 14 Dec 2026: "implement retailer-specific rate limiting, exponential
+backoff and persistent cooldowns. Respect Retry-After headers. Log the response
+headers and first 500 characters of sanitised error responses for HTTP 403 and
+429 errors. Never mark products as out of stock following an unsuccessful
+import. Support retailer-approved alternative product feeds."
+
+- **Trying again** (`importers.open_with_retries`, used by every shop request):
+  a busy shop (429 or a 5xx) or a dropped connection is asked again after 2
+  seconds, then 4, doubling up to a minute, each wait a random 50 to 100% of
+  that so readers that failed together do not return together. A shop's
+  **Retry-After** (seconds or a date) is waited out when it is 30 seconds or
+  less; a longer one is not spent holding a slot: the request fails at once and
+  the shop cools down for that long. A **403** is never asked again.
+- **Logged**: a 403 or 429 writes a warning with the address, the answer's
+  headers (none that may carry a cookie, session, key or token) and the first
+  500 characters of the answer, scripts, styles and tags taken out, addresses,
+  email addresses and long tokens blanked. A read's warnings are kept on its
+  run (Admin, Import runs).
+- **Cooldowns** (`catalogue/shop_limits.py`): a 429, a 403 or a Retry-After
+  over 30 seconds from a shop's own address (or its approved feed's; never a
+  picture's CDN or another site) starts one at once, for the Retry-After when the shop gave
+  one, else 30 minutes after a 429 or an hour after a 403, doubled for each
+  failed read in a row before it (four doublings at most), between a minute
+  and 12 hours. It is kept on the shop (**waiting after errors until**, so no
+  read, stock check or pre-order look is planned for it, across restarts) and
+  in the shared cache by the shop's web address, so a request to it from
+  anywhere (a read part way through, a stock check, the delivery check, the
+  stockist finder) is refused before it is sent. A failed read never shortens
+  one. **Read now** on Crawl health ends it.
+- **A shop's own wait between requests** (Retailer, Reading: **Wait between
+  requests**, 0 by default): for a shop that asked us to go slower, on top of
+  the usual one request a second for a Shopify shop.
+- **Stock is never taken out by a read that failed.** Only a read that reached
+  every page of the shop and found something marks what it no longer lists as
+  out of stock. A page, the newest products or a product read on its own that
+  could not be read (a 429, a cooldown, a timeout) leaves the products it would
+  have shown as they were, and so does an answer with no products at all.
+- **Approved product feeds** (Retailer, **Approved product feed** and **Feed
+  approved by**): a feed the shop has approved for us (CSV with Google Merchant
+  or Awin columns, or Google Shopping XML) is read instead of a Shopify or
+  website shop's own pages, as its whole range, and the shop's pages are then
+  never asked one by one: no stock checks, pre-order looks, barcode reads or
+  stockist searches.
 
 The background reader reads each shop when its next read comes. When it is
 not running, the hourly cron runs `import_prices --due`. A shop's next read is counted

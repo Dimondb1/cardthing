@@ -1,0 +1,113 @@
+"""The reader's slots under the Crawler settings (catalogue/reader_panel.py). The owner, 14 Dec 2026: "a gui the slots
+to show and the progress in percentage so the 8 slots and who is being read, underneath all the configurable settings.
+And a reason why it's not reading something. Should show processor and the acceptable ranges"."""
+
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from catalogue import reader_panel, worklog
+from catalogue.models import CrawlerSettings, Retailer, ServerSample, WorkerState
+from catalogue.testing import make_retailer
+
+
+@override_settings(RIPRAPTOR_WORKER_THREADS=8, RIPRAPTOR_TWO_STEP_REQUIRED=False)
+class PanelTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.now = timezone.now()
+        settings_row = CrawlerSettings.load()
+        settings_row.max_jobs, settings_row.cpu_pause_percent, settings_row.cpu_resume_percent = 8, 85, 70
+        settings_row.cpu_max_percent, settings_row.slow_seconds = 90, 2
+        settings_row.save()
+        self.big = make_retailer("Harbour Games", source_type=Retailer.Source.SHOPIFY, last_read_seconds=600)
+        self.slow = make_retailer("Kestrel Cards", source_type=Retailer.Source.SHOPIFY, last_read_seconds=120)
+        read_at, slow_at, check_at = (self.now - timedelta(minutes=4), self.now - timedelta(minutes=5),
+                                      self.now - timedelta(minutes=1))
+        WorkerState.objects.update_or_create(pk=1, defaults={
+            "heartbeat_at": self.now, "cpu_now": 62.0, "requests_last_hour": 420, "errors_last_hour": 3,
+            "memory_mb": 310, "memory_limit_mb": 900,
+            "in_flight": [{"retailer": self.big.pk, "since": read_at.isoformat()},
+                          {"retailer": self.slow.pk, "since": slow_at.isoformat()}],
+            "running": [{"label": "Read Harbour Games", "since": read_at.isoformat(), "minutes": 4},
+                        {"label": "Read Kestrel Cards", "since": slow_at.isoformat(), "minutes": 5},
+                        {"label": "Check 12 listings at Moor Toys", "since": check_at.isoformat(), "minutes": 1}],
+        })
+        worklog.note_plan({"at": self.now.isoformat(), "queue": {"reads": 5, "reads_with_room": 1, "checks": 2,
+                                                                 "pulses": 1}, "lock": {"refused": False}})
+        ServerSample.objects.create(at=self.now, cpu=64.0, cpus=2, memory_used_mb=1000, memory_total_mb=1968,
+                                    programs={"website": 30.0, "reader": 20.0})
+        self.owner = get_user_model().objects.create_superuser("ben", "ben@example.com", "pw")
+        self.client.force_login(self.owner)
+
+    def test_every_slot_with_who_is_in_it_and_how_far_a_read_has_got(self):
+        panel = reader_panel.build(self.now)
+        self.assertEqual((panel["limit"], len(panel["slots"])), (8, 8))
+        slow, big, check = panel["slots"][:3]   # oldest first
+        self.assertEqual((big["label"], big["percent"], big["over"]), ("Read Harbour Games", 40, False))
+        self.assertEqual(big["words"], "about 40%: 4 minutes of its usual 10 minutes")
+        self.assertEqual((slow["percent"], slow["over"]), (99, True))
+        self.assertEqual(slow["words"], "5 minutes so far, longer than its usual 2 minutes")
+        self.assertEqual((check["kind"], check["percent"]), ("check", None))
+        self.assertTrue(all(slot.get("free") for slot in panel["slots"][3:]))
+
+    def test_why_it_is_not_reading_more(self):
+        words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
+        self.assertFalse(any(text.startswith("Shop reads are at their most") for text in words))   # 2 of 3
+        state = WorkerState.objects.get(pk=1)
+        third = make_retailer("Moor Toys", source_type=Retailer.Source.SHOPIFY)
+        state.in_flight = state.in_flight + [{"retailer": third.pk, "since": self.now.isoformat()}]
+        state.save()
+        words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
+        self.assertIn("Shop reads are at their most at once (3): the other slots are kept for stock checks and "
+                      "pre-order looks, so a big read never holds every slot.", words)
+        self.assertIn("5 shop reads are due: 1 can start now, the rest wait for a slot.", words)
+        self.assertIn("3 stock checks and pre-order looks waiting for a free slot.", words)
+        worklog.note_plan({"at": self.now.isoformat(), "queue": {"reads": 4, "reads_with_room": 0},
+                           "lock": {"refused": False}})
+        words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
+        self.assertIn("4 shop reads are due and wait for a free slot.", words)
+        WorkerState.objects.filter(pk=1).update(held_since=self.now - timedelta(minutes=3), cpu_now=88.0)
+        levels = dict((text[:16], level) for level, text in reader_panel.build(self.now)["reasons"])
+        self.assertEqual(levels["New jobs held si"], reader_panel.WARN)
+        WorkerState.objects.filter(pk=1).update(heartbeat_at=self.now - timedelta(hours=1))
+        self.assertEqual(reader_panel.build(self.now)["reasons"][0][0], reader_panel.BAD)
+
+    def test_the_processors_against_the_settings(self):
+        p = reader_panel.build(self.now)["processors"]
+        self.assertEqual([(band["left"], band["width"]) for band in p["bands"]], [(0, 70), (70, 15), (85, 15)])
+        self.assertEqual((p["cpu"], p["slow"]), (62, 90))
+        self.assertEqual(p["where"], "62% now: new jobs start freely.")
+
+    def test_under_the_settings_with_the_allowed_ranges_and_refreshing_itself(self):
+        page = self.client.get(reverse("admin:catalogue_crawlersettings_change", args=[1])).content.decode()
+        form_end = page.index("</form>", page.index('id="crawlersettings_form"'))
+        panel = page.index('id="reader-panel"')
+        self.assertGreater(panel, form_end)   # underneath the settings, outside their form
+        self.assertIn(f'data-panel="{reverse("admin:catalogue_crawlersettings_panel")}"', page)
+        self.assertIn("reader-panel.js", page)
+        self.assertIn("Allowed: 1 to 8.", page)        # Most jobs at once
+        self.assertIn("Allowed: 10 to 100.", page)     # Hold new jobs at
+        self.assertIn("Read Harbour Games", page[panel:])
+        self.assertIn('style="width: 40%"', page[panel:])
+        fragment = self.client.get(reverse("admin:catalogue_crawlersettings_panel"))
+        self.assertIn("no-store", fragment["Cache-Control"])
+        self.assertIn('id="reader-panel"', fragment.content.decode())
+        self.assertNotIn("<html", fragment.content.decode())
+
+    def test_threads_fewer_than_the_setting_are_said(self):
+        with override_settings(RIPRAPTOR_WORKER_THREADS=4):
+            panel = reader_panel.build(self.now)
+            self.assertEqual(len(panel["slots"]), 4)
+            page = self.client.get(reverse("admin:catalogue_crawlersettings_panel")).content.decode()
+            self.assertIn("Most jobs at once is set to 8, but the reader has 4 threads, so 4 run at once.", page)
+
+    def test_only_staff(self):
+        self.client.logout()
+        response = self.client.get(reverse("admin:catalogue_crawlersettings_panel"))
+        self.assertEqual(response.status_code, 302)

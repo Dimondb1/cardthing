@@ -1,0 +1,41 @@
+{# The reader's slots (catalogue/reader_panel.py), under the Crawler settings: each slot and the job in it, how far a shop's read has got, why it is not reading more, and the processors against the settings. The page's script (reader-panel.js) fetches it again every 10 seconds; without script it is as the page was loaded. #}
+<section class="reader-panel" id="reader-panel" aria-labelledby="reader-panel-title">
+  <h2 id="reader-panel-title">The reader now</h2>
+  <p class="quiet">{% if panel.alive %}As of the reader's last heartbeat, {{ panel.as_of }}. This part refreshes itself every 10 seconds.{% else %}The background reader is not running.{% endif %}</p>
+
+  <h3>Slots: {{ panel.limit }} jobs at once</h3>
+  {% if panel.set > panel.threads %}<p class="quiet">Most jobs at once is set to {{ panel.set }}, but the reader has {{ panel.threads }} threads, so {{ panel.limit }} run at once. The server's RIPRAPTOR_WORKER_THREADS sets the threads.</p>{% endif %}
+  <ol class="slots">
+    {% for slot in panel.slots %}
+    <li class="slot{% if slot.free %} free{% else %} {{ slot.kind }}{% endif %}">
+      <span class="slot-n">{{ forloop.counter }}</span>
+      {% if slot.free %}<span class="slot-what">Free</span>
+      {% else %}<span class="slot-what">{{ slot.label }}</span>
+      {% if slot.percent is not None %}<span class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ slot.percent }}" aria-label="{{ slot.label }}"><span class="fill{% if slot.over %} over{% endif %}" style="width: {{ slot.percent }}%"></span></span>{% endif %}
+      <span class="slot-words">{{ slot.words }}{% if slot.since %}, since {{ slot.since }}{% endif %}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  <p class="quiet">A shop's progress is an estimate from how long its last good read took: the reader cannot know how many pages a shop has until it has read them. A slot that is not a shop read is a stock check, a pre-order look or a search for new products.</p>
+
+  <h3>Why it is not reading more</h3>
+  <ul class="reasons">{% for level, words in panel.reasons %}<li class="{{ level }}">{{ words }}</li>{% endfor %}</ul>
+
+  <h3>Processors</h3>
+  {% with p=panel.processors %}
+  <div class="cpu-bar" aria-hidden="true">
+    {% for band in p.bands %}<span class="band {{ band.cls }}" style="left: {{ band.left }}%; width: {{ band.width }}%"></span>{% endfor %}
+    <span class="slow-mark" style="left: {{ p.slow }}%"></span>
+    {% if p.cpu is not None %}<span class="now-mark" style="left: {% if p.cpu > 100 %}100{% else %}{{ p.cpu }}{% endif %}%"></span>{% endif %}
+  </div>
+  <ul class="legend">
+    {% for band in p.bands %}<li><i class="key {{ band.cls }}"></i>{{ band.words }}</li>{% endfor %}
+    <li><i class="key slow"></i>From {{ p.slow }}%: each request of a running job waits longer</li>
+    <li><i class="key now"></i>Where the processors are now, averaged over {{ p.window }} seconds</li>
+  </ul>
+  <p><b>{{ p.where }}</b></p>
+  {% if p.sample %}<p>Last minute ({{ p.sample.at|date:"H:i" }}): {{ p.sample.cpu|floatformat:0 }}% busy on {{ p.sample.cpus }} processor{{ p.sample.cpus|pluralize }}, memory {{ p.sample.memory_used_mb }} of {{ p.sample.memory_total_mb }} MB.{% if p.programs %} By program: {% for name, share in p.programs %}{{ name }} {{ share|floatformat:0 }}%{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>{% endif %}
+  {% endwith %}
+  {% if panel.memory %}<p>The reader uses {{ panel.memory.used }} MB{% if panel.memory.limit %} of its {{ panel.memory.limit }} MB{% endif %}.</p>{% endif %}
+  {% if panel.requests is not None %}<p>{{ panel.requests }} request{{ panel.requests|pluralize }} to shops in the last hour, {{ panel.errors }} failed.</p>{% endif %}
+</section>

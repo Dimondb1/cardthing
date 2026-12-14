@@ -961,7 +961,38 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
 
         return [path("pause/", self.admin_site.admin_view(self.pause_view), name="catalogue_crawlersettings_pause"),
                 path("cards/", self.admin_site.admin_view(self.cards_view), name="catalogue_crawlersettings_cards"),
+                path("panel/", self.admin_site.admin_view(self.panel_view), name="catalogue_crawlersettings_panel"),
                 *super().get_urls()]
+
+    def panel_view(self, request):
+        """The reader's slots on their own (catalogue/reader_panel.py), for the page's script to swap in every 10
+        seconds. Never kept."""
+        from django.core.exceptions import PermissionDenied
+        from django.shortcuts import render
+
+        from . import reader_panel
+
+        if not self.has_view_permission(request):
+            raise PermissionDenied
+        response = render(request, "admin/reader_panel.html", {"panel": reader_panel.build()})
+        response["Cache-Control"] = "no-store"
+        return response
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        """Each setting says the figures it may take, from its own limits: "Allowed: 1 to 8." The owner, 14 Dec 2026:
+        "Should show processor and the acceptable ranges"."""
+        from django.core.validators import MaxValueValidator, MinValueValidator
+
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if field is None or not getattr(db_field, "validators", None):
+            return field
+        low = next((v.limit_value for v in db_field.validators if isinstance(v, MinValueValidator)), None)
+        high = next((v.limit_value for v in db_field.validators if isinstance(v, MaxValueValidator)), None)
+        if high is not None:
+            field.help_text = f"{field.help_text} Allowed: {low if low is not None else 0} to {high}.".strip()
+        elif low is not None:
+            field.help_text = f"{field.help_text} At least {low}.".strip()
+        return field
 
     def cards_view(self, request):
         """Read card prices now, or Stop, from the buttons in Card prices (catalogue/card_prices.py). Posted only."""
@@ -1016,8 +1047,11 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
     def change_view(self, request, object_id, form_url="", extra_context=None):
         from . import crawl
 
+        from . import reader_panel
+
         CrawlerSettings.load()   # the one row, made on first use, whichever way the page is opened
-        return super().change_view(request, object_id, form_url, {**(extra_context or {}), "paused": crawl.all_paused()})
+        return super().change_view(request, object_id, form_url, {**(extra_context or {}), "paused": crawl.all_paused(),
+                                                                  "panel": reader_panel.build()})
 
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)

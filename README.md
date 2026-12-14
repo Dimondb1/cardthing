@@ -944,6 +944,34 @@ over background scraping activity".
 | Other bots' share | 10% | Meta, OpenAI, Amazon, the SEO tools and every other bot or script, together. |
 | Other bots wait at | 70% | As above, for every other bot. |
 
+Each setting's help ends with the range it accepts ("Allowed: 1 to 8."),
+taken from the field's own validators.
+
+### The reader now
+
+The owner, 14 Dec 2026, wanted to see the slots "and who is being read" under
+the settings, with a reason when nothing more is reading. **The reader now**
+sits below the settings form (`catalogue/reader_panel.py`,
+`admin/reader_panel.html`) and refreshes itself every 10 seconds
+(`web/static/js/reader-panel.js`, from
+`admin:catalogue_crawlersettings_panel`, no-store); with JavaScript off it
+is as of the page load.
+
+- **Slots**: one box per job the reader may run (Most jobs at once, capped by
+  the threads), each free or holding a shop read or another job, from the
+  reader's heartbeat (`WorkerState.running` and `in_flight`).
+- **Progress** of a shop read is an estimate: the time it has run against how
+  long its last good read took (`Retailer.last_read_seconds`), kept between 1%
+  and 99%. A read past its usual time turns orange and says so. The reader
+  cannot know a shop's pages until it has read them.
+- **Why it is not reading more**: the reader not running, Pause all, held for
+  busy processors, slowed, every slot in use or shop reads at their most at
+  once (3; the rest are kept for stock checks), the import lock, then what is
+  due and when the next shop is.
+- **Processors**: a bar with the start, keep-going and hold bands from the
+  settings, the slow mark and where the processors are now, the last minute's
+  sample by program, memory, and requests to shops in the last hour.
+
 ### Quiet shops
 
 The owner, 11 Dec 2026, with shops four hours behind: one round of every shop

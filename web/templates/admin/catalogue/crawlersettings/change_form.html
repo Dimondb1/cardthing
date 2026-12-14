@@ -1,4 +1,5 @@
 {% extends "admin/change_form.html" %}
+{% load static %}
 {# Crawler settings (catalogue.admin.CrawlerSettingsAdmin): Pause all or Resume all beside the title, the same switch as on Crawl health, in a form of its own above the settings' form. #}
 {% block object-tools-items %}
 <li><form method="post" action="{% url 'admin:catalogue_crawlersettings_pause' %}" class="crawler-pause">{% csrf_token %}{% if paused %}<button type="submit" name="action" value="resume_all" class="button default">Resume all</button>{% else %}<button type="submit" name="action" value="pause_all" class="button">Pause all</button>{% endif %}</form></li>
@@ -6,3 +7,40 @@
 {# Card prices' Read card prices now and Stop (CrawlerSettingsAdmin.cards_now) belong to this form, by its id, since a form cannot sit inside the settings' form. #}
 <li hidden><form id="cards-form" method="post" action="{% url 'admin:catalogue_crawlersettings_cards' %}">{% csrf_token %}</form></li>
 {% endblock %}
+
+{# The reader's slots, under the settings (catalogue/reader_panel.py; the owner, 14 Dec 2026: "the 8 slots and who is being read, underneath all the configurable settings"), after the settings' form so it is never part of it. #}
+{% block extrahead %}{{ block.super }}<script nonce="{{ csp_nonce }}" src="{% static 'js/reader-panel.js' %}" defer></script>{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .reader-panel { max-width: 60rem; margin: 24px 0; padding: 16px; border: 1px solid var(--hairline-color); border-radius: 8px; }
+  .reader-panel h2 { margin: 0 0 4px; }
+  .reader-panel h3 { margin: 18px 0 8px; }
+  .reader-panel p { margin: 6px 0; overflow-wrap: anywhere; }
+  .reader-panel .quiet { color: var(--body-quiet-color); }
+  .reader-panel ol.slots { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+  .reader-panel .slot { list-style-type: none; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 10px; border: 1px solid var(--hairline-color); border-left: 4px solid #3f9a5b; border-radius: 6px; }
+  .reader-panel .slot.free { border-left-color: var(--hairline-color); color: var(--body-quiet-color); }
+  .reader-panel .slot.check { border-left-color: #4a7bb7; }
+  .reader-panel .slot-n { grid-row: span 3; align-self: start; display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; background: var(--darkened-bg); font-weight: 600; }
+  .reader-panel .slot-what { font-weight: 600; overflow-wrap: anywhere; }
+  .reader-panel .slot-words { font-size: 0.9em; color: var(--body-quiet-color); }
+  .reader-panel .bar { display: block; height: 10px; border-radius: 5px; background: var(--darkened-bg); overflow: hidden; }
+  .reader-panel .bar .fill { display: block; height: 100%; background: #3f9a5b; }
+  .reader-panel .bar .fill.over { background: #c98a1b; }
+  .reader-panel ul.reasons, .reader-panel ul.legend { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .reader-panel ul.reasons li { list-style-type: none; padding: 8px 10px; border-radius: 6px; border-left: 4px solid var(--hairline-color); background: var(--darkened-bg); }
+  .reader-panel ul.reasons li.ok { border-left-color: #3f9a5b; }
+  .reader-panel ul.reasons li.warn { border-left-color: #c98a1b; }
+  .reader-panel ul.reasons li.bad { border-left-color: #ba2121; }
+  .reader-panel .cpu-bar { position: relative; height: 22px; margin: 4px 0 10px; border-radius: 6px; overflow: hidden; background: var(--darkened-bg); }
+  .reader-panel .band { position: absolute; top: 0; bottom: 0; }
+  .reader-panel .band.start, .reader-panel .key.start { background: rgba(63, 154, 91, 0.45); }
+  .reader-panel .band.keep, .reader-panel .key.keep { background: rgba(201, 138, 27, 0.4); }
+  .reader-panel .band.hold, .reader-panel .key.hold { background: rgba(186, 33, 33, 0.4); }
+  .reader-panel .slow-mark { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed #ba2121; }
+  .reader-panel .now-mark { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: var(--body-fg); border-radius: 2px; }
+  .reader-panel ul.legend li { list-style-type: none; display: flex; align-items: center; gap: 8px; font-size: 0.9em; }
+  .reader-panel .key { display: inline-block; flex: none; width: 1rem; height: 0.8rem; border-radius: 3px; }
+  .reader-panel .key.slow { border-left: 2px dashed #ba2121; width: 0.5rem; border-radius: 0; }
+  .reader-panel .key.now { background: var(--body-fg); width: 4px; }
+</style>{% endblock %}
+{% block content %}{{ block.super }}<div data-panel="{% url 'admin:catalogue_crawlersettings_panel' %}">{% include "admin/reader_panel.html" %}</div>{% endblock %}

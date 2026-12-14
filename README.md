@@ -4627,9 +4627,10 @@ own read would.
 **Politeness is the same as the server's.** Each shop is asked one page at a
 time, no faster than one a second or the shop's own **Wait between requests**,
 with the same user agent, the same backoff and the same Retry-After rules (see
-Asking shops politely). Any 429 holds every shop on that computer for a minute. So does a connection the other end cuts off
-(Windows' error 10054), which also halves how many shops it reads at once, adding one back every two minutes
-without another: the owner's laptop, 14 Dec 2026, at 20 shops at once, had about four reads in ten cut off.
+Asking shops politely). Any 429 holds every shop on that computer for a minute. A shop that cuts the connection off (Windows'
+error 10054) is asked once more after 15 seconds, then handed to the server; every other shop carries on. The
+owner's laptop, 14 Dec 2026: the same shops cut it off every time, even with one shop open, so slowing every
+shop for them (version 1.1) only stalled it.
 A shop that refuses (403, 429, or a Retry-After over 30 seconds) is asked
 nothing more. The helper sends what it has, the refusal is logged with its
 headers and the start of its answer, sanitised, and the shop cools down on the

@@ -32,7 +32,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-VERSION = "1.1"
+VERSION = "1.2"
 PROTOCOL = 1
 SITE = "https://ripraptor.com"
 SELF_AGENT = f"RipRaptor laptop helper/{VERSION}"
@@ -46,12 +46,12 @@ INLINE_WAIT_MOST = 30.0
 ERROR_BODY_BYTES = 64 * 1024
 HOLD_AFTER_429 = 60.0         # every shop waits this long after any shop says 429: it may be about this computer
 HOLD_LONGEST = 600.0
-# A connection the other end cuts off (Windows' error 10054, "connection reset") is read as "too much at once": every
-# shop waits HOLD_AFTER_CUT, the shops read at once are halved (at most once a HOLD_AFTER_CUT), and one more is
-# added back each RECOVER_EVERY without another. The owner's laptop, 14 Dec 2026, at 20 shops at once: about four
-# reads in ten cut off.
-HOLD_AFTER_CUT = 60.0
-RECOVER_EVERY = 120.0
+# A shop that cuts the connection off (Windows' error 10054, "connection reset") is asked once more after
+# CUT_RETRY_WAIT, then left to the server: its read goes back, and the server gives it to this computer no more for six
+# hours. Every other shop carries on; the pages a second set in Admin still cap the total. The owner's laptop, 14 Dec
+# 2026: the same shops cut it off every time, the first two seconds after it started with one shop open, so slowing
+# every shop down for them (halving the shops at once, version 1.1) only stalled it: "this is not doing anything now".
+CUT_RETRY_WAIT = 15.0
 CUT_OFF = ("10054", "forcibly closed", "connection reset", "reset by peer", "remote end closed connection")
 PART_MARGIN = 1024 * 1024     # a part is sent once it comes this close to the server's limit
 SHORT, EMPTY = "short", "empty"
@@ -168,8 +168,7 @@ def web_get(url, agent, page_bytes):
 # The pace -----------------------------------------------------------------------------------------------------
 
 class Pace:
-    """The most pages a second across every shop, a hold on all of them after a 429 or a cut-off connection, and how
-    many shops are read at once (fewer for a while after a cut-off)."""
+    """The most pages a second across every shop, and a hold on all of them after a 429."""
 
     def __init__(self, rate, clock=time.monotonic, wait=None):
         self.rate = max(1, rate)
@@ -178,36 +177,6 @@ class Pace:
         self.lock = threading.Lock()
         self.next_at = 0.0
         self.held_until = 0.0
-        self.wanted = 1          # Shops at once, as set in Admin
-        self.limit = None        # fewer than that after a cut-off, or None
-        self.changed_at = 0.0
-
-    def cut(self):
-        """A connection was cut off: every shop waits, and fewer are read at once. Returns the new number of shops at
-        once when it was lowered just now, else None."""
-        with self.lock:
-            now = self.clock()
-            self.held_until = max(self.held_until, now + HOLD_AFTER_CUT)
-            if self.limit is not None and now - self.changed_at < HOLD_AFTER_CUT:
-                return None   # the others cut off together count once
-            self.limit = max(1, (self.limit or self.wanted) // 2)
-            self.changed_at = now
-            return self.limit
-
-    def shops_now(self, wanted):
-        """How many shops to read at once now: ``wanted``, or fewer after a cut-off, one more each RECOVER_EVERY."""
-        with self.lock:
-            self.wanted = max(1, wanted)
-            if self.limit is None:
-                return self.wanted
-            now = self.clock()
-            if now - self.changed_at >= RECOVER_EVERY:
-                self.limit += 1
-                self.changed_at = now
-            if self.limit >= self.wanted:
-                self.limit = None
-                return self.wanted
-            return self.limit
 
     def turn(self):
         with self.lock:
@@ -331,9 +300,11 @@ class Shop:
                 return {"url": url, "status": 200, "body": answer.body.decode("utf-8", "replace")}
             if answer.status == 0:
                 if answer.cut_off:
-                    lowered = self.pace.cut()
-                    if lowered is not None:
-                        say(f"A shop cut the connection off: every shop waits a minute, then {lowered} at once")
+                    # This shop refused this computer: once more after a short wait, then it is the server's.
+                    if attempt == 0:
+                        self.wait(CUT_RETRY_WAIT)
+                        continue
+                    return {"url": url, "status": 0, "note": f"it cut the connection off ({answer.error})"}
                 if attempt < RETRIES:
                     self.wait(backoff_delay(attempt))
                     continue
@@ -539,7 +510,7 @@ def main(argv=None):
         while True:
             now = time.monotonic()
             with lock:
-                free = pace.shops_now(state["shops"]) - len(state["active"])
+                free = state["shops"] - len(state["active"])
                 due = now >= state["next_claim"]
             if due:
                 # Asked at least every minute even when every slot is busy: RipRaptor then knows this computer is

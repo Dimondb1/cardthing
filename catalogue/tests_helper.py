@@ -651,21 +651,6 @@ class LaptopScriptTests(TestCase):
         self.assertEqual(pace.held, laptop.HOLD_AFTER_429)
         self.assertIn(5.0, waits)
 
-    def test_a_cut_off_connection_pauses_every_shop_and_halves_the_shops_read_at_once(self):
-        clock = [1000.0]
-        pace = laptop.Pace(4, clock=lambda: clock[0], wait=lambda seconds: None)
-        self.assertEqual(pace.shops_now(8), 8)
-        self.assertEqual(pace.cut(), 4)
-        self.assertEqual(pace.held_until, 1000.0 + laptop.HOLD_AFTER_CUT)
-        self.assertIsNone(pace.cut())               # the others cut off together count once
-        self.assertEqual(pace.shops_now(8), 4)
-        clock[0] += laptop.HOLD_AFTER_CUT
-        self.assertEqual(pace.cut(), 2)             # a minute later, halved again
-        for expected in (3, 4, 5, 6, 7, 8):
-            clock[0] += laptop.RECOVER_EVERY
-            self.assertEqual(pace.shops_now(8), expected)
-        self.assertIsNone(pace.limit)
-
     def test_a_reset_connection_is_told_from_a_shop_that_does_not_answer(self):
         import urllib.error
 
@@ -673,13 +658,22 @@ class LaptopScriptTests(TestCase):
                                                                    "remote host"))
         self.assertTrue(laptop.cut_off(reset))
         self.assertFalse(laptop.cut_off(urllib.error.URLError(TimeoutError("timed out"))))
+        # Asked once more after a short wait; cut off again, the shop is left to the server. Nothing waits but it.
         pace = NoPace()
-        answers = [laptop.Answer(0, error="reset", cut_off=True), laptop.Answer(200, b"{}")]
+        waits = []
+        answers = [laptop.Answer(0, error="reset", cut_off=True), laptop.Answer(0, error="reset", cut_off=True),
+                   laptop.Answer(200, b"{}")]
         reader = laptop.Shop({"id": 1, "shop": "S", "base": "https://card-shop.example", "first": []}, None, pace,
                              "agent", helper.PART_BYTES, helper.PAGE_BYTES, get=lambda *a: answers.pop(0),
-                             wait=lambda s: None)
+                             wait=waits.append)
+        record = reader.fetch("https://card-shop.example/meta.json")
+        self.assertEqual(record["status"], 0)
+        self.assertIn("cut the connection off", record["note"])
+        self.assertEqual(waits[0], laptop.CUT_RETRY_WAIT)   # then only the shop's own second between requests
+        self.assertFalse(hasattr(pace, "held"))
+        self.assertEqual(len(answers), 1)   # never asked a third time
+        answers[:] = [laptop.Answer(0, error="reset", cut_off=True), laptop.Answer(200, b"{}")]
         self.assertEqual(reader.fetch("https://card-shop.example/meta.json")["status"], 200)
-        self.assertEqual(pace.cuts, 1)
 
     def test_only_public_https_addresses_are_read(self):
         answer = laptop.web_get("http://card-shop.example/meta.json", "agent", 100)

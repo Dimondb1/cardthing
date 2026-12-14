@@ -18,6 +18,7 @@
     {% if best %}
     <span class="embed__price">{{ best.delivered_price|gbp }}</span>
     <span class="embed__line">{% if preorder %}{% copy "product.embed.preorder" shop=best.retailer.name %}{% elif best.delivery_known %}{% copy "product.embed.cheapest" shop=best.retailer.name %}{% else %}{% copy "product.embed.cheapest_plus" shop=best.retailer.name %}{% endif %}</span>
+    {% if usual or rrp %}<span class="embed__meta">{% if usual %}{% copy "product.embed.usual" price=usual|gbp %}{% endif %}{% if usual and rrp %} {% endif %}{% if rrp %}{% copy "product.embed.rrp" price=rrp|gbp %}{% endif %}</span>{% endif %}
     <span class="embed__meta">{% if in_stock %}{% copy "product.embed.stock" count=in_stock %} {% endif %}{% copy "product.embed.checked" checked=best.last_checked|stamp %}</span>
     {% else %}
     <span class="embed__line">{% copy "product.embed.none" %}</span>

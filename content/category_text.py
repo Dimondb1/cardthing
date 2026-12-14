@@ -9,9 +9,67 @@ any) and dropped by any save or delete (forget, from content.signals), which als
 edit shows at once.
 """
 
-from django.core.cache import cache
+import re
+from urllib.parse import urlsplit
 
-KEY = "category-texts:v1"
+from django.conf import settings
+from django.core.cache import cache
+from django.utils.html import escape, format_html
+from django.utils.safestring import mark_safe
+
+KEY = "category-texts:v2"
+
+# A link to a page of the site, written as [the words](/the/page/): only the site's own pages, by their address on it
+# or in full. Ben's handover, 14 Dec 2026: the category copy comes "with link markers for you to wire to live pages".
+LINK = re.compile(r"\[([^\[\]\n]{1,120})\]\(([^()\s]{1,300})\)")
+
+
+def own_path(address):
+    """The path of ``address`` when it is a page of this site ("/games/pokemon/" or the site's own full address),
+    else ''."""
+    parts = urlsplit(address)
+    if parts.scheme or parts.netloc:
+        site = urlsplit(settings.RIPRAPTOR_SITE_URL)
+        if parts.scheme != "https" or parts.netloc.lower().removeprefix("www.") != site.netloc.lower().removeprefix("www."):
+            return ""
+    path = parts.path
+    if not path.startswith("/") or path.startswith("//"):
+        return ""
+    return path + (f"#{parts.fragment}" if parts.fragment else "")
+
+
+def bad_links(text):
+    """The links in ``text`` that are not a page of this site: [(the words, the address, why)]."""
+    from django.urls import Resolver404, resolve
+
+    found = []
+    for words, address in LINK.findall(text or ""):
+        path = own_path(address)
+        if not path:
+            found.append((words, address, "not a page of this site"))
+            continue
+        try:
+            resolve(path.split("#", 1)[0])
+        except Resolver404:
+            found.append((words, address, "no page at that address"))
+    return found
+
+
+def linked(paragraph):
+    """A paragraph as safe HTML: its text escaped, each [words](/page/) of this site a link; any other kept as words."""
+    out, last = [], 0
+    for found in LINK.finditer(paragraph):
+        out.append(escape(paragraph[last:found.start()]))
+        path = own_path(found.group(2))
+        out.append(format_html('<a href="{}">{}</a>', path, found.group(1)) if path else escape(found.group(1)))
+        last = found.end()
+    out.append(escape(paragraph[last:]))
+    return mark_safe("".join(out))
+
+
+def plain(text):
+    """``text`` with each [words](address) as its words alone: for a question's answer, which is text everywhere."""
+    return LINK.sub(lambda found: found.group(1), text or "")
 
 
 def paragraphs(text):
@@ -30,9 +88,9 @@ def build():
 
     found = {}
     for page in CategoryText.objects.filter(show=True).prefetch_related("questions"):
-        questions = [(item.question.strip(), item.answer.strip()) for item in page.questions.all()
+        questions = [(plain(item.question).strip(), plain(item.answer).strip()) for item in page.questions.all()
                      if item.question.strip() and item.answer.strip()]
-        words = paragraphs(page.text)
+        words = [linked(paragraph) for paragraph in paragraphs(page.text)]
         if words or questions:
             found[(page.game_id, page.product_type or "")] = {"paragraphs": words, "questions": questions}
     return found

@@ -3919,6 +3919,14 @@ Saving checks the words, questions and answers against the house style
 phrases the site never uses. A save or delete shows at once: the cached words
 and every kept page are dropped (`category_text.forget`).
 
+**Links** are written `[the words](/the/page/)`, to the site's own pages only,
+by their address (`/games/pokemon/booster-boxes/`) or in full
+(`https://ripraptor.com/...`). Saving refuses a link to another site or to an
+address with no page. In a question's answer a link shows as its words alone.
+Ben's handover, 14 Dec 2026: the category copy comes "with link markers for
+you to wire to live pages". Once the Fair-Price Index is published, the About
+section also links to it, below the products.
+
 ### What is not editable in admin
 
 Short functional labels tied to data stay in code: stock statuses (In stock,
@@ -6401,18 +6409,20 @@ Tests use the three listings from the brief (`web/tests_put_forward.py`).
 ## Price box for other sites
 
 The owner's growth brief, 14 Dec 2026, asked for an embed widget, and the owner
-chose it. A product's Share panel ends with **Put this price on your site**,
-which opens `/embed/<product id>/` (`web/embed.py`, never indexed): the box as
-it shows on another site, the code to paste and a Copy the code button.
+chose it. Low on a product's page, under its details and never at the top
+(Ben's handover, 14 Dec 2026: "Prices first"), **Embed this price on your site**
+opens `/embed/<product id>/` (`web/embed.py`, never indexed): the box as it
+shows on another site, the code to paste and a Copy the code button.
 
 - **The box** (`/embed/<product id>/box/`, `web/templates/web/embed_box.html`,
   `web/static/css/embed.css` over the site's tokens) shows the product's name,
   its cheapest delivered price in stock (a pre-order only when nobody has it in
-  stock, a doubtful price never), the shop, how many UK shops have it in stock,
-  when it was checked, and the commission line with a link to the Terms. The
+  stock, a doubtful price never), the shop, its usual price and RRP when known,
+  how many UK shops have it in stock, when it was checked, and the commission
+  line with a link to the Terms. Nothing in stock says so plainly, with no price. The
   whole box opens the product's page in a new tab; no shop is linked from it. A
   product that has gone says so rather than breaking someone's page.
-- **The code** is the frame (320 by 260) and one plain text link under it, to
+- **The code** is the frame (320 by 280) and one plain text link under it, to
   the product's page in the product's name, then "UK prices compared on
   RipRaptor". That link is the one that counts for search: a link inside a frame
   belongs to the frame's own page. There is only one, as Google's spam rules
@@ -6468,7 +6478,11 @@ The owner chose UK shops only: eBay and Amazon are left out (`catalogue/price_in
 - **Pages**: `/reports/`, `/reports/sealed-fair-price-index/` (every month in a table) and
   `/reports/sealed-fair-price-index/<YYYY-MM>/` (the month's figures by measure and by game, rises and falls, sell-outs
   and restocks, the cheapest when checked, every product of the basket, how it is worked out and a Cite this report
-  box with a Copy button), and `.../<YYYY-MM>/data.csv`, one row a product. Article and Dataset structured data, in
+  box with a Copy button and a ready-made link to paste into a web page), and `.../<YYYY-MM>/data.csv`, one row a
+  product. `/reports/sealed-fair-price-index/index.csv` is the index itself, one row a month (its three figures,
+  basket size, shops and when worked out), labelled apart from each month's products and the price record (Ben's
+  handover, 14 Dec 2026). The method names the month's basket, its shops and when it was checked, with a link to the
+  table of every product. Article and Dataset structured data, in
   `sitemap-reports.xml` (dated by when each month's figures were worked out), and a footer link (Fair-Price Index)
   once the first report is out (`price_index.live`, from the cache). Before that the pages are not found, except by
   staff, who see the month so far as a draft: never

@@ -24,6 +24,7 @@
         </tr>{% endfor %}
       </tbody>
     </table>
+    {% if index_csv_url %}<p class="section-note"><a href="{{ index_csv_url }}">{% copy "reports.index.download" %}</a></p>{% endif %}
   </section>
   {% endif %}
 

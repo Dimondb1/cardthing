@@ -21,6 +21,7 @@
       </tbody>
     </table>
     <p class="section-note">{% copy "reports.month.basket" products=top.products priced=top.priced %}{% if not before_month %} {% copy "reports.change.first" %}{% endif %}</p>
+    {% if index_csv_url %}<p class="section-note"><a href="{{ index_csv_url }}">{% copy "reports.index.download" %}</a></p>{% endif %}
   </section>
 
   {% if games %}
@@ -113,6 +114,7 @@
     <h2 id="how-title">{% copy "reports.how.title" %}</h2>
     <p>{% copy "reports.how.shops" shops=shops %}</p>
     <p>{% copy "reports.how.basket" least=rule.least_shops each=rule.each_game %}</p>
+    {% if rows %}<p>{% copy "reports.how.basket_list" products=top.products priced=top.priced shops=shops when=checked|date:"j F Y, H:i" %} <a href="#rows-title">{% copy "reports.how.basket_link" %}</a></p>{% endif %}
     <p>{% copy "reports.how.stock" %}</p>
     <p>{% copy "reports.how.index" %}</p>
     <p>{% copy "reports.how.missing" %}</p>
@@ -124,6 +126,9 @@
     <h2 id="cite-title">{% copy "reports.cite.title" %}</h2>
     <p class="prose">{{ cite }}</p>
     <p><button type="button" class="code-chip__copy" data-copy-code="{{ cite }}" data-copied="{% copy 'reports.cite.copied' %}" hidden>{% copy "reports.cite.copy" %}</button></p>
+    <p>{% copy "reports.cite.link_title" %}</p>
+    <p class="prose"><code>{{ cite_link|force_escape }}</code></p>
+    <p><button type="button" class="code-chip__copy" data-copy-code="{{ cite_link|force_escape }}" data-copied="{% copy 'reports.cite.copied' %}" hidden>{% copy "reports.cite.copy_link" %}</button></p>
     <p>{% copy "reports.cite.note" %}</p>
   </section>
 

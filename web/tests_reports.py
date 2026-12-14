@@ -14,7 +14,7 @@ from django.test import override_settings
 
 from catalogue import price_index
 from catalogue import tests_price_index as base
-from catalogue.models import IndexProduct
+from catalogue.models import FairPriceReport, IndexProduct
 
 DEC, at = base.DEC, base.at
 
@@ -127,6 +127,37 @@ class ReportPageTests(base.MonthCase):
         hub = self.client.get("/reports/").content.decode()
         self.assertIn('href="/reports/sealed-fair-price-index/"', hub)
         self.assertIn("Latest: December 2026", hub)
+
+    def test_the_index_figures_themselves_download_one_row_a_month(self):
+        """Ben's handover, 14 Dec 2026: "Confirm the CSV holds the index figures themselves, not only the underlying
+        price record. Both is fine, labelled clearly"."""
+        self.assertEqual(self.client.get("/reports/sealed-fair-price-index/index.csv").status_code, 404)
+        price_index.publish(DEC, self.now)
+        response = self.client.get("/reports/sealed-fair-price-index/index.csv")
+        self.assertIn('filename="ripraptor-fair-price-index-by-month.csv"', response["Content-Disposition"])
+        rows = list(csv.reader(io.StringIO(response.content.decode())))
+        self.assertEqual(tuple(rows[0]), price_index.INDEX_COLUMNS)
+        [december] = rows[1:]
+        top = FairPriceReport.objects.get().facts["headline"]
+        self.assertEqual(december[0], "2026-12")
+        self.assertEqual(december[1], "yes")
+        self.assertTrue(december[-1].endswith(MONTH))
+        self.assertEqual(december[5], str(top["index"]))
+        page = self.client.get(MONTH).content.decode()
+        self.assertIn('href="/reports/sealed-fair-price-index/index.csv">Download the index by month (CSV)</a>', page)
+        self.assertIn("Download this month&#x27;s products (CSV)", page)
+        self.assertIn('href="/reports/sealed-fair-price-index/index.csv"',
+                      self.client.get("/reports/sealed-fair-price-index/").content.decode())
+
+    def test_the_citation_comes_as_a_link_to_paste_and_the_method_names_the_basket(self):
+        price_index.publish(DEC, self.now)
+        page = self.client.get(MONTH).content.decode()
+        snippet = (f'&lt;a href=&quot;http://testserver{MONTH}&quot;&gt;UK Sealed Fair-Price Index, December 2026 '
+                   '(RipRaptor)&lt;/a&gt;')
+        self.assertIn(f"<code>{snippet}</code>", page)
+        self.assertIn(f'data-copy-code="{snippet}"', page)
+        self.assertIn("This month&#x27;s basket is the", page)
+        self.assertIn('<a href="#rows-title">See every product in the basket</a>', page)
 
     def test_in_the_sitemap_and_the_footer_and_open_to_search_engines(self):
         price_index.publish(DEC, self.now)

@@ -43,6 +43,7 @@ urlpatterns = [
     path("embed/<int:pk>/box/", embed.box, name="embed_box"),
     path("reports/", reports.reports, name="reports"),
     path("reports/sealed-fair-price-index/", reports.fair_price_index, name="fair_price_index"),
+    path("reports/sealed-fair-price-index/index.csv", reports.fair_price_index_csv, name="fair_price_index_csv"),
     path("reports/sealed-fair-price-index/<str:month>/", reports.fair_price_report, name="fair_price_report"),
     path("reports/sealed-fair-price-index/<str:month>/data.csv", reports.fair_price_csv, name="fair_price_csv"),
     path("reports/sealed-fair-price-index/<str:month>/price-record.csv", reports.fair_price_record_csv,

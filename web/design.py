@@ -91,7 +91,7 @@ NOT_PAGES = {
     "shopping_list", "watchlist_save", "watchlist_unsave", "watchlist_save_all",
     "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",
     "push_on", "push_off", "yandex_verification", "fair_price_csv",
-    "fair_price_record_csv",
+    "fair_price_record_csv", "fair_price_index_csv",
     "embed_box",   # a product's price box in another site's frame (web/embed.py): a document of its own, not a page
     "helper_claim", "helper_plan", "helper_pages", "helper_hand_back",   # a laptop helper's reads (web/helper_api.py)
 }

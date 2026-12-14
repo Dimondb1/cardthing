@@ -86,7 +86,24 @@ class EmbedTests(TestCase):
         self.assertEqual(code.count("&lt;a "), 1)   # one link, never stuffed
         self.assertEqual(self.client.get(reverse("web:embed", args=[999999])).status_code, 404)
 
-    def test_the_products_share_panel_links_it(self):
+    def test_the_product_page_links_it_low_down_never_at_the_top(self):
+        """Ben's handover, 14 Dec 2026: "Prices first ... embed buttons and explanations go below the grid"."""
         html = self.client.get(self.product.get_absolute_url()).content.decode()
-        self.assertIn(f'<a href="{reverse("web:embed", args=[self.product.pk])}" rel="nofollow">Put this price on your '
-                      "site</a>", html)
+        link = f'<a href="{reverse("web:embed", args=[self.product.pk])}" rel="nofollow">Embed this price on your site</a>'
+        self.assertEqual(html.count(link), 1)
+        self.assertGreater(html.index(link), html.index('id="offers-title"'))
+        self.assertGreater(html.index(link), html.index('id="details-title"'))
+
+    def test_the_box_gives_the_usual_price_and_the_rrp_when_known(self):
+        from catalogue.models import DailyLowestPrice
+        from django.utils import timezone
+        from datetime import timedelta
+
+        self.product.rrp = "49.99"
+        self.product.save()
+        today = timezone.localdate()
+        for days in range(1, 15):
+            DailyLowestPrice.objects.create(product=self.product, date=today - timedelta(days=days), price="47.00")
+        html = self.client.get(self.box_url).content.decode()
+        self.assertIn("RRP £49.99.", html)
+        self.assertIn("Usually £47.00.", html)

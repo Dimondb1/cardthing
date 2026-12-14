@@ -393,6 +393,23 @@ BACK_COLUMNS = ("month", "game", "product", "kind", "rrp_gbp", "days_priced", "m
                 "percent_of_rrp", "url")
 
 
+# The index itself, one row a month (index_rows): the figures a citation quotes, apart from the products behind them.
+INDEX_COLUMNS = ("month", "month_complete", "figures_from", "figures_to", "worked_out",
+                 "cheapest_delivered_price_percent_of_rrp", "days_in_stock_at_or_below_rrp_percent",
+                 "days_in_stock_at_a_uk_shop_percent", "products_in_basket", "products_priced", "uk_shops", "url")
+
+
+def index_rows(reports, site):
+    """The rows of the index's CSV, one a published month, oldest first, after INDEX_COLUMNS."""
+    for report in sorted(reports, key=lambda report: report.month):
+        facts = report.facts
+        top = facts.get("headline", {})
+        yield (facts["month"][:7], "no" if report.so_far else "yes", facts.get("from") or "", facts.get("to") or "",
+               (facts.get("checked") or "")[:16].replace("T", " "), top.get("index") or "", top.get("fair") or "",
+               top.get("stock") or "", top.get("products", 0), top.get("priced", 0), facts.get("shops", 0),
+               site + report.get_absolute_url())
+
+
 def back_rows(facts, site):
     """The rows of the back series' CSV (the price record, all sellers), one a product a month, after BACK_COLUMNS."""
     for row in (facts.get("back") or {}).get("rows", []):

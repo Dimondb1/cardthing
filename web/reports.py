@@ -21,6 +21,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.formats import date_format
 from django.views.decorators.http import require_GET
 
@@ -168,6 +169,7 @@ def fair_price_index(request):
         "heading": heading, "months": months, "latest": latest, "back": back,
         "back_days": price_index.BACK_LEAST_DAYS,
         "back_csv_url": (reverse("web:fair_price_record_csv", args=[f"{latest.month:%Y-%m}"]) if latest else ""),
+        "index_csv_url": reverse("web:fair_price_index_csv") if found else "",
         "latest_summary": summary(request, latest.facts) if latest else "", "draft_url": draft,
         "meta_title": text(request, "reports.index.meta_title"),
         "meta_description": hubs.fit_description(summary(request, latest.facts) if latest
@@ -277,6 +279,9 @@ def fair_price_report(request, month):
         "so_far_to": long_date(to),
         "cite": (text(request, "reports.cite.text_so_far", year=checked.year, month=name, to=long_date(to), url=page_url)
                  if running else text(request, "reports.cite.text", year=published_at.year, month=name, url=page_url)),
+        # The same as a link to paste into a page: what earns the report its links (Ben's handover, 14 Dec 2026).
+        "cite_link": format_html('<a href="{}">{}</a>', page_url, text(request, "reports.cite.link", month=name)),
+        "index_csv_url": reverse("web:fair_price_index_csv") if report is not None else "",
         "older": {"name": month_name(older), "url": reverse("web:fair_price_report", args=[f"{older:%Y-%m}"])}
                  if older else None,
         "newer": {"name": month_name(newer), "url": reverse("web:fair_price_report", args=[f"{newer:%Y-%m}"])}
@@ -308,6 +313,24 @@ def fair_price_csv(request, month):
     writer.writerow(price_index.CSV_COLUMNS)
     site = request.build_absolute_uri("/").rstrip("/")
     for row in price_index.csv_rows(facts, site):
+        writer.writerow(row)
+    return response
+
+
+@require_GET
+def fair_price_index_csv(request):
+    """The index itself, one row a published month (price_index.INDEX_COLUMNS): the figures a citation quotes, labelled
+    apart from each month's products and the price record. Ben's handover, 14 Dec 2026: "Confirm the CSV holds the
+    index figures themselves, not only the underlying price record"."""
+    found = published()
+    if not found:
+        raise Http404("No report published yet.")
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="ripraptor-fair-price-index-by-month.csv"'
+    writer = csv.writer(response)
+    writer.writerow(price_index.INDEX_COLUMNS)
+    site = request.build_absolute_uri("/").rstrip("/")
+    for row in price_index.index_rows(found, site):
         writer.writerow(row)
     return response
 

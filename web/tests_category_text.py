@@ -99,6 +99,43 @@ class CategoryTextTests(TestCase):
         self.assertIn("Answer: remove the exclamation mark.", " ".join(question.non_field_errors()))
 
     @override_settings(RIPRAPTOR_TWO_STEP_REQUIRED=False)
+    @override_settings(RIPRAPTOR_SITE_URL="https://ripraptor.com")
+    def test_links_to_the_sites_own_pages_are_wired_and_any_other_is_refused(self):
+        """Ben's handover, 14 Dec 2026: the copy comes "with link markers for you to wire to live pages"."""
+        game_url = self.game.get_absolute_url()
+        self.words(BOX, f"Compare every [{self.game.name} box]({game_url}) <here> and the "
+                        "[index](https://ripraptor.com/reports/) too.",
+                   [("Where do I start?", f"On the [game page]({game_url}).")])
+        html = self.client.get(self.type_url).content.decode()
+        self.assertIn(f'Compare every <a href="{game_url}">{self.game.name} box</a> &lt;here&gt; and the '
+                      '<a href="/reports/">index</a> too.', html)
+        self.assertIn("On the game page.", html)
+        self.assertNotIn("[game page]", html)
+        for text, why in ((f"[Elsewhere](https://elsewhere.example{game_url})", "not a page of this site"),
+                          ("[Nowhere](/no-such-page/at-all/)", "no page at that address")):
+            with self.subTest(text=text):
+                form = CategoryTextForm(data={"game": self.game.pk, "product_type": "", "text": text, "show": True})
+                self.assertFalse(form.is_valid())
+                self.assertIn(why, " ".join(form.errors["text"]))
+        good = CategoryTextForm(data={"game": self.game.pk, "product_type": "", "show": True,
+                                      "text": f"See [the game]({game_url})."})
+        self.assertTrue(good.is_valid(), good.errors)
+
+    def test_the_fair_price_index_is_linked_under_the_products_once_published(self):
+        """Ben's handover, 14 Dec 2026: internal links to the index "from category pages below the grid"."""
+        from catalogue import price_index
+
+        link = '<a href="/reports/sealed-fair-price-index/">Read the UK Sealed Fair-Price Index</a>'
+        self.assertNotIn(link, self.client.get(self.type_url).content.decode())
+        cache.set(price_index.LIVE_KEY, True)
+        for compact in (False, True):
+            with self.subTest(compact=compact):
+                switch(on=compact)
+                for url in (self.type_url, self.game.get_absolute_url()):
+                    html = self.client.get(url).content.decode()
+                    self.assertIn(link, html)
+                    self.assertGreater(html.index(link), html.index("Delta Box"))
+
     def test_in_admin_with_a_link_from_its_home(self):
         owner = get_user_model().objects.create_superuser("ben", "ben@example.com", "pw")
         self.client.force_login(owner)

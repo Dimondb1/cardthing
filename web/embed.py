@@ -29,7 +29,7 @@ from ripraptor import csp
 from .views import text
 
 BOX_SECONDS = 300
-BOX_WIDTH, BOX_HEIGHT = 320, 260
+BOX_WIDTH, BOX_HEIGHT = 320, 280
 # The box's own policy: its styles and pictures, no script, and any site may show it in a frame.
 BOX_POLICY = ("default-src 'none'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; "
               "base-uri 'none'; form-action 'none'; frame-ancestors *")
@@ -43,12 +43,20 @@ def product_for(pk):
 
 def box_facts(product):
     """What the box says: the offer it leads with (in stock first, a doubtful price never), whether that is a
-    pre-order, and how many UK shops have it in stock."""
+    pre-order, how many UK shops have it in stock, its RRP and its usual price (the Price check's average, as the
+    product page's own line gives it), each when known. Ben's handover, 14 Dec 2026: "RRP and usual price where
+    known". A few queries, once a BOX_SECONDS."""
+    from catalogue import fair_price
+
     offers = [offer for offer in getattr(product, "offers", []) if offer.sanity != Listing.Sanity.DOUBTFUL]
     best = offers[0] if offers else None
     in_stock = len({offer.retailer_id for offer in offers if offer.availability == Listing.Availability.IN_STOCK})
+    found = product.rrp_now
+    verdict = (fair_price.verdict(product, best.delivered_price, item_price=best.price)
+               if best is not None and best.delivered_price is not None else None)
+    usual = verdict.average if verdict is not None and verdict.days and verdict.average else None
     return {"best": best, "preorder": best is not None and best.availability == Listing.Availability.PREORDER,
-            "in_stock": in_stock}
+            "in_stock": in_stock, "rrp": found[0] if found else None, "usual": usual}
 
 
 def site():

@@ -191,8 +191,12 @@ class CategoryTextForm(forms.ModelForm):
     def clean_text(self):
         from guides.text import style_problems
 
+        from .category_text import bad_links
+
         text = self.cleaned_data.get("text", "")
         problems = style_problems(text, "Words")
+        problems += [f"The link “{words}” goes to {address}: {why}. Links go to the site's own pages, for example "
+                     "[Pokémon booster boxes](/games/pokemon/booster-boxes/)." for words, address, why in bad_links(text)]
         if problems:
             raise forms.ValidationError(problems)
         return text

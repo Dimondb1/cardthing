@@ -214,6 +214,8 @@
       {% if product.effective_release_date %}<div><dt>{% copy "product.details.release_date" %}</dt><dd>{{ product.effective_release_date|short_date }}</dd></div>{% endif %}
       {% if product.ean %}<div><dt>{% copy "product.details.barcode" %}</dt><dd class="num">{{ product.ean }}</dd></div>{% endif %}
     </dl>
+    {# The product's price box for other sites (web/embed.py), low on the page and never at the top (Ben's handover, 14 Dec 2026: "Prices first"). #}
+    <p class="details__summary"><a href="{% url 'web:embed' product.pk %}" rel="nofollow">{% copy "product.embed.link" %}</a></p>
   </section>
 </div>
 

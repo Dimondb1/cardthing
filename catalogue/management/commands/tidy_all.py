@@ -307,5 +307,15 @@ class Command(BaseCommand):
                           "descriptions.")
 
         if not dry_run:
+            # The hour's sample of what UK shops have in stock (catalogue/stock_record.py), for the Fair-Price Index.
+            from catalogue import stock_record
+
+            self.section("stock record")
+            made, changed = stock_record.sample()
+            self.stdout.write(f"Stock noted for {made + changed} products ({made} new today).")
+            from catalogue import price_index
+
+            price_index.remember()   # the footer's link to the reports
+
             self.section("price checks")
             call_command("refresh_price_checks", stdout=self.stdout)

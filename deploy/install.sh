@@ -292,6 +292,9 @@ site $STEP .venv/bin/python manage.py shell -c 'from django.core.cache import ca
 site $STEP .venv/bin/python manage.py warm_pages || true
 # The first weekly price wrap, when there is none yet; cron publishes the next each Monday. A failure leaves it to cron.
 site $STEP .venv/bin/python manage.py publish_weekly_wrap --first || true
+# The Fair-Price Index's basket, chosen by its rule when there is none, so it is fixed from the first day of the stock
+# record; cron looks each morning and publishes each month once it is over. A failure leaves it to cron.
+site $STEP .venv/bin/python manage.py fair_price_index || true
 # Cardmarket's catalogue and prices, once, when none are held yet, so matching can start without waiting for the
 # daily read at 6:44. A failure leaves it to that read.
 site .venv/bin/python manage.py shell -c 'from catalogue.models import CardmarketProduct; raise SystemExit(0 if CardmarketProduct.objects.exists() else 1)' || site timeout -k 30 900 .venv/bin/python manage.py import_cardmarket || true
@@ -383,7 +386,8 @@ RIPRAPTOR_NICE=10
 25 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 300 flock -n /tmp/ripraptor-indexnow.lock .venv/bin/python manage.py indexnow >> /var/log/ripraptor-import.log 2>&1
 35 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-barcodes.lock .venv/bin/python manage.py read_barcodes >> /var/log/ripraptor-import.log 2>&1
 1-59/5 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 240 flock -n /tmp/ripraptor-warm.lock .venv/bin/python manage.py warm_pages --due >> /var/log/ripraptor-import.log 2>&1
-14 7 * * 1 cd $DIR && set -a && . ./.env && set +a && timeout -k 30 900 .venv/bin/python manage.py publish_weekly_wrap >> /var/log/ripraptor-import.log 2>&1" | crontab -u ripraptor -
+14 7 * * 1 cd $DIR && set -a && . ./.env && set +a && timeout -k 30 900 .venv/bin/python manage.py publish_weekly_wrap >> /var/log/ripraptor-import.log 2>&1
+45 6 * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-index.lock .venv/bin/python manage.py fair_price_index >> /var/log/ripraptor-import.log 2>&1" | crontab -u ripraptor -
 touch /var/log/ripraptor-import.log && chown ripraptor /var/log/ripraptor-import.log
 
 # The background reader. A shop never read before has no next read, so on its first start it reads

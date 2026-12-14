@@ -1,0 +1,62 @@
+"""
+The daily stock record (catalogue.DailyStock): what UK shops had of each product, one row a product a day.
+
+The hourly tidy samples it (sample): for every active product a UK shop lists now, how many shops have it in stock and
+on pre-order, and the cheapest confirmed delivered price in stock. A day keeps its busiest sample's shop counts and its
+lowest price, so a day counts as in stock when any hourly sample found it in stock. Marketplaces (eBay, Amazon) are
+left out, as the restocks leave them out (pricing.MARKETPLACES): their stock is many sellers, not one shop.
+
+Begun 14 Dec 2026 for the UK Sealed Fair-Price Index (catalogue/price_index.py). The owner's growth brief that day
+asked whether "the crawl history is retained with timestamps": the daily lowest price (DailyLowestPrice) is kept for
+good, but it is the day's lowest price in stock or on pre-order, marketplaces included, and says nothing of stock, so
+a month's "in stock at or below RRP" and "sold out at every shop" can only be worked out from here, from this day on.
+"""
+
+from django.db.models import Count, Min, Q
+from django.utils import timezone
+
+from .models import DailyStock, Listing
+from .pricing import MARKETPLACES
+
+IN_STOCK, PREORDER = Listing.Availability.IN_STOCK, Listing.Availability.PREORDER
+
+
+def now_by_product():
+    """{product id: (shops in stock, shops on pre-order, cheapest confirmed delivered price in stock or None)} for every
+    active product a UK shop lists now. One query."""
+    rows = (Listing.objects.current().filter(product__is_active=True).exclude(sanity=Listing.Sanity.EXCLUDED)
+            .exclude(retailer__source_type__in=MARKETPLACES).order_by().values("product_id")
+            .annotate(stocked=Count("retailer", filter=Q(availability=IN_STOCK), distinct=True),
+                      preorder=Count("retailer", filter=Q(availability=PREORDER), distinct=True),
+                      cheapest=Min("delivered_price", filter=Q(availability=IN_STOCK, delivery_known=True,
+                                                               sanity__in=Listing.COUNTED))))
+    return {row["product_id"]: (row["stocked"], row["preorder"], row["cheapest"]) for row in rows}
+
+
+def sample(today=None, found=None):
+    """Add this hour's sample to today's rows: the most shops in stock and on pre-order seen today, and the lowest price.
+    Returns (rows made, rows changed). Two queries and two bulk writes, however many products."""
+    today = today or timezone.localdate()
+    found = now_by_product() if found is None else found
+    kept = {row.product_id: row for row in DailyStock.objects.filter(date=today)}
+    made, changed = [], []
+    for product_id, (stocked, preorder, cheapest) in found.items():
+        row = kept.get(product_id)
+        if row is None:
+            made.append(DailyStock(product_id=product_id, date=today, in_stock_shops=stocked, preorder_shops=preorder,
+                                   cheapest=cheapest, samples=1))
+            continue
+        row.in_stock_shops = max(row.in_stock_shops, stocked)
+        row.preorder_shops = max(row.preorder_shops, preorder)
+        if cheapest is not None and (row.cheapest is None or cheapest < row.cheapest):
+            row.cheapest = cheapest
+        row.samples += 1
+        changed.append(row)
+    DailyStock.objects.bulk_create(made, batch_size=500, ignore_conflicts=True)
+    DailyStock.objects.bulk_update(changed, ["in_stock_shops", "preorder_shops", "cheapest", "samples"], batch_size=500)
+    return len(made), len(changed)
+
+
+def started():
+    """The first day of the record, or None before the first sample."""
+    return DailyStock.objects.order_by("date").values_list("date", flat=True).first()

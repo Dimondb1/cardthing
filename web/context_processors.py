@@ -2,7 +2,7 @@ import re
 
 from django.conf import settings
 
-from catalogue import referrals
+from catalogue import price_index, referrals
 from guides import state as guides
 
 from . import feed, look, navigation, refresh, seasons
@@ -56,6 +56,9 @@ def site(request):
         "trustpilot_review": TRUSTPILOT_REVIEW,
         # The Guides link, once a guide is published: read from the cache alone, like the refer link.
         "guides_live": guides.current()["live"],
+        # The reports link, once the first Fair-Price Index month is published (catalogue/price_index.py live): from
+        # the cache, one query an hour at most.
+        "reports_live": price_index.live(),
         "guide_pages": GUIDE_PAGES,
         # Today's seasonal theme (web/seasons.py), from the cache alone; staff can preview one with ?theme=.
         "season": seasons.for_request(request),

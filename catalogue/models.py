@@ -3985,6 +3985,70 @@ class WeeklyWrap(models.Model):
         return reverse("web:weekly_wrap", args=[self.published_on.isoformat()])
 
 
+class DailyStock(models.Model):
+    """What UK shops had of a product on one day (catalogue/stock_record.py), sampled by the hourly tidy: how many had
+    it in stock and on pre-order at the day's busiest sample, and the cheapest confirmed delivered price in stock
+    (lowest of the day). Marketplaces (eBay, Amazon) are left out: their stock is many sellers, not a shop's. Begun 14
+    Dec 2026 for the UK Sealed Fair-Price Index (catalogue/price_index.py), whose stock figures rest on it: the daily
+    lowest price (DailyLowestPrice) holds pre-orders and marketplaces and says nothing of stock."""
+
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="daily_stock")
+    date = models.DateField(db_index=True)
+    in_stock_shops = models.PositiveSmallIntegerField(default=0)
+    preorder_shops = models.PositiveSmallIntegerField(default=0)
+    cheapest = models.DecimalField("cheapest in stock", max_digits=9, decimal_places=2, null=True, blank=True)
+    samples = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        unique_together = [("product", "date")]
+        ordering = ["-date"]
+        verbose_name = "daily stock"
+        verbose_name_plural = "daily stock"
+
+    def __str__(self):
+        return f"{self.product} on {self.date}: {self.in_stock_shops} in stock"
+
+
+class IndexProduct(models.Model):
+    """A product in the UK Sealed Fair-Price Index's basket (catalogue/price_index.py). Chosen once by the written rule
+    (price_index.basket_by_rule) and kept fixed, so one month compares fairly with the next; the owner adds or takes
+    one out in Admin, each dated. The owner's growth brief, 14 Dec 2026: a "fixed list of well-known sealed products
+    that stay in stock most of the time"."""
+
+    product = models.OneToOneField(Product, on_delete=models.CASCADE, related_name="index_entry")
+    joined = models.DateField(default=timezone.localdate, help_text="It counts from this day.")
+    left = models.DateField(null=True, blank=True, help_text="Set a day to take it out from then. Past reports keep it.")
+    by_rule = models.BooleanField("chosen by the rule", default=False, editable=False)
+
+    class Meta:
+        ordering = ["product__game__sort_order", "product__name"]
+        verbose_name = "Fair-Price Index product"
+        verbose_name_plural = "Fair-Price Index basket"
+
+    def __str__(self):
+        return str(self.product)
+
+
+class FairPriceReport(models.Model):
+    """One month of the UK Sealed Fair-Price Index (catalogue/price_index.py), kept as published, so a figure someone
+    has quoted never changes when a wrong match is put right later. The owner's growth brief, 14 Dec 2026: "one
+    archived page per month ... so old reports keep their links"."""
+
+    month = models.DateField(unique=True, help_text="The first day of the month it covers.")
+    published_at = models.DateTimeField(default=timezone.now)
+    facts = models.JSONField(default=dict, help_text="The month's figures as published (price_index.gather).")
+
+    class Meta:
+        ordering = ["-month"]
+        verbose_name = "Fair-Price Index report"
+
+    def __str__(self):
+        return f"Fair-Price Index {self.month:%B %Y}"
+
+    def get_absolute_url(self):
+        return reverse("web:fair_price_report", args=[f"{self.month:%Y-%m}"])
+
+
 class PricingMistake(models.Model):
     """One possible pricing mistake at a UK shop, from when the site spotted it to how it ended
     (catalogue/mistakes.py keep_record). The owner, 4 Dec 2026, with a booster box at £5.99 that had been £59.99,

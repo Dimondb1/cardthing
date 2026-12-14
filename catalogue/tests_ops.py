@@ -37,6 +37,7 @@ SCHEDULE = re.compile(r"^((?:\S+\s+){5})(.*)$")
 # Each command's budget plus five minutes, in seconds.
 TIMEOUTS = {
     "import_prices": 3300,
+    "fair_price_index": 600,
     "tidy_all": 1500,
     "watch_stock": 540,
     "send_stock_alerts": 540,
@@ -258,7 +259,7 @@ class UploadLimitTests(TestCase):
 class CronTests(TestCase):
     def test_install_sh_and_crontab_carry_identical_cron_lines(self):
         installed = install_cron()
-        self.assertEqual(len(installed), 25)
+        self.assertEqual(len(installed), 26)
         self.assertEqual(installed, file_cron())
 
     def test_shopify_barcodes_are_read_hourly_on_their_own_lock_at_a_minute_of_their_own(self):
@@ -292,7 +293,7 @@ class CronTests(TestCase):
     def test_both_files_load_the_settings_before_every_command(self):
         for name, block in (("install.sh", install_block()), ("crontab", (DEPLOY / "crontab").read_text())):
             commands = [SCHEDULE.match(raw.strip()).group(2) for raw in block.splitlines() if "manage.py" in raw]
-            self.assertEqual(len(commands), 25, name)
+            self.assertEqual(len(commands), 26, name)
             for command in commands:
                 self.assertRegex(command, PREFIX, name)
 

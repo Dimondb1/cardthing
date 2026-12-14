@@ -6163,6 +6163,41 @@ page now keeps the same rules:
 
 Tests use the three listings from the brief (`web/tests_put_forward.py`).
 
+## Reports: the UK Sealed Fair-Price Index
+
+The owner's growth brief, 14 Dec 2026: original, dated, downloadable UK data is what other sites cite, so each month
+the site publishes whether a fixed basket of popular sealed products could be bought from UK shops at a fair price.
+The owner chose UK shops only: eBay and Amazon are left out (`catalogue/price_index.py`, `web/reports.py`).
+
+- **The daily stock record** (`catalogue.DailyStock`, `catalogue/stock_record.py`): the hourly tidy samples every
+  active product a UK shop lists (its "stock record" step): the most shops in stock and on pre-order seen that day,
+  the lowest confirmed delivered price in stock, and how many samples. Marketplaces are left out. It began on the day
+  of this change: the daily lowest price (`DailyLowestPrice`) is kept for good but holds pre-orders and marketplaces
+  and no stock, so stock figures start here. A merge carries a product's days to the kept product
+  (`merge_duplicates.carry_index`).
+- **The basket** (`catalogue.IndexProduct`, Admin, Fair-Price Index): chosen once by a written rule
+  (`price_index.basket_by_rule`): English booster boxes, Elite Trainer Boxes, bundles and booster packs with an RRP,
+  in stock at a UK shop and listed by at least 3 of them, the most listed first, up to 10 a game, for a game with at
+  least 4. Then fixed; the owner adds one, or sets the day one leaves. A merge moves its place to the kept product.
+- **A month's figures** (`price_index.gather`): each product's median daily cheapest in-stock price and its share of
+  RRP (`Product.rrp_now`), its days in stock and at or below RRP, whole days sold out at every UK shop, and the shops'
+  own restocks (`Restock`). The index is the median share of RRP across the basket; the fair figure the share of
+  product-days in stock at or below RRP. A product never in stock that month has no price and is left out, never
+  given one. Rises and falls compare with the last published month. The cheapest Elite Trainer Box, booster box and
+  booster pack of the basket in stock when the report is made.
+- **Published once the month is over** (`catalogue.FairPriceReport`, kept as published so a quoted figure never
+  changes). `manage.py fair_price_index` (cron each morning at 6:45, and once on an update) chooses the basket when
+  there is none and publishes the month just ended; `--show YYYY-MM` prints a month to date. The first report is
+  December 2026, published on 1 January 2027, and says its stock figures start on the day the record began.
+- **Pages**: `/reports/`, `/reports/sealed-fair-price-index/` (every month in a table) and
+  `/reports/sealed-fair-price-index/<YYYY-MM>/` (the month's figures by measure and by game, rises and falls, sell-outs
+  and restocks, the cheapest when checked, every product of the basket, how it is worked out and a Cite this report
+  box with a Copy button), and `.../<YYYY-MM>/data.csv`, one row a product. Article and Dataset structured data, in
+  `sitemap-reports.xml`, and a footer link (Fair-Price Index) once the first report is out (`price_index.live`, from
+  the cache). Before that the pages are not found, except by staff, who see the month so far as a draft: never
+  indexed, never kept, as these views do not use the page cache. All wording is under Reports in Site text. The
+  pages use the shared table of figures (`price-table`), so they add no styles.
+
 ## Weekly price wrap
 
 `/weekly/` lists every weekly price wrap, newest first, and each week's

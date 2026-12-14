@@ -1,0 +1,169 @@
+"""The reports' pages (web/reports.py): the UK Sealed Fair-Price Index, its months and their CSV. The owner's growth
+brief, 14 Dec 2026: "one archived page per month", a CSV, a methodology and a "Cite this report" box, in the sitemap,
+with clean titles and the headline figure in the description."""
+
+import csv
+import io
+import json
+import re
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.test import override_settings
+
+from catalogue import price_index
+from catalogue import tests_price_index as base
+from catalogue.models import IndexProduct
+
+DEC, at = base.DEC, base.at
+
+MONTH = "/reports/sealed-fair-price-index/2026-12/"
+
+
+class ReportPageTests(base.MonthCase):
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def staff(self):
+        user = get_user_model().objects.create_user("owner", password="pw", is_staff=True)
+        self.client.force_login(user)
+
+    def test_nothing_is_public_before_the_first_report(self):
+        for url in ("/reports/", "/reports/sealed-fair-price-index/", MONTH, MONTH + "data.csv"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertNotIn("/reports/", self.client.get("/").content.decode())
+        self.assertNotIn("/reports/", self.client.get("/sitemap-reports.xml").content.decode())
+
+    @override_settings(RIPRAPTOR_TWO_STEP_REQUIRED=False)
+    def test_staff_see_the_month_so_far_as_a_draft_never_indexed_or_kept(self):
+        self.staff()
+        response = self.client.get(f"/reports/sealed-fair-price-index/{date.today():%Y-%m}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["X-Robots-Tag"], "noindex")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.assertIn("Draft, seen only by staff", response.content.decode())
+        self.assertEqual(self.client.get("/reports/sealed-fair-price-index/").status_code, 200)
+        self.client.logout()
+        self.assertEqual(self.client.get(f"/reports/sealed-fair-price-index/{date.today():%Y-%m}/").status_code, 404)
+
+    def test_a_published_month_has_its_figures_title_data_and_citation(self):
+        price_index.publish(DEC, self.now)
+        response = self.client.get(MONTH)
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("<title>UK Sealed Fair-Price Index, December 2026 | RipRaptor</title>", html)
+        self.assertEqual(html.count("<h1"), 1)
+        self.assertIn('<h1 class="page-title">UK Sealed Fair-Price Index, December 2026</h1>', html)
+        self.assertIn(f'<link rel="canonical" href="http://testserver{MONTH}">', html)
+        description = re.search(r'<meta name="description" content="([^"]+)"', html).group(1)
+        self.assertIn("98% of their RRP", description)   # the headline figure
+        self.assertNotIn("noindex", html)
+        # Every product of the basket, linked; the figures; the CSV; how it is worked out; the citation.
+        for product in (self.etb, self.box, self.pack, self.gone):
+            self.assertIn(f'href="{product.get_absolute_url()}"', html)
+        self.assertIn("37.5%", html)
+        self.assertIn("This is the first report", html)
+        self.assertIn(f'href="{MONTH}data.csv"', html)
+        self.assertIn("How the index is worked out", html)
+        self.assertIn("RipRaptor (2027). UK Sealed Fair-Price Index, December 2026. http://testserver" + MONTH, html)
+        data = [json.loads(block) for block in re.findall(r'<script type="application/ld\+json"[^>]*>(.*?)</script>',
+                                                          html, re.S)]
+        kinds = {item["@type"] for found in data for item in (found if isinstance(found, list) else [found])}
+        self.assertTrue({"Article", "Dataset", "BreadcrumbList"} <= kinds)
+        dataset = next(item for found in data for item in (found if isinstance(found, list) else [found])
+                       if item["@type"] == "Dataset")
+        self.assertEqual(dataset["temporalCoverage"], "2026-12-01/2026-12-31")
+        self.assertEqual(dataset["distribution"][0]["contentUrl"], f"http://testserver{MONTH}data.csv")
+
+    def test_the_csv_and_the_index_page_and_the_hub(self):
+        price_index.publish(DEC, self.now)
+        response = self.client.get(MONTH + "data.csv")
+        self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
+        self.assertIn('filename="ripraptor-fair-price-index-2026-12.csv"', response["Content-Disposition"])
+        rows = list(csv.reader(io.StringIO(response.content.decode())))
+        self.assertEqual(tuple(rows[0]), price_index.CSV_COLUMNS)
+        self.assertEqual(len(rows), 5)
+        index = self.client.get("/reports/sealed-fair-price-index/").content.decode()
+        self.assertIn(f'<a href="{MONTH}">December 2026</a>', index)
+        self.assertIn('<link rel="canonical" href="http://testserver/reports/sealed-fair-price-index/">', index)
+        hub = self.client.get("/reports/").content.decode()
+        self.assertIn('href="/reports/sealed-fair-price-index/"', hub)
+        self.assertIn("Latest: December 2026", hub)
+
+    def test_in_the_sitemap_and_the_footer_and_open_to_search_engines(self):
+        price_index.publish(DEC, self.now)
+        xml = self.client.get("/sitemap-reports.xml").content.decode()
+        for path in ("/reports/", "/reports/sealed-fair-price-index/", MONTH):
+            self.assertIn(f"<loc>http://testserver{path}</loc>", xml)
+        self.assertIn("/sitemap-reports.xml", self.client.get("/sitemap-index.xml").content.decode())
+        self.assertIn('<a href="/reports/">Fair-Price Index</a>', self.client.get("/").content.decode())
+        rules = [line.split(":", 1)[1].strip() for line in self.client.get("/robots.txt").content.decode().splitlines()
+                 if line.lower().startswith("disallow:")]
+        for rule in rules:
+            pattern = "^" + re.escape(rule).replace(r"\*", ".*").replace(r"\$", "$")
+            self.assertFalse(rule and re.match(pattern, MONTH), rule)
+
+    def test_months_link_to_each_other_and_a_month_says_how_it_moved(self):
+        price_index.publish(DEC, self.now)
+        jan = date(2027, 1, 1)
+        self.days(self.etb, jan, [(1, "55.00")] * 3)
+        self.days(self.box, jan, [(1, "150.00")] * 3)
+        self.days(self.pack, jan, [(1, "4.50")] * 3)
+        price_index.publish(jan, at(date(2027, 2, 1), 6))
+        html = self.client.get("/reports/sealed-fair-price-index/2027-01/").content.decode()
+        self.assertIn("2 points higher than December 2026", html)
+        self.assertIn('class="price-table__up" data-label="Change">Up 12.2%', html)
+        self.assertIn('class="price-table__down" data-label="Change">Down 9.1%', html)
+        self.assertIn(f'<a href="{MONTH}" rel="prev">Previous: December 2026</a>', html)
+        self.assertIn('rel="next">Next: January 2027</a>', self.client.get(MONTH).content.decode())
+
+    def test_an_address_that_is_not_a_month_is_not_found(self):
+        price_index.publish(DEC, self.now)
+        for bad in ("2026-13", "2026-1", "december", "2026-12-01", "2027-03"):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.client.get(f"/reports/sealed-fair-price-index/{bad}/").status_code, 404)
+
+    def test_a_renamed_product_keeps_its_link(self):
+        price_index.publish(DEC, self.now)
+        self.etb.slug = "delta-etb-renamed"
+        self.etb.save()
+        self.assertIn(f'href="{self.etb.get_absolute_url()}"', self.client.get(MONTH).content.decode())
+
+    def test_the_basket_and_reports_are_in_admin(self):
+        admin = get_user_model().objects.create_superuser("boss", "boss@example.com", "pw")
+        with override_settings(RIPRAPTOR_TWO_STEP_REQUIRED=False):
+            self.client.force_login(admin)
+            price_index.publish(DEC, self.now)
+            self.assertContains(self.client.get("/admin/catalogue/indexproduct/"), "Delta ETB")
+            self.assertContains(self.client.get("/admin/catalogue/fairpricereport/"), "December 2026")
+            self.assertContains(self.client.get("/admin/"), "Fair-Price Index")
+        self.assertEqual(IndexProduct.objects.count(), 4)
+
+    def test_the_pages_keep_the_house_style(self):
+        from .tests import CopyStyleTests
+
+        price_index.publish(DEC, self.now)
+        for url in ("/reports/", "/reports/sealed-fair-price-index/", MONTH):
+            html = self.client.get(url).content.decode()
+            text = re.sub(r"<script.*?</script>|<style.*?</style>|<[^>]+>", " ", html, flags=re.S).lower()
+            with self.subTest(url=url):
+                for phrase in CopyStyleTests.BANNED:
+                    self.assertNotIn(phrase, text)
+                self.assertNotIn("!", text.replace("ripping packs, not rip-offs!", ""))
+
+    def test_days_and_restocks_read_as_words(self):
+        from django.test import RequestFactory
+
+        from .reports import days_words
+
+        request = RequestFactory().get("/")
+        self.assertEqual((days_words(request, "1.0"), days_words(request, "2.5"), days_words(request, None)),
+                         ("1 day", "2.5 days", ""))
+        price_index.publish(DEC, self.now)
+        html = self.client.get(MONTH).content.decode()
+        self.assertIn("UK shops restocked one of the basket&#x27;s products once this month.", html)
+        self.assertIn("gone for 2 days in the middle case", html)

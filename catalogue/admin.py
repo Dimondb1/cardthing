@@ -13,7 +13,7 @@ from . import pricing, sanity
 from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
     PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
-    ProductBarcode,
+    ProductBarcode, FairPriceReport, IndexProduct,
 )
 
 # A listing field the product page shows. Changing one here stamps the listing's changed_at, the sitemap's
@@ -1485,3 +1485,65 @@ class KeyringClaimAdmin(admin.ModelAdmin):
         done = referrals.mark_posted(queryset)
         self.message_user(request, f"Marked {done} as posted. Their addresses are deleted 60 days from now. "
                                    f"Addresses not sent yet, already posted or of a cancelled referral were left alone.")
+
+
+@admin.register(IndexProduct)
+class IndexProductAdmin(admin.ModelAdmin):
+    """The UK Sealed Fair-Price Index's basket (catalogue/price_index.py): chosen once by the written rule, then kept
+    fixed. Add a product, or set a day it leaves; past reports keep what they held."""
+
+    list_display = ("product", "game", "kind", "joined", "left", "by_rule")
+    list_filter = ("product__game", "by_rule")
+    list_editable = ("left",)
+    search_fields = ("product__name",)
+    autocomplete_fields = ("product",)
+    fields = ("product", "joined", "left", "by_rule")
+    readonly_fields = ("by_rule",)
+
+    @admin.display(description="game", ordering="product__game__sort_order")
+    def game(self, obj):
+        return obj.product.game.display_short
+
+    @admin.display(description="kind")
+    def kind(self, obj):
+        return obj.product.type_name
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("product__game")
+
+
+@admin.register(FairPriceReport)
+class FairPriceReportAdmin(admin.ModelAdmin):
+    """Each published month of the Fair-Price Index, as it was published. Never edited: a quoted figure stays."""
+
+    list_display = ("month_name", "index", "fair", "products", "published_at", "page")
+    fields = ("month", "published_at", "page")
+    readonly_fields = ("month", "published_at", "page")
+
+    @admin.display(description="month", ordering="month")
+    def month_name(self, obj):
+        return f"{obj.month:%B %Y}"
+
+    @admin.display(description="against RRP (%)")
+    def index(self, obj):
+        return obj.facts.get("headline", {}).get("index")
+
+    @admin.display(description="in stock at or below RRP (% of days)")
+    def fair(self, obj):
+        return obj.facts.get("headline", {}).get("fair")
+
+    @admin.display(description="products")
+    def products(self, obj):
+        return obj.facts.get("headline", {}).get("products")
+
+    @admin.display(description="page")
+    def page(self, obj):
+        from django.utils.html import format_html
+
+        return format_html('<a href="{}">Open the report</a>', obj.get_absolute_url())
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

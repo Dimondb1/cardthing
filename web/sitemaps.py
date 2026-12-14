@@ -300,6 +300,24 @@ class WeeklySitemap(Sitemap):
         return self.newest if isinstance(item, str) else item.published_at
 
 
+class ReportSitemap(Sitemap):
+    """The reports (web/reports.py): /reports/, the Fair-Price Index's page and every published month, dated by when
+    the newest month, or each month, was published. One query; nothing before the first report."""
+
+    def items(self):
+        from catalogue.models import FairPriceReport
+
+        reports = list(FairPriceReport.objects.only("month", "published_at"))
+        self.newest = max((report.published_at for report in reports), default=None)
+        return (["web:reports", "web:fair_price_index"] if reports else []) + reports
+
+    def location(self, item):
+        return reverse(item) if isinstance(item, str) else item.get_absolute_url()
+
+    def lastmod(self, item):
+        return self.newest if isinstance(item, str) else item.published_at
+
+
 SITEMAPS = {
     "products": ProductSitemap,
     "games": GameSitemap,
@@ -311,4 +329,5 @@ SITEMAPS = {
     "guides": GuideSitemap,
     "black-friday": BlackFridaySitemap,
     "weekly": WeeklySitemap,
+    "reports": ReportSitemap,
 }

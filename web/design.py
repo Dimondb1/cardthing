@@ -77,6 +77,8 @@ PAGES = {
     "search_alert_confirm": STANDARD, "search_alert_stop": STANDARD, "report_listing": STANDARD,
     "ask_rip": STANDARD, "product_post": STANDARD, "go": STANDARD, "go_continue": STANDARD,
     "dashboard": STANDARD, "offline": STANDARD, "weekly": STANDARD, "weekly_wrap": STANDARD,
+    # Reports (web/reports.py; the owner chose them, 14 Dec 2026): figures in the shared table of figures.
+    "reports": STANDARD, "fair_price_index": STANDARD, "fair_price_report": STANDARD,
 }
 
 # Addresses that are not pages: data for scripts, pictures, files, form posts and redirects.
@@ -86,7 +88,7 @@ NOT_PAGES = {
     "manifest", "service_worker", "feed_deals", "feed_game", "feed_chatgpt", "dashboard_report", "dashboard_layout", "guide_feedback",
     "shopping_list", "watchlist_save", "watchlist_unsave", "watchlist_save_all",
     "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",
-    "push_on", "push_off", "yandex_verification",
+    "push_on", "push_off", "yandex_verification", "fair_price_csv",
 }
 
 # Pages that list products but keep the usual shell for now (see the notes above).

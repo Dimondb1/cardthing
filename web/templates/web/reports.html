@@ -1,0 +1,16 @@
+{% extends "web/base.html" %}
+{% load sitecopy ripraptor %}
+{# Reports (web/reports.py): each series of the site's reports, with its latest month. #}
+{% block content %}
+<div class="price-list">
+  <h1 class="page-title">{{ heading }}</h1>
+  <p class="page-intro">{% copy "reports.intro" %}</p>
+  <ul class="price-games">
+    <li><a class="price-games__link" href="{% url 'web:fair_price_index' %}">{% copy "reports.index.title" %}</a>{% if latest %} <a class="price-games__count" href="{{ latest.get_absolute_url }}">{% copy "reports.latest" month=latest_month %}</a>{% endif %}</li>
+  </ul>
+  <section class="price-list__how" aria-label="{% copy 'reports.index.title' %}">
+    <p>{% copy "reports.index.intro" %}</p>
+    {% if latest %}<p>{{ latest_summary }}</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -89,6 +89,18 @@ def loose_key(name, game_slug):
     return " ".join(sorted(set(words)))
 
 
+def carry_index(keep, other):
+    """The Fair-Price Index's place and its days of stock (catalogue/price_index.py) go to the kept product, so a
+    merge never shrinks the basket. True when the place moved."""
+    from catalogue.models import DailyStock, IndexProduct
+
+    stocked = set(DailyStock.objects.filter(product=keep).values_list("date", flat=True))
+    DailyStock.objects.filter(product=other).exclude(date__in=stocked).update(product=keep)
+    if IndexProduct.objects.filter(product=keep).exists():
+        return False
+    return bool(IndexProduct.objects.filter(product=other).update(product=keep))
+
+
 def carry_history(keep, other):
     """Move what belongs to ``other`` onto ``keep``, so a merge loses no history."""
     lows = dict(DailyLowestPrice.objects.filter(product=keep).values_list("date", "price"))
@@ -101,6 +113,7 @@ def carry_history(keep, other):
     Restock.objects.filter(product=other).update(product=keep)
     PreorderOpen.objects.filter(product=other).update(product=keep)
     OutboundClick.objects.filter(product=other).update(product=keep)
+    carry_index(keep, other)
     asked = set(StockAlert.objects.filter(product=keep).values_list("email", flat=True))
     StockAlert.objects.filter(product=other).exclude(email__in=asked).update(product=keep)
 
@@ -265,6 +278,10 @@ def merge_undoable(keep, others):
             rows = model.objects.filter(product=other)
             entry[key] = list(rows.values_list("pk", flat=True))
             rows.update(product=keep)
+        from catalogue.models import IndexProduct
+
+        if not IndexProduct.objects.filter(product=keep).exists():
+            entry["basket"] = bool(IndexProduct.objects.filter(product=other).update(product=keep))
         # A linked stockist or import row naming the other product would put a shop's price on it at the next
         # read. A row still waiting for a decision stays with it, hidden like the product.
         found = ShopProduct.objects.filter(suggested=other, status=ShopProduct.Status.LINKED)
@@ -357,6 +374,10 @@ def unmerge(note):
         OutboundClick.objects.filter(pk__in=entry["clicks"], **on_keep).update(product=other)
         ShopPage.objects.filter(pk__in=entry.get("pages", []), **on_keep).update(product=other)
         StockAlert.objects.filter(pk__in=entry["alerts"], **on_keep).update(product=other)
+        if entry.get("basket"):
+            from catalogue.models import IndexProduct
+
+            IndexProduct.objects.filter(product=keep).update(product=other)
         DailyLowestPrice.objects.filter(pk__in=entry["lows_added"]).delete()
         for day, before, after in entry["lows_lowered"]:
             DailyLowestPrice.objects.filter(product=keep, date=day, price=after).update(price=before)

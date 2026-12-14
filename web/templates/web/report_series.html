@@ -1,0 +1,37 @@
+{% extends "web/base.html" %}
+{% load sitecopy ripraptor %}
+{# The UK Sealed Fair-Price Index (web/reports.py): its latest month, and every month in the shared table of figures. #}
+{% block content %}
+<div class="price-list">
+  <h1 class="page-title">{{ heading }}</h1>
+  <p class="page-intro">{% copy "reports.index.intro" %}</p>
+  {% if latest %}<p class="page-head__line"><a href="{{ latest.get_absolute_url }}">{{ latest_summary }}</a></p>
+  {% else %}<p class="price-list__empty">{% copy "reports.index.none" %}</p>{% endif %}
+  {% if draft_url %}<p class="page-head__line"><a href="{{ draft_url }}" rel="nofollow">{% copy "reports.index.draft" %}</a></p>{% endif %}
+
+  {% if months %}
+  <section class="home-section" aria-labelledby="months-title">
+    <div class="section-head"><h2 id="months-title" class="section-head__title">{% copy "reports.index.months" %}</h2></div>
+    {% copy "reports.figures.index" as index_label %}{% copy "reports.figures.fair" as fair_label %}{% copy "reports.figures.stock" as stock_label %}
+    <table class="price-table">
+      <thead><tr><th scope="col">{% copy "reports.figures.month" %}</th><th scope="col">{{ index_label }}</th><th scope="col">{{ fair_label }}</th><th scope="col">{{ stock_label }}</th></tr></thead>
+      <tbody>{% for month in months %}
+        <tr>
+          <th scope="row" class="price-table__product"><a href="{{ month.url }}">{{ month.name }}</a></th>
+          <td class="price-table__usual" data-label="{{ index_label }}">{% if month.index %}{% copy "reports.figures.percent" index=month.index %}{% endif %}</td>
+          <td data-label="{{ fair_label }}">{% if month.fair %}{% copy "reports.figures.percent" index=month.fair %}{% endif %}</td>
+          <td data-label="{{ stock_label }}">{% if month.stock %}{% copy "reports.figures.percent" index=month.stock %}{% endif %}</td>
+        </tr>{% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  <section class="price-list__how" aria-labelledby="how-title">
+    <h2 id="how-title">{% copy "reports.how.title" %}</h2>
+    <p>{% copy "reports.how.stock" %}</p>
+    <p>{% copy "reports.how.index" %}</p>
+    <p>{% copy "reports.how.missing" %}</p>
+  </section>
+</div>
+{% endblock %}

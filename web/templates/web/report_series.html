@@ -27,11 +27,28 @@
   </section>
   {% endif %}
 
+  {% if back %}
+  {% copy "reports.figures.month" as back_month_label %}{% copy "reports.back.column" as back_label %}{% copy "reports.back.priced" as priced_label %}
+  <section class="home-section" aria-labelledby="back-title">
+    <div class="section-head"><h2 id="back-title" class="section-head__title">{% copy "reports.back.title" %}</h2></div>
+    <p class="section-note">{% copy "reports.back.intro" started=back.started %}</p>
+    {% if back.line %}<p>{{ back.line }}</p>{% endif %}
+    <table class="price-table">
+      <thead><tr><th scope="col">{{ back_month_label }}</th><th scope="col">{{ back_label }}</th><th scope="col">{{ priced_label }}</th></tr></thead>
+      <tbody>{% for month in back.months %}
+        <tr><th scope="row" class="price-table__product">{{ month.name }}</th><td class="price-table__usual" data-label="{{ back_label }}">{% copy "reports.figures.percent" index=month.index %}</td><td data-label="{{ priced_label }}">{{ month.priced }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% if back_csv_url %}<p class="section-note"><a href="{{ back_csv_url }}"{% if draft %} rel="nofollow"{% endif %}>{% copy "reports.back.download" %}</a></p>{% endif %}
+  </section>
+  {% endif %}
+
   <section class="price-list__how" aria-labelledby="how-title">
     <h2 id="how-title">{% copy "reports.how.title" %}</h2>
     <p>{% copy "reports.how.stock" %}</p>
     <p>{% copy "reports.how.index" %}</p>
     <p>{% copy "reports.how.missing" %}</p>
+    {% if back %}<p>{% copy "reports.how.back" days=back_days %}</p>{% endif %}
   </section>
 </div>
 {% endblock %}

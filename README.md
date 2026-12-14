@@ -6185,6 +6185,13 @@ The owner chose UK shops only: eBay and Amazon are left out (`catalogue/price_in
   product-days in stock at or below RRP. A product never in stock that month has no price and is left out, never
   given one. Rises and falls compare with the last published month. The cheapest Elite Trainer Box, booster box and
   booster pack of the basket in stock when the report is made.
+- **Since tracking began** (`price_index.back_series`; the owner, 14 Dec 2026: "we've been tracking prices for more
+  than a month now. Why are you only saying 1 month?"). The daily lowest price record (`DailyLowestPrice`) is kept
+  since tracking began, so each report also gives the index's price figure for every month of it, for the same
+  basket: each product's median daily lowest price as a share of RRP, when it has at least 7 days of prices in the
+  month, and the median across the basket. It counts eBay, Amazon and pre-orders and has no stock figures, so it is
+  shown apart from the index, said so in words, in its own table on the report and the index page and its own CSV
+  (`.../<YYYY-MM>/price-record.csv`).
 - **Published once the month is over** (`catalogue.FairPriceReport`, kept as published so a quoted figure never
   changes). `manage.py fair_price_index` (cron each morning at 6:45, and once on an update) chooses the basket when
   there is none and publishes the month just ended; `--show YYYY-MM` prints a month to date. The first report is

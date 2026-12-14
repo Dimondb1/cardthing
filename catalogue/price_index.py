@@ -16,6 +16,11 @@ Every figure is worked out from what the site already records, never typed in:
 - The index is the median, across the basket, of each product's price as a share of its RRP (Product.rrp_now). The
   fair share is the share of product-days in stock at a UK shop at or below RRP. A product with no day in stock has
   no price that month and is left out of the index, never given one.
+- The back series (back_series; the owner, 14 Dec 2026: "we've been tracking prices for more than a month now. Why
+  are you only saying 1 month?"): the daily lowest price (DailyLowestPrice), kept since tracking began, gives the
+  index's price figure for every month before the stock record, for the same basket, shown apart from the index and
+  labelled plainly, as it counts eBay, Amazon and pre-orders and has no stock figures. A product needs BACK_LEAST_DAYS
+  days of prices in a month to count in it.
 - Rises and falls compare each product's price with the last published month's. Sell-outs are spells of whole days
   when no UK shop had it in stock; restocks are the shops' own (catalogue.Restock), which leave marketplaces out too.
 
@@ -32,7 +37,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from . import languages
-from .models import DailyStock, FairPriceReport, IndexProduct, Listing, Product, Restock, Retailer
+from .models import DailyLowestPrice, DailyStock, FairPriceReport, IndexProduct, Listing, Product, Restock, Retailer
 from .pricing import MARKETPLACES
 
 KINDS = (Product.Type.BOOSTER_BOX, Product.Type.ELITE_TRAINER_BOX, Product.Type.BUNDLE, Product.Type.BOOSTER_PACK)
@@ -43,6 +48,7 @@ EACH_GAME = 10        # products the rule chooses at most for a game
 GAME_LEAST = 4        # and a game joins the basket only with this many
 GAME_SHOWN = 3        # a game is shown on its own with at least this many products priced in the month
 MOVES = 5             # rises and falls shown each
+BACK_LEAST_DAYS = 7   # days of prices a product needs in a month to count in the back series
 CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
 
@@ -180,6 +186,39 @@ def points(now, before):
     return str((Decimal(now) - Decimal(before)).quantize(TENTH, ROUND_HALF_UP))
 
 
+def back_series(products, last):
+    """The basket's price figure for every month of the daily lowest price record up to ``last``: {"started" (the
+    record's first day for the basket), "months": [{"month", "index", "priced"}], "rows": one a product a month}. Each
+    product's price for a month is the median of its daily lowest prices, if it has BACK_LEAST_DAYS of them, as a share
+    of its RRP; the month's figure is the median across the basket. One query."""
+    rrps = {product.pk: product.rrp_now[0] for product in products if product.rrp_now}
+    by_month = {}
+    first = None
+    for product_id, day, price in (DailyLowestPrice.objects.filter(product_id__in=list(rrps), date__lte=last)
+                                   .order_by("date").values_list("product_id", "date", "price")):
+        first = first or day
+        by_month.setdefault(month_of(day), {}).setdefault(product_id, []).append(price)
+    known = {product.pk: product for product in products}
+    months, rows = [], []
+    for month in sorted(by_month):
+        shares = []
+        for product_id, prices in sorted(by_month[month].items()):
+            if len(prices) < BACK_LEAST_DAYS:
+                continue
+            typical = Decimal(median(prices)).quantize(CENT, ROUND_HALF_UP)
+            of_rrp = share(typical, rrps[product_id])
+            shares.append(Decimal(of_rrp))
+            product = known[product_id]
+            rows.append({"month": f"{month:%Y-%m}", "pk": product_id, "name": product.name,
+                         "game": product.game.display_short, "kind_name": product.type_name,
+                         "rrp": money(rrps[product_id]), "days": len(prices), "typical": money(typical),
+                         "of_rrp": of_rrp, "url": product.get_absolute_url()})
+        if shares:
+            months.append({"month": month.isoformat(), "index": str(Decimal(median(shares)).quantize(TENTH, ROUND_HALF_UP)),
+                           "priced": len(shares)})
+    return {"started": first.isoformat() if first else None, "months": months, "rows": rows}
+
+
 def gather(month, now=None):
     """The month's figures as a report keeps them (FairPriceReport.facts): to today while the month is running. A
     handful of queries."""
@@ -258,6 +297,7 @@ def gather(month, now=None):
                      "days_gone": str(Decimal(median(gaps)).quantize(TENTH, ROUND_HALF_UP)) if gaps else None},
         "cheapest": cheapest,
         "rows": rows,
+        "back": back_series(products, last),
     }
 
 
@@ -315,6 +355,17 @@ def month_from(text):
 CSV_COLUMNS = ("month", "game", "product", "kind", "set", "rrp_gbp", "days_recorded", "days_in_stock",
                "days_in_stock_at_or_below_rrp", "median_cheapest_in_stock_gbp", "percent_of_rrp", "lowest_gbp",
                "highest_gbp", "days_sold_out_everywhere", "restocks_at_uk_shops", "url")
+
+
+BACK_COLUMNS = ("month", "game", "product", "kind", "rrp_gbp", "days_priced", "median_cheapest_delivered_gbp",
+                "percent_of_rrp", "url")
+
+
+def back_rows(facts, site):
+    """The rows of the back series' CSV (the price record, all sellers), one a product a month, after BACK_COLUMNS."""
+    for row in (facts.get("back") or {}).get("rows", []):
+        yield (row["month"], row["game"], row["name"], row["kind_name"], row["rrp"] or "", row["days"],
+               row["typical"], row["of_rrp"], site + row["url"])
 
 
 def csv_rows(facts, site):

@@ -217,3 +217,35 @@ class MonthTests(MonthCase):
         out = StringIO()
         call_command("fair_price_index", "--show", "2026-12", stdout=out)
         self.assertIn("2026-12: 4 products, 3 priced", out.getvalue())
+
+
+class BackSeriesTests(MonthCase):
+    """The owner, 14 Dec 2026: "we've been tracking prices for more than a month now. Why are you only saying 1
+    month?" The daily lowest price record gives the price figure for every month before the stock record."""
+
+    def lows(self, product, start, days, price):
+        from catalogue.models import DailyLowestPrice
+
+        for n in range(days):
+            DailyLowestPrice.objects.create(product=product, date=start + timedelta(days=n), price=Decimal(price))
+
+    def setUp(self):
+        super().setUp()
+        nov = date(2026, 11, 1)
+        self.lows(self.etb, nov, 7, "52.00")     # 104.0% of 50.00
+        self.lows(self.box, nov, 7, "140.00")    # 93.3% of 150.00
+        self.lows(self.pack, nov, 6, "4.00")     # too few days to count
+        self.lows(self.etb, DEC, 8, "48.00")     # 96.0%
+        self.lows(self.box, DEC, 8, "160.00")    # 106.7%
+
+    def test_every_month_of_the_record_for_the_same_basket(self):
+        back = price_index.gather(DEC, self.now)["back"]
+        self.assertEqual(back["started"], "2026-11-01")
+        self.assertEqual(back["months"], [{"month": "2026-11-01", "index": "98.7", "priced": 2},
+                                          {"month": "2026-12-01", "index": "101.4", "priced": 2}])
+        self.assertEqual({(row["month"], row["name"], row["days"], row["of_rrp"]) for row in back["rows"]},
+                         {("2026-11", "Delta ETB", 7, "104.0"), ("2026-11", "Delta Box", 7, "93.3"),
+                          ("2026-12", "Delta ETB", 8, "96.0"), ("2026-12", "Delta Box", 8, "106.7")})
+        rows = list(price_index.back_rows(price_index.gather(DEC, self.now), "https://ripraptor.com"))
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(len(rows[0]), len(price_index.BACK_COLUMNS))

@@ -89,6 +89,7 @@ NOT_PAGES = {
     "shopping_list", "watchlist_save", "watchlist_unsave", "watchlist_save_all",
     "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",
     "push_on", "push_off", "yandex_verification", "fair_price_csv",
+    "fair_price_record_csv",
 }
 
 # Pages that list products but keep the usual shell for now (see the notes above).

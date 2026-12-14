@@ -37,6 +37,8 @@ urlpatterns = [
     path("reports/sealed-fair-price-index/", reports.fair_price_index, name="fair_price_index"),
     path("reports/sealed-fair-price-index/<str:month>/", reports.fair_price_report, name="fair_price_report"),
     path("reports/sealed-fair-price-index/<str:month>/data.csv", reports.fair_price_csv, name="fair_price_csv"),
+    path("reports/sealed-fair-price-index/<str:month>/price-record.csv", reports.fair_price_record_csv,
+         name="fair_price_record_csv"),
     path("weekly/", weekly_views.weekly_index, name="weekly"),
     path("weekly/<str:day>/", weekly_views.weekly_wrap, name="weekly_wrap"),
     path("prices/", price_list.prices_index, name="prices"),

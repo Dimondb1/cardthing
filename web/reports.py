@@ -81,6 +81,33 @@ def summary(request, facts):
                 fair=figure(top["fair"]))
 
 
+def back_for(request, facts):
+    """The back series as a page shows it: ({"months": [{"name", "index", "priced"}], "started", "line"}), or None
+    when the record has no month."""
+    back = facts.get("back") or {}
+    months = back.get("months") or []
+    if not months:
+        return None
+    shown = [{"name": month_name(datetime.fromisoformat(month["month"]).date()), "index": figure(month["index"]),
+              "priced": month["priced"]} for month in months]
+    this = f"{facts['month'][:7]}"
+    now = next((item for month, item in zip(months, shown) if month["month"][:7] == this), None)
+    before = None
+    if now is not None:
+        at = shown.index(now)
+        before = shown[at - 1] if at > 0 else None
+    if now is None:
+        line = ""
+    elif before is None:
+        line = text(request, "reports.back.line_first", index=now["index"], month=now["name"])
+    else:
+        line = text(request, "reports.back.line", index=now["index"], month=now["name"], before=before["index"],
+                    before_month=before["name"])
+    started = back.get("started")
+    return {"months": list(reversed(shown)), "line": line,
+            "started": long_date(datetime.fromisoformat(started).date()) if started else ""}
+
+
 def published():
     return list(FairPriceReport.objects.order_by("-month").only("month", "published_at", "facts"))
 
@@ -121,10 +148,13 @@ def fair_price_index(request):
                "stock": figure(report.facts.get("headline", {}).get("stock"))} for report in found]
     latest = found[0] if found else None
     heading = text(request, "reports.index.title")
+    back = back_for(request, latest.facts) if latest else None
     draft = (reverse("web:fair_price_report", args=[f"{timezone.localdate():%Y-%m}"])
              if staff(request) else "")
     return render(request, "web/report_series.html", {
-        "heading": heading, "months": months, "latest": latest,
+        "heading": heading, "months": months, "latest": latest, "back": back,
+        "back_days": price_index.BACK_LEAST_DAYS,
+        "back_csv_url": (reverse("web:fair_price_record_csv", args=[f"{latest.month:%Y-%m}"]) if latest else ""),
         "latest_summary": summary(request, latest.facts) if latest else "", "draft_url": draft,
         "meta_title": text(request, "reports.index.meta_title"),
         "meta_description": hubs.fit_description(summary(request, latest.facts) if latest
@@ -194,7 +224,9 @@ def fair_price_report(request, month):
          "temporalCoverage": f"{start.isoformat()}/{end.isoformat()}", "spatialCoverage": "United Kingdom",
          "variableMeasured": [text(request, "reports.figures.index"), text(request, "reports.figures.fair"),
                               text(request, "reports.figures.stock")],
-         "distribution": [{"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": csv_url}]},
+         "distribution": [{"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": csv_url},
+                          {"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": request.build_absolute_uri(
+                              reverse("web:fair_price_record_csv", args=[f"{start:%Y-%m}"]))}]},
         breadcrumbs_json(request, series_crumbs(request) + [(heading, page_path)]),
     ]
     stock_from = facts.get("stock_from")
@@ -224,6 +256,8 @@ def fair_price_report(request, month):
         "stock_began": long_date(stock_began) if stock_began else "",
         "publish_day": long_date(end + timedelta(days=1)),
         "csv_url": reverse("web:fair_price_csv", args=[f"{start:%Y-%m}"]),
+        "back": back_for(request, facts), "back_days": price_index.BACK_LEAST_DAYS,
+        "back_csv_url": reverse("web:fair_price_record_csv", args=[f"{start:%Y-%m}"]),
         "cite": text(request, "reports.cite.text", year=published_at.year, month=name, url=page_url),
         "older": {"name": month_name(older), "url": reverse("web:fair_price_report", args=[f"{older:%Y-%m}"])}
                  if older else None,
@@ -254,5 +288,23 @@ def fair_price_csv(request, month):
     writer.writerow(price_index.CSV_COLUMNS)
     site = request.build_absolute_uri("/").rstrip("/")
     for row in price_index.csv_rows(facts, site):
+        writer.writerow(row)
+    return response
+
+
+@require_GET
+def fair_price_record_csv(request, month):
+    """The back series behind a month's report: the price record, all sellers, one row a product a month
+    (price_index.BACK_COLUMNS)."""
+    facts, report = facts_for(request, month)
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = (f'attachment; filename="ripraptor-price-record-to-{facts["month"][:7]}.csv"')
+    if report is None:
+        response["Cache-Control"] = "private, no-store"
+        response["X-Robots-Tag"] = "noindex"
+    writer = csv.writer(response)
+    writer.writerow(price_index.BACK_COLUMNS)
+    site = request.build_absolute_uri("/").rstrip("/")
+    for row in price_index.back_rows(facts, site):
         writer.writerow(row)
     return response

@@ -167,3 +167,26 @@ class ReportPageTests(base.MonthCase):
         html = self.client.get(MONTH).content.decode()
         self.assertIn("UK shops restocked one of the basket&#x27;s products once this month.", html)
         self.assertIn("gone for 2 days in the middle case", html)
+
+
+class BackSeriesPageTests(base.BackSeriesTests):
+    def test_every_month_since_tracking_began_is_shown_apart_and_downloadable(self):
+        cache.clear()
+        price_index.publish(DEC, self.now)
+        html = self.client.get(MONTH).content.decode()
+        self.assertIn("Since tracking began", html)
+        self.assertIn("goes back to 1 November 2026. It counts eBay, Amazon and pre-orders", html)
+        self.assertIn("On that record, the basket cost 101.4% of its RRP in December 2026, against 98.7% in "
+                      "November 2026.", html)
+        self.assertIn(f'href="{MONTH}price-record.csv"', html)
+        index = self.client.get("/reports/sealed-fair-price-index/").content.decode()
+        self.assertIn("Since tracking began", index)
+        self.assertIn(f'href="{MONTH}price-record.csv"', index)
+        response = self.client.get(MONTH + "price-record.csv")
+        self.assertIn('filename="ripraptor-price-record-to-2026-12.csv"', response["Content-Disposition"])
+        rows = list(csv.reader(io.StringIO(response.content.decode())))
+        self.assertEqual(tuple(rows[0]), price_index.BACK_COLUMNS)
+        self.assertEqual(len(rows), 5)
+        cache.clear()
+
+    test_every_month_of_the_record_for_the_same_basket = None

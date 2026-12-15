@@ -262,6 +262,9 @@ def approve(enquiry, now=None):
         if row.status == ShopToAdd.Status.NOT_ADDED:
             raise NotReady(f"It did not pass the check: {row.note.rstrip('.')}. Add it by hand under Retailers if you "
                            "still want it, or press Check the website to try again.")
+        if row.status == ShopToAdd.Status.REMOVED:
+            raise NotReady("You deleted this shop before, so it was not added back. Tap Try again beside it on Add "
+                           "shops if you want it now.")
         if row.status == ShopToAdd.Status.PASSED:
             row = shop_adding.add_passed(row)
             if row.status == ShopToAdd.Status.NOT_ADDED:

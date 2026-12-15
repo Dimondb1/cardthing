@@ -29,7 +29,7 @@
   <p>Updates will not add it back. To bring it back, add it again under Retailers. To stop reading it and keep all of this, set it aside on Crawl health instead.</p>
   {% if reading %}<p class="warn">It is being read now. Tap Pause, then delete it once the read ends.</p>{% endif %}
   <div class="row">
-    {% if not reading %}<form method="post">{% csrf_token %}
+    {% if not reading %}<form method="post">{% csrf_token %}{% if came %}<input type="hidden" name="from" value="{{ came }}">{% endif %}
       <label for="delete-reason">Why (kept in the shop's history on Crawl health)
         <select name="reason" id="delete-reason"><option value="">No reason given</option>{% for value, label in reasons %}<option value="{{ value }}"{% if value == shop.aside_reason %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       <label for="delete-note">Note (optional)<input type="text" name="note" id="delete-note" maxlength="200" value="{{ shop.aside_note }}"></label>

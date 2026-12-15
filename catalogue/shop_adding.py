@@ -4,7 +4,8 @@ to best this"). The Add shops page (web/add_shops.py) saves each new address as 
 checks them one at a time in a thread of its own (catalogue/worker.py), politely and as RipRaptor's own reader:
 
 * a shop already on RipRaptor (the same host, with or without www.) is left as it is, and one the owner deleted
-  (RemovedShop) is not added back,
+  (RemovedShop) is not added back: its row says it was added before and deleted, when and why, until he taps Try
+  again (try_again), which checks it afresh,
 * a shop whose robots.txt asks readers like ours to stay out, or that turns the check away (a 403, a bot challenge),
   is never added: nothing is worked round,
 * a Shopify shop must price in pounds and list sealed trading card products,
@@ -74,18 +75,73 @@ def base_of(address):
     return f"https://{parts.hostname.lower()}"
 
 
-def take(text):
+def take_rows(text):
     """Save the addresses in ``text`` (one or more per line, separated by spaces or commas) that are new as shops to
-    add. Returns (saved, already listed) counts."""
-    saved = known = 0
+    add. Returns (how many were saved, the rows that were on the list already, how many were written twice)."""
+    saved, known, twice, new = 0, [], 0, set()
     for word in re.split(r"[\s,]+", text or ""):
         host = host_of(word)
         if not host or "." not in host:
             continue
-        _row, created = ShopToAdd.objects.get_or_create(host=host, defaults={"address": base_of(word)})
-        saved += created
-        known += not created
-    return saved, known
+        row, created = ShopToAdd.objects.get_or_create(host=host, defaults={"address": base_of(word)})
+        if created:
+            saved += 1
+            new.add(host)
+        elif host in new or any(row.pk == seen.pk for seen in known):
+            twice += 1
+        else:
+            known.append(row)
+    return saved, known, twice
+
+
+def take(text):
+    """As take_rows, in counts: (saved, already listed)."""
+    saved, known, twice = take_rows(text)
+    return saved, len(known) + twice
+
+
+def try_again(row):
+    """The owner wants ``row``'s shop checked afresh. One he deleted before is no longer held to that: the check may
+    add it back. What the row remembers of the deletion stays on it. An added shop is left alone."""
+    RemovedShop.matching("", base_of(row.address)).delete()
+    return ShopToAdd.objects.filter(pk=row.pk).exclude(status=ShopToAdd.Status.ADDED).update(
+        status=ShopToAdd.Status.WAITING, note="", checked_at=None)
+
+
+def deleted_before(row, removed):
+    """Mark ``row`` as a shop the owner deleted (``removed``, its RemovedShop), with when and why from the shop's
+    history when the row does not hold them yet: a shop added another way, pasted here after it was deleted."""
+    from .models import ShopNote
+
+    row.status = ShopToAdd.Status.REMOVED
+    row.note = "You deleted this shop before, so it is not added back. Tap Try again to check it afresh."
+    if row.removed_at is None:
+        row.removed_at, row.removed_times = removed.removed_at, max(1, row.removed_times)
+        last = ShopNote.objects.filter(shop_slug=removed.slug, reason=ShopNote.Reason.DELETED).first()
+        if last is not None:
+            said = [last.get_why_deleted_display() if last.why_deleted else "", last.note.strip().rstrip(".")]
+            row.removed_why = (". ".join(part for part in said if part) + "." if any(said) else "")[:300]
+
+
+def reading_words(shop, prices, now=None):
+    """(what the reading of an added shop is doing, whether that is a fault), for the Add shops page: the owner
+    deletes from there a shop that "won't connect for whatever reason", so the row says whether it connects."""
+    from django.utils.timesince import timesince
+
+    now = now or timezone.now()
+    if not shop.is_active:
+        return "Switched off", False
+    if shop.error_streak or (shop.last_ok_at is None and shop.last_error):
+        tries = shop.error_streak or 1
+        return (f"Not connecting, {tries} failed read{'s' if tries != 1 else ''}: "
+                f"{(shop.last_error or 'no reason given').strip()[:200]}"), True
+    if shop.reading_paused:
+        return "Reading paused", False
+    if shop.last_ok_at is None:
+        return "Not read yet", False
+    if not prices:
+        return f"Read {timesince(shop.last_ok_at, now)} ago, but no prices found", True
+    return f"Read {timesince(shop.last_ok_at, now)} ago: {prices} price{'s' if prices != 1 else ''}", False
 
 
 # The public-address rules every shop read follows (importers: NotPublic, public_host, PublicRedirects and the pinned
@@ -240,8 +296,9 @@ def check(row, get=None, now=None):
             row.status, row.note = ShopToAdd.Status.NOT_ADDED, "Its address is not a website on the public internet."
             row.save()
             return row
-    if RemovedShop.covers("", base):
-        row.status, row.note = ShopToAdd.Status.NOT_ADDED, "You deleted this shop before, so it is not added back."
+    removed = RemovedShop.matching("", base).order_by("-removed_at").first()
+    if removed is not None:
+        deleted_before(row, removed)
         row.save()
         return row
     rules = robots_for(base, get)

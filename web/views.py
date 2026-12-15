@@ -6274,17 +6274,18 @@ def crawl_delete(request, pk):
     reads, clicks and sales go with it, and RemovedShop keeps every update from adding it back."""
     from django.contrib import messages
     from django.core.exceptions import PermissionDenied
-    from django.db import transaction
 
-    from catalogue.models import ImportRun, RemovedShop, ShopNote
-    from catalogue.signals import clear_list_caches
+    from catalogue import crawl
+    from catalogue.models import ImportRun, ShopNote
 
     if not request.user.has_perm("catalogue.delete_retailer"):
         raise PermissionDenied
     # eBay and Amazon are set up on their own pages, with their keys: never deleted from here.
     shop = get_object_or_404(Retailer.objects.exclude(source_type__in=[
         Retailer.Source.MANUAL, Retailer.Source.EBAY, Retailer.Source.AMAZON]), pk=pk)
-    back = f"{reverse('crawl')}#shop-{shop.slug}"
+    # Reached from Add shops (a shop it added that has prices, clicks or sales): Keep it, and the delete, go back there.
+    came = "add-shops" if "add-shops" in (request.GET.get("from"), request.POST.get("from")) else ""
+    back = reverse("add_shops") if came else f"{reverse('crawl')}#shop-{shop.slug}"
     reading = ImportRun.objects.filter(retailer=shop, finished_at__isnull=True,
                                        started_at__gte=timezone.now() - DELETE_WAITS_FOR_READ).exists()
     if request.method == "POST":
@@ -6294,20 +6295,16 @@ def crawl_delete(request, pk):
             return HttpResponseRedirect(back)
         name = shop.name
         gone = shop_to_delete(shop)
-        reason = request.POST.get("reason", "")
-        with transaction.atomic():
-            # Kept after the shop is gone: why it was deleted, with when and who (catalogue.ShopNote).
-            ShopNote.record(shop, ShopNote.Reason.DELETED, request.POST.get("note", "").strip()[:200],
-                            request.user.get_username(), why_deleted=reason if reason in ShopNote.ASIDE else "")
-            RemovedShop.record(shop)
-            shop.delete()
-        clear_list_caches(force=True)
+        # Why it was deleted is kept after the shop is gone, with when and who (catalogue.ShopNote), and its row on
+        # Add shops remembers it (crawl.delete_shop).
+        crawl.delete_shop(shop, by=request.user.get_username(), reason=request.POST.get("reason", ""),
+                          note=request.POST.get("note", ""))
         messages.success(request, f"{name} is deleted, with its {gone['prices']} price{'s' if gone['prices'] != 1 else ''}. "
                                   "Updates will not add it back; adding it under Retailers brings it back.")
-        return HttpResponseRedirect(reverse("crawl"))
+        return HttpResponseRedirect(reverse("add_shops") if came else reverse("crawl"))
     return render(request, "admin/crawl_delete.html", {
         **admin.site.each_context(request), "title": f"Delete {shop.name}", "shop": shop, "back": back,
-        "gone": shop_to_delete(shop), "reading": reading,
+        "came": came, "gone": shop_to_delete(shop), "reading": reading,
         "reasons": [(reason.value, reason.label) for reason in ShopNote.ASIDE],
     })
 

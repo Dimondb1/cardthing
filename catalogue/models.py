@@ -2097,7 +2097,9 @@ class RetailerCollection(models.Model):
 class ShopToAdd(models.Model):
     """A shop address pasted on the Add shops page (web/add_shops.py), checked by the background reader and added as
     a Retailer when it passes (catalogue/shop_adding.py). Each address is checked once, so one the owner later
-    deletes is not added back by it.
+    deletes is not added back by it. The row remembers that: REMOVED, with when it was deleted, why and how many times
+    (the owner, 15 Dec 2026: "it always remembers if you've added it in the past and just says that you've added this
+    in the past, didn't work. Do you want to try again"), and Try again on the page checks it afresh.
 
     A shop that asked on the List your shop page (inbox/shops.py) is checked the same way but held: one that passes
     waits for the owner to approve it (PASSED) and is added then, with the name and kind of shop the check found."""
@@ -2108,6 +2110,7 @@ class ShopToAdd(models.Model):
         ADDED = "added", "Added"
         ALREADY = "already", "Already on RipRaptor"
         NOT_ADDED = "not_added", "Not added"
+        REMOVED = "removed", "Added before, then deleted"
 
     host = models.CharField(max_length=200, unique=True, help_text="The address's host without www.")
     address = models.URLField(max_length=300)
@@ -2124,6 +2127,10 @@ class ShopToAdd(models.Model):
                                     help_text="How the shop is read, as the check found it (Shopify or Website).")
     created_at = models.DateTimeField(default=timezone.now)
     checked_at = models.DateTimeField(null=True, blank=True)
+    # What the page remembers of a shop that was on RipRaptor and deleted, kept through every later try.
+    removed_at = models.DateTimeField("deleted", null=True, blank=True, editable=False)
+    removed_why = models.CharField("why it was deleted", max_length=300, blank=True, editable=False)
+    removed_times = models.PositiveSmallIntegerField("times deleted", default=0, editable=False)
 
     class Meta:
         ordering = ["-created_at", "-pk"]
@@ -2132,6 +2139,26 @@ class ShopToAdd(models.Model):
 
     def __str__(self):
         return self.host
+
+    @staticmethod
+    def why_removed(retailer, said=""):
+        """Why a shop was deleted, in a line: what the owner said, then what its reading was doing."""
+        parts = [said.strip().rstrip(".")] if said and said.strip() else []
+        if retailer.error_streak and retailer.last_error:
+            parts.append(f"Its last read said: {retailer.last_error.strip().rstrip('.')}")
+        elif retailer.last_ok_at is None:
+            parts.append("It was never read")
+        return (". ".join(parts) + "." if parts else "")[:300]
+
+    @classmethod
+    def remember_removed(cls, retailer, said="", now=None):
+        """The shop is being deleted: its address's row, if it was ever pasted on Add shops, says so from now on."""
+        hosts = {RemovedShop.host_of(retailer.website), RemovedShop.host_of(retailer.source_url)} - {""}
+        if not hosts:
+            return 0
+        return cls.objects.filter(host__in=hosts).update(
+            status=cls.Status.REMOVED, retailer=None, removed_at=now or timezone.now(),
+            removed_why=cls.why_removed(retailer, said), removed_times=F("removed_times") + 1)
 
 
 class ShopCheck(models.Model):
@@ -2307,10 +2334,13 @@ class RemovedShop(models.Model):
         return cls.objects.filter(Q(slug=slug) | Q(host=host) if host else Q(slug=slug))
 
     @classmethod
-    def record(cls, retailer):
+    def record(cls, retailer, why=""):
+        """Remember that the owner deleted ``retailer``, and tell its row on Add shops (ShopToAdd.remember_removed)."""
+        now = timezone.now()
         cls.objects.update_or_create(slug=retailer.slug, defaults={
-            "name": retailer.name, "host": cls.host_of(retailer.website), "removed_at": timezone.now(),
+            "name": retailer.name, "host": cls.host_of(retailer.website), "removed_at": now,
         })
+        ShopToAdd.remember_removed(retailer, why, now)
 
     @classmethod
     def covers(cls, slug, website):

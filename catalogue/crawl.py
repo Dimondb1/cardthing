@@ -115,6 +115,25 @@ def stop_fast():
 READ_NOW_AHEAD = timedelta(days=1)
 
 
+def delete_shop(shop, by="", reason="", note=""):
+    """Delete ``shop`` as the owner asked, from the delete page (Crawl health) or from Add shops. Its prices, reads,
+    clicks and sales go with it; why is kept in its history (ShopNote), every update leaves it deleted (RemovedShop),
+    and its row on Add shops remembers it was added and deleted, and why (ShopToAdd.remember_removed)."""
+    from django.db import transaction
+
+    from .models import RemovedShop, ShopNote
+    from .signals import clear_list_caches
+
+    chosen = reason if reason in ShopNote.ASIDE else ""
+    note = (note or "").strip()[:200]
+    said = ". ".join(part for part in (ShopNote.Reason(chosen).label if chosen else "", note.rstrip(".")) if part)
+    with transaction.atomic():
+        ShopNote.record(shop, ShopNote.Reason.DELETED, note, by, why_deleted=chosen)
+        RemovedShop.record(shop, said)
+        shop.delete()
+    clear_list_caches(force=True)
+
+
 def read_now(shop, now=None):
     """Read now: the shop first in line, its errors and wait forgotten, as the Crawl health page's button does."""
     now = now or timezone.now()

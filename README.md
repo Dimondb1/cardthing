@@ -642,6 +642,36 @@ its own data, with its delivery unknown until the daily delivery check reads
 it. The page lists every shop pasted with the result and why, refreshes
 itself while any wait, and a shop not added can be checked again.
 
+**Delete, and the page remembers** (the owner, 15 Dec 2026: "if a shop, once
+we've added it, is shit and won't connect for whatever reason, we should be
+able to just delete it again ... it always remembers if you've added it in
+the past and just says that you've added this in the past, didn't work. Do
+you want to try again"):
+
+- an added shop's row says what its reading is doing
+  (`shop_adding.reading_words`): not read yet, read how long ago with how many
+  prices, or in red "Not connecting" with the failed reads and the last
+  error, or read with no prices found;
+- **Delete** sits on each shop this page added. One that has no prices,
+  clicks or sales goes at one tap; any other goes to the delete page that
+  says what goes with it (the one behind Crawl health, which returns here).
+  Both use `crawl.delete_shop`, so why is kept in the shop's history and
+  updates leave it deleted. Not while the shop is being read, and only for
+  staff who may delete shops;
+- the row stays, as **Deleted** (`ShopToAdd.Status.REMOVED`), with when it
+  was deleted, how many times and why (`removed_at`, `removed_times`,
+  `removed_why`: the reason and note given, then what its last read said).
+  That is written however the shop is deleted (`RemovedShop.record` calls
+  `ShopToAdd.remember_removed`): here, on Crawl health or under Retailers.
+  A shop added another way and pasted here after it was deleted is shown the
+  same, from its history (`shop_adding.deleted_before`);
+- **Try again** on a deleted row checks it afresh and adds it back if it
+  passes (`shop_adding.try_again` forgets the deletion for updates; the row
+  keeps what it remembers, and says "Added again");
+- pasting an address already on the list changes nothing. The rows pasted
+  again are shown at the top under **Pasted before** with what happened then
+  and their Try again or Check again button.
+
 **Shop check** (Admin, owner only, `/admin/shop-check/`, `web/shop_check.py`,
 `catalogue/shop_check.py`): the owner's own label for each shop, from its
 public record: Checked, New (not yet checked) or Caution. The owner, 27 Nov

@@ -3,17 +3,37 @@
 to best this"."""
 
 import json
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from catalogue import shop_adding
+from catalogue import crawl, shop_adding
 from catalogue.importers import ImportError_
-from catalogue.models import RemovedShop, Retailer, ShopToAdd
-from catalogue.testing import make_retailer
+from catalogue.models import ImportRun, RemovedShop, Retailer, ShopToAdd
+from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
+
+
+class FuzzyInt(int):
+    """A number of queries within a range, for assertNumQueries: the session and the user add a few."""
+
+    def __new__(cls, low, high):
+        value = super().__new__(cls, high)
+        value.low, value.high = low, high
+        return value
+
+    def __eq__(self, other):
+        return self.low <= other <= self.high
+
+    def __hash__(self):
+        return hash(int(self))
+
+    def __repr__(self):
+        return f"[{self.low}..{self.high}]"
 
 SEALED = [{"title": "Pokémon TCG: Mega Evolution Delta Reign Elite Trainer Box", "product_type": "Pokemon"}]
 SINGLES = [{"title": "Charizard ex 199/165 PSA 10", "product_type": "Single"}]
@@ -92,8 +112,18 @@ class CheckTests(TestCase):
     def test_a_shop_the_owner_deleted_is_not_added_back(self):
         RemovedShop.objects.create(slug="example-cards", name="Example Cards", host="examplecards.co.uk")
         row = self.check("https://www.examplecards.co.uk/", shopify("https://www.examplecards.co.uk"))
-        self.assertEqual(row.status, ShopToAdd.Status.NOT_ADDED)
+        self.assertEqual(row.status, ShopToAdd.Status.REMOVED)
         self.assertIn("You deleted this shop before", row.note)
+        self.assertFalse(Retailer.objects.exists())
+
+    def test_a_shop_deleted_another_way_is_remembered_with_when_and_why_from_its_history(self):
+        gone = make_retailer("Example Cards", website="https://www.examplecards.co.uk/",
+                             source_type=Retailer.Source.SHOPIFY, source_url="https://www.examplecards.co.uk/")
+        crawl.delete_shop(gone, by="ben", reason="broken", note="Checkout never loads")
+        row = self.check("examplecards.co.uk", shopify("https://examplecards.co.uk"))
+        self.assertEqual((row.status, row.removed_times), (ShopToAdd.Status.REMOVED, 1))
+        self.assertEqual(row.removed_why, "Website does not work. Checkout never loads.")
+        self.assertIsNotNone(row.removed_at)
 
     def test_another_shop_is_added_when_its_product_pages_carry_a_price_in_pounds(self):
         base = "https://pagesshop.example"
@@ -120,6 +150,76 @@ class CheckTests(TestCase):
             self.assertEqual(shop_adding.check_waiting(), 2)
         first = ShopToAdd.objects.get(host="first.example")
         self.assertEqual((first.status, first.note), (ShopToAdd.Status.NOT_ADDED, "The check failed: try again."))
+
+
+class RememberTests(TestCase):
+    """The owner, 15 Dec 2026: "if a shop, once we've added it, is shit and won't connect for whatever reason, we
+    should be able to just delete it again ... it always remembers if you've added it in the past and just says that
+    you've added this in the past, didn't work. Do you want to try again"."""
+
+    def added(self, pages=None):
+        shop_adding.take("examplecards.co.uk")
+        row = ShopToAdd.objects.get(host="examplecards.co.uk")
+        return shop_adding.check(row, get=shop(pages or shopify("https://examplecards.co.uk")))
+
+    def test_deleting_a_shop_this_page_added_is_remembered_on_its_row_however_it_is_deleted(self):
+        row = self.added()
+        self.assertEqual(row.status, ShopToAdd.Status.ADDED)
+        Retailer.objects.filter(pk=row.retailer_id).update(error_streak=3, last_error="HTTP Error 403: Forbidden")
+        crawl.delete_shop(Retailer.objects.get(pk=row.retailer_id), by="ben")
+        row.refresh_from_db()
+        self.assertEqual((row.status, row.retailer, row.removed_times),
+                         (ShopToAdd.Status.REMOVED, None, 1))
+        self.assertEqual(row.removed_why, "Its last read said: HTTP Error 403: Forbidden.")
+        self.assertTrue(RemovedShop.covers("", "https://examplecards.co.uk/"))
+
+    def test_a_shop_deleted_in_admin_is_remembered_too(self):
+        row = self.added()
+        owner = get_user_model().objects.create_user("ben", password="pw", is_staff=True, is_superuser=True)
+        self.client.force_login(owner)
+        self.client.post(reverse("admin:catalogue_retailer_delete", args=[row.retailer_id]), {"post": "yes"})
+        row.refresh_from_db()
+        self.assertFalse(Retailer.objects.exists())
+        self.assertEqual((row.status, row.removed_times, row.removed_why),
+                         (ShopToAdd.Status.REMOVED, 1, "It was never read."))
+
+    def test_try_again_checks_it_afresh_and_the_row_still_remembers(self):
+        row = self.added()
+        crawl.delete_shop(Retailer.objects.get(pk=row.retailer_id), by="ben", reason="blocked")
+        row.refresh_from_db()
+        # Pasted again, nothing changes by itself: it stays deleted until he asks.
+        self.assertEqual(shop_adding.take_rows("https://www.examplecards.co.uk/")[1], [row])
+        self.assertEqual(shop_adding.check(row, get=shop(shopify("https://examplecards.co.uk"))).status,
+                         ShopToAdd.Status.REMOVED)
+        self.assertEqual(shop_adding.try_again(row), 1)
+        row.refresh_from_db()
+        self.assertEqual(row.status, ShopToAdd.Status.WAITING)
+        self.assertFalse(RemovedShop.objects.exists())
+        again = shop_adding.check(row, get=shop(shopify("https://examplecards.co.uk")))
+        self.assertEqual(again.status, ShopToAdd.Status.ADDED)
+        self.assertEqual((again.removed_times, again.removed_why), (1, "Blocks our reader (bot protection). It was never read."))
+        crawl.delete_shop(Retailer.objects.get(pk=again.retailer_id), by="ben")   # and deleted once more
+        again.refresh_from_db()
+        self.assertEqual((again.status, again.removed_times), (ShopToAdd.Status.REMOVED, 2))
+
+    def test_an_added_shop_is_never_sent_back_to_be_checked(self):
+        row = self.added()
+        self.assertEqual(shop_adding.try_again(row), 0)
+        row.refresh_from_db()
+        self.assertEqual(row.status, ShopToAdd.Status.ADDED)
+
+    def test_what_an_added_shops_reading_is_doing(self):
+        row = self.added()
+        found = Retailer.objects.get(pk=row.retailer_id)
+        self.assertEqual(shop_adding.reading_words(found, 0), ("Not read yet", False))
+        found.error_streak, found.last_error = 2, "Could not fetch https://examplecards.co.uk/: HTTP Error 403: Forbidden"
+        self.assertEqual(shop_adding.reading_words(found, 0), (
+            "Not connecting, 2 failed reads: Could not fetch https://examplecards.co.uk/: HTTP Error 403: Forbidden", True))
+        found.error_streak, found.last_error, found.last_ok_at = 0, "", timezone.now() - timedelta(minutes=20)
+        self.assertEqual(shop_adding.reading_words(found, 124)[1], False)
+        self.assertIn("124 prices", shop_adding.reading_words(found, 124)[0])
+        self.assertEqual(shop_adding.reading_words(found, 0)[1], True)       # read, and nothing we sell on it
+        self.assertIn("no prices found", shop_adding.reading_words(found, 0)[0])
 
 
 class WorkerTests(TestCase):
@@ -161,6 +261,114 @@ class PageTests(TestCase):
         self.assertEqual((row.status, row.note), (ShopToAdd.Status.WAITING, ""))
         self.assertContains(self.client.get(reverse("admin:index")),
                             f'<a href="{url}" class="section">Add shops</a>', html=False)
+
+    def added(self, host="examplecards.co.uk"):
+        shop_adding.take(host)
+        return shop_adding.check(ShopToAdd.objects.get(host=host), get=shop(shopify(f"https://{host}")))
+
+    def test_an_added_shop_that_will_not_connect_is_deleted_at_one_tap_and_remembered(self):
+        self.client.force_login(self.owner)
+        url = reverse("add_shops")
+        row = self.added()
+        Retailer.objects.filter(pk=row.retailer_id).update(error_streak=2, last_error="HTTP Error 403: Forbidden")
+        page = self.client.get(url)
+        self.assertContains(page, "Not connecting, 2 failed reads: HTTP Error 403: Forbidden")
+        self.assertContains(page, f'<button type="submit" name="delete" value="{row.pk}" class="button danger">Delete</button>',
+                            html=True)
+        response = self.client.post(url, {"delete": row.pk}, follow=True)
+        self.assertRedirects(response, url)
+        self.assertContains(response, "Example Cards is deleted. This page remembers it")
+        self.assertFalse(Retailer.objects.exists())
+        self.assertContains(response, "Added before, then deleted: 1")
+        self.assertContains(response, "You added this before and deleted it on ")
+        self.assertContains(response, "Deleted on Add shops. Its last read said: HTTP Error 403: Forbidden.")
+        self.assertContains(response, f'<button type="submit" name="again" value="{row.pk}" class="button">Try again</button>',
+                            html=True)
+        self.assertNotContains(response, 'name="delete"')
+        # Try again: checked afresh, and no longer held to the deletion.
+        response = self.client.post(url, {"again": row.pk}, follow=True)
+        self.assertContains(response, "It will be checked again within a minute, and added back if it passes.")
+        row.refresh_from_db()
+        self.assertEqual(row.status, ShopToAdd.Status.WAITING)
+        self.assertFalse(RemovedShop.objects.exists())
+        shop_adding.check(row, get=shop(shopify("https://examplecards.co.uk")))
+        page = self.client.get(url)
+        self.assertContains(page, "Added again")
+        self.assertContains(page, "Added before and deleted on ")
+
+    def test_pasting_a_shop_deleted_before_says_so_and_offers_to_try_again(self):
+        self.client.force_login(self.owner)
+        url = reverse("add_shops")
+        row = self.added()
+        crawl.delete_shop(Retailer.objects.get(pk=row.retailer_id), by="ben", reason="broken")
+        other = ShopToAdd.objects.create(host="usd.example", address="https://usd.example",
+                                         status=ShopToAdd.Status.NOT_ADDED, note="Prices in USD, not pounds.")
+        response = self.client.post(url, {"addresses": "https://www.examplecards.co.uk/\nusd.example\nnew.example"},
+                                    follow=True)
+        self.assertRedirects(response, f"{url}?seen={row.pk}%2C{other.pk}")
+        self.assertContains(response, "1 shop to check.")
+        self.assertContains(response, "2 addresses already on this list: what happened before is at the top of the list.")
+        page = response.content.decode()
+        again = page.index('id="pasted-again"')
+        self.assertLess(again, page.index("<h2>Shops pasted here</h2>"))
+        top = page[again:page.index("<h2>Shops pasted here</h2>")]
+        self.assertIn("You added this before and deleted it on ", top)
+        self.assertIn("Website does not work. It was never read.", top)
+        self.assertIn(f'name="again" value="{row.pk}" class="button">Try again</button>', top)
+        self.assertIn("Prices in USD, not pounds.", top)
+        self.assertIn(f'name="again" value="{other.pk}" class="button">Check again</button>', top)
+        row.refresh_from_db()
+        self.assertEqual(row.status, ShopToAdd.Status.REMOVED)        # pasting it again changed nothing
+        self.assertNotIn('id="pasted-again"', self.client.get(url).content.decode())
+        self.assertEqual(self.client.get(f"{url}?seen=nonsense,999999").status_code, 200)
+
+    def test_a_shop_with_prices_is_deleted_from_the_page_that_says_what_goes_with_it(self):
+        self.client.force_login(self.owner)
+        url = reverse("add_shops")
+        row = self.added()
+        found = Retailer.objects.get(pk=row.retailer_id)
+        make_listing(make_product(make_set(make_game())), found, price="39.99")
+        confirm = f"{reverse('crawl_delete', args=[found.pk])}?from=add-shops"
+        self.assertRedirects(self.client.post(url, {"delete": row.pk}), confirm)
+        self.assertTrue(Retailer.objects.filter(pk=found.pk).exists())
+        page = self.client.get(confirm)
+        self.assertContains(page, "1 price on 1 product")
+        self.assertContains(page, '<input type="hidden" name="from" value="add-shops">', html=True)
+        self.assertContains(page, f'<a href="{url}">Keep it</a>', html=True)
+        response = self.client.post(confirm, {"from": "add-shops", "reason": "broken", "note": ""}, follow=True)
+        self.assertRedirects(response, url)
+        self.assertFalse(Retailer.objects.exists())
+        row.refresh_from_db()
+        self.assertEqual((row.status, row.removed_why), (ShopToAdd.Status.REMOVED, "Website does not work. It was never read."))
+
+    def test_a_shop_being_read_or_not_this_pages_is_not_deleted_from_here(self):
+        self.client.force_login(self.owner)
+        url = reverse("add_shops")
+        row = self.added()
+        run = ImportRun.objects.create(retailer_id=row.retailer_id)
+        response = self.client.post(url, {"delete": row.pk}, follow=True)
+        self.assertContains(response, "Example Cards is being read now, so it was not deleted.")
+        self.assertTrue(Retailer.objects.exists())
+        run.delete()
+        # A shop that was on RipRaptor already when its address was pasted has no Delete here.
+        ShopToAdd.objects.filter(pk=row.pk).update(status=ShopToAdd.Status.ALREADY)
+        self.assertNotContains(self.client.get(url), 'name="delete"')
+        self.assertContains(self.client.post(url, {"delete": row.pk}, follow=True), "not one this page can delete")
+        self.assertTrue(Retailer.objects.exists())
+        # Staff without leave to delete shops cannot delete one here either.
+        ShopToAdd.objects.filter(pk=row.pk).update(status=ShopToAdd.Status.ADDED)
+        staff = get_user_model().objects.create_user("helper", password="pw", is_staff=True)
+        self.client.force_login(staff)
+        self.assertEqual(self.client.post(url, {"delete": row.pk}).status_code, 403)
+        self.assertTrue(Retailer.objects.exists())
+
+    def test_the_page_asks_the_database_the_same_few_things_however_many_shops(self):
+        self.client.force_login(self.owner)
+        for number in range(6):
+            self.added(f"shop{number}.example")
+        self.client.get(reverse("add_shops"))
+        with self.assertNumQueries(FuzzyInt(4, 9)):
+            self.client.get(reverse("add_shops"))
 
     def test_only_the_owners_staff_can_use_it(self):
         url = reverse("add_shops")

@@ -25,6 +25,7 @@ from catalogue.models import HelperRead
 logger = logging.getLogger(__name__)
 
 SMALL_BYTES = 16 * 1024
+MOST_HOLDING = 100          # ids a helper may name as the reads it holds (Shops at once is 20 at most)
 
 
 def body_of(request, most):
@@ -86,7 +87,15 @@ def claim(request, found):
         return answer({"error": "This helper is out of date. Download it again from Admin under Laptop helpers."}, 409)
     want = data.get("want")
     want = want if isinstance(want, int) and not isinstance(want, bool) else 0
-    reads = helper.claim(found, want, version=str(data.get("version") or ""))
+    run = data.get("run") if isinstance(data.get("run"), str) else ""
+    if not helper.window(found, run):
+        return answer({"error": helper.OTHER_WINDOW}, 409)
+    # The reads the helper says it holds (from version 1.5): the others it is down for go back at once.
+    holding = data.get("holding")
+    if not (isinstance(holding, list) and len(holding) <= MOST_HOLDING
+            and all(isinstance(item, int) and not isinstance(item, bool) for item in holding)):
+        holding = None
+    reads = helper.claim(found, want, version=str(data.get("version") or ""), holding=holding)
     found.refresh_from_db()
     now = timezone.now()
     resting = found.resting(now)
@@ -94,10 +103,14 @@ def claim(request, found):
     message = ""
     if not found.is_active or (resting and not reads):
         message = helper.idle_words(found, now)
-    elif not reads and want > 0 and not HelperRead.objects.filter(
-            helper=found, status=HelperRead.Status.READING).exists():
-        # It asked for shops, holds none and was given none: say why, so its window is never silent.
-        message = helper.idle_words(found, now)
+    elif not reads and want > 0:
+        # It asked for shops and was given none: say why, so its window is never silent. One with shops in hand says
+        # what it reads itself, unless it is too old to say which it holds: then a closed window's may be among them.
+        in_hand = HelperRead.objects.filter(helper=found, status=HelperRead.Status.READING).count()
+        if not in_hand:
+            message = helper.idle_words(found, now)
+        elif holding is None:
+            message = helper.in_hand_words(found, in_hand)
     if resting and found.is_active:
         # A shop told it 429 (helper.throttled): no shop until then, and one page a second for a while after.
         wait = max(wait, min(int((resting - now).total_seconds()) + 1, 60))

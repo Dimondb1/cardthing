@@ -198,6 +198,73 @@ class ClaimTests(HelperCase):
         self.assertEqual(read.status, HelperRead.Status.READING)
 
 
+class LeftBehindTests(HelperCase):
+    """The owner, 15 Dec 2026, of version 1.4 saying "Nothing to read right now" minute after minute, and of a list of
+    reads refused with HTTP 429: "why the 429 still?"."""
+
+    def four_in_hand(self):
+        for number in range(8):
+            self.shop(f"Shop {number}")
+        return helper.claim(self.helper, 4, now=self.now)
+
+    def test_reads_left_by_a_closed_window_go_back_as_soon_as_the_helper_says_what_it_holds(self):
+        left = self.four_in_hand()
+        self.assertEqual(len(left), 4)
+        later = self.now + timedelta(minutes=2)
+        # The window was closed with four shops in hand and started again: it holds none, and says so.
+        taken = helper.claim(self.helper, 4, now=later, holding=[])
+        self.assertEqual(len(taken), 4)
+        for read in left:
+            read.refresh_from_db()
+            self.assertEqual((read.status, read.note), (HelperRead.Status.TIMED_OUT, helper.LEFT_BEHIND))
+        self.assertEqual(HelperRead.objects.filter(status=HelperRead.Status.READING).count(), 4)
+        # One it still holds is kept, the others go back, and their shops are due for whoever reads next.
+        kept = taken[0]
+        again = helper.claim(self.helper, 0, now=later + timedelta(minutes=1), holding=[kept.pk])
+        self.assertEqual(again, [])
+        kept.refresh_from_db()
+        self.assertEqual((kept.status, kept.expires_at), (HelperRead.Status.READING,
+                                                          later + timedelta(minutes=1) + helper.LEASE))
+        gone = HelperRead.objects.filter(pk__in=[read.pk for read in taken[1:]])
+        self.assertEqual({read.status for read in gone}, {HelperRead.Status.TIMED_OUT})
+        self.assertTrue(all(read.retailer.next_read_at <= later + timedelta(minutes=1) for read in gone))
+
+    def test_an_older_helper_cannot_say_so_its_reads_go_back_half_an_hour_after_they_were_taken(self):
+        left = self.four_in_hand()
+        # It asks every minute, which kept a closed window's reads for ever and gave the next window nothing.
+        for minutes in (8, 16, 24):
+            self.assertEqual(helper.claim(self.helper, 1, now=self.now + timedelta(minutes=minutes)), [])
+        self.assertEqual(HelperRead.objects.filter(status=HelperRead.Status.READING).count(), 4)
+        taken = helper.claim(self.helper, 1, now=self.now + timedelta(minutes=31))
+        self.assertEqual(len(taken), 1)
+        for read in left:
+            read.refresh_from_db()
+            self.assertEqual((read.status, read.note), (HelperRead.Status.TIMED_OUT, helper.LEFT_TOO_LONG))
+
+    def test_a_429_does_not_keep_the_laptop_from_a_shop_but_a_refusal_or_no_answer_does(self):
+        ago = self.now - timedelta(hours=1)
+
+        def closed(name, status, note):
+            shop = self.shop(name)
+            HelperRead.objects.create(helper=self.helper, retailer=shop, claimed_at=ago, expires_at=ago,
+                                      finished_at=ago, status=status, note=note)
+
+        failed = HelperRead.Status.FAILED
+        page = "https://shop.example/products.json?limit=250&page=1"
+        closed("Asked Too Fast Before", failed, f"Not asked for {page}: the shop refused the helper with HTTP Error 429")
+        closed("Asked Too Fast", failed, "Not saved: the shop refused the helper with HTTP 429. "
+               f"Not asked for {page}: the shop refused the helper with HTTP Error 429")
+        closed("Refuses", failed, "Not saved: the shop refused the helper with HTTP 403. "
+               f"Not asked for {page}: the shop refused the helper with HTTP Error 403")
+        closed("No Answer", HelperRead.Status.HANDED_BACK, "Handed back by the helper: could not reach the shop: it "
+               "cut the connection off")
+        self.assertEqual([shop.name for shop in helper.eligible(self.now, self.helper)],
+                         ["Asked Too Fast", "Asked Too Fast Before"])
+        self.assertEqual(helper.idle_words(self.helper, self.now), "Nothing for this computer to read right now: 2 "
+                         "are left to the server (resting after a 429 or an error, or not read yet); 2 are due and "
+                         "will be given in a moment.")
+
+
 class ExpireTests(HelperCase):
     def test_a_read_not_heard_of_goes_back_and_its_shop_is_due_at_once(self):
         shop = self.shop()
@@ -619,9 +686,16 @@ class ApiTests(HelperCase):
         self.shop("Read Lately", next_read_at=timezone.now() + timedelta(minutes=30))
         first = self.claim_data()
         self.assertEqual((len(first["jobs"]), first["message"]), (1, ""))
-        again = self.claim_data()                  # one in hand, nothing more due: its own lines say what it reads
-        self.assertEqual((again["jobs"], again["message"]), ([], ""))
         read = HelperRead.objects.get()
+        # One in hand, nothing more due. A helper that says what it holds says what it reads in its own lines.
+        again = self.post(reverse("web:helper_claim"), json.dumps(
+            {"want": 2, "protocol": 1, "holding": [read.pk], "run": "1765800000000-aaaaaaaa"}).encode()).json()
+        self.assertEqual((again["jobs"], again["message"]), ([], ""))
+        cache.clear()
+        # An older one cannot say, so it is told what RipRaptor has it down for: a closed window's may be among them.
+        self.assertEqual(self.claim_data()["message"], "RipRaptor has 1 shop down as being read by this computer and "
+                         "no other shop is due for it. Any left behind by a window that was closed go back 30 minutes "
+                         "after they were taken.")
         HelperRead.objects.filter(pk=read.pk).update(status=HelperRead.Status.WAITING)
         self.assertEqual(self.claim_data()["message"], "Nothing for this computer to read right now: 1 shop it reads "
                          "is up to date, the next due in 30 minutes; 1 already read is waiting to be saved.")
@@ -637,6 +711,48 @@ class ApiTests(HelperCase):
         crawl.resume_all()
         Helper.objects.filter(pk=self.helper.pk).update(is_active=False)
         self.assertEqual(self.claim_data()["message"], "This helper is switched off in Admin.")
+
+    def claim_as(self, **said):
+        return self.post(reverse("web:helper_claim"), json.dumps({"want": 1, "protocol": 1, **said}).encode())
+
+    def test_the_window_started_last_reads_and_any_other_is_told_to_close(self):
+        first, older, newer = "1765800000000-aaaaaaaa", "1765700000000-bbbbbbbb", "1765900000000-cccccccc"
+        self.assertEqual(self.claim_as(run=first).status_code, 200)
+        self.assertEqual(self.claim_as(run=first).status_code, 200)        # the same window, asking again
+        refused = self.claim_as(run=older)
+        self.assertEqual((refused.status_code, refused.json()["error"]), (409, helper.OTHER_WINDOW))
+        self.assertEqual(self.claim_as().status_code, 409)                 # a helper from before 1.5, still open
+        self.assertEqual(self.claim_as(run="nonsense").status_code, 409)
+        self.assertEqual(self.claim_as(run=newer).status_code, 200)        # started after: it takes over
+        self.assertEqual(self.claim_as(run=first).status_code, 409)
+        cache.clear()                                                      # no window heard from for RUN_KEPT seconds
+        self.assertEqual(self.claim_as().status_code, 200)
+
+    def test_a_helper_names_the_reads_it_holds_and_the_rest_go_back(self):
+        for number in range(3):
+            self.shop(f"Shop {number}")
+        run = "1765800000000-aaaaaaaa"
+        jobs = self.post(reverse("web:helper_claim"),
+                         json.dumps({"want": 2, "protocol": 1, "run": run, "holding": []}).encode()).json()["jobs"]
+        self.assertEqual(len(jobs), 2)
+        data = self.claim_as(run=run, holding=[jobs[0]["id"]]).json()
+        self.assertEqual(len(data["jobs"]), 1)
+        self.assertEqual(HelperRead.objects.get(pk=jobs[1]["id"]).status, HelperRead.Status.TIMED_OUT)
+        self.assertEqual(HelperRead.objects.get(pk=jobs[0]["id"]).status, HelperRead.Status.READING)
+        # What is not a list of ids is taken as an older helper's silence: nothing goes back for it.
+        self.claim_as(run=run, holding="all of them", want=0)
+        self.assertEqual(HelperRead.objects.filter(status=HelperRead.Status.READING).count(), 2)
+
+    def test_an_older_helper_down_for_every_slot_is_told_so(self):
+        for number in range(6):
+            self.shop(f"Shop {number}")
+        self.assertEqual(len(self.claim_data(want=4)["jobs"]), 4)
+        # Its window was closed and started again: it holds nothing, asks for a shop, and every slot is taken.
+        data = self.claim_data(want=1)
+        self.assertEqual(data["jobs"], [])
+        self.assertEqual(data["message"], "RipRaptor has 4 shops down as being read by this computer, every slot it "
+                         "has, so it is given no more. Any left behind by a window that was closed go back 30 minutes "
+                         "after they were taken.")
 
     def test_an_old_helper_is_told_to_download_again(self):
         response = self.post(reverse("web:helper_claim"), json.dumps({"want": 1, "protocol": 0}).encode())
@@ -917,6 +1033,47 @@ class LaptopScriptTests(TestCase):
         self.assertEqual(len(lines), 1)
         self.assertIn("Card Shop said it is being asked too fast (HTTP 429): every shop waits 60 seconds and the pace "
                       "is now 0.5 pages a second.", lines[0])
+
+    def test_the_helper_names_its_window_and_the_reads_it_holds_with_every_claim(self):
+        sent = []
+
+        class Listening(laptop.Server):
+            def post(self, path, body, content_type, query=""):
+                sent.append(json.loads(body))
+                return {}
+
+        server = Listening("https://testserver", "rrh_key")
+        server.claim(2, [9, 4], "1765800000000-aaaaaaaa")
+        server.claim(1)
+        self.assertEqual(sent[0], {"want": 2, "protocol": 1, "version": laptop.VERSION, "holding": [4, 9],
+                                   "run": "1765800000000-aaaaaaaa"})
+        self.assertEqual(sent[1], {"want": 1, "protocol": 1, "version": laptop.VERSION})
+        run = laptop.new_run(clock=lambda: 1765800000.5)
+        self.assertRegex(run, r"^1765800000500-[0-9a-f]{8}$")
+        self.assertIsNotNone(helper.RUN_RE.match(run))
+        self.assertIsNotNone(helper.RUN_RE.match(laptop.new_run()))
+
+    def test_a_window_just_started_says_it_holds_nothing(self):
+        asked = []
+
+        class Closing:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def claim(self, want, holding=None, run=""):
+                asked.append((want, holding, run))
+                raise KeyboardInterrupt
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(setattr, laptop, "JOURNAL", laptop.JOURNAL)
+        with mock.patch.object(laptop, "Server", Closing), mock.patch.object(laptop, "log_folders", lambda key: [folder.name]), \
+                mock.patch.object(laptop, "load_key", lambda path, forget=False: "rrh_key"), mock.patch("builtins.print"):
+            self.assertEqual(laptop.main([]), 0)
+        [(want, holding, run)] = asked
+        self.assertEqual((want, holding), (1, []))
+        self.assertIsNotNone(helper.RUN_RE.match(run))
+        self.assertIn("Stopping", (Path(folder.name) / laptop.LOG_NAME).read_text())
 
     def test_a_reset_connection_is_told_from_a_shop_that_does_not_answer(self):
         import urllib.error

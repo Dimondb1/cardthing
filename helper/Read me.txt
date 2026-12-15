@@ -11,6 +11,8 @@ Setting it up (once)
 Using it
 - Leave the window open while you want it to help. It says each shop it reads and sends.
 - Close the window, or press Ctrl+C, to stop. Shops it was reading go back to RipRaptor.
+- Run one window only. If you start a second one with the same key, it takes over and the first says
+  it has stopped: close that one. For a second computer, make another helper in Admin.
 - How many shops at once, and how many pages a second in all, are set in Admin under Laptop helpers.
 - It starts gently, at one page a second, and speeds up by itself while the shops are happy, up to
   the figure set in Admin.

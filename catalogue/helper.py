@@ -45,6 +45,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db.models import Q
 from django.utils import timezone
 
@@ -68,6 +69,24 @@ READ_BYTES = 512 * 1024 * 1024           # every page of one read
 LEAST_GAP = 1.0                          # seconds between two requests to one shop, at least
 WAIT_IDLE = 30                           # seconds before a helper asks again when nothing was due
 HEARD_FROM = timedelta(minutes=2)        # a helper heard from this lately is running (it asks every minute at least)
+# Reads left behind. A helper's window closed with shops in hand leaves them down as being read. Every claim keeps
+# the reads a helper holds for another LEASE, so a window started again inside ten minutes kept the last window's
+# reads for ever, and they took its slots: with as many left as Shops at once, it was given nothing (the owner, 15 Dec
+# 2026, of version 1.4 saying "Nothing to read right now" for minutes on end). From version 1.5 a helper says which
+# reads it holds with every claim and the rest go back at once (LEFT_BEHIND). An older one cannot say, so a read of
+# its still down as being read READ_LONGEST after it was taken goes back (LEFT_TOO_LONG).
+READ_LONGEST = timedelta(minutes=30)
+LEFT_BEHIND = "Left behind: the helper was closed or started again."
+LEFT_TOO_LONG = "Left behind: not finished 30 minutes after it was taken."
+# One window a key. A helper that says what it holds would take the reads of a second window with its key for left
+# behind, and the two would undo each other's work. Each window names itself with every claim (when it started, and
+# a random part); the one started last reads, and any other is told to close. The name is kept in the cache every
+# process shares for RUN_KEPT seconds after its last claim (a helper asks every minute at least).
+RUN_KEY = "helper-run-{}"
+RUN_KEPT = 150
+RUN_RE = re.compile(r"^(\d{10,16})-[0-9a-f]{4,32}$")
+OTHER_WINDOW = ("A newer RipRaptor helper window is running with this key, so this one has stopped. Close this "
+                "window. For a second computer, make another helper in Admin.")
 WAIT_BUSY = 5
 SHORT, EMPTY = "short", "empty"          # a listing ends at a page of fewer than 250, or at an empty page
 COLLECTION_PAGES = 20                    # importers.collection_handles' limit
@@ -127,9 +146,36 @@ def due_now(now):
             & (Q(backoff_until__isnull=True) | Q(backoff_until__lte=now)))
 
 
+def barred(helper, now):
+    """The shops ``helper`` is given no more for UNREACHABLE_REST, for the server to read: ones it could not reach, and
+    ones that refused it (HTTP 403). Not one that said 429: that is about how fast this computer asked, not about the
+    shop, and the helper rests for it (throttled). Until 15 Dec 2026 a 429 counted, so after an evening of them the
+    laptop was kept from most Shopify shops for six hours."""
+    return HelperRead.objects.filter(
+        Q(status=HelperRead.Status.HANDED_BACK, note__contains=UNREACHABLE)
+        | (Q(status=HelperRead.Status.FAILED, note__contains=REFUSED)
+           & ~Q(note__contains="HTTP Error 429") & ~Q(note__contains="HTTP 429")),
+        helper=helper, finished_at__gte=now - UNREACHABLE_REST).values_list("retailer_id", flat=True)
+
+
+def window(helper, run):
+    """Whether the window that names itself ``run`` may read for ``helper`` (RUN_KEY): the one started last may. A
+    helper from before 1.5 names no window, and reads only while no newer one is running."""
+    key = RUN_KEY.format(helper.pk)
+    current = cache.get(key) or ""
+    mine = RUN_RE.match(str(run or ""))
+    if mine is None:
+        return not current
+    theirs = RUN_RE.match(current)
+    if theirs is not None and current != run and int(theirs.group(1)) > int(mine.group(1)):
+        return False
+    cache.set(key, run, RUN_KEPT)
+    return True
+
+
 def eligible(now, helper=None):
     """Due shops a helper may read, High reading priority first, then the one unread longest. Not one ``helper``
-    handed back in the last UNREACHABLE_REST because it could not reach it: the server reads that one."""
+    could not reach or was refused by in the last UNREACHABLE_REST (barred): the server reads that one."""
     found = (
         Retailer.due(now)
         .filter(source_type=Retailer.Source.SHOPIFY, session_url="", feed_url="", closed_since__isnull=True,
@@ -138,10 +184,7 @@ def eligible(now, helper=None):
         .exclude(helper_reads__status__in=HelperRead.OPEN)
     )
     if helper is not None:
-        found = found.exclude(pk__in=HelperRead.objects.filter(
-            Q(status=HelperRead.Status.HANDED_BACK, note__contains=UNREACHABLE)
-            | Q(status=HelperRead.Status.FAILED, note__contains=REFUSED),
-            helper=helper, finished_at__gte=now - UNREACHABLE_REST).values("retailer_id"))
+        found = found.exclude(pk__in=barred(helper, now))
     # The shop unread longest first, as the reader's own line goes (worker.line_key).
     return found.order_by("-read_priority", "last_ok_at", "name")
 
@@ -151,17 +194,25 @@ def gap_for(shop):
     return max(LEAST_GAP, float(shop.request_gap_seconds or 0))
 
 
-def claim(helper, want, now=None, version=""):
+def claim(helper, want, now=None, version="", holding=None):
     """Up to ``want`` due shops for ``helper``, within its Shops at once. Each one's next read moves on, as the
     reader's own does when it starts a read (worker.stamp_read), so the reader does not read it too. Every call keeps
-    the reads the helper holds for another LEASE: it is still reading them."""
+    the reads the helper holds for another LEASE: it is still reading them. ``holding``: the ids of the reads the
+    helper says it holds (from version 1.5); the others it is down for were left behind and go back (READ_LONGEST)."""
     now = now or timezone.now()
     expire(now)
     Helper.objects.filter(pk=helper.pk).update(last_seen_at=now, version=str(version or "")[:20])
-    holding = HelperRead.objects.filter(helper=helper, status=HelperRead.Status.READING).update(expires_at=now + LEASE)
+    reading = HelperRead.objects.filter(helper=helper, status=HelperRead.Status.READING)
+    if holding is not None:
+        left, why = reading.exclude(pk__in=list(holding)), LEFT_BEHIND
+    else:
+        left, why = reading.filter(claimed_at__lt=now - READ_LONGEST), LEFT_TOO_LONG
+    for read in list(left):
+        finish(read, HelperRead.Status.TIMED_OUT, why, now)
+    held = reading.update(expires_at=now + LEASE)
     if not helper.is_active or crawl.all_paused() or helper.resting(now):
         return []
-    room = max(0, min(int(want or 0), helper.max_shops - holding))
+    room = max(0, min(int(want or 0), helper.max_shops - held))
     if not room:
         return []
     taken = []
@@ -208,17 +259,14 @@ def idle_words(helper, now=None):
     rows = (Retailer.objects.filter(is_active=True, reading_paused=False, source_type=Retailer.Source.SHOPIFY,
                                     session_url="", feed_url="", closed_since__isnull=True)
             .exclude(source_url="").values_list("pk", "error_streak", "last_ok_at", "backoff_until", "next_read_at"))
-    barred = set(HelperRead.objects.filter(
-        Q(status=HelperRead.Status.HANDED_BACK, note__contains=UNREACHABLE)
-        | Q(status=HelperRead.Status.FAILED, note__contains=REFUSED),
-        helper=helper, finished_at__gte=now - UNREACHABLE_REST).values_list("retailer_id", flat=True))
+    kept_from = set(barred(helper, now))
     held = set(HelperRead.objects.filter(status__in=HelperRead.OPEN).values_list("retailer_id", flat=True))
     servers = saving = fresh = due = 0
     soonest = None
     for pk, streak, last_ok, backoff, next_read in rows:
         if pk in held:
             saving += 1
-        elif streak or last_ok is None or (backoff is not None and backoff > now) or pk in barred:
+        elif streak or last_ok is None or (backoff is not None and backoff > now) or pk in kept_from:
             servers += 1
         elif next_read is not None and next_read > now:
             fresh += 1
@@ -240,6 +288,15 @@ def idle_words(helper, now=None):
     if due:
         parts.append(f"{due} {'is' if due == 1 else 'are'} due and will be given in a moment")
     return "Nothing for this computer to read right now: " + "; ".join(parts) + "."
+
+
+def in_hand_words(helper, count):
+    """What a helper from before 1.5 is told when it asked for shops, was given none and is down as reading some: it
+    cannot say which it holds, so a closed window's may be among them (READ_LONGEST)."""
+    full = count >= helper.max_shops
+    return (f"RipRaptor has {plural(count, 'shop')} down as being read by this computer"
+            + (", every slot it has, so it is given no more" if full else " and no other shop is due for it")
+            + ". Any left behind by a window that was closed go back 30 minutes after they were taken.")
 
 
 def job(read):

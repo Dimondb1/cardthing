@@ -4730,6 +4730,34 @@ and resting, switched off, caught up and broken all looked the same. Now:
   be written). Past 2 MB the file is renamed "RipRaptor helper log
   (older).txt" and a new one starts. The key is never written to it.
 
+**Reads left behind, and one window a key** (the owner, 15 Dec 2026, of
+version 1.4 saying "Nothing to read right now" minute after minute, then "why
+the 429 still?" of the afternoon's failed reads). Three faults:
+
+- a window closed with shops in hand left them down as being read. Every
+  claim keeps the reads a helper holds for another ten minutes, so a window
+  started again inside ten minutes kept the last window's reads for ever, and
+  they took its slots: with as many left as Shops at once it was given
+  nothing. From version 1.5 the helper names the reads it holds with every
+  claim (`holding`) and the rest go back at once (`helper.claim`,
+  `LEFT_BEHIND`). An older helper cannot say, so a read of its still down as
+  being read 30 minutes after it was taken goes back (`READ_LONGEST`), and
+  when it asks for shops and gets none it is told how many it is down for
+  (`in_hand_words`);
+- the rule that leaves a shop to the server for 6 hours after it refused a
+  helper also counted reads failed on a 429, so after an afternoon of them the
+  laptop was kept from most Shopify shops until late evening. A 429 is about
+  how fast that computer asked, not about the shop, and the helper rests for
+  it: only a shop it could not reach, or that refused it with HTTP 403, is
+  left to the server now (`helper.barred`);
+- a helper that says what it holds would take a second window's reads for
+  left behind, and the two would undo each other. So each window names itself
+  with every claim (`run`: when it started and a random part,
+  `ripraptor_helper.new_run`), the window started last reads, and any other is
+  answered 409 and told to close (`helper.window`, kept in the shared cache
+  for 150 seconds after its last claim). A second computer needs a helper of
+  its own in Admin.
+
 **Where to see it.** Crawler settings, **The reader now**, Laptop helpers:
 each helper's shops being read, waiting to be saved, and the last 24 hours'
 saved, failed and handed back. Admin, **Laptop helper reads** lists each read

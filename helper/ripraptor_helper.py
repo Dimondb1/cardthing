@@ -15,6 +15,9 @@ says it. Only shops on the public internet are read, over https, and only the pa
 Everything the window says is kept in "RipRaptor helper log.txt" beside this file too (never the key), and the window
 says what it is doing at least once a minute: the shops in hand, or why RipRaptor has none for it.
 
+One window a key. It tells RipRaptor which shops it has in hand each time it asks, so shops left by a window that was
+closed go straight back, and a second window started with the same key takes over while the first is told to close.
+
 Needs Python 3.9 or newer and nothing else.
 """
 
@@ -36,7 +39,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-VERSION = "1.4"
+VERSION = "1.5"
 PROTOCOL = 1
 SITE = "https://ripraptor.com"
 SELF_AGENT = f"RipRaptor laptop helper/{VERSION}"
@@ -344,9 +347,16 @@ class Server:
                     continue
         raise ServerError(0, f"RipRaptor could not be reached: {last}")
 
-    def claim(self, want):
-        body = json.dumps({"want": want, "protocol": PROTOCOL, "version": VERSION}).encode()
-        return self.post("claim/", body, "application/json")
+    def claim(self, want, holding=None, run=""):
+        """Ask for ``want`` shops. ``holding``: the ids of the reads this window has in hand, so RipRaptor takes back
+        any other it has this computer down for (a window closed with shops in hand left them, and they took its
+        slots). ``run`` names this window: only the one started last reads for a key."""
+        asked = {"want": want, "protocol": PROTOCOL, "version": VERSION}
+        if holding is not None:
+            asked["holding"] = sorted(holding)
+        if run:
+            asked["run"] = run
+        return self.post("claim/", json.dumps(asked).encode(), "application/json")
 
     def plan(self, read_id, part):
         return self.post(f"{read_id}/plan/", part, "application/gzip")
@@ -579,6 +589,12 @@ def key_file():
     return os.path.join(folder, "RipRaptor", "helper-key.txt")
 
 
+def new_run(clock=time.time):
+    """This window's name, sent with every claim: when it started, in milliseconds, and a random part. RipRaptor lets
+    the window started last read for a key and tells any other to close."""
+    return f"{int(clock() * 1000)}-{random.getrandbits(32):08x}"
+
+
 def log_folders(key_path):
     """Where the log is kept: the helper's own folder, where the owner will look, else the key's."""
     return [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(key_path)]
@@ -619,6 +635,7 @@ def main(argv=None):
     if JOURNAL.path:
         say(f"Everything this window says is also kept in {JOURNAL.path}")
     pace = Pace(START_RATE, wait=stopping.wait)
+    run = new_run()
     lock = threading.Lock()
     executor = ThreadPoolExecutor(max_workers=20)
     state = {"shops": 1, "active": {}, "next_claim": 0.0, "message": None}
@@ -638,13 +655,14 @@ def main(argv=None):
             with lock:
                 free = state["shops"] - len(state["active"])
                 due = now >= state["next_claim"]
+                holding = list(state["active"])
             if due:
                 # Asked at least every minute even when every slot is busy: RipRaptor then knows this computer is
                 # still reading, and keeps the shops it has.
                 try:
                     # While every shop is held after a 429, no new shop is taken: the claim still goes, so RipRaptor
                     # keeps the shops in hand for this computer.
-                    answer = server.claim(0 if pace.held() else max(free, 0))
+                    answer = server.claim(0 if pace.held() else max(free, 0), holding, run)
                 except ServerError as exc:
                     if exc.status in (401, 409):
                         say(str(exc))

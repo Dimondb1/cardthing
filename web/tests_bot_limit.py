@@ -82,7 +82,9 @@ class BotLimitTests(PageTestCase):
         self.assertTrue(bot_limit.always_answered("/.well-known/assetlinks.json"))
         self.assertTrue(bot_limit.always_answered("/static/css/site.css"))
         self.assertTrue(bot_limit.always_answered("/google1234abcd.html"))
-        self.assertFalse(bot_limit.always_answered("/sitemap.xml"))
+        # The sitemaps are kept files now (web/sitemap_files.py): a refused one told Google it could not fetch it.
+        self.assertTrue(bot_limit.always_answered("/sitemap.xml"))
+        self.assertEqual(self.get("/sitemap.xml", GOOGLE).status_code, 200)
         self.assertFalse(bot_limit.always_answered("/games/"))
 
     def test_the_indexnow_key_file_is_always_answered(self):

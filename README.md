@@ -10270,6 +10270,29 @@ click redirect stay out of the index.
 
 ## Sitemap and removed pages
 
+**Kept ready, never turned away** (`web/sitemap_files.py`; Search Console,
+14 Dec 2026: Google "could not fetch" `/sitemap.xml`). It was built afresh
+for each fetch, about 11,000 addresses and nine seconds of the processors,
+and that time counted against the search engines' share, so a fetch could be
+asked to come back in two minutes (503, Retry-After 120). Now:
+
+- `warm_pages` (cron, every five minutes) builds `/sitemap.xml`,
+  `/sitemap-index.xml` and every `/sitemap-<kind>.xml` at most every 30
+  minutes (`EVERY`), and the installer's run builds them straight after an
+  update. Each kind's addresses are read once for all three.
+- Each is kept gzipped in the cache folder (`sitemaps/`), replaced whole, so
+  a fetch is a file read of about a millisecond: sent gzipped to anything
+  that takes gzip, as Google does, and unpacked for anything else.
+- The sitemaps and robots.txt are always answered, whoever asks: the bot
+  limit (`web/bot_limit.py` `ALWAYS`), the visitor check and the page limit
+  for one address never hold them.
+- While pages are not kept (`RIPRAPTOR_PAGE_CACHE_SECONDS` 0: the tests, a
+  development copy) each fetch is built from the request, as before.
+
+The server keeps no log of each request (Caddy and the website write none),
+so what Google was answered on a given day cannot be looked up afterwards;
+Server health counts the bots asked to come back later.
+
 `/sitemap.xml` (`web/sitemaps.py`) lists the product pages worth a search
 engine's visit, not every product:
 

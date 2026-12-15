@@ -16,7 +16,7 @@ two rules, set in Crawler settings (catalogue.CrawlerSettings, "Bots on the webs
 
 A bot over either is answered at once, before anything is looked up, with 503 and Retry-After: the answer Google
 documents for slowing its crawl. It comes back later, and a short spell of them does not take pages out of its index.
-People are never limited, and robots.txt, the search engines' verification files, the IndexNow key file and the site's
+People are never limited, and robots.txt, the sitemaps, the search engines' verification files, the IndexNow key file and the site's
 files are always answered: a robots.txt that fails stops Google reading the whole site, and a key file that fails has
 Bing refuse the pages sent to it.
 
@@ -62,7 +62,10 @@ SEARCH, OTHER = "search", "other"
 SEARCH_ENGINES = {"Google", "Bing", "Yandex", "DuckDuckGo", "Apple"}
 BUSY, OVER = "busy", "over"            # why a bot was asked to come back
 # Always answered, whoever asks. A laptop helper's reads (web/helper_api.py) carry its key and are the reader's own work.
-ALWAYS = ("/robots.txt", "/favicon.ico", "/.well-known/", "/static/", "/media/", "/BingSiteAuth.xml", "/api/helper/")
+# The sitemaps (/sitemap.xml, /sitemap-index.xml and its parts) are files kept ready (web/sitemap_files.py), and one
+# refused told Google it "could not fetch" the sitemap (Search Console, 14 Dec 2026).
+ALWAYS = ("/robots.txt", "/sitemap", "/favicon.ico", "/.well-known/", "/static/", "/media/", "/BingSiteAuth.xml",
+          "/api/helper/")
 # Google's and Yandex's files, and the IndexNow key file (catalogue/indexnow.py key: 32 hex characters).
 VERIFICATION = re.compile(r"^/(?:(?:google[0-9a-f]+|yandex_[0-9a-f]+)\.html|[0-9a-f]{32}\.txt)$")
 

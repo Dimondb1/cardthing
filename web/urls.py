@@ -1,4 +1,3 @@
-from django.contrib.sitemaps.views import sitemap
 from django.urls import path, re_path
 
 from guides import views as guides
@@ -6,7 +5,6 @@ from guides import views as guides
 from . import (android_app, black_friday, chatgpt_feed, compare_page, dashboard, embed, helper_api, price_list,
                push_views, refer_views, report, reports, scorecard, site_verification, views, weekly_views)
 from .feeds import DealsFeed
-from .sitemaps import SITEMAPS
 
 app_name = "web"
 
@@ -134,11 +132,12 @@ urlpatterns = [
     path("terms/", views.terms, name="terms"),
     path("api/products/<slug:slug>/prices/", views.product_prices_api, name="product_prices_api"),
     path("robots.txt", views.robots_txt, name="robots"),
-    path("sitemap.xml", sitemap, {"sitemaps": SITEMAPS}, name="sitemap"),
+    # Each served from a copy built in the background (web/sitemap_files.py).
+    path("sitemap.xml", views.sitemap_whole, name="sitemap"),
     # The same addresses split by kind of page, and the index that lists the parts (views.sitemap_index), so Search
     # Console reports each kind's indexing by itself. The whole list above stays for everything that reads it.
     path("sitemap-index.xml", views.sitemap_index, name="sitemap_index"),
-    path("sitemap-<slug:section>.xml", sitemap, {"sitemaps": SITEMAPS}, name="sitemap_section"),
+    path("sitemap-<slug:section>.xml", views.sitemap_section, name="sitemap_section"),
     path("llms.txt", views.llms_txt, name="llms"),
     # Yandex Webmaster's proof the site is ours (web/site_verification.py).
     path(site_verification.YANDEX_FILE, site_verification.yandex, name="yandex_verification"),

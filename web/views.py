@@ -5068,26 +5068,42 @@ def robots_txt(request):
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain")
 
 
-@require_GET
+@require_safe
+def sitemap_whole(request):
+    """Every address in one list (web/sitemaps.py), served from its kept copy (web/sitemap_files.py)."""
+    from django.contrib.sitemaps.views import sitemap
+
+    from . import sitemap_files
+    from .sitemaps import SITEMAPS
+
+    return sitemap_files.serve(request, sitemap_files.WHOLE, lambda: sitemap(request, sitemaps=SITEMAPS))
+
+
+@require_safe
+def sitemap_section(request, section):
+    """One kind of page's addresses (sitemap_index), served from its kept copy (web/sitemap_files.py)."""
+    from django.contrib.sitemaps.views import sitemap
+
+    from . import sitemap_files
+    from .sitemaps import SITEMAPS
+
+    return sitemap_files.serve(request, section, lambda: sitemap(request, sitemaps=SITEMAPS, section=section))
+
+
+@require_safe
 def sitemap_index(request):
     """The sitemap as an index of its parts, one for each kind of page (products, games, sets, types, guides, weekly
     wraps and so on, web/sitemaps.py), each at /sitemap-<kind>.xml. The owner's comparison of 4 Dec 2026 advised
     splitting the one flat list by type: nothing ranks for it, but Search Console then reports how many product pages
     are indexed apart from the rest, which is how the changes of that day are measured. A kind with nothing in it
     (Black Friday out of season, guides before one is published) is left out, so no part is ever empty. Each kind's
-    addresses are read once, as /sitemap.xml reads them."""
+    addresses are read once, as /sitemap.xml reads them. Served from its kept copy (web/sitemap_files.py)."""
     from django.contrib.sitemaps.views import index
 
-    from .sitemaps import SITEMAPS
+    from . import sitemap_files
 
-    live = {}
-    for name, site in SITEMAPS.items():
-        site = site()
-        found = list(site.items())
-        if found:
-            site.items = lambda found=found: found   # read once: the index asks again for the count and the date
-            live[name] = site
-    return index(request, live, sitemap_url_name="web:sitemap_section")
+    return sitemap_files.serve(request, sitemap_files.INDEX, lambda: index(
+        request, sitemap_files.live_sitemaps(), sitemap_url_name="web:sitemap_section"))
 
 
 @require_GET

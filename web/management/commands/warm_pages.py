@@ -8,6 +8,7 @@ Build the cached lists the home, Deals, drops and game pages read, so the next v
 Each list is replaced in place, so a visitor is served the old copy while the new one is built. The background
 reader, tidy_all, import_prices and watch_stock already do this after they change prices (web/warming.py); cron
 runs --due every five minutes for when the reader is not running. The installer runs it after emptying the cache.
+It also builds the sitemaps' kept copies when due (web/sitemap_files.py), every half hour.
 """
 
 from django.core.management.base import BaseCommand
@@ -37,6 +38,12 @@ class Command(BaseCommand):
             took = warm_pages(only=missing_keys())
         else:
             took = warm_pages(fresh=not due)
+        # The sitemaps, kept as files and built again every half hour (web/sitemap_files.py).
+        from web import sitemap_files
+
+        built = sitemap_files.refresh(force=not due and not missing)
+        if built is not None:
+            took = {**took, "sitemaps": built}
         for name, seconds in took.items():
             self.stdout.write(f"{name}: {seconds:.2f} s")
         self.stdout.write(f"{len(took)} page lists ready in {sum(took.values()):.1f} s.")

@@ -2982,7 +2982,16 @@ class Helper(models.Model):
     SHA-256 is kept. The owner, 14 Dec 2026: "The idea is that a laptop could do way more shops at the same time"."""
 
     MOST_SHOPS = 20
-    MOST_RATE = 10
+    # Pages a second across every shop, at most. Shopify counts what one internet address asks of all its shops
+    # together: at 4 a second the owner's laptop was refused by every shop it tried (HTTP 429) on 15 Dec 2026, some 80
+    # of them in two hours. The server itself asks at most 3 a second of every kind of shop together.
+    MOST_RATE = 3
+    # After a shop tells a helper to slow down (HTTP 429) it is given no shop for REST_FIRST, twice as long for each
+    # time after that up to REST_LONGEST, and reads at SLOW_RATE; each hour without one takes one off the count.
+    REST_FIRST = timedelta(minutes=5)
+    REST_LONGEST = timedelta(hours=1)
+    REST_FORGET = timedelta(hours=1)
+    SLOW_RATE = 1
 
     name = models.CharField(max_length=60, unique=True, help_text="Which computer this is, for example “Laptop”.")
     key_hash = models.CharField(max_length=64, unique=True, editable=False)
@@ -2992,9 +3001,15 @@ class Helper(models.Model):
         help_text=f"How many different shops it reads at the same time, at most {MOST_SHOPS}. Each shop is still asked "
                   "one page at a time, at its own pace.")
     requests_per_second = models.PositiveSmallIntegerField(
-        "pages a second, all shops together", default=4, validators=[MinValueValidator(1), MaxValueValidator(MOST_RATE)],
+        "pages a second, all shops together", default=2, validators=[MinValueValidator(1), MaxValueValidator(MOST_RATE)],
         help_text=f"The most pages it asks for each second across every shop, at most {MOST_RATE}. Each shop gets one "
-                  "page a second at most, or less when it asked for a longer wait.")
+                  "page a second at most, or less when it asked for a longer wait. After a shop asks it to slow down "
+                  "(HTTP 429) it rests, then reads at one page a second for an hour or more.")
+    # Kept by catalogue/helper.py (throttled): until when it is given no shop, how many times in a row it was asked to
+    # slow down, and when it last was.
+    rest_until = models.DateTimeField("resting until", null=True, blank=True, editable=False)
+    throttled_streak = models.PositiveSmallIntegerField(default=0, editable=False)
+    throttled_at = models.DateTimeField("last asked to slow down", null=True, blank=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     last_seen_at = models.DateTimeField("last heard from", null=True, blank=True, editable=False)
     version = models.CharField(max_length=20, blank=True, editable=False)
@@ -3005,6 +3020,23 @@ class Helper(models.Model):
 
     def __str__(self):
         return self.name
+
+    def slowed(self, now=None):
+        """How many times in a row it has been asked to slow down, as it counts now: one comes off for each
+        REST_FORGET since the last time."""
+        if not self.throttled_streak or self.throttled_at is None:
+            return 0
+        now = now or timezone.now()
+        return max(0, self.throttled_streak - int((now - self.throttled_at) / self.REST_FORGET))
+
+    def resting(self, now=None):
+        """Until when it is given no shop, or None."""
+        now = now or timezone.now()
+        return self.rest_until if self.rest_until is not None and self.rest_until > now else None
+
+    def rate_now(self, now=None):
+        """Pages a second it may ask now: its own setting (never over MOST_RATE), SLOW_RATE while it counts as slowed."""
+        return self.SLOW_RATE if self.slowed(now) else max(1, min(self.requests_per_second, self.MOST_RATE))
 
 
 class HelperRead(models.Model):
@@ -3019,6 +3051,7 @@ class HelperRead(models.Model):
         FAILED = "failed", "Failed"
         HANDED_BACK = "handed_back", "Handed back"
         TIMED_OUT = "timed_out", "Timed out"
+        THROTTLED = "throttled", "Asked to slow down"   # HTTP 429: nothing saved, the shop rests, so does the helper
 
     OPEN = (Status.READING, Status.WAITING, Status.SAVING)
 
@@ -3060,10 +3093,26 @@ class CrawlerSettings(models.Model):
     - A shop goes unread for at most ``read_at_least_every_minutes`` (0: as long as its own setting says).
     """
 
+    # What this server is best run with for the owner's aim (15 Dec 2026): "all shops read no longer than 3 hours and
+    # the website still being usable". Admin's Use the recommended settings sets them in one tap; each can still be
+    # changed by hand. Five jobs is four shops read at once and a slot for stock checks, with eBay's and Amazon's
+    # hourly reads in a lane of their own (worker.MAX_MARKETPLACE_READS); the processor figures keep the website first.
+    RECOMMENDED = {
+        "read_at_least_every_minutes": 180, "quiet_read_every_minutes": 180,
+        "max_jobs": 5, "one_read_memory_percent": 60, "job_gap_seconds": 1,
+        "cpu_pause_percent": 85, "cpu_resume_percent": 70, "cpu_window_seconds": 60, "cpu_max_percent": 90,
+        "slow_seconds": 2,
+    }
+    # The target when Read every shop at least every is 0 (each shop's own setting decides): the hour the lights on
+    # Crawl health went by before the target was the owner's to set.
+    TARGET_UNSET = 60
+
     max_jobs = models.PositiveSmallIntegerField(
         "Most jobs at once", default=1, validators=[MinValueValidator(1), MaxValueValidator(8)],
         help_text="Shop reads and stock checks running at the same time. 1 is gentlest on the website; more read the "
-                  "shops sooner but take more of the processor. Never more than the reader's threads (4 unless set).",
+                  "shops sooner but take more of the processor. One is kept for stock checks, so 5 is four shops read "
+                  "at once, the most. eBay and Amazon read in a lane of their own, on top. Never more than the "
+                  "reader's threads (6 unless set).",
     )
     # The owner, 15 Dec 2026: the reader idled at about 55% of its memory, over the half then built in, so it read one
     # shop at a time whatever Most jobs at once said, and the laptop helper's reads queued to be saved.
@@ -3119,9 +3168,10 @@ class CrawlerSettings(models.Model):
     cards_stop_at = models.DateTimeField(null=True, blank=True, editable=False)    # Stop
     read_at_least_every_minutes = models.PositiveIntegerField(
         "Read every shop at least every (minutes)", default=60, validators=[MaxValueValidator(7 * 24 * 60)],
-        help_text="A shop set to be read less often than this is read this often anyway, unless it is quiet (below). "
-                  "0 lets each shop's own Read every setting decide. With one job at a time the shops may take longer "
-                  "than this to go round: Crawl health shows any that are late.",
+        help_text="The target. No shop should go unread for longer than this: Crawl health calls a shop up to date "
+                  "inside it, late up to twice it and not going after that, and a shop set to be read less often is "
+                  "read this often anyway, unless it is quiet. The reader always takes the shop unread longest "
+                  "first. 0 lets each shop's own Read every setting decide.",
     )
     quiet_read_every_minutes = models.PositiveIntegerField(
         "Read quiet shops every (minutes)", default=180, validators=[MaxValueValidator(24 * 60)],
@@ -3186,6 +3236,15 @@ class CrawlerSettings(models.Model):
     def load(cls):
         """The row, created on first use."""
         return cls.objects.get_or_create(pk=1)[0]
+
+    def target_minutes(self):
+        """The longest a shop should go unread, in minutes (Read every shop at least every; TARGET_UNSET at 0)."""
+        return self.read_at_least_every_minutes or self.TARGET_UNSET
+
+    def off_recommended(self):
+        """[(the setting's name, its figure, the recommended one)] for each setting that is not as RECOMMENDED."""
+        return [(str(self._meta.get_field(name).verbose_name), getattr(self, name), value)
+                for name, value in self.RECOMMENDED.items() if getattr(self, name) != value]
 
     def summary(self):
         """The settings in one line, for the reader's log when they change."""

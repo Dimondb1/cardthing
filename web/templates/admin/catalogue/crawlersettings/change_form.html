@@ -3,6 +3,8 @@
 {# Crawler settings (catalogue.admin.CrawlerSettingsAdmin): Pause all or Resume all beside the title, the same switch as on Crawl health, in a form of its own above the settings' form. #}
 {% block object-tools-items %}
 <li><form method="post" action="{% url 'admin:catalogue_crawlersettings_pause' %}" class="crawler-pause">{% csrf_token %}{% if paused %}<button type="submit" name="action" value="resume_all" class="button default">Resume all</button>{% else %}<button type="submit" name="action" value="pause_all" class="button">Pause all</button>{% endif %}</form></li>
+{# Every setting as CrawlerSettings.RECOMMENDED, in one tap (CrawlerSettingsAdmin.recommended_view). #}
+<li><form method="post" action="{% url 'admin:catalogue_crawlersettings_recommended' %}" class="crawler-pause">{% csrf_token %}<button type="submit" class="button">Use the recommended settings</button></form></li>
 <li><a href="{% url 'server_health' %}">Server health</a></li>
 {# Card prices' Read card prices now and Stop (CrawlerSettingsAdmin.cards_now) belong to this form, by its id, since a form cannot sit inside the settings' form. #}
 <li hidden><form id="cards-form" method="post" action="{% url 'admin:catalogue_crawlersettings_cards' %}">{% csrf_token %}</form></li>

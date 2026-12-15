@@ -23,8 +23,9 @@ from .insights import clock
 from .models import CrawlerSettings, ImportRun, Retailer, WorkerState
 
 FLAG_NAME = "crawl-paused"
-# "HTTP Error 429: Too Many Requests" from a shop, "eBay API 429: ..." or "Amazon API 503: ..." from a marketplace.
-STATUS_RE = re.compile(r"(?:HTTP Error|API) (\d{3})\b")
+# "HTTP Error 429: Too Many Requests" from a shop, "eBay API 429: ..." or "Amazon API 503: ..." from a marketplace,
+# and "HTTP 403" as the laptop helper's notes and the logs write it.
+STATUS_RE = re.compile(r"(?:HTTP(?: Error)?|API) (\d{3})\b")
 
 
 def flag_path():
@@ -142,6 +143,84 @@ def http_status(error):
     if found:
         return int(found.group(1))
     return 429 if "kept throttling us" in (error or "") else None
+
+
+# Why a shop is late or not going, worked out from its state and its last error each time the page opens, so a shop
+# moves between the groups by itself (the owner, 15 Dec 2026: "Can the crawler health page dynamically place shops into
+# categories based on rejection error messages"). (key, the group's name, what it means and what to do about it), in
+# the order the page lists them: what a shop said first, then what is ours.
+SLOW_DOWN, BLOCKED, SHUT, GONE, SHOP_ERROR, UNREACHABLE, TOO_LONG, OTHER, PAUSED, NEVER, IN_LINE = (
+    "slow-down", "blocked", "shut", "gone", "shop-error", "unreachable", "too-long", "other", "paused", "never",
+    "in-line")
+CAUSES = (
+    (SLOW_DOWN, "Asked us to slow down (HTTP 429)",
+     "The shop, or Shopify for every shop it hosts, said we were asking too fast. It rests, then is read again: nothing "
+     "to do. Many shops here at once means one computer asked too fast, most often the laptop helper."),
+    (BLOCKED, "Refuses our reader (HTTP 403)",
+     "The shop's website turns our reader away, usually its bot protection. Ask the shop to allow RipRaptor, or set "
+     "it aside. We never get round a refusal."),
+    (SHUT, "Closed behind a password (HTTP 401)",
+     "The shop's own website is shut behind its password page. It is looked at once a day and comes back by itself."),
+    (GONE, "Address not found (HTTP 404 or 410)",
+     "The address we read the shop from is no longer there. Check its source address in Retailers."),
+    (SHOP_ERROR, "The shop's website is failing (HTTP 5xx)",
+     "The shop's own website answered with an error. It is tried again, waiting longer each time."),
+    (UNREACHABLE, "Could not be reached",
+     "No answer: it timed out, cut the connection or could not be found. Tried again, waiting longer each time."),
+    (TOO_LONG, "Its read ran out of time",
+     "The read went past its time limit and was stopped. It is tried again; a shop that is always here is too big to "
+     "read in one go."),
+    (OTHER, "Another error", "Its last read failed for a reason that fits no group above: open the shop to read it."),
+    (PAUSED, "Paused", "You paused it, or Pause all is on. Tap Resume."),
+    (NEVER, "Never read yet", "Added but not read yet: it is at the front of the line."),
+    (IN_LINE, "Waiting its turn",
+     "Nothing is wrong with the shop: the reader has not got to it yet. Many shops here means the reader is behind."),
+)
+CAUSE_NAMES = {key: name for key, name, _what in CAUSES}
+NO_ANSWER = ("timed out", "timeout", "connection", "could not be reached", "name or service", "no answer",
+             "unreachable", "urlopen error", "ssl", "reset by peer", "temporary failure")
+
+
+def cause_of(retailer, light, now, everything_paused=False):
+    """The group (CAUSES) a late or stopped shop is filed under, or "" for a shop that is up to date, closed, set
+    aside or waiting for Amazon, which have sections of their own."""
+    from .worker import STUCK
+
+    if light not in (STOPPED, LATE):
+        return ""
+    if everything_paused or retailer.reading_paused:
+        return PAUSED
+    waiting = retailer.backoff_until is not None and retailer.backoff_until > now
+    if retailer.error_streak or waiting:
+        error = retailer.last_error or ""
+        status = http_status(error)
+        if status == 429 or (waiting and not retailer.error_streak):
+            return SLOW_DOWN   # a wait with no failed read is the rest a 429 asks for (shop_limits)
+        if status == 403:
+            return BLOCKED
+        if status == 401:
+            return SHUT
+        if status in (404, 410):
+            return GONE
+        if status is not None and status >= 500:
+            return SHOP_ERROR
+        if STUCK in error or "time limit" in error:
+            return TOO_LONG
+        if any(words in error.lower() for words in NO_ANSWER):
+            return UNREACHABLE
+        return OTHER
+    if retailer.last_ok_at is None:
+        return NEVER
+    return IN_LINE
+
+
+def causes(rows):
+    """[(key, name, what it means, how many shops)] for the groups with a shop in them, in CAUSES' order."""
+    counts = {}
+    for row in rows:
+        if row.get("cause"):
+            counts[row["cause"]] = counts.get(row["cause"], 0) + 1
+    return [(key, name, what, counts[key]) for key, name, what in CAUSES if key in counts]
 
 
 def finish_read(item, run, began, seconds, since=None, now=None):
@@ -265,12 +344,32 @@ def is_closed(retailer):
     return (retailer.last_error or "").startswith(SHOP_CLOSED)
 
 
-def light_for(retailer, now, everything_paused, every=None):
+def spans(target=None):
+    """(up to date for, late for) with the owner's target (Crawler settings, Read every shop at least every, in
+    minutes): up to date until the target and TURN_ROOM have passed, late until twice the target. Never shorter than
+    UP_TO_DATE_FOR and LATE_FOR, which an hour's target gives. The owner, 15 Dec 2026: "the aim of having all shops
+    read no longer than 3 hours"; until then the page called a shop late after 75 minutes whatever the aim."""
+    fresh, late = UP_TO_DATE_FOR, LATE_FOR
+    if target and timedelta(minutes=target) + TURN_ROOM > fresh:
+        fresh = timedelta(minutes=target) + TURN_ROOM
+        late = max(late, 2 * timedelta(minutes=target))
+    return fresh, late
+
+
+def span_words(minutes):
+    """"hour", "3 hours", "90 minutes": a target in words, after "the last" or "every"."""
+    minutes = int(minutes)
+    if minutes % 60:
+        return f"{minutes} minutes"
+    return "hour" if minutes == 60 else f"{minutes // 60} hours"
+
+
+def light_for(retailer, now, everything_paused, every=None, target=None):
     """(light, why) for one shop: OK, LATE or STOPPED, and the few words that say why. ``every``: the minutes it is
-    read every (Retailer.shown_every), when longer than an hour."""
+    read every (Retailer.shown_every), when longer than an hour. ``target``: the owner's target in minutes (spans)."""
     from django.utils.timesince import timesince
 
-    fresh, late = UP_TO_DATE_FOR, LATE_FOR
+    fresh, late = spans(target)
     if every and timedelta(minutes=every) + TURN_ROOM > fresh:
         fresh = timedelta(minutes=every) + TURN_ROOM
         late = max(late, 2 * timedelta(minutes=every))
@@ -352,7 +451,7 @@ def shops(now, state=_UNREAD):
             state = "Idle"
         next_read = next_read_for(retailer, now, everything_paused)
         every = retailer.shown_every(controls)
-        light, why = light_for(retailer, now, everything_paused, every)
+        light, why = light_for(retailer, now, everything_paused, every, controls.target_minutes())
         row = {
             "retailer": retailer,
             "state": state,
@@ -364,6 +463,7 @@ def shops(now, state=_UNREAD):
             "last_error": retailer.last_error[:160],
             "failed_run": retailer.failed_run,
             "every": every, "controls": controls,
+            "cause": cause_of(retailer, light, now, everything_paused),
             "order": ({STOPPED: 0, LATE: 1, WAITING: 2, CLOSED: 3, ASIDE: 4, OK: 5}[light],
                       0 if backing_off or retailer.error_streak else 1 if retailer.reading_paused else 2,
                       retailer.name.lower()),
@@ -375,12 +475,15 @@ def shops(now, state=_UNREAD):
                 row["doing"] = (f"{'Asked again' if light == WAITING else 'Looked at again' if light == CLOSED else 'Next read'}"
                                 f" {next_read}")
         rows.append(row)
-    # Its place in line, as the reader takes them (Worker.plan): eBay's hourly search first, then the shop due longest.
-    epoch = now - timedelta(days=3650)
-    in_line.sort(key=lambda row: (row["retailer"].source_type != Retailer.Source.EBAY,
-                                  row["retailer"].next_read_at or epoch, row["retailer"].name.lower()))
+    # Its place in line, as the reader takes them (worker.line_key): eBay's and Amazon's hourly reads, then by reading
+    # priority, then the shop unread longest.
+    from .worker import line_key
+
+    in_line.sort(key=lambda row: line_key(row["retailer"], now))
     for place, row in enumerate(in_line, start=1):
         row["doing"] = f"{ordinal(place)} in line"
+    for row in rows:
+        row["cause_name"] = CAUSE_NAMES.get(row["cause"], "")
     rows.sort(key=lambda row: row["order"])
     return rows
 
@@ -404,15 +507,56 @@ def verdict(rows, worker, everything_paused):
     behind = counts[LATE] + counts[STOPPED]
     held = (f" New jobs have been held since {worker['held']} because the server is busy (Crawler settings), so shops "
             "wait their turn.") if worker.get("held") else ""
+    # The owner's target (Crawler settings): "the last hour", "the last 3 hours".
+    within = span_words(rows[0]["controls"].target_minutes() if rows else CrawlerSettings.TARGET_UNSET)
     if not behind:
         quiet = [row for row in rows if row["retailer"].read_quiet and row["light"] == OK]
-        if quiet:
-            # Retailer.is_quiet: on time, though read less often than hourly.
+        slower = max((row["every"] for row in quiet), default=0)
+        if quiet and slower > (rows[0]["controls"].target_minutes() if rows else 0):
+            # Retailer.is_quiet: on time, though read less often than the target.
             return "ok", (f"Every shop was read on time: the {len(quiet)} quiet one{'s' if len(quiet) != 1 else ''} "
-                          f"every {max(row['every'] for row in quiet)} minutes, the rest in the last hour." + held)
-        return "ok", "Every shop was read in the last hour." + held
-    return "behind", (f"{behind} shop{'s were' if behind != 1 else ' was'} not read in the last hour. They are at the "
-                      "top of the list below." + held)
+                          f"every {slower} minutes, the rest in the last {within}." + held)
+        return "ok", f"Every shop was read in the last {within}." + held
+    return "behind", (f"{behind} shop{'s were' if behind != 1 else ' was'} not read in the last {within}. They are at "
+                      "the top of the list below." + held)
+
+
+def hours_minutes(minutes):
+    """"45 min", "2 h", "2 h 15 min"."""
+    minutes = max(1, int(round(minutes)))
+    hours, rest = divmod(minutes, 60)
+    return f"{rest} min" if not hours else f"{hours} h" if not rest else f"{hours} h {rest} min"
+
+
+def round_time(rows, state=None):
+    """How long one round of every shop takes at best, against the owner's target, from how long each shop's last
+    read took: {"need" (minutes of reading to read every shop once, eBay and Amazon apart: they have their own lane),
+    "reads" (shop reads at once now), "best" (minutes a round takes with every lane busy), "target", "over", "words"},
+    or None while no shop has been timed. Website shops have two of the lanes (worker.MAX_WEBSITE_READS), so a round
+    is never shorter than theirs take between them."""
+    from . import worker as reader
+
+    controls = rows[0]["controls"] if rows else CrawlerSettings.current()
+    timed = [row["retailer"] for row in rows
+             if row["retailer"].last_read_seconds and row["retailer"].source_type not in reader.MARKETPLACES
+             and not row["retailer"].reading_paused and row["light"] != CLOSED]
+    if not timed:
+        return None
+    need = sum(shop.last_read_seconds for shop in timed) / 60
+    website = sum(shop.last_read_seconds for shop in timed if shop.source_type == Retailer.Source.WEBSITE) / 60
+    jobs = max(1, min(controls.max_jobs, settings.RIPRAPTOR_WORKER_THREADS))
+    used, cap = (state.memory_mb, state.memory_limit_mb) if state is not None else (None, None)
+    reads = reader.reads_at_once(jobs, used, cap, controls.one_read_memory_percent)
+    best = max(need / reads, website / min(reads, reader.MAX_WEBSITE_READS))
+    target = controls.target_minutes()
+    over = best > target
+    words = (f"Reading every shop once is about {hours_minutes(need)} of reading. With {reads} shop "
+             f"read{'s' if reads != 1 else ''} at once that is a round every {hours_minutes(best)} when nothing holds "
+             f"the reader up. Your target is every shop within {span_words(target) if target != 60 else '1 hour'}.")
+    if over:
+        words += (" That is longer than the target: allow more jobs at once in Crawler settings (Use the recommended "
+                  "settings), or keep the laptop helper running.")
+    return {"need": need, "reads": reads, "best": best, "target": target, "over": over, "words": words}
 
 
 def worker_status(state, now):
@@ -549,12 +693,20 @@ def log_text(now, state, rows, worker, everything_paused):
                   else "no shop is read as quiet")
     out.append(f"on each shop's own timetable the shops need about {int(hourly) // 60:,} minutes of reading an hour; "
                f"{quiet_line}")
+    around = round_time(rows, state)
+    if around:
+        out.append(around["words"])
 
     runs = ImportRun.objects.filter(note="", started_at__gte=now - timedelta(hours=1)).aggregate(
         started=Count("pk"), finished=Count("pk", filter=Q(finished_at__isnull=False)),
         failed=Count("pk", filter=~Q(error="")))
     out += ["", "READS IN THE LAST HOUR",
             f"started {runs['started']}, finished {runs['finished']}, failed {runs['failed']}"]
+
+    grouped = causes(rows)
+    if grouped:
+        out += ["", "LATE OR NOT GOING, BY CAUSE"]
+        out += [f"{name}: {count}" for _key, name, _what, count in grouped]
 
     out += ["", "SHOPS (worst first): name | light | kind | why | doing | last good read | took | every | errors | last error"]
     for row in rows:

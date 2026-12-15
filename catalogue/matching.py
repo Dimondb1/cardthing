@@ -217,7 +217,7 @@ def chosen_option(name):
 
 # Remembered: one eBay run scores each of up to 200,000 titles against hundreds of our product names, and
 # cleaning the same name again each time was nearly all of its work. Both depend only on the text.
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=languages.CACHED_TITLES)
 def expand(text):
     text = " " + normalise(text) + " "
     for short, full in ABBREVIATIONS.items():
@@ -225,7 +225,7 @@ def expand(text):
     return text.strip()
 
 
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=languages.CACHED_TITLES)
 def _words(text):
     return tuple(w for w in expand(text).split() if w not in STOP)
 
@@ -432,7 +432,7 @@ def _spaced(text):
     return " " + " ".join(text.split()) + " "
 
 
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=languages.CACHED_TITLES)
 def key_text(text, game=""):
     """The name with every phrase shops add or drop at will taken out, and every code spelt one way. ``game``
     (the game's slug) adds the rules only one game's names need."""
@@ -528,7 +528,7 @@ BRACKETED_PACKS = re.compile(r"\(\s*\d{1,2}\s*[x×]?\s*(?:sealed\s+)?(?:booster\
 BOX_NAME = re.compile(r"\bbooster\s+box\b|\bdisplay\b|\belite\s+trainer\s+box\b|\betb\b", re.I)
 
 
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=languages.CACHED_TITLES)
 def identity_numbers(name, game=""):
     """The numbers that say which product a name is: a volume, a set number, how many packs a multi-pack
     holds. Not a series or set code, what a box holds, nor a shop's note (without_notes). Two names with
@@ -609,7 +609,7 @@ def is_code(word, game=""):
     return bool(SET_CODE.match(word) or (game == POKEMON and POKEMON_SET_CODE.match(word)))
 
 
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=languages.CACHED_TITLES)
 def _key_words(text, game=""):
     expanded = key_text(text, game)
     words = {singular(w) for w in expanded.split()}

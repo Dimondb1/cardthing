@@ -1,5 +1,6 @@
 """The Crawl health page: what each shop's reading is doing, with one-tap buttons to change it."""
 
+import html
 import re
 import tempfile
 from datetime import timedelta
@@ -15,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from catalogue import crawl
-from catalogue.models import ImportRun, Retailer, WorkerState
+from catalogue.models import CrawlerSettings, ImportRun, Retailer, WorkerState
 from catalogue.testing import make_retailer
 
 
@@ -481,6 +482,120 @@ class LightTests(TestCase):
         failing = self.shop("Failing Cards", last_ok_at=self.now - timedelta(minutes=10), backoff_until=rest,
                             error_streak=2)
         self.assertEqual(crawl.light_for(failing, self.now, False), (crawl.STOPPED, "Failing: waiting after 2 failed tries"))
+
+    def test_the_status_is_read_however_the_error_writes_it(self):
+        self.assertEqual(crawl.http_status("HTTP Error 429: Too Many Requests"), 429)
+        self.assertEqual(crawl.http_status("Not saved: the shop refused the helper with HTTP 403."), 403)
+        self.assertEqual(crawl.http_status("eBay API 503: try later"), 503)
+        self.assertEqual(crawl.http_status("the shop kept throttling us"), 429)
+        self.assertIsNone(crawl.http_status("HTTPS only: 3000 pages"))
+        self.assertIsNone(crawl.http_status(""))
+
+    def test_late_and_stopped_shops_are_grouped_by_why_from_their_state_and_last_error(self):
+        """The owner, 15 Dec 2026: "Can the crawler health page dynamically place shops into categories based on
+        rejection error messages"."""
+        from catalogue import crawl
+
+        self.alive()
+        old = self.now - timedelta(hours=9)
+        soon = self.now + timedelta(minutes=20)
+        helper_429 = ("Not asked for https://a.example/products.json?limit=250&page=1: the shop refused the helper with "
+                      "HTTP Error 429")
+        made = {
+            crawl.SLOW_DOWN: [self.shop("Throttled Laptop", last_ok_at=old, error_streak=1, last_error=helper_429),
+                              self.shop("Throttled Us", last_ok_at=old, error_streak=2, backoff_until=soon,
+                                        last_error="Could not fetch https://b.example/x: HTTP Error 429: Too Many Requests"),
+                              self.shop("Resting", last_ok_at=old, backoff_until=soon)],
+            crawl.BLOCKED: [self.shop("Blocked", last_ok_at=old, error_streak=3,
+                                      last_error="Could not fetch https://c.example/products.json: HTTP Error 403: Forbidden")],
+            crawl.SHUT: [self.shop("Shut", last_ok_at=old, error_streak=1,
+                                   last_error="Checking single listings: Could not fetch https://d.example/p.js: HTTP Error 401: Unauthorized")],
+            crawl.GONE: [self.shop("Gone", last_ok_at=old, error_streak=1,
+                                   last_error="Could not fetch https://e.example/products.json: HTTP Error 404: Not Found")],
+            crawl.SHOP_ERROR: [self.shop("Broken", last_ok_at=old, error_streak=1,
+                                         last_error="Could not fetch https://f.example/: HTTP Error 503: Service Unavailable")],
+            crawl.UNREACHABLE: [self.shop("Silent", last_ok_at=old, error_streak=1,
+                                          last_error="Could not fetch https://g.example/: <urlopen error timed out>")],
+            crawl.TOO_LONG: [self.shop("Huge", last_ok_at=old, error_streak=1, last_error="Stuck, restarting")],
+            crawl.OTHER: [self.shop("Odd", last_ok_at=old, error_streak=1, last_error="KeyError: 'variants'")],
+            crawl.PAUSED: [self.shop("Paused", last_ok_at=old, reading_paused=True)],
+            crawl.NEVER: [self.shop("New", next_read_at=self.now)],
+            crawl.IN_LINE: [self.shop("Waiting", last_ok_at=old, next_read_at=old)],
+        }
+        fresh = self.shop("Fresh", last_ok_at=self.now - timedelta(minutes=5))
+        rows = {row["retailer"].pk: row for row in crawl.shops(self.now)}
+        for cause, shops in made.items():
+            for shop in shops:
+                with self.subTest(shop=shop.name):
+                    self.assertEqual(rows[shop.pk]["cause"], cause)
+        self.assertEqual(rows[fresh.pk]["cause"], "")
+        grouped = crawl.causes(rows.values())
+        self.assertEqual([key for key, _name, _what, _count in grouped], [key for key, _name, _what in crawl.CAUSES])
+        self.assertEqual(grouped[0][1:], ("Asked us to slow down (HTTP 429)", crawl.CAUSES[0][2], 3))
+        # The page: a group a filter, with how many; the log: the same counts.
+        page = self.client.get(self.url).content.decode()
+        self.assertIn(f'<a href="{self.url}?why=slow-down#shops" title="{html.escape(crawl.CAUSES[0][2])}"><b>3</b> '
+                      'Asked us to slow down (HTTP 429)</a>', page)
+        self.assertIn('<span class="cause">Refuses our reader (HTTP 403)</span>', page)
+        self.assertIn("LATE OR NOT GOING, BY CAUSE\nAsked us to slow down (HTTP 429): 3\nRefuses our reader (HTTP 403): 1",
+                      html.unescape(page))
+        only = self.client.get(self.url + "?why=slow-down").content.decode()
+        self.assertIn("<h2>Asked us to slow down (HTTP 429) (3)</h2>", only)
+        self.assertIn("Showing only: Asked us to slow down (HTTP 429).", only)
+        self.assertNotIn('id="shop-blocked"', only)
+        self.assertIn('id="shop-throttled-us"', only)
+        self.assertIn('<input type="hidden" name="why" value="slow-down">', only)
+        # A button on a shop keeps the group chosen.
+        response = self.client.post(self.url, {"action": "read_now", "shop": made[crawl.SLOW_DOWN][1].pk,
+                                               "why": "slow-down"})
+        self.assertEqual(response["Location"], self.url + "?why=slow-down")
+
+    def test_the_lights_follow_the_owners_target(self):
+        """The owner, 15 Dec 2026: "the aim of having all shops read no longer than 3 hours"."""
+        from catalogue import crawl
+
+        self.alive()
+        shop = self.shop("Two Hours", last_ok_at=self.now - timedelta(minutes=125), next_read_at=self.now)
+        old = self.shop("Five Hours", last_ok_at=self.now - timedelta(hours=5), next_read_at=self.now)
+        gone = self.shop("Seven Hours", last_ok_at=self.now - timedelta(hours=7), next_read_at=self.now)
+        self.assertEqual(crawl.light_for(shop, self.now, False)[0], crawl.LATE)               # the hour it went by
+        self.assertEqual(crawl.light_for(shop, self.now, False, target=180)[0], crawl.OK)
+        self.assertEqual(crawl.light_for(old, self.now, False, target=180)[0], crawl.LATE)
+        self.assertEqual(crawl.light_for(gone, self.now, False, target=180)[0], crawl.STOPPED)
+        self.assertEqual(crawl.spans(180), (timedelta(minutes=195), timedelta(hours=6)))
+        self.assertEqual(crawl.spans(60), (crawl.UP_TO_DATE_FOR, crawl.LATE_FOR))
+        self.assertEqual([crawl.span_words(m) for m in (60, 180, 90)], ["hour", "3 hours", "90 minutes"])
+        controls = CrawlerSettings.load()
+        controls.read_at_least_every_minutes = 180
+        controls.save()
+        page = self.client.get(self.url).content.decode()
+        self.assertIn("2 shops were not read in the last 3 hours.", page)
+        self.assertIn("Up to date: read in the last 3 hours, your target in", page)
+        self.assertIn("Late: read in the last 6 hours.", page)
+
+    def test_how_long_a_round_takes_against_the_target(self):
+        from catalogue import crawl
+
+        for n in range(4):
+            self.shop(f"Shop {n}", last_ok_at=self.now, last_read_seconds=1800)
+        self.shop("Web A", source_type=Retailer.Source.WEBSITE, last_ok_at=self.now, last_read_seconds=3600)
+        self.shop("Web B", source_type=Retailer.Source.WEBSITE, last_ok_at=self.now, last_read_seconds=3600)
+        self.shop("eBay", source_type=Retailer.Source.EBAY, last_ok_at=self.now, last_read_seconds=1800)   # its own lane
+        controls = CrawlerSettings.load()
+        controls.max_jobs, controls.read_at_least_every_minutes = 5, 180
+        controls.save()
+        found = crawl.round_time(crawl.shops(self.now))
+        self.assertEqual((found["need"], found["reads"], found["best"], found["over"]), (240.0, 4, 60.0, False))
+        self.assertEqual(found["words"], "Reading every shop once is about 4 h of reading. With 4 shop reads at once "
+                                         "that is a round every 1 h when nothing holds the reader up. Your target is "
+                                         "every shop within 3 hours.")
+        controls.max_jobs, controls.read_at_least_every_minutes = 1, 60
+        controls.save()
+        found = crawl.round_time(crawl.shops(self.now))
+        self.assertEqual((found["reads"], found["best"], found["over"]), (1, 240.0, True))
+        self.assertIn("That is longer than the target: allow more jobs at once", found["words"])
+        self.assertIn("Your target is every shop within 1 hour.", found["words"])
+        self.assertEqual([crawl.hours_minutes(m) for m in (45, 120, 135)], ["45 min", "2 h", "2 h 15 min"])
 
     def test_each_shop_is_up_to_date_late_or_not_going(self):
         self.shop("Fresh Cards", last_ok_at=self.now - timedelta(minutes=50),

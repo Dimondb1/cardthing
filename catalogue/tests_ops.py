@@ -372,9 +372,48 @@ class CronTests(TestCase):
         self.assertEqual((waiter.returncode, out.strip()), (0, "TIDY_RAN"))
         self.assertGreaterEqual(time.monotonic() - started, 2)
 
-    def test_the_hourly_import_still_waits_for_the_lock(self):
+    def test_the_hourly_import_takes_the_lock_itself_once_it_knows_it_will_read(self):
+        """Waiting in flock before the command had looked whether the reader was alive made the reader start no read
+        until every read in flight had ended, at the top of each hour, for a command that then did nothing (the owner's
+        log, 15 Dec 2026: "Reads have waited 5 minutes for the import lock" at ten past every hour)."""
         hourly = [command for schedule, command in install_cron() if schedule == "0 * * * *"]
-        self.assertIn("flock -w 1800 /tmp/ripraptor-import.lock", hourly[0])
+        self.assertIn("manage.py import_prices --due --if-worker-dead 30 --lock 1800", hourly[0])
+        self.assertNotIn("flock", hourly[0])
+
+    def test_the_import_lock_is_asked_for_only_after_the_reader_is_found_dead(self):
+        from datetime import timedelta
+
+        from catalogue import worker
+        from catalogue.management.commands import import_prices
+        from catalogue.models import WorkerState
+
+        with tempfile.TemporaryDirectory() as folder:
+            lock = str(Path(folder) / "import.lock")
+            with mock.patch.object(worker, "IMPORT_LOCK", lock):
+                # The reader is alive: nothing is read and the lock is never touched.
+                WorkerState.objects.update_or_create(pk=1, defaults={"heartbeat_at": timezone.now()})
+                out = StringIO()
+                call_command("import_prices", "--due", "--if-worker-dead", "30", "--lock", "5", stdout=out)
+                self.assertIn("The background reader is running", out.getvalue())
+                self.assertFalse(Path(lock).exists())
+                # Held by another command: it asks again and again, never waiting in flock, then gives up.
+                with open(lock, "w") as held:
+                    fcntl.flock(held, fcntl.LOCK_EX)
+                    waits = []
+                    self.assertIsNone(import_prices.take_import_lock(4, sleep=waits.append,
+                                                                     clock=lambda: 100.0 + sum(waits)))
+                    self.assertEqual(waits, [import_prices.LOCK_POLL_SECONDS] * 2)
+                    WorkerState.objects.filter(pk=1).update(heartbeat_at=timezone.now() - timedelta(hours=2))
+                    out = StringIO()
+                    call_command("import_prices", "--due", "--if-worker-dead", "30", "--lock", "0", stdout=out)
+                    self.assertIn("still held the import lock after 0 seconds", out.getvalue())
+                # Free: taken, and let go when the run ends.
+                out = StringIO()
+                call_command("import_prices", "--due", "--if-worker-dead", "30", "--lock", "0", stdout=out)
+                self.assertNotIn("still held", out.getvalue())
+                fd = import_prices.take_import_lock(0)
+                self.assertIsNotNone(fd)
+                os.close(fd)
 
     def test_the_hourly_import_reads_only_the_shops_that_are_due(self):
         hourly = [command for schedule, command in install_cron() if schedule == "0 * * * *"]
@@ -732,7 +771,7 @@ class WorkerThreadsInstallTests(TestCase):
         (folder / "meminfo").write_text("MemTotal:       2000000 kB\n")
         line = line.replace("/proc/meminfo", str(folder / "meminfo"))
         said = subprocess.run(["bash", "-euo", "pipefail", "-c", line], check=True, capture_output=True, text=True).stdout
-        self.assertEqual(said.strip(), "The background reader runs 4 jobs at once on this server's 1953 MB of memory.")
+        self.assertEqual(said.strip(), "The background reader runs up to 6 jobs at once on this server's 1953 MB of memory.")
 
     def test_it_is_written_before_the_reader_starts(self):
         text = (DEPLOY / "install.sh").read_text()

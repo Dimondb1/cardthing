@@ -399,13 +399,13 @@ class LaptopReadTests(HelperCase):
         tin = make_product(self.pset, name="Prismatic Evolutions Mini Tin", product_type="tin")
         kept = make_listing(tin, shop, price="12.99", url=f"{base}/products/tin")
         fake.pages[f"{base}/collections/cards/products.json?limit=250&page=1"] = laptop.Answer(
-            429, b"<html>Slow down, you@example.com</html>", {"Retry-After": "900", "Set-Cookie": "secret"})
+            403, b"<html>Go away, you@example.com</html>", {"Retry-After": "900", "Set-Cookie": "secret"})
         read = helper.claim(self.helper, 1, now=self.now)[0]
         with self.assertLogs("catalogue", "WARNING") as logged:
             said = self.laptop_shop(read, fake).run()
         self.assertIn("said stop", said)
         self.assertNotIn(f"{base}/products/tin.js", fake.asked)
-        line = next(line for line in logged.output if "HTTP 429 from" in line)
+        line = next(line for line in logged.output if "HTTP 403 from" in line)
         self.assertIn("read by a laptop helper", line)
         self.assertIn("Retry-After: 900", line)
         self.assertNotIn("you@example.com", line)
@@ -413,10 +413,94 @@ class LaptopReadTests(HelperCase):
         self.assertIsNotNone(shop_limits.cooling(base))
         with self.assertLogs("catalogue", "ERROR"):
             run = helper.apply(HelperRead.objects.get(pk=read.pk))
-        self.assertIn("HTTP Error 429", run.error)
+        self.assertIn("HTTP Error 403", run.error)
         kept.refresh_from_db()
         self.assertEqual(kept.availability, Listing.Availability.IN_STOCK)
-        self.assertEqual(HelperRead.objects.get(pk=read.pk).status, HelperRead.Status.FAILED)
+        closed = HelperRead.objects.get(pk=read.pk)
+        self.assertEqual(closed.status, HelperRead.Status.FAILED)
+        self.assertTrue(closed.note.startswith("Not saved: the shop refused the helper with HTTP 403. "))
+        # The shop is the server's for six hours: given back to this helper it would only be refused again.
+        Retailer.objects.filter(pk=shop.pk).update(error_streak=0, backoff_until=None, next_read_at=self.now)
+        later = self.now + timedelta(hours=2)
+        self.assertNotIn(shop, helper.eligible(later, self.helper))
+        self.assertIn(shop, helper.eligible(later))
+        self.assertIn(shop, helper.eligible(self.now + helper.UNREACHABLE_REST + timedelta(hours=1), self.helper))
+
+    def throttled_read(self, name="Busy Shop", now=None):
+        """A read whose first product page was answered 429, as the laptop sends it."""
+        shop, base, fake = self.setup_shop(name)
+        fake.pages[f"{base}/collections/cards/products.json?limit=250&page=1"] = laptop.Answer(
+            429, b"Too many requests", {"Retry-After": "900"})
+        read = helper.claim(self.helper, 1, now=now or self.now)[0]
+        return shop, base, fake, read
+
+    def test_a_429_is_about_the_laptop_so_the_shop_has_no_failed_read_and_both_rest(self):
+        """The owner's log, 15 Dec 2026: some 80 shops "Its last read failed ... the shop refused the helper with
+        HTTP Error 429" in two hours, each on its first page."""
+        shop, base, fake, read = self.throttled_read()
+        tin = make_product(self.pset, name="Prismatic Evolutions Mini Tin", product_type="tin")
+        kept = make_listing(tin, shop, price="12.99", url=f"{base}/products/tin")
+        before = shop.last_ok_at
+        with self.assertLogs("catalogue", "WARNING") as logged:
+            self.laptop_shop(read, fake).run()
+        self.assertTrue(any("rests for 5 minutes" in line for line in logged.output))
+        read.refresh_from_db()
+        shop.refresh_from_db()
+        self.assertEqual(read.status, HelperRead.Status.THROTTLED)
+        self.assertEqual(read.note, helper.THROTTLED_NOTE)
+        self.assertFalse(helper.folder(read).exists())           # nothing kept to save
+        self.assertFalse(list(helper.waiting()))                 # and nothing for the reader to do
+        # The shop: no failed read, its stock as it was, and nothing asked of it from anywhere until it has rested.
+        self.assertEqual((shop.error_streak, shop.last_ok_at), (0, before))
+        self.assertIsNotNone(shop_limits.cooling(base))
+        self.assertGreater(shop.backoff_until, timezone.now())
+        self.assertFalse(ImportRun.objects.filter(retailer=shop).exists())
+        kept.refresh_from_db()
+        self.assertEqual(kept.availability, Listing.Availability.IN_STOCK)
+        from catalogue import crawl
+
+        light, why = crawl.light_for(shop, timezone.now(), False)
+        self.assertEqual(light, crawl.OK)
+        self.assertIn("resting until", why)
+        # The helper: no shop for five minutes, then one page a second for an hour.
+        self.helper.refresh_from_db()
+        now = timezone.now()
+        self.assertIsNotNone(self.helper.resting(now))
+        self.shop("Another Shop")
+        self.assertEqual(helper.claim(self.helper, 1, now=now), [])
+        after = now + Helper.REST_FIRST + timedelta(seconds=5)
+        self.assertIsNone(self.helper.resting(after))
+        self.assertEqual(self.helper.rate_now(after), Helper.SLOW_RATE)
+        self.assertEqual(self.helper.rate_now(after + Helper.REST_FORGET), 2)
+        self.assertEqual(len(helper.claim(self.helper, 1, now=after)), 1)
+
+    def test_each_time_in_a_row_the_laptop_rests_twice_as_long_and_reads_at_once_count_once(self):
+        now = timezone.now()
+        _shop, _base, _fake, first = self.throttled_read("First Shop", now)
+        _shop, _base, _fake, second = self.throttled_read("Second Shop", now)
+        with self.assertLogs("catalogue", "WARNING"):
+            until = helper.throttled(first, now)
+            self.assertEqual(helper.throttled(second, now + timedelta(seconds=20)), until)   # the same moment
+        self.assertEqual(until, now + timedelta(minutes=5))
+        self.helper.refresh_from_db()
+        self.assertEqual(self.helper.throttled_streak, 1)
+        again = now + timedelta(minutes=8)
+        _shop, _base, _fake, third = self.throttled_read("Third Shop", again)
+        with self.assertLogs("catalogue", "WARNING"):
+            self.assertEqual(helper.throttled(third, again), again + timedelta(minutes=10))
+        self.helper.refresh_from_db()
+        # Two hours without one takes two off the count.
+        self.assertEqual(self.helper.slowed(again + timedelta(hours=2, minutes=1)), 0)
+
+    def test_what_the_laptop_still_sends_of_a_throttled_read_is_not_kept(self):
+        _shop, _base, _fake, read = self.throttled_read()
+        with self.assertLogs("catalogue", "WARNING"):
+            helper.throttled(read)
+        read.refresh_from_db()
+        self.assertEqual(helper.receive(read, gzip.compress(b""), last=True), 0)
+        self.assertEqual(helper.plan(read, gzip.compress(b"")), {"listings": [], "extras": []})
+        read.refresh_from_db()
+        self.assertEqual(read.status, HelperRead.Status.THROTTLED)
 
     def test_a_shop_the_laptop_cannot_reach_goes_back_to_the_server(self):
         shop, base, fake = self.setup_shop("Far Shop")
@@ -484,8 +568,24 @@ class ApiTests(HelperCase):
         self.assertEqual(job["first"][0], {"url": f"{job['base']}/meta.json"})
         self.assertEqual(data["agent"], importers.USER_AGENT)
         self.assertEqual(data["shops"], 4)
+        self.assertEqual(data["rate"], 2)
         self.helper.refresh_from_db()
         self.assertIsNotNone(self.helper.last_seen_at)
+
+    def test_a_resting_helper_is_told_so_given_no_shop_and_slowed(self):
+        self.shop()
+        now = timezone.now()
+        Helper.objects.filter(pk=self.helper.pk).update(
+            rest_until=now + timedelta(minutes=4), throttled_streak=1, throttled_at=now - timedelta(minutes=1),
+            requests_per_second=10)   # a figure set before the most was three
+        data = self.post(reverse("web:helper_claim"), json.dumps({"want": 2, "protocol": 1}).encode()).json()
+        self.assertEqual(data["jobs"], [])
+        self.assertEqual(data["rate"], 1)
+        self.assertEqual(data["wait"], 60)
+        self.assertIn("asked this computer to slow down (HTTP 429), so it rests until", data["message"])
+        Helper.objects.filter(pk=self.helper.pk).update(rest_until=None, throttled_streak=0)
+        data = self.post(reverse("web:helper_claim"), json.dumps({"want": 2, "protocol": 1}).encode()).json()
+        self.assertEqual((len(data["jobs"]), data["rate"], data["message"]), (1, Helper.MOST_RATE, ""))
 
     def test_an_old_helper_is_told_to_download_again(self):
         response = self.post(reverse("web:helper_claim"), json.dumps({"want": 1, "protocol": 0}).encode())
@@ -603,7 +703,7 @@ class AdminTests(HelperCase):
 
     def test_adding_a_helper_shows_its_key_once(self):
         response = self.client.post(reverse("admin:catalogue_helper_add"), {
-            "name": "Desktop", "is_active": "on", "max_shops": "8", "requests_per_second": "4"}, follow=True)
+            "name": "Desktop", "is_active": "on", "max_shops": "8", "requests_per_second": "2"}, follow=True)
         made = Helper.objects.get(name="Desktop")
         shown = [str(message) for message in response.context["messages"]]
         self.assertEqual(len(shown), 2)
@@ -650,6 +750,42 @@ class LaptopScriptTests(TestCase):
         self.assertEqual(record["status"], 200)
         self.assertEqual(pace.held, laptop.HOLD_AFTER_429)
         self.assertIn(5.0, waits)
+
+    def test_the_pace_starts_gently_climbs_while_all_is_well_and_halves_on_a_429(self):
+        clock = [1000.0]
+        waits = []
+
+        def wait(seconds):
+            waits.append(seconds)
+            clock[0] += seconds
+
+        pace = laptop.Pace(laptop.START_RATE, clock=lambda: clock[0], wait=wait)
+        pace.allow(3)
+        self.assertEqual(pace.rate, 1.0)                 # never straight to what RipRaptor allows
+        for _ in range(3):
+            clock[0] += laptop.CLEAN_FOR
+            pace.turn()
+        self.assertEqual(pace.rate, 1.75)                # a quarter more for each clean minute
+        for _ in range(20):
+            clock[0] += laptop.CLEAN_FOR
+            pace.turn()
+        self.assertEqual(pace.rate, 3.0)                 # and never past the allowance
+        pace.hold(60)
+        self.assertEqual((pace.rate, pace.held()), (1.5, 60.0))
+        pace.hold(60)                                    # the answers already on their way: the same 429
+        self.assertEqual((pace.rate, pace.held()), (1.5, 60.0))
+        waits.clear()
+        pace.turn()
+        self.assertEqual(waits, [60.0])                  # nobody is asked anything until the hold is over
+        pace.hold(60)                                    # again straight after: twice as long, half the pace again
+        self.assertEqual((pace.rate, pace.held()), (0.75, 120.0))
+        for _ in range(6):
+            pace.hold(60)
+            clock[0] += pace.held()
+        self.assertEqual(pace.rate, laptop.LEAST_RATE)
+        self.assertLessEqual(pace.held(), laptop.HOLD_LONGEST)
+        pace.allow(1)
+        self.assertEqual(pace.top, 1.0)
 
     def test_a_reset_connection_is_told_from_a_shop_that_does_not_answer(self):
         import urllib.error

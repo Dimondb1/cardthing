@@ -6079,6 +6079,10 @@ def crawl_page(request):
     shown = (crawl.OK, crawl.LATE, crawl.STOPPED)
     show = (request.POST if request.method == "POST" else request.GET).get("show", "")
     show = show if show in shown else ""
+    # Or by why a shop is late or not going (crawl.CAUSES), from the groups under the boxes (the owner, 15 Dec 2026).
+    cause = (request.POST if request.method == "POST" else request.GET).get("why", "")
+    cause = cause if cause in crawl.CAUSE_NAMES and not show else ""
+    kept = f"?show={show}" if show else f"?why={cause}" if cause else ""
     if request.method == "POST":
         action = request.POST.get("action")
         if action in ("pause_all", "resume_all"):
@@ -6194,7 +6198,7 @@ def crawl_page(request):
                     messages.success(request, f"{shop.name} is paused. It is not read or stock checked until you tap Resume.")
                 else:
                     messages.success(request, f"{shop.name} will be read on its schedule again.")
-        return HttpResponseRedirect(reverse("crawl") + (f"?show={show}" if show else ""))
+        return HttpResponseRedirect(reverse("crawl") + kept)
     now = timezone.now()
     last = crawl.last_finished()
     state = WorkerState.current()
@@ -6208,14 +6212,17 @@ def crawl_page(request):
         # The owner, 24 Nov 2026: "Crawl health needs to be more simple ... visually show the ones that aren't going".
         "verdict": verdict, "why": why, "lights": crawl.lights(rows),
         "problems": [row for row in rows if row["light"] in ((show,) if show else (crawl.STOPPED, crawl.LATE))
-                     and row["light"] != crawl.OK],
-        "waiting": [] if show else [row for row in rows if row["light"] == crawl.WAITING],
-        "closed": [] if show else [row for row in rows if row["light"] == crawl.CLOSED],
-        "aside": [] if show else [row for row in rows if row["light"] == crawl.ASIDE],
+                     and row["light"] != crawl.OK and (not cause or row["cause"] == cause)],
+        "waiting": [] if show or cause else [row for row in rows if row["light"] == crawl.WAITING],
+        "closed": [] if show or cause else [row for row in rows if row["light"] == crawl.CLOSED],
+        "aside": [] if show or cause else [row for row in rows if row["light"] == crawl.ASIDE],
+        # The late and stopped shops by why (crawl.cause_of), each group a filter; the one chosen, with what it means.
+        "causes": crawl.causes(rows), "cause": cause, "cause_name": crawl.CAUSE_NAMES.get(cause, ""),
+        "cause_what": next((what for key, _name, what in crawl.CAUSES if key == cause), ""), "kept": kept,
         # The reasons a shop can be set aside for, and every shop's history of them, newest first (catalogue.ShopNote).
         "aside_reasons": [(reason.value, reason.label) for reason in ShopNote.ASIDE],
         "history": list(ShopNote.objects.all()[:HISTORY_SHOWN]),
-        "fine": [row for row in rows if row["light"] == crawl.OK] if show in ("", crawl.OK) else [],
+        "fine": [row for row in rows if row["light"] == crawl.OK] if show in ("", crawl.OK) and not cause else [],
         "show": show, "show_word": crawl.WORDS.get(show, "").lower(),
         "log": crawl.log_text(now, state, rows, worker, everything_paused),
         "all_paused": everything_paused, "last_finished": insights.clock(last, now) if last else None,
@@ -6226,6 +6233,11 @@ def crawl_page(request):
         "can_delete": request.user.has_perm("catalogue.delete_retailer"),
         # Retailer.is_quiet: the minutes a quiet shop is read every, from the settings crawl.shops read (0: none).
         "quiet_minutes": (rows[0]["controls"] if rows else CrawlerSettings.current()).quiet_read_every_minutes,
+        # The owner's target in words, for the note under the boxes: "hour" / "3 hours", and twice it.
+        "fresh_words": crawl.span_words((rows[0]["controls"] if rows else CrawlerSettings.current()).target_minutes()),
+        "late_words": crawl.span_words(crawl.spans((rows[0]["controls"] if rows else CrawlerSettings.current())
+                                                   .target_minutes())[1].total_seconds() // 60),
+        "round": crawl.round_time(rows, state),
         # Whether a problem reaches the owner's phone, so a page with no way to set it up says so.
         "alerts": {"on": settings.RIPRAPTOR_CRAWL_PUSHES, "push": notify.can_push(), "email": notify.can_email()},
     }

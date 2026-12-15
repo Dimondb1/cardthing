@@ -12,6 +12,11 @@ Using it
 - Leave the window open while you want it to help. It says each shop it reads and sends.
 - Close the window, or press Ctrl+C, to stop. Shops it was reading go back to RipRaptor.
 - How many shops at once, and how many pages a second in all, are set in Admin under Laptop helpers.
+- It starts gently, at one page a second, and speeds up by itself while the shops are happy, up to
+  the figure set in Admin.
+- If a shop says it is being asked too fast (HTTP 429), the helper slows down and rests for a few
+  minutes, and the window says until when. Nothing is lost: the shop keeps its prices and is read
+  again later. Leave the window open.
 - To use a new key: run it with --new-key, for example from a Command Prompt in this folder:
   py -3 ripraptor_helper.py --new-key
 

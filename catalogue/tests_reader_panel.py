@@ -58,13 +58,13 @@ class PanelTests(TestCase):
 
     def test_why_it_is_not_reading_more(self):
         words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
-        self.assertFalse(any(text.startswith("Shop reads are at their most") for text in words))   # 2 of 3
+        self.assertFalse(any(text.startswith("Shop reads are at their most") for text in words))   # 2 of 4
         state = WorkerState.objects.get(pk=1)
-        third = make_retailer("Moor Toys", source_type=Retailer.Source.SHOPIFY)
-        state.in_flight = state.in_flight + [{"retailer": third.pk, "since": self.now.isoformat()}]
+        more = [make_retailer(name, source_type=Retailer.Source.SHOPIFY) for name in ("Moor Toys", "Fen Games")]
+        state.in_flight = state.in_flight + [{"retailer": shop.pk, "since": self.now.isoformat()} for shop in more]
         state.save()
         words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
-        self.assertIn("Shop reads are at their most at once (3): the other slots are kept for stock checks and "
+        self.assertIn("Shop reads are at their most at once (4): the other slots are kept for stock checks and "
                       "pre-order looks, so a big read never holds every slot.", words)
         self.assertIn("5 shop reads are due: 1 can start now, the rest wait for a slot.", words)
         self.assertIn("3 stock checks and pre-order looks waiting for a free slot.", words)

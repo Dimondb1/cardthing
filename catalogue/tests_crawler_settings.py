@@ -95,6 +95,39 @@ class AdminTests(TestCase):
         self.assertContains(response, "less than or equal to 70")
         self.assertEqual(CrawlerSettings.objects.get(pk=1).one_read_memory_percent, 65)
 
+    def test_one_tap_uses_the_recommended_settings(self):
+        """The owner, 15 Dec 2026: "simplify the configuration so that it is the best it can be. With the aim of having
+        all shops read no longer than 3 hours and the website still being usable"."""
+        row = CrawlerSettings.load()
+        row.max_jobs, row.read_at_least_every_minutes, row.bots_search_share = 2, 120, 50
+        row.save()
+        self.assertIn(("Most jobs at once", 2, 5), row.off_recommended())
+        page = self.client.get(self.change)
+        self.assertContains(page, "Not as recommended: ")
+        self.assertContains(page, "Most jobs at once is 2 (recommended 5)")
+        self.assertContains(page, ">Use the recommended settings</button>")
+        recommended = reverse("admin:catalogue_crawlersettings_recommended")
+        self.assertEqual(self.client.get(recommended).status_code, 405)
+        response = self.client.post(recommended, follow=True)
+        self.assertContains(response, "The recommended settings are in use: ")
+        self.assertContains(response, "Most jobs at once was 2, now 5")
+        row.refresh_from_db()
+        self.assertEqual(row.off_recommended(), [])
+        self.assertEqual((row.max_jobs, row.read_at_least_every_minutes, row.target_minutes()), (5, 180, 180))
+        self.assertEqual(row.bots_search_share, 50)   # the bots' shares are not the reader's: left as set
+        self.assertContains(self.client.get(self.change), "Every setting is as recommended for every shop within 3 hours.")
+        self.assertContains(self.client.post(recommended, follow=True), "Every setting is already as recommended.")
+
+    def test_the_target_leads_and_the_fine_tuning_is_folded_away(self):
+        page = self.client.get(self.change).content.decode()
+        target = page.index("The target")
+        self.assertLess(target, page.index("Fine tuning: how much runs at once"))
+        self.assertLess(page.index("Read every shop at least every (minutes)"), page.index("Most jobs at once"))
+        self.assertIn("The target. No shop should go unread for longer than this", page)
+        self.assertEqual(page.count('<details'), page.count("</details>"))
+        self.assertGreaterEqual(page.count('class="module aligned collapse"') + page.count("collapse"), 5)
+        self.assertEqual(CrawlerSettings(read_at_least_every_minutes=0).target_minutes(), CrawlerSettings.TARGET_UNSET)
+
     def test_start_again_over_hold_is_refused(self):
         response = self.client.post(self.change, self.form(cpu_resume_percent=80))
         self.assertContains(response, "Make this lower than the figure new jobs are held at")

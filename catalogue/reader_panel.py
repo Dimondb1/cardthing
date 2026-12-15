@@ -264,7 +264,8 @@ def helpers(now):
     shown = []
     for row in helper.summary(now):
         seen = f"last heard from {age_words((now - row['seen']).total_seconds())} ago" if row["seen"] else "never heard from"
-        shown.append({**row, "seen_words": seen})
+        resting = timezone.localtime(row["resting"]) if row.get("resting") else None
+        shown.append({**row, "seen_words": seen, "resting": resting})
     return shown
 
 
@@ -273,7 +274,7 @@ def build(now=None):
     now = now or timezone.now()
     controls = CrawlerSettings.current()
     state = WorkerState.current()
-    threads = getattr(settings, "RIPRAPTOR_WORKER_THREADS", 4)
+    threads = getattr(settings, "RIPRAPTOR_WORKER_THREADS", 6)
     limit = max(1, min(controls.max_jobs, threads))
     from . import worklog
 

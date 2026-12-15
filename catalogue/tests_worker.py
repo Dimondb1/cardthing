@@ -308,6 +308,7 @@ class PolitenessTests(WorkerTestCase):
         self.assertEqual(politeness.requests_last_hour(), 3)
 
     def test_at_most_three_reads_and_two_website_reads_run_at_once(self):
+        # Three with four jobs at once (setUp); four when the settings allow five or more (worker.MAX_READS).
         """The owner, 24 Nov 2026: "all stores must update at least every hour". Two reads at once, one of them a
         website shop's, could not read every shop each hour."""
         # Named so the website shops come first in line.
@@ -328,6 +329,50 @@ class PolitenessTests(WorkerTestCase):
         reader.queue = reader.plan(self.clock())
         self.assertEqual(reader.dispatch(self.clock()), 0)
         self.assertTrue(reader.import_lock.held)
+
+    def test_ebay_and_amazon_read_in_a_lane_of_their_own(self):
+        """eBay's search takes half of every hour. In one of the shops' three lanes it left them two (the owner's log,
+        15 Dec 2026: 78 shops unread for 15 to 25 hours)."""
+        self.shop("eBay", due=True, source_type=Retailer.Source.EBAY, source_url="")
+        self.shop("Amazon", due=True, source_type=Retailer.Source.AMAZON, source_url="")
+        for name in ("Shop A", "Shop B", "Shop C", "Shop D"):
+            self.shop(name, due=True)
+        probed = self.shop("Probe Shop")
+        self.listing(self.product("hot-box", views=3), probed, 30)
+        executor = HeldExecutor()
+        reader = self.make_worker(executor=executor)
+        reader.queue = reader.plan(self.clock())
+        reader.dispatch(self.clock())
+        started = [(task.kind, task.source_type) for task in executor.jobs]
+        # eBay first, in its lane; three shops in theirs (four jobs at once: one slot is kept for checks); the check.
+        self.assertEqual(started, [(worker.SHOP_READ, Retailer.Source.EBAY)] + [(worker.SHOP_READ, Retailer.Source.SHOPIFY)] * 3
+                         + [(worker.PROBE, Retailer.Source.SHOPIFY)])
+        # Amazon waits for eBay: one marketplace at a time.
+        self.assertNotIn(Retailer.Source.AMAZON, [task.source_type for task in executor.jobs])
+
+    def test_the_shop_unread_longest_is_first_in_line_whatever_made_it_due(self):
+        """The owner, 15 Dec 2026: "we never catch up on some of the quiet shops but keep up on the busy ones". The line
+        went by how long a shop had been due, and a shop the laptop handed back, or whose read failed, was due afresh:
+        at the back again, each time."""
+        from catalogue import crawl
+
+        now = self.clock()
+        handed_back = self.shop("Handed Back", next_read_at=now, last_ok_at=now - timedelta(hours=20))
+        waiting = self.shop("Waiting", next_read_at=now - timedelta(minutes=100), last_ok_at=now - timedelta(hours=2))
+        never = self.shop("Never Read", next_read_at=now - timedelta(minutes=5))
+        asked = self.shop("Asked For", last_ok_at=now - timedelta(minutes=10))
+        crawl.read_now(asked, now)
+        high = self.shop("High Shop", next_read_at=now, last_ok_at=now - timedelta(minutes=30),
+                         read_priority=ReadPriority.HIGH)
+        ebay = self.shop("eBay", due=True, source_type=Retailer.Source.EBAY, source_url="",
+                         last_ok_at=now - timedelta(minutes=61))
+        reader = self.make_worker(executor=HeldExecutor())
+        line = [task.retailer_id for task in reader.plan(now) if task.kind == worker.SHOP_READ]
+        self.assertEqual(line, [ebay.pk, high.pk, asked.pk, never.pk, handed_back.pk, waiting.pk])
+        # Crawl health gives each the same place.
+        places = {row["retailer"].pk: row["doing"] for row in crawl.shops(now)}
+        self.assertEqual([places[pk] for pk in line],
+                         ["1st in line", "2nd in line", "3rd in line", "4th in line", "5th in line", "6th in line"])
 
     def test_a_read_waits_while_another_command_holds_the_import_lock_and_probes_go_on(self):
         self.shop("Due Shop", due=True)
@@ -384,6 +429,26 @@ class PolitenessTests(WorkerTestCase):
         lock.release()
         worker.want_lock("data-files", self.import_lock, waiting=False)
         self.assertEqual(worker.lock_waiters(self.import_lock), [])
+
+    def test_while_a_command_waits_only_a_read_that_ends_before_the_rest_starts(self):
+        """The hourly tidy waits for the reads in flight to end, and until 15 Dec 2026 no read started meanwhile: every
+        other slot stood empty for as long as one long website read took."""
+        long = self.shop("Long Web", due=True, source_type=Retailer.Source.WEBSITE, last_read_seconds=1200)
+        self.shop("Quick Shop", due=True, last_read_seconds=60)
+        self.shop("Slow Shop", due=True, last_read_seconds=900)
+        self.shop("New Shop", due=True)   # never timed: nobody can say it ends in time
+        executor = HeldExecutor()
+        reader = self.make_worker(executor=executor)
+        reader.queue = [task for task in reader.plan(self.clock()) if task.retailer_id == long.pk]
+        reader.dispatch(self.clock())
+        self.clock.advance(minutes=21)        # held past the limit, the long read 21 minutes into its 30
+        worker.want_lock("tidy", self.import_lock)
+        self.addCleanup(worker.want_lock, "tidy", self.import_lock, waiting=False)
+        reader.queue = reader.plan(self.clock())
+        reader.dispatch(self.clock())
+        self.assertEqual([task.label for task in executor.jobs if task.kind == worker.SHOP_READ],
+                         ["Read Long Web", "Read Quick Shop"])
+        self.assertIn("lets a waiting command go first (tidy)", reader.import_lock.refused)
 
     def test_a_cron_line_waiting_in_flock_is_seen_in_the_kernels_list_of_locks(self):
         inode = os.stat(self.import_lock if os.path.exists(self.import_lock) else self.touch_lock()).st_ino
@@ -1814,13 +1879,13 @@ class MemoryTests(WorkerTestCase):
     def test_past_its_settings_share_one_whole_shop_read_runs_at_a_time(self):
         reader = self.reader(used=200, limit=600)
         reader.keep_memory_down(self.clock())
-        self.assertEqual(reader.max_reads(), worker.MAX_READS)
+        self.assertEqual(reader.max_reads(), 3)   # four jobs at once (setUp): one slot is kept for checks
         # Over half but under the 60% Crawler settings give: still every read. The owner, 15 Dec 2026: idling at about
         # 55%, the reader read one shop at a time whatever Most jobs at once said.
         self.used = 320
         self.clock.advance(seconds=31)
         reader.keep_memory_down(self.clock())
-        self.assertEqual(reader.max_reads(), worker.MAX_READS)
+        self.assertEqual(reader.max_reads(), 3)
         self.used = 370
         self.clock.advance(seconds=31)
         reader.keep_memory_down(self.clock())
@@ -1831,7 +1896,7 @@ class MemoryTests(WorkerTestCase):
         controls.one_read_memory_percent = 65
         controls.save()
         self.clock.advance(seconds=worker.SETTINGS_EVERY.total_seconds() + 1)
-        self.assertEqual(reader.max_reads(), worker.MAX_READS)
+        self.assertEqual(reader.max_reads(), 3)
 
     def test_laptop_saves_and_the_servers_own_reads_take_turns(self):
         """The owner, 15 Dec 2026: "we never catch up on some of the quiet shops but keep up on the busy ones". Every
@@ -1843,6 +1908,7 @@ class MemoryTests(WorkerTestCase):
     def test_reads_at_once(self):
         self.assertEqual(worker.reads_at_once(5, 357, 630, 50), 1)   # the owner's log, 15 Dec 2026: 57% used
         self.assertEqual(worker.reads_at_once(4, 357, 630, 60), 3)
+        self.assertEqual(worker.reads_at_once(8, 100, 630, 60), worker.MAX_READS)
         self.assertEqual(worker.reads_at_once(2, 100, 630, 60), 1)   # one slot is kept for checks
         self.assertEqual(worker.reads_at_once(3, None, None, 60), 2)
 

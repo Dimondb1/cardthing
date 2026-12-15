@@ -3,7 +3,7 @@
 # when it stops, and when its heartbeat to the watchdog stops for three minutes. If it never runs, the hourly
 # cron reads the shops instead (import_prices --if-worker-dead 30). Its log: journalctl -u ripraptor-worker
 # install.sh copies this file on every update, so change nothing here by hand: the number of jobs it runs at
-# once is RIPRAPTOR_WORKER_THREADS in .env (3 unless set; install.sh writes 2 on a server with under 1.5 GB of memory
+# once is RIPRAPTOR_WORKER_THREADS in .env (6 unless set; install.sh writes 2 on a server with under 1.5 GB of memory
 # and takes it out again once the server is resized past that), and its processor ceiling is
 # RIPRAPTOR_WORKER_CPU_PERCENT there (CPUQuota below).
 [Unit]

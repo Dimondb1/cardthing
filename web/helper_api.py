@@ -14,6 +14,7 @@ import json
 import logging
 
 from django.http import JsonResponse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -87,12 +88,20 @@ def claim(request, found):
     want = want if isinstance(want, int) and not isinstance(want, bool) else 0
     reads = helper.claim(found, want, version=str(data.get("version") or ""))
     found.refresh_from_db()
+    now = timezone.now()
+    resting = found.resting(now)
     message = "" if found.is_active else "This helper is switched off in Admin."
+    wait = helper.WAIT_BUSY if reads else helper.WAIT_IDLE
+    if resting and found.is_active:
+        # A shop told it 429 (helper.throttled): no shop until then, and one page a second for a while after.
+        message = (f"Shops asked this computer to slow down (HTTP 429), so it rests until "
+                   f"{timezone.localtime(resting):%H:%M} and then reads more slowly for a while.")
+        wait = max(wait, min(int((resting - now).total_seconds()) + 1, 60))
     return answer({
         "jobs": [helper.job(read) for read in reads],
-        "wait": helper.WAIT_BUSY if reads else helper.WAIT_IDLE,
+        "wait": wait,
         "shops": found.max_shops,
-        "rate": found.requests_per_second,
+        "rate": found.rate_now(now),
         "agent": importers.USER_AGENT,
         "part_bytes": helper.PART_BYTES,
         "page_bytes": helper.PAGE_BYTES,

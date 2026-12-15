@@ -90,7 +90,7 @@ logger = logging.getLogger(__name__)
 WORKER_LOCK = "/tmp/ripraptor-worker.lock"
 IMPORT_LOCK = "/tmp/ripraptor-import.lock"
 
-THREADS = 4
+THREADS = 6
 TICK_SECONDS = 5
 PLAN_EVERY = timedelta(seconds=60)
 BEAT_EVERY = timedelta(seconds=30)
@@ -117,7 +117,11 @@ WEIGHTS = {SHOP_READ: 500, "hot": 1000, "warm": 100, "cold": 10, PULSE: 300, FIN
 # A shop never read before has no next read; it counts as an hour overdue.
 NEVER_READ_MINUTES = 60
 
-MAX_READS = 3
+MAX_READS = 4
+# eBay's and Amazon's hourly reads have a lane of their own, beside the shops' (Worker.dispatch): one at a time. Each
+# is calls to an API with waits between them, light on the processor, and eBay's takes half of every hour: in a
+# shops' lane it left the shops two of their three (the owner's log, 15 Dec 2026: 78 shops unread for 15 to 25 hours).
+MAX_MARKETPLACE_READS = 1
 NEXT_SHOWN = 12   # the reads and the checks next in line the plan note keeps (note_plan)
 MAX_WEBSITE_READS = 2
 # Longer than any healthy job, short enough that a wedged thread cannot hide behind a green heartbeat.
@@ -169,6 +173,11 @@ VISITS_EVERY = timedelta(minutes=1)
 # How often shops pasted on the Add shops page are looked for (catalogue/shop_adding.py).
 SHOPS_EVERY = timedelta(seconds=30)
 IMPORT_LOCK_HOLD_LIMIT = timedelta(minutes=20)
+# While a command waits for the lock, a read may still start when it should end before the reads in flight do
+# (Worker.ends_before_the_rest): each read is taken to last this many times what it took last, and to end this long
+# before the longest one does.
+HANDOVER_ROOM = 1.5
+HANDOVER_MARGIN = timedelta(seconds=30)
 # A command that waits for the import lock by asking again and again (data_jobs) leaves a file named this, plus its
 # own name, beside the lock while it waits; a cron line waiting in flock shows in /proc/locks instead. A note older
 # than LOCK_WANTED_FOR is left from a command that has given up.
@@ -352,6 +361,26 @@ class Politeness:
             return sum(1 for at in self.requests if at >= since)
 
 
+def unread_minutes(shop, now):
+    """Minutes since the shop's last read that worked; NEVER_READ_MINUTES for one never read."""
+    return minutes(now - shop.last_ok_at) if shop.last_ok_at else NEVER_READ_MINUTES
+
+
+def line_key(shop, now):
+    """Where a due shop stands in line, least first: eBay's and Amazon's hourly reads (READ_FIRST), then by reading
+    priority, then a shop the owner asked for with Read now (crawl.read_now), then one never read, then the shop whose
+    last good read is oldest.
+
+    Until 15 Dec 2026 the line went by how long a shop had been due (its next read's time). Anything that made a shop
+    due afresh sent it to the back: the laptop helper handing it back, a read that failed, Read all. With more reads
+    due than the reader could do, the same shops were sent back again and again and went a day unread while others
+    were read every hour (the owner: "we never catch up on some of the quiet shops but keep up on the busy ones").
+    How long since it was last read is the thing itself, and nothing but a read moves it."""
+    asked = shop.next_read_at is not None and now - shop.next_read_at >= crawl.READ_NOW_AHEAD - timedelta(hours=1)
+    return (READ_FIRST.get(shop.source_type, len(READ_FIRST)), -shop.read_priority, not asked,
+            shop.last_ok_at is not None, shop.last_ok_at or now, shop.name.lower())
+
+
 def take_turns(helped, own):
     """The reads in the order to start them: a laptop helper's read to save, then the server's own most overdue read,
     and so on, turn about, then the rest of whichever is longer. Before, every helper read to save went first, and the
@@ -386,10 +415,11 @@ class ImportLock:
         self.refused = ""   # why the last acquire was refused, in words for the log; empty once one works
         self.lock = threading.Lock()
 
-    def acquire(self, now):
+    def acquire(self, now, fits=False):
         """Take the lock (or another hold on it). False when someone else has it, when it has been held
         so long without a break that a waiting command should go first, or when its file cannot be opened
-        (``refused`` says which)."""
+        (``refused`` says which). ``fits``: the read will have ended before the reads in flight have, so it does not
+        keep the waiting command waiting any longer and may start all the same."""
         with self.lock:
             if self.count == 0:
                 try:
@@ -406,7 +436,7 @@ class ImportLock:
                     self.refused = "another command holds it"
                     return False
                 self.fd, self.held_since = fd, now
-            elif now - self.held_since >= IMPORT_LOCK_HOLD_LIMIT and self.wanted():
+            elif not fits and now - self.held_since >= IMPORT_LOCK_HOLD_LIMIT and self.wanted():
                 self.refused = (f"this reader has held it since {timezone.localtime(self.held_since):%H:%M} and lets a "
                                 f"waiting command go first ({', '.join(self.wanted())})")
                 return False
@@ -529,6 +559,7 @@ class Task:
     source: str = ""   # the release source a release scan reads
     rank: int = ReadPriority.NORMAL   # a read's shop's reading priority: High ones go first
     helped: int | None = None   # a read a laptop helper did (HelperRead id): the reader only saves its pages
+    line: tuple = ()   # a read's place in line, least first (line_key)
 
 
 @dataclass
@@ -761,7 +792,10 @@ class Worker:
         with self.lock:
             busy = {pk: job.task for pk, job in self.running.items()}
             running = [(job.task, job.started) for job in self.running.values()]
-        reads_free = self.max_reads() - sum(1 for t in busy.values() if t.kind == SHOP_READ)
+        reads_free = self.max_reads() - sum(1 for t in busy.values() if t.kind == SHOP_READ
+                                            and t.source_type not in MARKETPLACES)
+        market_free = MAX_MARKETPLACE_READS - sum(1 for t in busy.values() if t.kind == SHOP_READ
+                                                  and t.source_type in MARKETPLACES)
         website_free = MAX_WEBSITE_READS - sum(
             1 for t in busy.values() if t.kind == SHOP_READ and t.source_type == Retailer.Source.WEBSITE
         )
@@ -780,29 +814,34 @@ class Worker:
         for shop in Retailer.due(now):
             if shop.pk in busy or any(t.retailer_id == shop.pk for t in helped):
                 continue
-            overdue = minutes(now - shop.next_read_at) if shop.next_read_at else NEVER_READ_MINUTES
-            reads.append(Task(SHOP_READ, shop.pk, shop.source_type, WEIGHTS[SHOP_READ] * max(1.0, overdue),
+            reads.append(Task(SHOP_READ, shop.pk, shop.source_type, WEIGHTS[SHOP_READ] * max(1.0, unread_minutes(shop, now)),
                               f"Read {shop.name}"[:120], last_read_seconds=shop.last_read_seconds,
-                              rank=shop.read_priority))
+                              rank=shop.read_priority, line=line_key(shop, now)))
         # eBay's hourly search goes first: one read of a few minutes an hour, and with eBay refusing its item lookup,
         # the only way an eBay price is kept fresh. Behind shops long overdue it waited about four hours at a time (the
         # owner's eBay log, 23 Nov 2026: 1,663 of 2,076 eBay items in stock older than a day). Amazon's hourly read
         # goes next, for the same reason: a couple of minutes that spend an hour's share of its day's calls, about 80
         # products looked up, and an hour it is not read is a share never spent. Behind the shops it was read every
         # seven hours or so (the owner, 28 Nov 2026, the day Amazon opened to us: "Why does amazon only show 18
-        # products?"). Then the shops of High reading priority, then Normal, then Low (Crawler settings), the most
-        # overdue first in each.
-        reads.sort(key=lambda t: (READ_FIRST.get(t.source_type, len(READ_FIRST)), -t.rank, -t.priority))
+        # products?"). Then the shops of High reading priority, then Normal, then Low (Crawler settings), the one
+        # unread longest first in each (line_key).
+        reads.sort(key=lambda t: t.line)
         reads = take_turns(helped, reads)
         # The reads there is room for now.
         chosen = []
         for task in reads:
-            if len(chosen) >= reads_free:
-                break
+            if task.source_type in MARKETPLACES:
+                if market_free > 0:
+                    market_free -= 1
+                    chosen.append(task)
+                continue
+            if reads_free <= 0:
+                continue
             if task.source_type == Retailer.Source.WEBSITE:
                 if website_free <= 0:
                     continue
                 website_free -= 1
+            reads_free -= 1
             chosen.append(task)
         # A shop being read, or about to be, is neither probed nor pulsed: the read sees every listing. Not eBay about
         # to be read: its read is the daily search, handed back the rest of the day, and never sees every listing, and
@@ -998,26 +1037,35 @@ class Worker:
         elsewhere = len(crawl_gate.running_elsewhere())
         started = 0
         for task in self.in_turn():
+            market_read = task.kind == SHOP_READ and task.source_type in MARKETPLACES
             with self.lock:
-                running = len(self.running) + elsewhere
-                if running >= limit:
-                    break
+                if len(self.running) >= self.threads:
+                    break   # every thread is busy
+                every = [j.task for j in self.running.values() if j.task.kind == SHOP_READ]
+                market = [t for t in every if t.source_type in MARKETPLACES]
+                reads = [t for t in every if t.source_type not in MARKETPLACES]
+                # A marketplace's read is in its own lane: it is not one of the jobs the settings count.
+                running = len(self.running) - len(market) + elsewhere
                 if task.retailer_id in self.running:
                     continue
-                reads = [j.task for j in self.running.values() if j.task.kind == SHOP_READ]
+            if market_read:
+                if len(market) >= MAX_MARKETPLACE_READS:
+                    continue
+            elif running >= limit:
+                continue
             if spaced and self.too_soon(now):
                 break
             if task.kind in (FINDER, RELEASE_SCAN) and limit > 1 and running >= limit - 1:
                 # One slot is always left for probes and pulses.
                 continue
             if task.kind == SHOP_READ:
-                if len(reads) >= self.max_reads():
+                if not market_read and len(reads) >= self.max_reads():
                     continue
                 if task.source_type == Retailer.Source.WEBSITE and sum(
                     1 for t in reads if t.source_type == Retailer.Source.WEBSITE
                 ) >= MAX_WEBSITE_READS:
                     continue
-                if not self.import_lock.acquire(now):
+                if not self.import_lock.acquire(now, fits=self.ends_before_the_rest(task, now)):
                     self.lock_refused(now, task)
                     continue
                 self.lock_taken(now)
@@ -1034,6 +1082,20 @@ class Worker:
             self.start(task, now)
             started += 1
         return started
+
+    def ends_before_the_rest(self, task, now):
+        """Whether a read should be over before the longest read in flight is, going by how long each took last time
+        (half as long again, to be safe). While a command waits for the import lock (the hourly tidy) the reader starts
+        no read, so the lock comes free once the reads in flight end; that left every other slot empty for as long as
+        one long website read took, each hour. A read that ends sooner than that one keeps nobody waiting."""
+        if not task.last_read_seconds:
+            return False
+        with self.lock:
+            ends = [job.started + timedelta(seconds=job.task.last_read_seconds * HANDOVER_ROOM)
+                    for job in self.running.values() if job.task.kind == SHOP_READ and job.task.last_read_seconds]
+        if not ends:
+            return False
+        return now + timedelta(seconds=task.last_read_seconds * HANDOVER_ROOM) + HANDOVER_MARGIN <= max(ends)
 
     def lock_refused(self, now, task):
         """A read could not start for want of the import lock. Said in the log once the wait is past the lock's

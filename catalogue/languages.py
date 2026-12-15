@@ -35,6 +35,14 @@ import re
 import unicodedata
 from functools import lru_cache
 
+# How many titles each of the caches below, and those of matching.py, keeps. Together they hold about 3.4 KB a title:
+# at the 65,536 they kept until 15 Dec 2026 that was about 200 MB once the reader had seen that many shop titles, a
+# big shop's worth in an hour, which took it to the memory line where it restarts itself, every half hour to ninety
+# minutes on the owner's server (his log: eight restarts "to free memory" between 06:38 and 15:30). They save little:
+# a repeat read of a 3,000 product shop took 1.5 s of processor with them full and 2.1 s with them empty. 16,384 holds
+# every product's own name and a few thousand shop titles in about 56 MB.
+CACHED_TITLES = 16384
+
 ENGLISH = ""
 JAPANESE, CHINESE, KOREAN = "ja", "zh", "ko"
 SIMPLIFIED, TRADITIONAL = "zh-hans", "zh-hant"
@@ -217,13 +225,13 @@ SIMPLIFIED_SETS = re.compile(
 JOINED = re.compile(r"\s(?:/|&|\+|and)\s")
 
 
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=CACHED_TITLES)
 def _guarded(text):
     """Plain text with the words that name a language without being one taken out."""
     return GUARDS.sub(" ", plain(text))
 
 
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=CACHED_TITLES)
 def stated_all(text, game="", loose=False):
     """Every language ``text`` states, in the order they first appear, as codes."""
     if not text:
@@ -290,7 +298,7 @@ def stated(text, game="", loose=False):
     return found[0]
 
 
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=CACHED_TITLES)
 def implied(text, game=""):
     """The language a Pokémon code, kind or set name implies: Japanese, Simplified Chinese, or "". Only for
     Pokémon, so only when the game is known."""
@@ -305,7 +313,7 @@ def implied(text, game=""):
     return ENGLISH
 
 
-@lru_cache(maxsize=65536)   # a matcher asks for the same title's language once per product it compares
+@lru_cache(maxsize=CACHED_TITLES)   # a matcher asks for the same title's language once per product it compares
 def language_of(text, game="", loose=False):
     """The language ``text`` is in, as a code from NAMES, or "" for English. ``game`` is the game's slug:
     the code and set rules hold only inside their game, so pass it whenever it is known. ``loose`` reads
@@ -319,7 +327,7 @@ def language_of(text, game="", loose=False):
     return implied(text, game)
 
 
-@lru_cache(maxsize=65536)
+@lru_cache(maxsize=CACHED_TITLES)
 def mixed(text, game=""):
     """Whether ``text`` states two languages that cannot be one product's, or joins a Japanese-only set to
     another set: a mixed bundle, or a title too unclear to act on."""

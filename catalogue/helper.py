@@ -45,7 +45,7 @@ from datetime import timedelta
 from pathlib import Path
 
 from django.conf import settings
-from django.db.models import F, Q
+from django.db.models import Q
 from django.utils import timezone
 
 from . import crawl, importers, sale_days, shop_limits
@@ -77,6 +77,18 @@ JS_PRODUCT = re.compile(r"/products/([^/?#]+)\.js$")
 # them, two and three times, so nobody read them.
 UNREACHABLE = "could not reach the shop"
 UNREACHABLE_REST = timedelta(hours=6)
+# A shop that refused a helper outright (403, or a wait too long to sit out) is the server's for as long: its read
+# fails with these words (Replay), and given back to the same helper it would only be refused again.
+REFUSED = "the shop refused the helper"
+# "Too many requests" (429) is about how fast the helper's own internet address is asking, of every shop on Shopify
+# together, not about the one shop that says it. The owner's log, 15 Dec 2026: his laptop, asking four pages a second,
+# was told 429 by some 80 shops in two hours, on the first page of each, and each counted as a failed read of the shop:
+# 80 shops red on Crawl health, kept from the laptop (it only takes shops with no failed read) and added to the
+# server's own line. Now the read is closed as THROTTLED with nothing saved and no failed read counted; the shop
+# rests as after any 429 (shop_limits: nothing is asked of it from anywhere, so the refusal is never got round); and
+# the helper itself rests and then reads slowly (throttled, Helper.rate_now).
+THROTTLE_STATUS = 429
+THROTTLED_NOTE = "A shop asked this computer to slow down (HTTP 429), so nothing was saved and the shop rests."
 
 
 class BadUpload(Exception):
@@ -115,7 +127,7 @@ def due_now(now):
 
 
 def eligible(now, helper=None):
-    """Due shops a helper may read, High reading priority first, then the one waiting longest. Not one ``helper``
+    """Due shops a helper may read, High reading priority first, then the one unread longest. Not one ``helper``
     handed back in the last UNREACHABLE_REST because it could not reach it: the server reads that one."""
     found = (
         Retailer.due(now)
@@ -126,9 +138,11 @@ def eligible(now, helper=None):
     )
     if helper is not None:
         found = found.exclude(pk__in=HelperRead.objects.filter(
-            helper=helper, status=HelperRead.Status.HANDED_BACK, note__contains=UNREACHABLE,
-            finished_at__gte=now - UNREACHABLE_REST).values("retailer_id"))
-    return found.order_by("-read_priority", F("next_read_at").asc(nulls_first=True), "name")
+            Q(status=HelperRead.Status.HANDED_BACK, note__contains=UNREACHABLE)
+            | Q(status=HelperRead.Status.FAILED, note__contains=REFUSED),
+            helper=helper, finished_at__gte=now - UNREACHABLE_REST).values("retailer_id"))
+    # The shop unread longest first, as the reader's own line goes (worker.line_key).
+    return found.order_by("-read_priority", "last_ok_at", "name")
 
 
 def gap_for(shop):
@@ -144,7 +158,7 @@ def claim(helper, want, now=None, version=""):
     expire(now)
     Helper.objects.filter(pk=helper.pk).update(last_seen_at=now, version=str(version or "")[:20])
     holding = HelperRead.objects.filter(helper=helper, status=HelperRead.Status.READING).update(expires_at=now + LEASE)
-    if not helper.is_active or crawl.all_paused():
+    if not helper.is_active or crawl.all_paused() or helper.resting(now):
         return []
     room = max(0, min(int(want or 0), helper.max_shops - holding))
     if not room:
@@ -314,6 +328,8 @@ def receive(read, raw, last=False, seconds=None, now=None):
     """Keep one part of what a helper read for ``read``. With ``last``, the read waits for the reader to save it.
     Returns the pages in this part. Raises BadUpload."""
     now = now or timezone.now()
+    if read.status == HelperRead.Status.THROTTLED:
+        return 0   # closed when the shop said 429: what the helper still sends of it is not kept
     if read.status != HelperRead.Status.READING:
         raise BadUpload("this read is no longer the helper's")
     if len(raw) > PART_BYTES:
@@ -323,10 +339,15 @@ def receive(read, raw, last=False, seconds=None, now=None):
     base = read.retailer.source_url.rstrip("/")
     budget = [READ_BYTES - read.bytes_read]
     pages = 0
+    slow_down = False
     for record in records_in(raw, base, budget):
         pages += 1
         if refusal(record):
             note_refusal(record)
+            slow_down = slow_down or record["status"] == THROTTLE_STATUS
+    if slow_down:
+        throttled(read, now)
+        return pages
     target = folder(read)
     target.mkdir(parents=True, exist_ok=True)
     (target / f"{read.parts + 1:02d}.gz").write_bytes(raw)
@@ -346,9 +367,30 @@ def receive(read, raw, last=False, seconds=None, now=None):
     return pages
 
 
+def throttled(read, now=None):
+    """A shop told the helper 429: close ``read`` with nothing saved and no failed read counted for the shop (it rests
+    already: note_refusal), and rest the helper: no shop for Helper.REST_FIRST, twice as long for each time in a row.
+    Reads of the same moment count once."""
+    now = now or timezone.now()
+    read.status = HelperRead.Status.THROTTLED
+    finish(read, HelperRead.Status.THROTTLED, THROTTLED_NOTE, now)
+    helper = Helper.objects.get(pk=read.helper_id)
+    if helper.resting(now):
+        return helper.rest_until
+    streak = helper.slowed(now) + 1
+    rest = min(Helper.REST_FIRST * 2 ** (streak - 1), Helper.REST_LONGEST)
+    Helper.objects.filter(pk=helper.pk).update(rest_until=now + rest, throttled_streak=streak, throttled_at=now)
+    logger.warning("Laptop helper %s rests for %d minutes, until %s: a shop asked it to slow down (HTTP 429), "
+                   "%d time%s in a row", helper.name, round(rest.total_seconds() / 60),
+                   timezone.localtime(now + rest).strftime("%H:%M"), streak, "" if streak == 1 else "s")
+    return now + rest
+
+
 def plan(read, raw, now=None):
     """Keep the shop's first pages (claim's job) and say what to read next (page_plan)."""
     receive(read, raw, now=now)
+    if read.status == HelperRead.Status.THROTTLED:
+        return {"listings": [], "extras": []}
     replay = Replay(read.retailer.source_url.rstrip("/"), stored_records(read))
     return page_plan(read.retailer, replay, now=now)
 
@@ -360,7 +402,8 @@ def finish(read, status, note="", now=None, run=None):
     HelperRead.objects.filter(pk=read.pk).update(status=status, note=str(note or "")[:300], finished_at=now,
                                                  **({"run": run} if run is not None else {}))
     discard(read)
-    if status in (HelperRead.Status.HANDED_BACK, HelperRead.Status.TIMED_OUT, HelperRead.Status.FAILED) and run is None:
+    if status in (HelperRead.Status.HANDED_BACK, HelperRead.Status.TIMED_OUT, HelperRead.Status.FAILED,
+                  HelperRead.Status.THROTTLED) and run is None:
         Retailer.objects.filter(pk=read.retailer_id, next_read_at__gt=now).update(next_read_at=now)
 
 
@@ -417,7 +460,11 @@ def apply(read, now=None):
     except Exception as exc:
         finish(read, HelperRead.Status.FAILED, f"Could not be saved: {type(exc).__name__}: {exc}", now)
         raise
-    finish(read, HelperRead.Status.FAILED if run.error else HelperRead.Status.SAVED, run.error, now, run=run)
+    note = run.error
+    if run.error and replay.refused is not None:
+        # Said on the read, so the shop is not given to this helper again for a while (eligible).
+        note = f"Not saved: {REFUSED} with HTTP {replay.refused['status']}. {run.error}"
+    finish(read, HelperRead.Status.FAILED if run.error else HelperRead.Status.SAVED, note, now, run=run)
     return run
 
 
@@ -507,7 +554,7 @@ class Replay:
         if found and url.startswith(f"{self.base}/products/") and found.group(1) in self.newest:
             return json.dumps(as_js(self.newest[found.group(1)])).encode()
         if self.refused is not None:
-            raise importers.CoolingDown(f"Not asked for {url}: the shop refused the helper with HTTP Error "
+            raise importers.CoolingDown(f"Not asked for {url}: {REFUSED} with HTTP Error "
                                         f"{self.refused['status']}")
         raise importers.ImportError_(f"Could not fetch {url}: the helper did not read it")
 
@@ -535,5 +582,7 @@ def summary(now=None):
             "waiting": mine.get(HelperRead.Status.WAITING, 0) + mine.get(HelperRead.Status.SAVING, 0),
             "saved": mine.get(HelperRead.Status.SAVED, 0), "failed": mine.get(HelperRead.Status.FAILED, 0),
             "handed_back": mine.get(HelperRead.Status.HANDED_BACK, 0) + mine.get(HelperRead.Status.TIMED_OUT, 0),
+            "throttled": mine.get(HelperRead.Status.THROTTLED, 0),
+            "resting": helper.resting(now), "rate": helper.rate_now(now), "slowed": helper.slowed(now),
         })
     return shown

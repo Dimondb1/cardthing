@@ -8,8 +8,9 @@ or press Ctrl+C, to stop: the shops it was reading go back to the server.
 
 Each shop is asked one page at a time, no faster than RipRaptor says (a second at least, or the shop's own wait), with
 the same honest user agent RipRaptor uses, and backs off when a shop is busy. A shop that refuses (403, 429, or asks
-to be left for longer than 30 seconds) is asked nothing more: RipRaptor is told and leaves it alone too. Only shops on
-the public internet are read, over https, and only the pages RipRaptor names.
+to be left for longer than 30 seconds) is asked nothing more: RipRaptor is told and leaves it alone too. When any shop
+says 429 ("too many requests") every shop waits and the pace is halved; it climbs back a little for each minute nobody
+says it. Only shops on the public internet are read, over https, and only the pages RipRaptor names.
 
 Needs Python 3.9 or newer and nothing else.
 """
@@ -32,7 +33,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-VERSION = "1.2"
+VERSION = "1.3"
 PROTOCOL = 1
 SITE = "https://ripraptor.com"
 SELF_AGENT = f"RipRaptor laptop helper/{VERSION}"
@@ -44,8 +45,17 @@ BACKOFF_FIRST = 2.0
 BACKOFF_MOST = 60.0
 INLINE_WAIT_MOST = 30.0
 ERROR_BODY_BYTES = 64 * 1024
-HOLD_AFTER_429 = 60.0         # every shop waits this long after any shop says 429: it may be about this computer
+HOLD_AFTER_429 = 60.0         # every shop waits this long after any shop says 429: it is about this computer
 HOLD_LONGEST = 600.0
+# The pace finds its own level (Pace). Shopify counts what one internet address asks of all its shops together, and
+# says 429 ("too many requests") when that is too fast, whichever shop is asked. The owner's laptop, 15 Dec 2026, at
+# the four pages a second then set in Admin: some 80 shops said 429 in two hours, each on its first page. So it starts
+# at START_RATE, goes up a STEP_UP for each CLEAN_FOR seconds nobody says 429, never past what RipRaptor allows, and
+# on a 429 halves (never under LEAST_RATE) and holds every shop, twice as long each time in a row.
+START_RATE = 1.0
+LEAST_RATE = 0.25
+STEP_UP = 0.25
+CLEAN_FOR = 60.0
 # A shop that cuts the connection off (Windows' error 10054, "connection reset") is asked once more after
 # CUT_RETRY_WAIT, then left to the server: its read goes back, and the server gives it to this computer no more for six
 # hours. Every other shop carries on; the pages a second set in Admin still cap the total. The owner's laptop, 14 Dec
@@ -168,27 +178,54 @@ def web_get(url, agent, page_bytes):
 # The pace -----------------------------------------------------------------------------------------------------
 
 class Pace:
-    """The most pages a second across every shop, and a hold on all of them after a 429."""
+    """The pages a second across every shop, which finds its own level (START_RATE and the lines above it), and a hold
+    on every shop after a 429. ``top`` is the most RipRaptor allows, told at each claim."""
 
-    def __init__(self, rate, clock=time.monotonic, wait=None):
-        self.rate = max(1, rate)
+    def __init__(self, top, clock=time.monotonic, wait=None):
         self.clock = clock
         self.wait = wait or (lambda seconds: time.sleep(seconds))
         self.lock = threading.Lock()
+        self.top = max(LEAST_RATE, float(top))
+        self.rate = min(START_RATE, self.top)
         self.next_at = 0.0
         self.held_until = 0.0
+        self.clean_since = clock()
+        self.in_a_row = 0          # 429s without CLEAN_FOR seconds between them
+
+    def allow(self, top):
+        """RipRaptor's limit, as each claim tells it: the pace never goes past it."""
+        with self.lock:
+            self.top = max(LEAST_RATE, float(top or START_RATE))
+            self.rate = min(self.rate, self.top)
 
     def turn(self):
         with self.lock:
             now = self.clock()
+            if now - self.clean_since >= CLEAN_FOR and now >= self.held_until:
+                # A clean minute: a little faster, and the count of 429s in a row starts again.
+                self.rate = min(self.top, self.rate + STEP_UP)
+                self.clean_since, self.in_a_row = now, 0
             start = max(now, self.next_at, self.held_until)
             self.next_at = start + 1.0 / self.rate
         if start > now:
             self.wait(start - now)
 
     def hold(self, seconds):
+        """A shop said 429: half the pace, and no shop is asked anything for ``seconds``, doubled for each 429 in a
+        row, HOLD_LONGEST at most. The answers already on their way when it came count as the same one."""
         with self.lock:
-            self.held_until = max(self.held_until, self.clock() + min(seconds, HOLD_LONGEST))
+            now = self.clock()
+            if now < self.held_until:
+                return
+            self.in_a_row += 1
+            self.rate = max(LEAST_RATE, self.rate / 2)
+            self.held_until = now + min(seconds * 2 ** (self.in_a_row - 1), HOLD_LONGEST)
+            self.clean_since = self.held_until
+
+    def held(self):
+        """Seconds until any shop may be asked again; 0 when none is held."""
+        with self.lock:
+            return max(0.0, self.held_until - self.clock())
 
 
 # Talking to RipRaptor --------------------------------------------------------------------------------------------
@@ -492,7 +529,7 @@ def main(argv=None):
     server = Server(args.site, load_key(path, forget=args.new_key))
     stopping = threading.Event()
     say(f"RipRaptor helper {VERSION} started. Close this window or press Ctrl+C to stop.")
-    pace = Pace(1, wait=stopping.wait)
+    pace = Pace(START_RATE, wait=stopping.wait)
     lock = threading.Lock()
     executor = ThreadPoolExecutor(max_workers=20)
     state = {"shops": 1, "active": {}, "next_claim": 0.0, "message": None}
@@ -516,7 +553,9 @@ def main(argv=None):
                 # Asked at least every minute even when every slot is busy: RipRaptor then knows this computer is
                 # still reading, and keeps the shops it has.
                 try:
-                    answer = server.claim(max(free, 0))
+                    # While every shop is held after a 429, no new shop is taken: the claim still goes, so RipRaptor
+                    # keeps the shops in hand for this computer.
+                    answer = server.claim(0 if pace.held() else max(free, 0))
                 except ServerError as exc:
                     if exc.status in (401, 409):
                         say(str(exc))
@@ -532,7 +571,7 @@ def main(argv=None):
                     with lock:
                         state["next_claim"] = now + 60
                     continue
-                pace.rate = max(1, int(answer.get("rate") or 1))
+                pace.allow(answer.get("rate") or 1)
                 if answer.get("message") and answer["message"] != state["message"]:
                     say(answer["message"])
                 jobs = answer.get("jobs") or []

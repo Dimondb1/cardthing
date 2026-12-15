@@ -362,7 +362,7 @@ systemctl reload caddy
 # deploy/crontab carries the same lines; catalogue/tests_ops.py fails when they differ.
 echo "PYTHONUNBUFFERED=1
 RIPRAPTOR_NICE=10
-0 * * * *  cd $DIR && set -a && . ./.env && set +a && timeout -k 60 3300 flock -w 1800 /tmp/ripraptor-import.lock .venv/bin/python manage.py import_prices --due --if-worker-dead 30 >> /var/log/ripraptor-import.log 2>&1
+0 * * * *  cd $DIR && set -a && . ./.env && set +a && timeout -k 60 3300 .venv/bin/python manage.py import_prices --due --if-worker-dead 30 --lock 1800 >> /var/log/ripraptor-import.log 2>&1
 5 * * * *  cd $DIR && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-tidy.lock flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 .venv/bin/python manage.py tidy_all >> /var/log/ripraptor-import.log 2>&1
 15 0 * * * cd $DIR && set -a && . ./.env && set +a && flock /tmp/ripraptor-import.lock timeout -k 60 1800 .venv/bin/python manage.py snapshot_daily_prices >> /var/log/ripraptor-import.log 2>&1
 30 3 * * 0 cd $DIR && set -a && . ./.env && set +a && flock /tmp/ripraptor-import.lock timeout -k 60 3000 .venv/bin/python manage.py check_delivery --apply >> /var/log/ripraptor-import.log 2>&1
@@ -412,5 +412,5 @@ echo "Create your admin login with:"
 echo "  cd $DIR && sudo -u ripraptor bash -c 'set -a; . ./.env; set +a; .venv/bin/python manage.py createsuperuser'"
 echo "Prices are being read now; watch with: journalctl -fu ripraptor-worker"
 RIPRAPTOR_WORKER_THREADS="$(env_value RIPRAPTOR_WORKER_THREADS)"
-echo "The background reader runs ${RIPRAPTOR_WORKER_THREADS:-4} jobs at once on this server's $(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 )) MB of memory."
+echo "The background reader runs up to ${RIPRAPTOR_WORKER_THREADS:-6} jobs at once on this server's $(( $(awk '/^MemTotal:/ {print $2}' /proc/meminfo) / 1024 )) MB of memory."
 echo "It may use up to $(sed -n 's/^CPUQuota=//p' /etc/systemd/system/ripraptor-worker.service) of one of this server's $(nproc) processors."

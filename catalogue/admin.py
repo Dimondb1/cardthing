@@ -1073,21 +1073,38 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
     switch as on Crawl health)."""
 
     readonly_fields = ("now", "cards_now")
+    # One figure to set, the target; the rest is fine tuning, folded away, that Use the recommended settings sets in
+    # one tap (CrawlerSettings.RECOMMENDED). The owner, 15 Dec 2026: "simplify the configuration so that it is the best
+    # it can be. With the aim of having all shops read no longer than 3 hours and the website still being usable".
     fieldsets = (
         ("Now", {"fields": ("now",)}),
-        ("Card prices", {
-            "fields": ("cards_daily", "cards_now"),
-            "description": "Cardmarket's sealed prices and each set's chase cards, with their pictures. "
-                           "Read on their own schedule, apart from the shops, so they never slow the reading of "
-                           "prices. Pause all does not stop them: Stop does.",
+        ("The target", {
+            "fields": ("read_at_least_every_minutes",),
+            "description": "The one figure to set: how long a shop may go unread. The reader takes the shop unread "
+                           "longest first, as many at once as the fine tuning below allows, and holds back whenever "
+                           "the website needs the processors. Use the recommended settings, beside the title, sets "
+                           "this and the fine tuning for every shop within 3 hours on this server. It leaves the "
+                           "bots and card prices as they are.",
         }),
-        ("How much runs at once", {"fields": ("max_jobs", "one_read_memory_percent", "job_gap_seconds")}),
-        ("When the server is busy", {
+        ("Fine tuning: how much runs at once", {
+            "classes": ("collapse",),
+            "fields": ("max_jobs", "one_read_memory_percent", "job_gap_seconds"),
+        }),
+        ("Fine tuning: when the server is busy", {
+            "classes": ("collapse",),
             "fields": ("cpu_pause_percent", "cpu_resume_percent", "cpu_window_seconds", "cpu_max_percent", "slow_seconds"),
             "description": "The website always comes first. While the processors are busy, the reader starts no new "
                            "shop reads or checks; the ones running finish safely.",
         }),
+        ("Fine tuning: quiet shops", {
+            "classes": ("collapse",),
+            "fields": ("quiet_read_every_minutes",),
+            "description": "Each shop's own Read every and Reading priority are in the Retailers list, where both can be "
+                           "changed for many shops at once. Products checked more or less often are set on each product, "
+                           "or with the Stock checks actions in the Products list.",
+        }),
         ("Bots on the website", {
+            "classes": ("collapse",),
             "fields": ("bots_search_share", "bots_search_busy", "bots_other_share", "bots_other_busy",
                        "pages_per_address"),
             "description": "How much of the server the bots may take. A bot over its share, or asking while the server "
@@ -1096,11 +1113,12 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
                            "pages one address may open in a minute instead, far more than any person reads; Server "
                            "health counts those as Addresses over the page limit.",
         }),
-        ("How often shops are read", {
-            "fields": ("read_at_least_every_minutes", "quiet_read_every_minutes"),
-            "description": "Each shop's own Read every and Reading priority are in the Retailers list, where both can be "
-                           "changed for many shops at once. Products checked more or less often are set on each product, "
-                           "or with the Stock checks actions in the Products list.",
+        ("Card prices", {
+            "classes": ("collapse",),
+            "fields": ("cards_daily", "cards_now"),
+            "description": "Cardmarket's sealed prices and each set's chase cards, with their pictures. "
+                           "Read on their own schedule, apart from the shops, so they never slow the reading of "
+                           "prices. Pause all does not stop them: Stop does.",
         }),
     )
 
@@ -1119,6 +1137,8 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         from django.urls import path
 
         return [path("pause/", self.admin_site.admin_view(self.pause_view), name="catalogue_crawlersettings_pause"),
+                path("recommended/", self.admin_site.admin_view(self.recommended_view),
+                     name="catalogue_crawlersettings_recommended"),
                 path("cards/", self.admin_site.admin_view(self.cards_view), name="catalogue_crawlersettings_cards"),
                 path("panel/", self.admin_site.admin_view(self.panel_view), name="catalogue_crawlersettings_panel"),
                 *super().get_urls()]
@@ -1152,6 +1172,33 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         elif low is not None:
             field.help_text = f"{field.help_text} At least {low}.".strip()
         return field
+
+    def recommended_view(self, request):
+        """Use the recommended settings (CrawlerSettings.RECOMMENDED), from the button beside the title. Posted only.
+        The reader takes them up within seconds, as any change."""
+        from django.core.exceptions import PermissionDenied
+        from django.db import DatabaseError
+        from django.http import HttpResponseNotAllowed, HttpResponseRedirect
+
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        row = CrawlerSettings.load()
+        changed = row.off_recommended()
+        try:
+            if changed:
+                CrawlerSettings.objects.filter(pk=row.pk).update(**CrawlerSettings.RECOMMENDED)
+                self.log_change(request, row, "Used the recommended settings: " + "; ".join(
+                    f"{name} {was} to {now}" for name, was, now in changed))
+                self.message_user(request, "The recommended settings are in use: " + "; ".join(
+                    f"{name} was {was}, now {now}" for name, was, now in changed)
+                    + ". The reader follows them within 15 seconds, with no restart.", messages.SUCCESS)
+            else:
+                self.message_user(request, "Every setting is already as recommended.", messages.SUCCESS)
+        except (DatabaseError, OSError):
+            self.message_user(request, "The database was busy, so nothing changed. Tap the button again.", messages.ERROR)
+        return HttpResponseRedirect(reverse("admin:catalogue_crawlersettings_change", args=[row.pk]))
 
     def cards_view(self, request):
         """Read card prices now, or Stop, from the buttons in Card prices (catalogue/card_prices.py). Posted only."""
@@ -1230,9 +1277,13 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
 
         now = timezone.now()
         state = WorkerState.current()
+        differ = obj.off_recommended()
+        advice = ("Every setting is as recommended for every shop within 3 hours." if not differ else
+                  "Not as recommended: " + "; ".join(f"{name} is {was} (recommended {best})" for name, was, best in differ)
+                  + ". Use the recommended settings, beside the title, sets them.")
         if state is None or not state.alive(now):
-            return format_html('Not running, so nothing is read and these settings wait for it. <a href="{}">Crawl health</a> '
-                               "says why.", reverse("crawl"))
+            return format_html('<p>Not running, so nothing is read and these settings wait for it. <a href="{}">Crawl '
+                               "health</a> says why.</p><p>{}</p>", reverse("crawl"), advice)
         lines = []
         if crawl.all_paused(state):
             lines.append("Pause all is on: no shop is read or checked until you tap Resume all.")
@@ -1245,9 +1296,10 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
             lines.append(f"Processors {busy}: jobs start as usual. New jobs are held from {obj.cpu_pause_percent}%.")
         if state.slowed:
             lines.append(f"Running jobs are slowed by {obj.slow_seconds} seconds a request.")
-        threads = getattr(settings, "RIPRAPTOR_WORKER_THREADS", 4)
+        threads = getattr(settings, "RIPRAPTOR_WORKER_THREADS", 6)
         if obj.max_jobs > threads:
             lines.append(f"The reader has {threads} threads, so at most {threads} jobs run at once.")
+        lines.append(advice)
         running = [f"{job.get('label', '')} ({job.get('minutes', 0)} min)" for job in state.running or []]
         lines.append(f"Running now: {', '.join(running)}." if running else "Running now: nothing.")
         return format_html(

@@ -18,6 +18,13 @@
   .crawl .figures a { display: block; padding: 10px 12px; color: inherit; text-decoration: none; }
   .crawl .figures a:hover span, .crawl .figures a:focus-visible span { text-decoration: underline; }
   .crawl .figures li.chosen { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+  .crawl .by-cause { margin: 12px 0 4px; font-size: 1rem; }
+  .crawl .causes { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; list-style: none; }
+  .crawl .causes li { list-style-type: none; border: 1px solid var(--hairline-color); border-radius: 6px; }
+  .crawl .causes li.chosen { border-color: currentColor; box-shadow: inset 0 0 0 1px currentColor; }
+  .crawl .causes a { display: block; padding: 6px 10px; color: inherit; text-decoration: none; }
+  .crawl .causes a:hover, .crawl .causes a:focus-visible { text-decoration: underline; }
+  .crawl .item .cause { margin-left: 8px; padding: 1px 6px; border: 1px solid var(--hairline-color); border-radius: 4px; font-size: 0.8rem; font-weight: 400; }
   .crawl .figures b { display: flex; align-items: center; gap: 8px; font-size: 1.5rem; font-weight: 600; }
   .crawl .dot { display: inline-block; flex: none; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: var(--light-ok); }
   .crawl .late .dot { background: var(--light-late); }
@@ -68,8 +75,16 @@
       <li class="late{% if show == 'late' %} chosen{% endif %}"><a href="{{ crawl_url }}?show=late#shops"{% if show == 'late' %} aria-current="true"{% endif %}><b><i class="dot" aria-hidden="true"></i>{{ lights.late }}</b><span>late</span></a></li>
       <li class="stopped{% if show == 'stopped' %} chosen{% endif %}"><a href="{{ crawl_url }}?show=stopped#shops"{% if show == 'stopped' %} aria-current="true"{% endif %}><b><i class="dot" aria-hidden="true"></i>{{ lights.stopped }}</b><span>not going</span></a></li>
     </ul>
+    {% if causes %}
+    {# Why the late and stopped shops are so (crawl.cause_of), worked out from each shop's state and last error as the page opens. Each is a filter. #}
+    <h3 class="by-cause">Why, for the {{ lights.late|add:lights.stopped }} late or not going</h3>
+    <ul class="causes" aria-label="Show only the shops late or not going for one reason">{% for key, name, what, count in causes %}
+      <li{% if cause == key %} class="chosen"{% endif %}><a href="{{ crawl_url }}?why={{ key }}#shops"{% if cause == key %} aria-current="true"{% endif %} title="{{ what }}"><b>{{ count }}</b> {{ name }}</a></li>{% endfor %}
+    </ul>
+    {% endif %}
     {% if lights.waiting %}<p class="note" id="waiting-line">Not counted above: Amazon, waiting for Amazon to share its prices with this account. It needs more sales first; see the Amazon page.</p>{% endif %}
-    <p class="note">Up to date: read in the last hour. Late: read in the last three hours. Not going: paused, failing, never read or not read for three hours.{% if quiet_minutes %} A quiet shop, with no recent change or interest, is read every {{ quiet_minutes }} minutes and judged by that: up to date until then, late until twice that.{% endif %} Every shop is read at least as often as Crawler settings says.</p>
+    {% if round %}<p class="note" id="round-line">{{ round.words }}</p>{% endif %}
+    <p class="note">Up to date: read in the last {{ fresh_words }}, your target in <a href="{% url 'admin:catalogue_crawlersettings_changelist' %}">Crawler settings</a>. Late: read in the last {{ late_words }}. Not going: paused, failing, never read or not read for {{ late_words }}.{% if quiet_minutes %} A quiet shop, with no recent change or interest, is read every {{ quiet_minutes }} minutes and judged by that: up to date until then, late until twice that.{% endif %} Every shop is read at least as often as Crawler settings says.</p>
     <div class="row controls">
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="read_all"><input type="submit" value="Read all"></form>
       {% if all_paused %}
@@ -83,8 +98,9 @@
 
   <section id="shops">
     {% if show %}<p class="note" id="showing">Showing only the shops {{ show_word }}. Tap a box above for another kind. <a href="{{ crawl_url }}#shops">Show all shops</a></p>{% endif %}
+    {% if cause %}<p class="note" id="showing">Showing only: {{ cause_name }}. {{ cause_what }} <a href="{{ crawl_url }}#shops">Show all shops</a></p>{% endif %}
     {% if problems %}
-    <h2>{% if show %}{{ show_word|capfirst }}{% else %}Need a look{% endif %} ({{ problems|length }})</h2>
+    <h2>{% if show %}{{ show_word|capfirst }}{% elif cause %}{{ cause_name }}{% else %}Need a look{% endif %} ({{ problems|length }})</h2>
     <ul class="shops">{% for row in problems %}{% include "admin/crawl_shop.html" %}{% endfor %}</ul>
     {% elif not shops %}
     <p class="none">No shops are read on a schedule. Add a shop with a price source in Retailers.</p>

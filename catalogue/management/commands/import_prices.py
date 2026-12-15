@@ -1,3 +1,5 @@
+import fcntl
+import os
 import time
 from datetime import timedelta
 
@@ -15,7 +17,29 @@ from catalogue.models import Retailer, WorkerState
 # shop read every 60 minutes would be read every other hour. It never shortens a wait after errors.
 DUE_SLACK = timedelta(minutes=15)
 
+# How often a run asking for the import lock itself (--lock) tries again.
+LOCK_POLL_SECONDS = 2.0
+
 __all__ = ["Command", "DUE_SLACK", "http_status"]
+
+
+def take_import_lock(seconds, path=None, sleep=time.sleep, clock=time.monotonic):
+    """The import lock's open file once this process holds it, or None when it is still held after ``seconds``. It asks
+    again every LOCK_POLL_SECONDS rather than waiting in flock: the background reader sees a command waiting in flock
+    and starts no read until it has had its turn (worker.ImportLock)."""
+    from catalogue import worker
+
+    fd = os.open(path or worker.IMPORT_LOCK, os.O_RDONLY | os.O_CREAT, 0o644)
+    until = clock() + max(0, seconds)
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError:
+            if clock() >= until:
+                os.close(fd)
+                return None
+            sleep(LOCK_POLL_SECONDS)
 
 
 class Command(BaseCommand):
@@ -35,11 +59,32 @@ class Command(BaseCommand):
             "--if-worker-dead", type=int, metavar="MINUTES",
             help="Do nothing when the background reader's heartbeat is younger than this: it reads the shops itself.",
         )
+        parser.add_argument(
+            "--lock", type=int, metavar="SECONDS",
+            help="Take the import lock before reading, waiting up to this long for it. Asked for only once the run "
+                 "knows it has shops to read: cron's hourly run used to wait for the lock in flock before it looked "
+                 "whether the background reader was alive, and the reader, seeing a command waiting, started no read "
+                 "until every read in flight had ended, each hour, for a run that then did nothing.",
+        )
 
-    def handle(self, *args, retailer=None, feed=None, due=False, if_worker_dead=None, **options):
+    def handle(self, *args, retailer=None, feed=None, due=False, if_worker_dead=None, lock=None, **options):
         if if_worker_dead is not None and WorkerState.beating_within(if_worker_dead):
             self.stdout.write("The background reader is running, so it reads the shops instead.")
             return
+        held = None
+        if lock is not None:
+            held = take_import_lock(lock)
+            if held is None:
+                self.stdout.write(f"Another command still held the import lock after {lock} seconds, so nothing was read.")
+                return
+        try:
+            self.read_shops(retailer, feed, due)
+        finally:
+            if held is not None:
+                fcntl.flock(held, fcntl.LOCK_UN)
+                os.close(held)
+
+    def read_shops(self, retailer, feed, due):
         retailers = Retailer.objects.filter(is_active=True).exclude(
             source_type=Retailer.Source.MANUAL
         )

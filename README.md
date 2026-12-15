@@ -927,9 +927,23 @@ owner, 26 Nov 2026: the server ran at about 90% while the shops were read
 and 38% with reading paused, and "website responsiveness must take priority
 over background scraping activity".
 
+**One figure to set: the target** (the owner, 15 Dec 2026: "simplify the
+configuration so that it is the best it can be. With the aim of having all
+shops read no longer than 3 hours and the website still being usable"). The
+page leads with **Read every shop at least every**, the target; everything
+else is fine tuning, folded away under four headings. **Use the recommended
+settings**, beside the title, sets the reader's figures in one tap
+(`CrawlerSettings.RECOMMENDED`, `recommended_view`): target and quiet shops
+180 minutes, 5 jobs at once, one shop at a time above 60% of memory, 1
+second between jobs, new jobs held at 85% and started again under 70% over
+60 seconds, running jobs slowed 2 seconds at 90%. The bots' shares and card
+prices are not the reader's and stay as set. The panel at the top says
+whether the settings are as recommended and names each one that is not. The
+target also decides the lights on Crawl health (below).
+
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Most jobs at once | 1 | Shop reads, stock checks, pre-order looks, the stockist finder and release scans running together. Never more than the reader's threads (`RIPRAPTOR_WORKER_THREADS`, 4). |
+| Most jobs at once | 1 | Shop reads, stock checks, pre-order looks, the stockist finder and release scans running together. One is kept for stock checks, so 5 is four shops read at once, the most (`worker.MAX_READS`). eBay and Amazon read in a lane of their own, on top. Never more than the reader's threads (`RIPRAPTOR_WORKER_THREADS`, 6). |
 | One shop at a time above (% of the reader's memory) | 60 | While the reader uses more than this share of its memory (MemoryMax), it reads or saves one shop at a time. 30 to 70; at 75% it restarts itself. The owner, 15 Dec 2026: it idled at about 55%, so the old fixed 50% held it to one shop at a time whatever Most jobs at once said. |
 | Wait between jobs | 5 s | After a job starts, the next waits this long, so the slots fill one at a time. A job ending does not start the wait again (the owner, 14 Dec 2026: with it, quick checks ending kept free slots empty). |
 | Read card prices every morning | on | Cardmarket's prices and the chase cards with their pictures, from 6:44, and missing pictures each hour. Read card prices now and Stop are beside it. Read by cron, not the reader (see Card prices: Crawler settings). |
@@ -938,7 +952,7 @@ over background scraping activity".
 | Measured over | 60 s | The window the processors are averaged over. They are looked at every 5 seconds (`server_health.CpuMeter`, one small read of `/proc/stat`). |
 | Slow running jobs at | 90% | At this or over, every request a running job makes waits the next setting longer. |
 | Slow down by | 2 s | 0 never slows them. |
-| Read every shop at least every | 60 min | A shop set to be read less often is read this often anyway, unless it is quiet (next row). 0 lets each shop's own Read every decide. |
+| Read every shop at least every | 60 min | The target: no shop should go unread for longer. A shop set to be read less often is read this often anyway, unless it is quiet (next row). 0 lets each shop's own Read every decide, and Crawl health's lights then go by an hour. |
 | Read quiet shops every | 180 min | A quiet shop is read this often instead (see Quiet shops below). 0: no shop is quiet. Never makes a shop read more often than its own setting. |
 | Search engines' share | 25% | Bots on the website (below): Google, Bing, Yandex, DuckDuckGo and Apple together use at most this much of the processors' time over a minute. |
 | Search engines wait at | 85% | While the processors are this busy or more over the last 30 seconds, search engines are asked to come back later. |
@@ -1126,7 +1140,8 @@ asked to come back in the last 24 hours.
   editable in the Retailers list beside Read every). Due reads go eBay
   first, then Amazon (`worker.READ_FIRST`: each is a few minutes once an
   hour, spending a share of a day's allowance that is lost when its hour
-  passes), then High, Normal and Low, the most overdue first in each; a
+  passes), then High, Normal and Low, the one unread longest first in each
+  (`worker.line_key`, see The line under Background reader); a
   shop's checks and pre-order looks are weighted the same way. Each product
   has a Stock check priority (on its page, or the Stock checks actions in
   the Products list): High checks each of its listings every 10 minutes, as
@@ -4607,13 +4622,16 @@ importer as its own reads (`catalogue/helper.py`, `web/helper_api.py`,
    reading go back to the server within 10 minutes.
 
 **Shops at once** (8 by default, 20 at most) and **pages a second, all shops
-together** (4 by default, 10 at most) are set on the helper in Admin and take
+together** (2 by default, 3 at most, the server's own ceiling; 4 and 10 until
+15 Dec 2026, see Asked to slow down below) are set on the helper in Admin and take
 effect within a minute. **Reading** unticked stops it being given shops. **Make
 a new key** replaces a lost key. The old one stops working at once, and the helper forgets it, so its next
 start asks for the new one.
 
 **What it is given.** Due Shopify shops the server reads well from their own
-pages, High reading priority first, then the longest waiting. Never a shop that
+pages, High reading priority first, then the one unread longest
+(`helper.eligible`; a shop this helper could not reach, or was refused by, in
+the last 6 hours is left to the server). Never a shop that
 needs a session, is read from an approved feed, is closed behind its password
 page, failed its last read, is cooling down or waiting after errors, or has
 never had a read that worked. Those, website shops, Amazon and eBay stay with
@@ -4642,7 +4660,7 @@ own read would.
 **Politeness is the same as the server's.** Each shop is asked one page at a
 time, no faster than one a second or the shop's own **Wait between requests**,
 with the same user agent, the same backoff and the same Retry-After rules (see
-Asking shops politely). Any 429 holds every shop on that computer for a minute. A shop that cuts the connection off (Windows'
+Asking shops politely). A shop that cuts the connection off (Windows'
 error 10054) is asked once more after 15 seconds, then handed to the server; every other shop carries on. The
 owner's laptop, 14 Dec 2026: the same shops cut it off every time, even with one shop open, so slowing every
 shop for them (version 1.1) only stalled it.
@@ -4652,6 +4670,33 @@ headers and the start of its answer, sanitised, and the shop cools down on the
 server exactly as if the server had been refused. A refused shop is never read
 from another address. Only https addresses on the public internet are read,
 never the home network, and only the pages the server names.
+
+**Asked to slow down (HTTP 429).** The owner's log, 15 Dec 2026: 80 shops
+"Waiting", every one with "HTTP 429" on the first page of its list, minutes
+apart. Shopify counts requests by the internet address they come from, across
+every shop it hosts, and the laptop asked at 4 pages a second where the server
+never passes 3 and mostly asks under 1. Each 429 then counted as a failed
+read, which took the shop from the laptop and put it in the server's line.
+Since that day:
+
+- a 429 to the helper is about that computer, not the shop. The read is closed
+  as **Asked to slow down** (`HelperRead.Status.THROTTLED`, `helper.throttled`),
+  none of its pages are saved, the shop keeps its prices and its place in line,
+  and it is not counted as a failed read. The shop still rests on the server
+  for as long as it would had the server been told (a refusal is never read
+  round from another address);
+- the helper rests: 5 minutes the first time, doubling to an hour while 429s
+  keep coming (`Helper.rest_until`, `throttled_streak`), given no shops
+  meanwhile. For an hour after, it reads at 1 page a second
+  (`Helper.rate_now`), then at its own figure again;
+- version 1.3 of the helper paces itself too (`Pace` in
+  `ripraptor_helper.py`): it starts at 1 page a second, adds a quarter of a
+  page a second for each clean minute up to the figure in Admin, and on a 429
+  halves its pace and asks no shop anything for a minute, doubling to ten
+  minutes while they keep coming. Version 1.2 takes its pace from the server at each claim, so it is
+  slowed without a new download;
+- **The reader now** shows each helper's reads asked to slow down, "Resting
+  until" and the pace it reads at for now.
 
 **When something goes wrong.** A page the helper did not read counts as a page
 that could not be read, so the products it would have shown keep their stock.
@@ -4698,7 +4743,7 @@ by `tidy_all`. A website read never marks unseen products out of stock.
 
 Admin, Crawl health (`/admin/crawl/`, linked from the admin home page and
 from each shop under Shop health on Insights) shows whether every shop is
-being read each hour and lets you change it with one tap, from a phone. Made
+being read within the target and lets you change it with one tap, from a phone. Made
 plain on 24 Nov 2026 (the owner: "Crawl health needs to be more simple as well
 all stores must update at least every hour ... visually show the ones that
 aren't going ... nothing feels like it works"):
@@ -4707,15 +4752,36 @@ aren't going ... nothing feels like it works"):
   (how many shops were not read in the last hour) or Not reading (Pause all
   on, or the background reader stopped), then three counts with a coloured
   dot: up to date (green), late (amber) and not going (red). Each shop has the
-  same light (`crawl.light_for`): **Up to date** when its last read that worked
-  is under 75 minutes old, **Late** under three hours, **Not going** when it
-  is paused, failing (waiting after errors, or its last read failed), never
-  read, or not read for three hours. Amazon waiting to share its prices with the
+  same light (`crawl.light_for`), by the owner's target (Crawler settings,
+  Read every shop at least every; `crawl.spans`): **Up to date** when its last
+  read that worked is younger than the target and a quarter of an hour,
+  **Late** until twice the target, **Not going** when it is paused, failing
+  (waiting after errors, or its last read failed), never read, or not read for
+  twice the target. With the target at 3 hours that is 3 hours 15 minutes and 6
+  hours; at an hour, the 75 minutes and 3 hours the page had until 15 Dec 2026,
+  when it called a shop late after 75 minutes whatever the aim. The verdict
+  and the note under it name the target ("not read in the last 3 hours"). Amazon waiting to share its prices with the
   account (see Waiting for Amazon) is grey, under **Waiting**, and not counted.
 - **The three counts filter the shops** (the owner, 11 Dec 2026: "Can we also
   filter by not going going and behind"): tap up to date, late or not going
   for only those shops (`?show=ok`, `late` or `stopped`), and **Show all
   shops** for every one. The buttons on each shop keep the filter.
+- **Why, in groups** (the owner, 15 Dec 2026: "Can the crawler health page
+  dynamically place shops into categories based on rejection error
+  messages"). Under the counts, one chip for each reason a late or not going
+  shop has, with how many shops (`crawl.CAUSES`, `cause_of`, `causes`): Asked
+  us to slow down (HTTP 429), Refuses our reader (403), Closed behind a
+  password (401), Address not found (404 or 410), The shop's website is
+  failing (5xx), Could not be reached, Its read ran out of time, Another
+  error, Paused, Never read yet, Waiting its turn. The group comes from the
+  shop's state and the HTTP status in its last error, worked out each time the
+  page is opened, so a new error files itself. Tap a chip for only those shops
+  (`?why=slow-down` and so on), with a line saying what the reason means and
+  what to do. Each shop shows its group beside its light, and the crawl log
+  lists them under LATE OR NOT GOING, BY CAUSE.
+- **How long a round takes** (`crawl.round_time`): the minutes every shop's
+  last good read took, added up, over the shop reads that run at once, beside
+  the target, and a plain warning when a round is longer than the target.
 - **Closed** (grey, not counted, its own group under Need a look): a Shopify
   shop whose own website is behind its password page (`importers.SHOP_CLOSED`,
   `crawl.is_closed`). Its prices are already off the site and it is looked at
@@ -4863,10 +4929,11 @@ so on a two-thread server shops went two hours or more between reads.
 It is polite: one job per shop at a time; at most one request
 a second to a Shopify shop (three at once), one every two seconds to a
 website shop and one every ten seconds to a feed; three a second in all;
-half a second between Shopify product pages; at most three whole-shop
-reads at once and two of website shops, so one of its four threads is
-always free for single listings (two, one and three threads until 24 Nov 2026,
-which could not read every shop each hour). Every shop is read at least every
+half a second between Shopify product pages; at most four whole-shop
+reads at once and two of website shops, with eBay's or Amazon's read in a
+lane of its own beside them, so of its six threads one is always free for
+single listings (four threads and three reads until 15 Dec 2026; see The line,
+the lanes and memory below). Every shop is read at least every
 hour, whatever its own setting says (`Retailer.every_minutes`, at most
 `Retailer.READ_AT_LEAST_EVERY`, 60), unless it is quiet (Quiet shops, under
 Crawler settings), and never more than a third of the time. A shop waiting after errors or paused is
@@ -4876,6 +4943,42 @@ it no longer has does not count), waits exactly as after a failed read: 30
 minutes after a 429, otherwise 5, 10, 20 and so on, with no single-listing
 checks and no whole read until the wait is over. Its Crawl health row says
 "Checking single listings: ..." with the error.
+
+### The line, the lanes and memory
+
+The owner, 15 Dec 2026, with 78 shops unread for 15 to 25 hours while others
+were read hourly: "optimise this crawler process from the top down ... all
+shops read no longer than 3 hours and the website still being usable". Five
+causes were measured on a copy of the catalogue, and each has its fix:
+
+- **The line goes by how long a shop has gone unread** (`worker.line_key`):
+  eBay and Amazon, then High, Normal and Low priority, and in each a shop you
+  asked for with Read now, then one never read, then the oldest last good
+  read. It went by how long a shop had been due, so whatever made a shop due
+  afresh (the laptop handing it back, a failed read, Read all) sent it to the
+  back, and the same shops were sent back all day.
+- **eBay and Amazon have a lane of their own** (`MAX_MARKETPLACE_READS`, one
+  at a time, not counted in Most jobs at once). Each is calls to an API with
+  waits between, and eBay's takes about half of every hour: in a shops' lane
+  it left the shops two of three.
+- **Four shop reads at once** (`MAX_READS`) on six threads (`THREADS`,
+  `RIPRAPTOR_WORKER_THREADS`), when Most jobs at once is 5.
+- **Fewer restarts.** The reader restarts itself at 75% of its memory. The
+  twelve caches of shop titles (`languages.CACHED_TITLES`, in `matching` and
+  `languages`) each held 65,536 titles: about 200 MB when full, which sent it
+  past the line every hour or so, losing the reads in flight. They hold 16,384
+  now, about 41 MB at most; a repeat read of a 3,000 product shop takes 1.5
+  seconds of processor warm against 2.1 cold, so the size bought little.
+- **The top of the hour.** Cron's hourly `import_prices --due
+  --if-worker-dead 30` waited in `flock` for the import lock before it looked
+  whether the reader was alive, so every hour the reader saw a command
+  waiting, started no read and let its reads drain, for a command that then
+  did nothing. It now looks first and takes the lock itself only when it has
+  shops to read (`--lock 1800`, `take_import_lock`). The hourly tidy still
+  needs the lock for its 7 or 8 minutes; while it waits, a read that should
+  end before the longest read in flight does (going by half as long again as
+  each took last time) may still start (`Worker.ends_before_the_rest`), so
+  the other lanes are not left empty behind one long website read.
 
 Safety: only one reader runs (`/tmp/ripraptor-worker.lock`). It holds the
 import lock (`/tmp/ripraptor-import.lock`) only while a whole-shop read is
@@ -5043,11 +5146,11 @@ sudo systemctl enable --now ripraptor-worker
 ```
 
 `run_worker --once` plans once, runs every job due in the calling thread
-and stops. It runs `RIPRAPTOR_WORKER_THREADS` jobs at once (4 unless set; 3 until 24 Nov 2026);
+and stops. It runs `RIPRAPTOR_WORKER_THREADS` jobs at once (6 unless set; 4 until 15 Dec 2026);
 `install.sh` writes 2 in `.env` on a server with under 1.5 GB of memory (a
 "1 GB" server reports about 960 MB), and takes that 2 out again at the
 first update after the server is resized to 1.5 GB or more, so a resized
-server runs four jobs with no edit (a 2 typed by hand on a big server
+server runs six threads with no edit (a 2 typed by hand on a big server
 goes too; any other value stays). `install.sh` copies the unit file on
 every update, so the setting belongs in `.env`, not in the unit. `--max-threads` overrides it for one run.
 With 2 threads one whole-shop read runs at a time, so a long website read
@@ -5068,7 +5171,7 @@ a shop puts one right within hours (see "Possible pricing mistakes" under
 Things to check).
 
 What cron still does: if the reader stops or never starts, the hourly
-`import_prices --due --if-worker-dead 30` and the ten-minute
+`import_prices --due --if-worker-dead 30 --lock 1800` and the ten-minute
 `watch_stock --if-worker-dead 30` read the shops as before once its
 heartbeat is 30 minutes old; while it runs they exit at once. Between 10
 and 30 minutes after the heartbeat stops, Crawl health and `check_worker`
@@ -5635,7 +5738,7 @@ index.
 | `RIPRAPTOR_WORKER_CPU_PERCENT` | 50 | The most of one processor the background reader may use, as a whole number (10 to 400). `deploy/install.sh` writes it into the reader's service as `CPUQuota` at each update. |
 | `RIPRAPTOR_LIST_MAX_STALE_SECONDS` | 1200 | A cached page list is never served once its build started longer ago than this: the visitor who finds it builds it first. Keep it at twice `RIPRAPTOR_LIST_REBUILD_SECONDS` or more, so the jobs reach a list before a visitor must build it. |
 | `RIPRAPTOR_CACHE_DIR`          | `/var/lib/ripraptor/cache` (`.cache` with `DJANGO_DEBUG` on) | The cache folder the site and every command share. Must be writable by the user the site runs as. |
-| `RIPRAPTOR_WORKER_THREADS`     | 4       | Jobs the background reader runs at once. 2 suits a server with under 1.5 GB of memory, and `deploy/install.sh` writes 2 on such a server when the setting is missing, and removes that 2 once the server has 1.5 GB or more. Restart `ripraptor-worker` after changing it. |
+| `RIPRAPTOR_WORKER_THREADS`     | 6       | Threads the background reader has: four shop reads, eBay's or Amazon's, and one for stock checks. Most jobs at once (Crawler settings) decides how many are used. 2 suits a server with under 1.5 GB of memory, and `deploy/install.sh` writes 2 on such a server when the setting is missing, and removes that 2 once the server has 1.5 GB or more. Restart `ripraptor-worker` after changing it. |
 | `RIPRAPTOR_HELPER_DIR`         | `helper-reads` in the cache folder | Where the pages a laptop helper sent wait until the reader saves them (then they are deleted). The website and the reader must both be able to write there. |
 | `RIPRAPTOR_AMAZON_CREDENTIAL_ID` |       | Creators API Credential ID from Amazon Associates. Usually typed in Admin, Amazon instead; set here, it wins. |
 | `RIPRAPTOR_AMAZON_CREDENTIAL_SECRET` |   | Its Credential Secret. |

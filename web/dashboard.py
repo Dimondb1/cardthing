@@ -446,7 +446,7 @@ def checks_section(now, store):
         "sections": sections,
         "total": sum(row["count"] for row in sections),
         "lists": sum(1 for row in sections if row["count"]),
-        # "Certain: same name, numbers and language" is shown as "Certain".
+        # "Strong name match: same name, numbers and language" is shown as "Strong name match".
         "levels": [{"key": level, "label": label.split(":")[0], "count": n} for level, label, n in duplicates["levels"]],
         "duplicates_at": duplicates["counted_at"],
         "excluded": waiting["excluded"],

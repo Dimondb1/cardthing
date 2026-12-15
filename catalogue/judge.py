@@ -1713,9 +1713,12 @@ def act_on_earlier(now=None, hides=None, dry_run=False):
     now = now or timezone.now()
     hides = hides if hides is not None else {"left": HIDES_PER_RUN}
     state = ClaudeJudge.current()
-    if not dry_run and (state is None or not (settings.RIPRAPTOR_CLAUDE and state.enabled and state.may_act)
+    if not dry_run and (state is None or not (settings.RIPRAPTOR_CLAUDE and state.enabled
+                                              and (state.may_act or state.sort_sure_pairs))
                         or crawl.all_paused()):
         return 0
+    # While Claude only suggests, the duplicate pairs it is sure of are still sorted (sure_pair_only).
+    only_sure_pairs = not dry_run and not state.may_act
     rows = open_rows(now)
     latest = answers_for(rows)
     used = set(CheckAnswer.objects.filter(ask__in=[ask.pk for ask in latest.values()]).values_list("ask_id", flat=True))
@@ -1734,6 +1737,8 @@ def act_on_earlier(now=None, hides=None, dry_run=False):
                 continue
             action = decide(row, as_answer(ask), True, partner=as_answer(usable.get(row.partner)))
             if action is None or (ask.evidence or {}).get("price") != row.evidence.get("price"):
+                continue
+            if only_sure_pairs and not sure_pair_only(row, ask, action):
                 continue
             if dry_run:
                 would[action] = would.get(action, 0) + 1
@@ -1757,6 +1762,32 @@ def act_on_earlier(now=None, hides=None, dry_run=False):
 
         clear_list_caches(force=True)
     return acted
+
+
+def sure_pair_only(row, ask, action):
+    """Whether an act is one made even while Claude only suggests (ClaudeJudge.sort_sure_pairs): a duplicate pair
+    Claude is sure is one product, merged as the rules allow, or sure is two products for a reason that makes
+    another product, kept apart. Never a fairly sure answer, and never another kind of row. The owner, 15 Dec 2026:
+    "Auto-sort safe ones yourself: same sure merge, different sure keep apart, do not leave them for me." """
+    return row.kind == "pair" and action in ("merge", "apart") and ask.confidence == "high"
+
+
+# Why a run may not start that still leaves the answers Claude has given free to act on: nothing is sent, so no key,
+# credit or working model is needed. Until 15 Dec 2026 a stopped Claude (out of credit, say) left every pair it had
+# already answered on the owner's list.
+ACT_ANYWAY = {"Claude has stopped.", "Claude needs a key."}
+FREE_PASS_KEY = "claude-free-pass"
+FREE_PASS_EVERY = 3600
+
+
+def free_pass(now):
+    """Act on the answers Claude has given, when it cannot ask: once an hour at most. Returns how many it sorted."""
+    from django.core.cache import cache
+
+    if not cache.add(FREE_PASS_KEY, 1, FREE_PASS_EVERY):
+        return 0
+    hides = {"left": HIDES_PER_RUN}
+    return act_on_earlier(now, hides) + settle_asked_out(now, hides)
 
 
 ASKED_OUT = f"Asked {ASK_LIMIT} times without settling, so the safe choice, never a merge or a link. "
@@ -1825,7 +1856,7 @@ def too_many_undone(now):
     from . import notify
 
     state = ClaudeJudge.current()
-    if state is None or not state.may_act:
+    if state is None or not (state.may_act or state.sort_sure_pairs):
         return False
     since = now - timedelta(days=7)
     if state.acting_since and state.acting_since > since:
@@ -1836,7 +1867,7 @@ def too_many_undone(now):
     undone = acts.filter(undone_at__isnull=False).count()
     if undone < UNDONE_LIMIT or undone * 100 < UNDONE_PERCENT * acts.count():
         return False
-    ClaudeJudge.objects.filter(pk=state.pk).update(may_act=False)
+    ClaudeJudge.objects.filter(pk=state.pk).update(may_act=False, sort_sure_pairs=False)
     notify.owner(BACK_TO_SUGGESTING, BACK_TO_SUGGESTING, notify.CHECKS_PATH, BACK_TO_SUGGESTING_DETAIL, now=now)
     return True
 
@@ -1919,6 +1950,8 @@ def run(client=None, now=None, dry_run=False, force=False, pages=None):
     result = Result()
     why_not = "" if force else due(state, now)
     if why_not:
+        if why_not in ACT_ANYWAY and not dry_run and state.enabled:
+            result.earlier = result.acted = free_pass(now)
         result.note = why_not
         return result
     previous_run = state.last_run_at
@@ -2480,6 +2513,75 @@ def key_line(state, has_key):
         local = timezone.localtime(state.key_checked_at)
         return f"Anthropic accepted the key on {local:%-d %b} at {local:%H:%M}."
     return "The key is checked with Anthropic at Claude's first run."
+
+
+# Possible duplicates, for the owner's page ---------------------------------------------------------------------
+# The owner, 15 Dec 2026: "Never bulk merge fairly sure ... it cannot merge Different section in one click, add
+# confirm with count", and "Report progress: left, merged, kept apart, cannot tell, and when it will finish at
+# current rate."
+
+def bulk_merge_bar(other):
+    """Why a pair may not be merged with others in one tap (Merge ticked), or "". ``other`` is the pair's product
+    to merge, with its ``certainty`` and Claude's ``claude`` answer (attach_answers). A pair the rules say differs,
+    or one Claude calls different, cannot tell or is only fairly sure of, is merged on its own or not at all."""
+    if other.certainty == DIFFERENT:
+        return "its names differ"
+    ask = getattr(other, "claude", None)
+    if ask is None:
+        return ""   # not rated: the owner ticked it himself, on a strong or close name match
+    answer = {"verdict": ask.verdict, "confidence": ask.confidence, "differences": ask.differences or []}
+    return "" if sure(answer, "same") else "Claude is not sure it is one product"
+
+
+def pairs_waiting_reason(state, now=None):
+    """Why the pairs Claude has answered are not being sorted, in a sentence for the owner, or "" when they are."""
+    from . import crawl
+
+    if not settings.RIPRAPTOR_CLAUDE:
+        return "Claude is switched off in the server settings, so nothing here is sorted for you."
+    if state is None or not state.enabled:
+        return "Claude is off, so nothing here is sorted for you. Switch it on in the Claude box above."
+    if crawl.all_paused():
+        return "Pause all is on, so nothing is sorted until you tap Resume all on Crawl health."
+    if not state.may_act and not state.sort_sure_pairs:
+        return ("Claude only suggests, and sorting the pairs it is sure of is switched off. Tap Let Claude act, or "
+                "tick it again in Claude settings.")
+    cannot_ask = ""
+    if not key():
+        cannot_ask = "Claude has no key"
+    elif state.problem in STOPPING and state.problem_at and (now or timezone.now()) - state.problem_at < STOPPED_FOR:
+        cannot_ask = f"Claude has stopped. {problem_text(state.problem)}"
+    if cannot_ask:
+        return (f"{cannot_ask.rstrip('.')}. It cannot answer new pairs until that is put right. The pairs it has "
+                "already answered are still sorted each hour.")
+    return ""
+
+
+def pairs_progress(left, tally, state, now=None):
+    """What the top of Possible duplicates says: how many pairs are left and how Claude has answered them, how many
+    were merged, kept apart for good and kept apart for now in the last 7 days, how fast, and when the list ends at
+    that rate. ``tally`` is attach_answers' count for the pairs on the page. One query."""
+    from django.db.models import Count
+
+    now = now or timezone.now()
+    day = now - timedelta(hours=24)
+    rows = (CheckAnswer.objects.filter(kind__in=(Kind.MERGE, Kind.APART, Kind.HELD), undone_at__isnull=True,
+                                       created_at__gte=now - timedelta(days=7))
+            .values("kind").annotate(n=Count("pk"), today=Count("pk", filter=Q(created_at__gte=day))))
+    done = {row["kind"]: row for row in rows}
+    count = lambda kind, what="n": (done.get(kind) or {}).get(what, 0)   # noqa: E731
+    today = sum(count(kind, "today") for kind in (Kind.MERGE, Kind.APART, Kind.HELD))
+    finish = ""
+    if left and today:
+        hours = left * 24 / today
+        finish = (f"about {round(hours)} hour{'s' if round(hours) != 1 else ''}" if hours < 48
+                  else f"about {round(hours / 24)} days")
+    return {
+        "left": left, "same": tally.get("same", 0), "different": tally.get("different", 0),
+        "unsure": tally.get("unsure", 0), "unanswered": tally.get("none", 0),
+        "merged": count(Kind.MERGE), "apart": count(Kind.APART), "held": count(Kind.HELD),
+        "today": today, "finish": finish, "why_not": pairs_waiting_reason(state, now),
+    }
 
 
 def sure_pairs(groups):

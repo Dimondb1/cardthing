@@ -2166,12 +2166,41 @@ that it was the cause. Now:
   the same answer, since a pair is offered, kept apart or turned round on its
   own two products alone. Nothing stale is merged.
 
-Each pair is labelled with how sure the rules are, from the names alone:
-- **Certain:** the same strict name, numbers and language, or the same name with a space or a hyphen in
-  another place ("Super Heroes" and "Superheroes"). The hourly merge joins these itself.
-- **Likely:** the same product words, with one detail (such as a word like "Exclusive") to check.
-- **Possible:** shares only a code or set.
-- **Different:** a number, language, edition or kind differs. Never merged.
+Each pair is filed by how close the two names are, from the names alone. The headings say what was matched, never
+that the pair is the same (until 15 Dec 2026 they read Certain, Likely, Possible and Different, and Certain held
+pairs Claude had rated "different, sure", a pack and a box of one set; the owner: "Certain is misleading"):
+- **Strong name match** (was Certain): the same strict name, numbers and language, or the same name with a space or
+  a hyphen in another place ("Super Heroes" and "Superheroes"). The hourly merge joins these itself.
+- **Close name match** (was Likely): the same product words, with one detail (such as a word like "Exclusive") to check.
+- **Loose match** (was Possible): shares only a code or set.
+- **Names differ** (was Different): a number, language, edition or kind differs. Never merged.
+
+**One count, and progress** (the owner, 15 Dec 2026: "Heading says 2,093, sections add 2,930" and "Report
+progress: left, merged, kept apart, cannot tell, and when it will finish at current rate"). The heading counts
+pairs, as the sections do; it counted the products kept, and one product can have several pairs. Under it one
+line (`judge.pairs_progress`): how many pairs are left and how Claude has answered them (the same, different,
+could not tell, not asked yet), how many were merged, kept apart for good and kept apart for now in the last 7
+days, and when the list ends at the last 24 hours' rate. When the answered pairs are not being sorted, a line in
+bold says why (`judge.pairs_waiting_reason`): Claude off, Pause all, only suggesting with the sure pairs switched
+off, or stopped for a key or credit.
+
+**The sure ones sort themselves** ("Auto-sort safe ones yourself: same sure merge, different sure keep apart, do
+not leave them for me"):
+- even while Claude only suggests, a pair it is sure is one product is merged when every rule allows it, and a
+  pair it is sure is two products, for a difference that makes another product, is kept apart
+  (`ClaudeJudge.sort_sure_pairs`, on unless you untick it in Claude settings; `judge.sure_pair_only`). Nothing
+  else acts in trial. Undoing several of Claude's acts in a week switches it off with Let Claude act;
+- the answers Claude has given are acted on each hour even when it cannot ask (no key, out of credit, a model
+  the key cannot use): nothing is sent, so nothing is needed (`judge.free_pass`). Before, a stopped Claude left
+  every pair it had already answered on your list.
+
+**Merge ticked cannot merge by a slip** ("Never bulk merge fairly sure ... add confirm with count"). Several
+pairs merged in one tap are confirmed with their count (a dialog, or the I checked every ticked pair box without
+JavaScript), and a pair whose names differ, or one Claude calls different, cannot tell or is only fairly sure of,
+is never merged that way (`judge.bulk_merge_bar`): it is merged by its own Same button or not at all. Tick all
+ticks only the pairs Merge ticked may merge. Each pair says in plain words what its two buttons do: Same, the
+first page goes, its address redirects to the second and its prices move there, with Undo for 7 days; Not the
+same, both pages stay.
 
 The page lists them in those four sections, most certain first. Tick the pairs you have
 checked and tap **Merge ticked**; each is merged on its own and listed under Sorted for you with Undo.

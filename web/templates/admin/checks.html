@@ -132,6 +132,7 @@
           <option value="high"{% if claude.state.effort == "high" %} selected{% endif %}>High, about twice the cost</option>
         </select></label>
         <label>Monthly limit in US dollars, up to {{ claude.max_monthly }} <input type="number" name="budget" min="0" max="{{ claude.max_monthly }}" step="0.01" value="{{ claude.state.monthly_budget_usd }}"></label>
+        <label class="pick"><input type="checkbox" name="sort_sure_pairs" value="1"{% if claude.state.sort_sure_pairs %} checked{% endif %}> Sort the duplicate pairs Claude is sure of, even while it only suggests (sure the same: merged when every rule allows; sure different: kept apart)</label>
         <input type="submit" value="Save settings">
       </form>
     </details>
@@ -305,25 +306,29 @@
   </section>
 
   <section id="duplicates" data-compare="{% url 'checks_compare' %}">
-    <h2>Possible duplicates{% if not duplicates_wait %} ({{ duplicates|length }}){% endif %}</h2>
+    <h2>Possible duplicates{% if not duplicates_wait %} ({{ duplicate_pairs }}){% endif %}</h2>
+    {% if not duplicates_wait %}{% with p=pairs_progress %}<p class="tally" id="pairs-progress">{{ p.left }} pair{{ p.left|pluralize }} left: Claude says {{ p.same }} the same, {{ p.different }} different, could not tell {{ p.unsure }}, not asked yet {{ p.unanswered }}. In the last 7 days: {{ p.merged }} merged, {{ p.apart }} kept apart for good, {{ p.held }} kept apart for now. {% if p.finish %}At the last 24 hours' rate ({{ p.today }} sorted) the list is done in {{ p.finish }}.{% elif p.left %}Nothing was sorted in the last 24 hours, so there is no finish time yet.{% endif %}</p>
+    {% if p.why_not %}<p class="note"><b>{{ p.why_not }}</b></p>{% endif %}{% endwith %}{% endif %}
     {% if sure_pairs %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="merge_sure">{% for keep, other, ask in sure_pairs %}<input type="hidden" name="pair" value="{{ keep.pk }}:{{ other.pk }}">{% endfor %}<input type="submit" value="Merge the {{ sure_pairs|length }} pair{{ sure_pairs|pluralize }} Claude is sure are the same"></form>{% endif %}
-    <p class="note">Merge only when they are the same product. Tap Not the same if not.</p>
+    <p class="note">Merge only when they are the same product. Tap Not the same if not. The headings below say how close the two names are, not that the pair is the same: Claude's own answer is under each pair. A pair Claude is sure of is sorted for you; what stays here is what it could not settle, with why.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="find_duplicates"><p class="note">{% if duplicates_wait %}The site is looking for duplicates now, in the background. Open this page again in a minute or two.{% else %}The site looks for duplicates every hour. Last looked {{ duplicates_at|timesince }} ago.{% endif %} <input type="submit" value="Look for duplicates again now"></p></form>
     <p class="note">Spotted a duplicate that is not listed here? <a href="{% url 'merge_products' %}">Merge two products by their addresses</a>.</p>
     {% if duplicate_sections %}<form method="post" id="ticked-pairs" class="ticked">{% csrf_token %}<input type="hidden" name="action" value="ticked">
-      <label class="pick" hidden><input type="checkbox" data-all="ticked-pairs"> Tick all</label>
+      <label class="pick" hidden><input type="checkbox" data-all="ticked-pairs"> Tick all Claude is sure are the same</label>
+      <label class="pick" data-confirm-merge><input type="checkbox" name="confirmed" value="1" required> I checked every ticked pair</label>
       <button type="submit" class="act" name="do" value="merge">Merge ticked</button>
-      <button type="submit" class="act" name="do" value="apart">Ticked are not the same</button>
+      <button type="submit" class="act" name="do" value="apart" formnovalidate>Ticked are not the same</button>
       <button type="button" class="act" data-compare-all aria-pressed="false" hidden>Compare all</button>
     </form>
-    <p class="note">Compare shows both products side by side: the pictures, what each shop calls it, charges and says of it. Then tap Same or Not the same. Or tick the pairs you have checked and tap Merge ticked. Each merge can be undone under Sorted for you.</p>
+    <p class="note">Compare shows both products side by side: the pictures, what each shop calls it, charges and says of it. Then tap Same or Not the same. Or tick the pairs you have checked and tap Merge ticked, which asks you to confirm how many. Merge ticked never merges a pair whose names differ or one Claude is not sure of: those are merged one at a time with the pair's own Same button. Each merge can be undone under Sorted for you for 7 days.</p>
     {% for label, count, pairs in duplicate_sections %}
     <h3>{{ label }} ({{ count }})</h3>
     <ul>
       {% for keep, other in pairs %}
-      <li class="item"><label class="pick"><input type="checkbox" name="pick" value="{{ keep.pk }}:{{ other.pk }}" form="ticked-pairs"> Tick</label>
+      <li class="item"><label class="pick"><input type="checkbox" name="pick" value="{{ keep.pk }}:{{ other.pk }}" form="ticked-pairs" data-bulk="{% if other.bulk_bar %}0{% else %}1{% endif %}"> Tick</label>
         <a href="{{ other.get_absolute_url }}" target="_blank" rel="noopener">{{ other.name }}</a> into <a href="{{ keep.get_absolute_url }}" target="_blank" rel="noopener">{{ keep.name }}</a>
         {% if other.claude %}{% include "admin/_claude_said.html" with ask=other.claude %}{% else %}<span class="why">Claude has not rated this pair yet.</span>{% endif %}
+        <span class="why">Same: the first page goes, its address redirects to the second, and its prices move there. Undo for 7 days under Sorted for you. Not the same: both pages stay and are not suggested together again.{% if other.bulk_bar %} Not merged by Merge ticked: {{ other.bulk_bar }}.{% endif %}</span>
         <details class="cmp" data-pair="{{ keep.pk }}:{{ other.pk }}"><summary>Compare</summary><div class="cmp-body"><a href="{% url 'checks_compare' %}?pair={{ keep.pk }}:{{ other.pk }}">Open the comparison</a></div></details>
         <div class="row">
           <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ticked"><input type="hidden" name="do" value="merge"><input type="hidden" name="pick" value="{{ keep.pk }}:{{ other.pk }}"><input type="submit" value="Same: merge them"></form>
@@ -456,11 +461,17 @@
     var button = event.target.closest("button[name], input[type=submit]");
     if (button) lastButton = button;
   });
+  // With this script the count is confirmed in a dialog, so the tick box that confirms without it is not needed.
+  page.querySelectorAll("[data-confirm-merge]").forEach(function (label) {
+    label.hidden = true;
+    label.querySelector("input").required = false;
+  });
   page.querySelectorAll("[data-all]").forEach(function (box) {
     box.closest("label").hidden = false;
     box.addEventListener("change", function () {
       document.querySelectorAll('input[name="pick"][form="' + box.dataset.all + '"]').forEach(function (pick) {
-        if (!pick.closest("li.done")) pick.checked = box.checked;
+        // A pair Merge ticked would leave (its names differ, or Claude is not sure of it) is never ticked by Tick all.
+        if (!pick.closest("li.done") && pick.dataset.bulk !== "0") pick.checked = box.checked;
       });
     });
   });
@@ -471,6 +482,12 @@
     // The ticked boxes belong to the form through their form attribute, so FormData carries them.
     var data = new FormData(form), button = event.submitter || lastButton;
     if (button && button.name && form.contains(button)) data.append(button.name, button.value);
+    if (form.id === "ticked-pairs" && button && button.value === "merge") {
+      // Merging several pairs in one tap is confirmed with how many: it cannot be done by a slip of the thumb.
+      var many = data.getAll("pick").length;
+      if (many > 1 && !window.confirm("Merge " + many + " pairs? In each, the first page goes and its address and prices move to the second. Undo for 7 days under Sorted for you.")) return;
+      data.set("confirmed", "1");
+    }
     form.querySelectorAll("input[type=submit], button").forEach(function (b) { b.disabled = true; });
     fetch(window.location.pathname, {method: "POST", body: data, credentials: "same-origin", headers: {"X-Checks-Tap": "1"}})
       .then(function (response) { if (!response.ok) throw new Error(response.status); return response.json(); })

@@ -5366,16 +5366,30 @@ def ticked_tap(request):
         messages.warning(request, "Tick at least one row first, then tap what to do with them.")
         return []
     # Only the ticked products are looked at: each pair is offered, or not, on its own two products.
-    pairs = {f"{keep.pk}:{other.pk}": (keep, other)
-             for keep, others in checks.duplicates(among=pks_in(picks)) for other in others} \
-        if do in ("apart", "merge") else {}
-    done, changed = [], 0
+    groups = checks.duplicates(among=pks_in(picks)) if do in ("apart", "merge") else []
+    pairs = {f"{keep.pk}:{other.pk}": (keep, other) for keep, others in groups for other in others}
+    # Several pairs merged in one tap: confirmed with their count, and never a pair whose names differ or one Claude
+    # is not sure is one product (judge.bulk_merge_bar). Those are merged one at a time, by the pair's own button.
+    # The owner, 15 Dec 2026: "Never bulk merge fairly sure ... add confirm with count".
+    several = do == "merge" and len(set(picks)) > 1
+    if several and request.POST.get("confirmed") != "1":
+        messages.warning(request, f"Nothing was merged. Tick I checked every ticked pair, then tap Merge ticked, to "
+                                  f"merge the {len(set(picks))} ticked pairs.")
+        return []
+    if several:
+        from catalogue import judge
+
+        judge.attach_answers([], [], [], groups)
+    done, changed, barred = [], 0, 0
     for pick in dict.fromkeys(picks):
         first, _, second = pick.partition(":")
         if do in ("apart", "merge"):
             pair = pairs.get(pick)
             if pair is None or not pair[0].is_active or not pair[1].is_active:
                 changed += 1
+                continue
+            if several and judge.bulk_merge_bar(pair[1]):
+                barred += 1
                 continue
             if do == "apart":
                 apart_tap(*pair)
@@ -5415,6 +5429,10 @@ def ticked_tap(request):
     if changed:
         messages.warning(request, f"{changed} ticked row{'s' if changed != 1 else ''} had changed since the page "
                                   "loaded. Check again below.")
+    if barred:
+        messages.warning(request, f"{barred} ticked pair{'s were' if barred != 1 else ' was'} not merged: the names "
+                                  "differ, or Claude is not sure it is one product. Merge each with its own Same "
+                                  "button if it is.")
     return done
 
 
@@ -5872,6 +5890,12 @@ def checks_page(request):
     claude = judge.page_status(now)
     state = claude["state"]
     claude_counts = judge.attach_answers(doubtful, wrong, found, duplicates, may_act=bool(state and state.may_act))
+    duplicate_pairs = 0
+    for _keep, others in duplicates:
+        for other in others:
+            duplicate_pairs += 1
+            # Why Merge ticked leaves this pair for its own Same button, or "" (judge.bulk_merge_bar).
+            other.bulk_bar = judge.bulk_merge_bar(other)
     excluded = checks.excluded_prices()
     # When two shops disagree, the other shop's price is shown under the row with buttons of its own: the dearer of
     # the two may be the wrong one (a display of six under the single's title), and it had none.
@@ -5893,6 +5917,10 @@ def checks_page(request):
         "wrong": wrong, "duplicates": duplicates, "duplicates_at": duplicates_at, "duplicates_wait": duplicates_wait,
         "sure_pairs": judge.sure_pairs(duplicates),
         "duplicate_sections": duplicate_sections(duplicates),
+        # One count everywhere: pairs, as the sections count them (the heading counted the products kept until 15 Dec
+        # 2026: "Heading says 2,093, sections add 2,930").
+        "duplicate_pairs": duplicate_pairs,
+        "pairs_progress": judge.pairs_progress(duplicate_pairs, claude_counts.get("pairs", {}), state, now),
         "shops": checks.unknown_delivery_shops(),
         "max_percent": offers.MAX_REAL_PERCENT,
         "found": found, "found_count": found_count,
@@ -5990,7 +6018,8 @@ def claude_tap(request, action):
             messages.warning(request, f"Choose a model and effort, and a monthly limit from 0 to "
                                       f"{settings.RIPRAPTOR_CLAUDE_MAX_MONTHLY_USD} dollars.")
         else:
-            update.update(model=model, effort=effort, monthly_budget_usd=budget)
+            update.update(model=model, effort=effort, monthly_budget_usd=budget,
+                          sort_sure_pairs=request.POST.get("sort_sure_pairs") == "1")
             if state.problem == "model" and model != state.model:
                 update.update(problem="", problem_at=None)
             messages.success(request, "Claude's settings are saved.")

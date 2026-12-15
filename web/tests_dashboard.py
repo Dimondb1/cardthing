@@ -342,7 +342,7 @@ class FigureTests(DashboardCase):
         with mock.patch("catalogue.checks.duplicates", side_effect=AssertionError("read the catalogue")):
             response = self.page()
         self.assertEqual({row["key"]: row["count"] for row in response.context["checks"]["sections"]}["duplicates"], 2)
-        self.assertContains(response, "Certain 1, Likely 1, Pairs counted at 12:43.")
+        self.assertContains(response, "Strong name match 1, Close name match 1, Pairs counted at 12:43.")
 
     def test_possible_duplicates_are_counted_when_no_count_is_kept(self):
         self.assertIsNone(cache.get(checks.DUPLICATE_COUNTS_KEY))

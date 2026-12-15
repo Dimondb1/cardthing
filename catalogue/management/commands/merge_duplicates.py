@@ -1152,13 +1152,15 @@ class Command(BaseCommand):
         self.stdout.write(f"{merged} products merged, {moved} listings moved. {shown} products are shown.")
 
 
-# How sure a possible duplicate is, from the rules alone (Claude's own rating is shown beside it).
+# How close two names are, from the rules alone (Claude's own rating is shown beside it). The headings say what was
+# matched, never that the pair is the same: until 15 Dec 2026 the first read "Certain", and held pairs Claude had
+# rated "different, sure" (a pack and a box of one set). The owner: "Certain is misleading".
 CERTAIN, LIKELY, POSSIBLE, DIFFERENT = "certain", "likely", "possible", "different"
 CERTAINTY_LABELS = {
-    CERTAIN: "Certain: same name, numbers and language, or one barcode and one name within the other",
-    LIKELY: "Likely: same product words, one detail to check",
-    POSSIBLE: "Possible: shares a code or set only",
-    DIFFERENT: "Different: a number, language, edition or kind differs",
+    CERTAIN: "Strong name match: same name, numbers and language, or one barcode and one name within the other",
+    LIKELY: "Close name match: same product words, one detail to check",
+    POSSIBLE: "Loose match: shares a code or set only",
+    DIFFERENT: "Names differ: a number, language, edition or kind differs",
 }
 
 

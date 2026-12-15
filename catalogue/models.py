@@ -3363,6 +3363,14 @@ class ClaudeJudge(models.Model):
     enabled = models.BooleanField(default=False)
     may_act = models.BooleanField("acts when sure", default=False)
     acting_since = models.DateTimeField(null=True, blank=True, help_text="When the owner last tapped Let Claude act.")
+    # The owner, 15 Dec 2026, of possible duplicates Claude had rated and left on his list: "Auto-sort safe ones
+    # yourself: same sure merge, different sure keep apart, do not leave them for me."
+    sort_sure_pairs = models.BooleanField(
+        "sorts the duplicate pairs it is sure of", default=True,
+        help_text="Even while Claude only suggests: a pair it is sure is one product is merged when every rule "
+                  "allows it, and a pair it is sure is two products is kept apart. Each has Undo. Switched off when "
+                  "you undo several of Claude's acts in a week.",
+    )
     sort_all = models.BooleanField(
         "sort everything", default=False,
         help_text="Claude works through every waiting row, run after run, rather than 25 an hour. Each act has Undo.",

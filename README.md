@@ -4689,7 +4689,7 @@ Since that day:
   keep coming (`Helper.rest_until`, `throttled_streak`), given no shops
   meanwhile. For an hour after, it reads at 1 page a second
   (`Helper.rate_now`), then at its own figure again;
-- version 1.3 of the helper paces itself too (`Pace` in
+- from version 1.3 the helper paces itself too (`Pace` in
   `ripraptor_helper.py`): it starts at 1 page a second, adds a quarter of a
   page a second for each clean minute up to the figure in Admin, and on a 429
   halves its pace and asks no shop anything for a minute, doubling to ten
@@ -4705,6 +4705,30 @@ helper again for 6 hours (before, it came due at once and the laptop took it aga
 read not heard of for 10 minutes (the laptop closed or asleep) goes back to the
 server on its own. Pages sent but not saved within 2 hours are dropped. A save
 cut short by a restart is read again by the server.
+
+**The window never goes quiet, and keeps a log** (the owner, 15 Dec 2026, of a
+window that had said nothing since it started: "Does the new laptop helper not
+actually provide any logs anymore? Because it used to"). It said a line for
+each shop it took and each it sent, so with nothing to take it said nothing,
+and resting, switched off, caught up and broken all looked the same. Now:
+
+- when a helper asks for shops, holds none and is given none, the server says
+  why in one sentence (`helper.idle_words`, sent as the claim's `message`):
+  how many shops it reads are up to date and in how many minutes the next is
+  due, how many are waiting to be saved, how many are left to the server
+  (resting after a 429 or an error, or not read yet), or that it is resting,
+  switched off, or Pause all is on. The sentence names minutes left, so it
+  changes each minute and every version of the helper prints it as it changes.
+  The reader now shows the same sentence beside a helper that is running
+  (heard from in the last 2 minutes) with nothing in hand;
+- version 1.4 says something at least once a minute (`STATUS_EVERY`,
+  `status_words`): the shops in hand and the pages read of each, with its
+  pace, or the server's sentence again. It says each 429 once, with how long
+  every shop waits and the new pace;
+- version 1.4 keeps every line, with the date, in **RipRaptor helper log.txt**
+  in the helper's own folder (`Journal`; beside the key if that folder cannot
+  be written). Past 2 MB the file is renamed "RipRaptor helper log
+  (older).txt" and a new one starts. The key is never written to it.
 
 **Where to see it.** Crawler settings, **The reader now**, Laptop helpers:
 each helper's shops being read, waiting to be saved, and the last 24 hours'

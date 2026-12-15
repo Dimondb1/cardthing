@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -582,10 +583,60 @@ class ApiTests(HelperCase):
         self.assertEqual(data["jobs"], [])
         self.assertEqual(data["rate"], 1)
         self.assertEqual(data["wait"], 60)
-        self.assertIn("asked this computer to slow down (HTTP 429), so it rests until", data["message"])
+        self.assertIn("asked this computer to slow down (HTTP 429), so it rests for another 4 minutes, until",
+                      data["message"])
         Helper.objects.filter(pk=self.helper.pk).update(rest_until=None, throttled_streak=0)
         data = self.post(reverse("web:helper_claim"), json.dumps({"want": 2, "protocol": 1}).encode()).json()
         self.assertEqual((len(data["jobs"]), data["rate"], data["message"]), (1, Helper.MOST_RATE, ""))
+
+    def claim_data(self, want=2):
+        return self.post(reverse("web:helper_claim"), json.dumps({"want": want, "protocol": 1}).encode()).json()
+
+    def test_a_helper_given_nothing_is_told_why(self):
+        """The owner, 15 Dec 2026, of a window that had said nothing since it started: "Does the new laptop helper not
+        actually provide any logs anymore? Because it used to." """
+        now = timezone.now()
+        self.shop("Read Lately", next_read_at=now + timedelta(minutes=11, seconds=30))
+        self.shop("Read Before", next_read_at=now + timedelta(minutes=40))
+        self.shop("Failed", next_read_at=now - timedelta(minutes=5), error_streak=1)
+        self.shop("Cooling", next_read_at=now - timedelta(minutes=5), backoff_until=now + timedelta(minutes=20))
+        self.shop("Never Read", next_read_at=None, last_ok_at=None)
+        self.shop("Website", source_type=Retailer.Source.WEBSITE, next_read_at=now - timedelta(minutes=5))
+        data = self.claim_data()
+        self.assertEqual(data["jobs"], [])
+        self.assertEqual(data["message"], "Nothing for this computer to read right now: 2 shops it reads are up to "
+                         "date, the next due in 12 minutes; 3 are left to the server (resting after a 429 or an "
+                         "error, or not read yet).")
+        self.assertEqual(self.claim_data(want=0)["message"], "")   # it asked for none (every shop held after a 429)
+        with self.assertNumQueries(4):   # Pause all, the shops, the ones left to the server, the ones in hand
+            helper.idle_words(self.helper, now)
+        Retailer.objects.filter(source_type=Retailer.Source.SHOPIFY).delete()
+        self.assertEqual(self.claim_data()["message"],
+                         "Nothing for this computer to read: RipRaptor has no Shopify shop a helper can read.")
+
+    def test_a_helper_with_shops_in_hand_is_not_told_there_is_nothing(self):
+        self.shop("Due Now")
+        self.shop("Read Lately", next_read_at=timezone.now() + timedelta(minutes=30))
+        first = self.claim_data()
+        self.assertEqual((len(first["jobs"]), first["message"]), (1, ""))
+        again = self.claim_data()                  # one in hand, nothing more due: its own lines say what it reads
+        self.assertEqual((again["jobs"], again["message"]), ([], ""))
+        read = HelperRead.objects.get()
+        HelperRead.objects.filter(pk=read.pk).update(status=HelperRead.Status.WAITING)
+        self.assertEqual(self.claim_data()["message"], "Nothing for this computer to read right now: 1 shop it reads "
+                         "is up to date, the next due in 30 minutes; 1 already read is waiting to be saved.")
+
+    def test_a_helper_switched_off_or_under_pause_all_is_told_so(self):
+        from . import crawl
+
+        self.shop()
+        crawl.pause_all()
+        self.addCleanup(crawl.resume_all)
+        self.assertEqual(self.claim_data()["message"],
+                         "Pause all is on in RipRaptor, so no shop is read until Resume all is tapped.")
+        crawl.resume_all()
+        Helper.objects.filter(pk=self.helper.pk).update(is_active=False)
+        self.assertEqual(self.claim_data()["message"], "This helper is switched off in Admin.")
 
     def test_an_old_helper_is_told_to_download_again(self):
         response = self.post(reverse("web:helper_claim"), json.dumps({"want": 1, "protocol": 0}).encode())
@@ -693,6 +744,20 @@ class ReaderTests(HelperCase):
         self.assertEqual(shown[0]["name"], "Laptop")
         self.assertEqual(shown[0]["waiting"], 1)
         self.assertIn("last heard from", shown[0]["seen_words"])
+        self.assertEqual(shown[0]["idle"], "Nothing for this computer to read right now: 1 already read is waiting "
+                         "to be saved.")
+
+    def test_the_reader_panel_says_why_a_running_helper_has_nothing(self):
+        self.shop("Read Lately", next_read_at=self.now + timedelta(minutes=30))
+        Helper.objects.filter(pk=self.helper.pk).update(last_seen_at=self.now)
+        [shown] = reader_panel.build(self.now)["helpers"]
+        self.assertEqual(shown["idle"], "Nothing for this computer to read right now: 1 shop it reads is up to date, "
+                         "the next due in 30 minutes.")
+        Helper.objects.filter(pk=self.helper.pk).update(last_seen_at=self.now - timedelta(minutes=5))
+        self.assertEqual(reader_panel.build(self.now)["helpers"][0]["idle"], "")   # closed: last heard from says so
+        Helper.objects.filter(pk=self.helper.pk).update(last_seen_at=self.now,
+                                                        rest_until=self.now + timedelta(minutes=5))
+        self.assertEqual(reader_panel.build(self.now)["helpers"][0]["idle"], "")   # resting has a line of its own
 
 
 class AdminTests(HelperCase):
@@ -786,6 +851,72 @@ class LaptopScriptTests(TestCase):
         self.assertLessEqual(pace.held(), laptop.HOLD_LONGEST)
         pace.allow(1)
         self.assertEqual(pace.top, 1.0)
+
+    def test_what_the_window_says_is_kept_in_a_file_and_never_the_key(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        clock = [100.0]
+        blocker = Path(folder.name) / "a file, not a folder"
+        blocker.write_text("")
+        logs = Path(folder.name) / "logs"
+        journal = laptop.Journal([str(blocker / "inside"), str(logs)], clock=lambda: clock[0])
+        path = logs / laptop.LOG_NAME
+        self.assertEqual(journal.path, str(path))       # the first folder that can be written
+        kept, laptop.JOURNAL = laptop.JOURNAL, journal
+        self.addCleanup(setattr, laptop, "JOURNAL", kept)
+        clock[0] += 75
+        self.assertEqual(journal.quiet_for(), 75)
+        with mock.patch("builtins.print") as shown:
+            laptop.say("Reading Card Shop")
+        self.assertRegex(shown.call_args[0][0], r"^\d\d:\d\d:\d\d  Reading Card Shop$")
+        self.assertEqual(journal.quiet_for(), 0)
+        self.assertRegex(path.read_text(), r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d  Reading Card Shop\n$")
+        path.write_text("x" * (laptop.LOG_MOST + 1))    # a big file is put aside and a new one started
+        with mock.patch("builtins.print"):
+            laptop.say("Still here")
+        self.assertEqual(len(path.read_text().splitlines()), 1)
+        self.assertEqual((logs / laptop.LOG_OLDER).stat().st_size, laptop.LOG_MOST + 1)
+        script = (settings.BASE_DIR / "helper" / "ripraptor_helper.py").read_text()
+        self.assertNotIn("say(key", script)
+        self.assertNotIn("say(f\"{key", script)
+        nowhere = laptop.Journal([str(blocker / "inside")])
+        self.assertIsNone(nowhere.path)
+        nowhere.keep("said to the window only")         # no file: never an error
+
+    def test_the_window_is_never_silent_for_long(self):
+        class Reading:
+            def __init__(self, name, pages):
+                self.job, self.pages_read = {"shop": name}, pages
+
+        clock = [1000.0]
+        pace = laptop.Pace(laptop.START_RATE, clock=lambda: clock[0], wait=lambda seconds: None)
+        self.assertEqual(laptop.status_words([Reading("Card Shop", 12), Reading("Box Shop", 1)], pace),
+                         "Still reading 2 shops: Card Shop (12 pages), Box Shop (1 page). Pace: 1 page a second.")
+        many = [Reading(f"Shop {n}", 3) for n in range(8)]
+        self.assertIn("Shop 5 (3 pages) and 2 more. Pace:", laptop.status_words(many, pace))
+        told = "Nothing for this computer to read right now: 4 shops it reads are up to date."
+        self.assertEqual(laptop.status_words([], pace, told), told)
+        self.assertEqual(laptop.status_words([], pace),
+                         "Nothing to read right now. Asking RipRaptor again every half minute.")
+        self.assertEqual(pace.hold(60), 60)
+        self.assertEqual(pace.hold(60), 0)                # the same 429: nothing new to say
+        self.assertEqual(laptop.status_words([], pace, told),
+                         told + " Every shop waits another 60 seconds after a shop said 429.")
+
+    def test_a_429_is_said_in_the_window_once(self):
+        base = "https://card-shop.example"
+        clock = [1000.0]
+        pace = laptop.Pace(laptop.START_RATE, clock=lambda: clock[0], wait=lambda seconds: None)
+        answers = [laptop.Answer(429, b"", {}), laptop.Answer(429, b"", {}), laptop.Answer(200, b"{}")]
+        reader = laptop.Shop({"id": 1, "shop": "Card Shop", "base": base, "first": []}, None, pace, "agent",
+                             helper.PART_BYTES, helper.PAGE_BYTES, get=lambda *a: answers.pop(0),
+                             wait=lambda seconds: None)
+        with mock.patch("builtins.print") as shown:
+            reader.fetch(f"{base}/meta.json")
+        lines = [call[0][0] for call in shown.call_args_list]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("Card Shop said it is being asked too fast (HTTP 429): every shop waits 60 seconds and the pace "
+                      "is now 0.5 pages a second.", lines[0])
 
     def test_a_reset_connection_is_told_from_a_shop_that_does_not_answer(self):
         import urllib.error

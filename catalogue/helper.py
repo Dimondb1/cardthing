@@ -67,6 +67,7 @@ LINE_BYTES = 2 * PAGE_BYTES + 64 * 1024  # one record as sent (a page written in
 READ_BYTES = 512 * 1024 * 1024           # every page of one read
 LEAST_GAP = 1.0                          # seconds between two requests to one shop, at least
 WAIT_IDLE = 30                           # seconds before a helper asks again when nothing was due
+HEARD_FROM = timedelta(minutes=2)        # a helper heard from this lately is running (it asks every minute at least)
 WAIT_BUSY = 5
 SHORT, EMPTY = "short", "empty"          # a listing ends at a page of fewer than 250, or at an empty page
 COLLECTION_PAGES = 20                    # importers.collection_handles' limit
@@ -175,6 +176,70 @@ def claim(helper, want, now=None, version=""):
             continue   # the reader started it a moment ago
         taken.append(HelperRead.objects.create(helper=helper, retailer=shop, claimed_at=now, expires_at=now + LEASE))
     return taken
+
+
+def plural(n, one, many=None):
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
+def rest_words(until, now):
+    """What a resting helper is told. It names the minutes left, so the line changes each minute (idle_words)."""
+    left = max(1, -(-int((until - now).total_seconds()) // 60))
+    return (f"Shops asked this computer to slow down (HTTP 429), so it rests for another {plural(left, 'minute')}, "
+            f"until {timezone.localtime(until):%H:%M}, and then reads more slowly for a while.")
+
+
+def idle_words(helper, now=None):
+    """Why ``helper`` is given no shop to read, in a sentence for its window and for Admin; "" when it is given some.
+
+    The owner, 15 Dec 2026, of a window that had said nothing since it started: "Does the new laptop helper not
+    actually provide any logs anymore? Because it used to." It said a line for each shop it took and each it sent, so
+    with nothing to take it said nothing, and resting, switched off, caught up and broken all looked the same. Each
+    sentence names minutes left, so a helper that prints what it is told when that changes prints a line a minute.
+    Four small queries, and only while a helper waits."""
+    now = now or timezone.now()
+    if not helper.is_active:
+        return "This helper is switched off in Admin."
+    if crawl.all_paused():
+        return "Pause all is on in RipRaptor, so no shop is read until Resume all is tapped."
+    resting = helper.resting(now)
+    if resting:
+        return rest_words(resting, now)
+    rows = (Retailer.objects.filter(is_active=True, reading_paused=False, source_type=Retailer.Source.SHOPIFY,
+                                    session_url="", feed_url="", closed_since__isnull=True)
+            .exclude(source_url="").values_list("pk", "error_streak", "last_ok_at", "backoff_until", "next_read_at"))
+    barred = set(HelperRead.objects.filter(
+        Q(status=HelperRead.Status.HANDED_BACK, note__contains=UNREACHABLE)
+        | Q(status=HelperRead.Status.FAILED, note__contains=REFUSED),
+        helper=helper, finished_at__gte=now - UNREACHABLE_REST).values_list("retailer_id", flat=True))
+    held = set(HelperRead.objects.filter(status__in=HelperRead.OPEN).values_list("retailer_id", flat=True))
+    servers = saving = fresh = due = 0
+    soonest = None
+    for pk, streak, last_ok, backoff, next_read in rows:
+        if pk in held:
+            saving += 1
+        elif streak or last_ok is None or (backoff is not None and backoff > now) or pk in barred:
+            servers += 1
+        elif next_read is not None and next_read > now:
+            fresh += 1
+            soonest = next_read if soonest is None else min(soonest, next_read)
+        else:
+            due += 1
+    if not (servers or saving or fresh or due):
+        return "Nothing for this computer to read: RipRaptor has no Shopify shop a helper can read."
+    parts = []
+    if fresh:
+        left = max(1, -(-int((soonest - now).total_seconds()) // 60))
+        parts.append(f"{plural(fresh, 'shop')} it reads {'is' if fresh == 1 else 'are'} up to date, the next due in "
+                     f"{plural(left, 'minute')}")
+    if saving:
+        parts.append(f"{saving} already read {'is' if saving == 1 else 'are'} waiting to be saved")
+    if servers:
+        parts.append(f"{servers} {'is' if servers == 1 else 'are'} left to the server (resting after a 429 or an "
+                     f"error, or not read yet)")
+    if due:
+        parts.append(f"{due} {'is' if due == 1 else 'are'} due and will be given in a moment")
+    return "Nothing for this computer to read right now: " + "; ".join(parts) + "."
 
 
 def job(read):
@@ -563,7 +628,8 @@ class Replay:
 
 def summary(now=None):
     """Each helper with what it is doing: [{"name", "on", "seen", "reading", "waiting", "saved", "failed",
-    "handed_back"}], the last three over the last 24 hours. Two queries."""
+    "handed_back"}], the last three over the last 24 hours. Two queries, and four more for each helper that is
+    running with nothing to read (idle_words)."""
     from django.db.models import Count
 
     now = now or timezone.now()
@@ -584,5 +650,9 @@ def summary(now=None):
             "handed_back": mine.get(HelperRead.Status.HANDED_BACK, 0) + mine.get(HelperRead.Status.TIMED_OUT, 0),
             "throttled": mine.get(HelperRead.Status.THROTTLED, 0),
             "resting": helper.resting(now), "rate": helper.rate_now(now), "slowed": helper.slowed(now),
+            # Why a helper that is running has nothing to read (idle_words); its rest has a line of its own.
+            "idle": idle_words(helper, now) if (
+                helper.is_active and helper.last_seen_at and now - helper.last_seen_at <= HEARD_FROM
+                and not mine.get(HelperRead.Status.READING, 0) and not helper.resting(now)) else "",
         })
     return shown

@@ -12,6 +12,9 @@ to be left for longer than 30 seconds) is asked nothing more: RipRaptor is told 
 says 429 ("too many requests") every shop waits and the pace is halved; it climbs back a little for each minute nobody
 says it. Only shops on the public internet are read, over https, and only the pages RipRaptor names.
 
+Everything the window says is kept in "RipRaptor helper log.txt" beside this file too (never the key), and the window
+says what it is doing at least once a minute: the shops in hand, or why RipRaptor has none for it.
+
 Needs Python 3.9 or newer and nothing else.
 """
 
@@ -33,7 +36,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-VERSION = "1.3"
+VERSION = "1.4"
 PROTOCOL = 1
 SITE = "https://ripraptor.com"
 SELF_AGENT = f"RipRaptor laptop helper/{VERSION}"
@@ -62,6 +65,16 @@ CLEAN_FOR = 60.0
 # 2026: the same shops cut it off every time, the first two seconds after it started with one shop open, so slowing
 # every shop down for them (halving the shops at once, version 1.1) only stalled it: "this is not doing anything now".
 CUT_RETRY_WAIT = 15.0
+# The window's lines are kept in LOG_NAME too, in the helper's own folder (beside the key when that cannot be written),
+# so they can be sent when something looks wrong. Past LOG_MOST the file becomes LOG_OLDER and a new one starts. And
+# the window is never silent for longer than STATUS_EVERY seconds. The owner, 15 Dec 2026, of a window that had said
+# nothing since it started, because RipRaptor had no shop for it: "Does the new laptop helper not actually provide any
+# logs anymore?"
+LOG_NAME = "RipRaptor helper log.txt"
+LOG_OLDER = "RipRaptor helper log (older).txt"
+LOG_MOST = 2 * 1024 * 1024
+STATUS_EVERY = 60.0
+STATUS_NAMES = 6               # shops named in a status line; the rest are counted
 CUT_OFF = ("10054", "forcibly closed", "connection reset", "reset by peer", "remote end closed connection")
 PART_MARGIN = 1024 * 1024     # a part is sent once it comes this close to the server's limit
 SHORT, EMPTY = "short", "empty"
@@ -69,8 +82,69 @@ SHORT, EMPTY = "short", "empty"
 
 # Small helpers ---------------------------------------------------------------------------------------------------
 
+class Journal:
+    """The window's lines, kept in a file as well (LOG_NAME in the first of ``folders`` that can be written), and when
+    the window last said anything. A file that cannot be written is given up quietly: the window still says it."""
+
+    def __init__(self, folders=(), clock=time.monotonic):
+        self.lock = threading.Lock()
+        self.clock = clock
+        self.said_at = clock()
+        self.path = None
+        for folder in folders:
+            path = os.path.join(folder, LOG_NAME)
+            try:
+                os.makedirs(folder, exist_ok=True)
+                with open(path, "a", encoding="utf-8"):
+                    pass
+            except (OSError, ValueError):
+                continue
+            self.path = path
+            break
+
+    def keep(self, line):
+        with self.lock:
+            self.said_at = self.clock()
+            if not self.path:
+                return
+            try:
+                if os.path.getsize(self.path) > LOG_MOST:
+                    os.replace(self.path, os.path.join(os.path.dirname(self.path), LOG_OLDER))
+                with open(self.path, "a", encoding="utf-8") as handle:
+                    handle.write(line + "\n")
+            except OSError:
+                self.path = None
+
+    def quiet_for(self):
+        """Seconds since the window last said anything."""
+        with self.lock:
+            return self.clock() - self.said_at
+
+
+JOURNAL = Journal()   # main() gives it its folders; until then, and in tests, nothing is written
+
+
 def say(text):
-    print(f"{datetime.now():%H:%M:%S}  {text}", flush=True)
+    now = datetime.now()
+    print(f"{now:%H:%M:%S}  {text}", flush=True)
+    JOURNAL.keep(f"{now:%Y-%m-%d %H:%M:%S}  {text}")
+
+
+def status_words(shops, pace, message=""):
+    """What the helper is doing, for a window that has said nothing for STATUS_EVERY seconds: the shops in hand and
+    how far each has got, or what RipRaptor last said about having none."""
+    if shops:
+        named = ", ".join(f"{shop.job['shop']} ({shop.pages_read} page{'' if shop.pages_read == 1 else 's'})"
+                          for shop in shops[:STATUS_NAMES])
+        more = f" and {len(shops) - STATUS_NAMES} more" if len(shops) > STATUS_NAMES else ""
+        text = (f"Still reading {len(shops)} shop{'' if len(shops) == 1 else 's'}: {named}{more}. "
+                f"Pace: {pace.rate:g} page{'' if pace.rate == 1 else 's'} a second.")
+    else:
+        text = message or "Nothing to read right now. Asking RipRaptor again every half minute."
+    held = pace.held()
+    if held:
+        text += f" Every shop waits another {round(held)} seconds after a shop said 429."
+    return text
 
 
 def retry_after_seconds(headers):
@@ -212,15 +286,17 @@ class Pace:
 
     def hold(self, seconds):
         """A shop said 429: half the pace, and no shop is asked anything for ``seconds``, doubled for each 429 in a
-        row, HOLD_LONGEST at most. The answers already on their way when it came count as the same one."""
+        row, HOLD_LONGEST at most. The answers already on their way when it came count as the same one. Returns the
+        seconds every shop now waits, or 0 for one that counted as the same."""
         with self.lock:
             now = self.clock()
             if now < self.held_until:
-                return
+                return 0
             self.in_a_row += 1
             self.rate = max(LEAST_RATE, self.rate / 2)
             self.held_until = now + min(seconds * 2 ** (self.in_a_row - 1), HOLD_LONGEST)
             self.clean_since = self.held_until
+            return self.held_until - now
 
     def held(self):
         """Seconds until any shop may be asked again; 0 when none is held."""
@@ -348,7 +424,11 @@ class Shop:
                 return {"url": url, "status": 0, "note": answer.error}
             retry_after = retry_after_seconds(answer.headers)
             if answer.status == 429:
-                self.pace.hold(max(HOLD_AFTER_429, retry_after or 0))
+                held = self.pace.hold(max(HOLD_AFTER_429, retry_after or 0))
+                if held:
+                    say(f"{self.job['shop']} said it is being asked too fast (HTTP 429): every shop waits "
+                        f"{round(held)} seconds and the pace is now {self.pace.rate:g} "
+                        f"page{'' if self.pace.rate == 1 else 's'} a second.")
             delay = backoff_delay(attempt, retry_after)
             if answer.status in RETRY_STATUSES and attempt < RETRIES and delay <= INLINE_WAIT_MOST:
                 self.wait(delay)
@@ -499,6 +579,11 @@ def key_file():
     return os.path.join(folder, "RipRaptor", "helper-key.txt")
 
 
+def log_folders(key_path):
+    """Where the log is kept: the helper's own folder, where the owner will look, else the key's."""
+    return [os.path.dirname(os.path.abspath(__file__)), os.path.dirname(key_path)]
+
+
 def load_key(path, forget=False):
     if not forget and os.path.exists(path):
         with open(path, encoding="utf-8") as handle:
@@ -521,6 +606,7 @@ def load_key(path, forget=False):
 
 
 def main(argv=None):
+    global JOURNAL
     parser = argparse.ArgumentParser(description="Read shops for RipRaptor, several at once.")
     parser.add_argument("--site", default=SITE, help="RipRaptor's address")
     parser.add_argument("--new-key", action="store_true", help="ask for the key again")
@@ -528,7 +614,10 @@ def main(argv=None):
     path = key_file()
     server = Server(args.site, load_key(path, forget=args.new_key))
     stopping = threading.Event()
+    JOURNAL = Journal(log_folders(path))
     say(f"RipRaptor helper {VERSION} started. Close this window or press Ctrl+C to stop.")
+    if JOURNAL.path:
+        say(f"Everything this window says is also kept in {JOURNAL.path}")
     pace = Pace(START_RATE, wait=stopping.wait)
     lock = threading.Lock()
     executor = ThreadPoolExecutor(max_workers=20)
@@ -588,9 +677,17 @@ def main(argv=None):
                     say(f"Reading {job['shop']}")
                     future = executor.submit(shop.run)
                     future.add_done_callback(lambda done, read_id=job["id"]: finished(read_id, done))
+            if JOURNAL.quiet_for() >= STATUS_EVERY:
+                # Never silent for long: the shops in hand, or why RipRaptor has none for this computer.
+                with lock:
+                    shops, message = list(state["active"].values()), state["message"]
+                say(status_words(shops, pace, message))
             time.sleep(1)
     except KeyboardInterrupt:
         say("Stopping: the shops being read go back to RipRaptor.")
+    except Exception as exc:  # noqa: BLE001 - said, so it is in the log, then raised for the window to show
+        say(f"The helper stopped on an error: {type(exc).__name__}: {exc}")
+        raise
     finally:
         stopping.set()
         executor.shutdown(wait=True)

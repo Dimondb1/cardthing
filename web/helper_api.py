@@ -90,12 +90,16 @@ def claim(request, found):
     found.refresh_from_db()
     now = timezone.now()
     resting = found.resting(now)
-    message = "" if found.is_active else "This helper is switched off in Admin."
     wait = helper.WAIT_BUSY if reads else helper.WAIT_IDLE
+    message = ""
+    if not found.is_active or (resting and not reads):
+        message = helper.idle_words(found, now)
+    elif not reads and want > 0 and not HelperRead.objects.filter(
+            helper=found, status=HelperRead.Status.READING).exists():
+        # It asked for shops, holds none and was given none: say why, so its window is never silent.
+        message = helper.idle_words(found, now)
     if resting and found.is_active:
         # A shop told it 429 (helper.throttled): no shop until then, and one page a second for a while after.
-        message = (f"Shops asked this computer to slow down (HTTP 429), so it rests until "
-                   f"{timezone.localtime(resting):%H:%M} and then reads more slowly for a while.")
         wait = max(wait, min(int((resting - now).total_seconds()) + 1, 60))
     return answer({
         "jobs": [helper.job(read) for read in reads],

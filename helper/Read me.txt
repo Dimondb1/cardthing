@@ -20,4 +20,11 @@ Using it
 - To use a new key: run it with --new-key, for example from a Command Prompt in this folder:
   py -3 ripraptor_helper.py --new-key
 
+The log
+- Everything the window says is also kept in "RipRaptor helper log.txt" in this folder, with the date. When something
+  looks wrong, send that file. It holds shop names, times and errors, never the key.
+- The window says something at least once a minute: the shops it is reading and how far each has got, or why
+  RipRaptor has no shop for it right now (they are up to date, it is resting, or reading is paused).
+- When the file gets big it is renamed "RipRaptor helper log (older).txt" and a new one starts.
+
 The key is kept in your user folder (AppData\Roaming\RipRaptor\helper-key.txt) and nowhere else.

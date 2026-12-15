@@ -36,7 +36,7 @@
   <h3>Laptop helpers</h3>
   <p class="quiet">Computers that read Shopify shops for the reader, several at once, and send the pages back to be saved here. Set them up under <a href="{% url 'admin:catalogue_helper_changelist' %}">Laptop helpers</a>.</p>
   <ul class="helpers">
-    {% for h in panel.helpers %}<li><b>{{ h.name }}</b>: {% if not h.on %}switched off, {% endif %}reading {{ h.reading }} shop{{ h.reading|pluralize }}, {{ h.waiting }} waiting to be saved; {{ h.seen_words }}. In the last 24 hours: {{ h.saved }} saved, {{ h.failed }} failed, {{ h.handed_back }} handed back to the server{% if h.throttled %}, {{ h.throttled }} stopped when a shop asked it to slow down (HTTP 429){% endif %}.{% if h.resting %} <strong>Resting until {{ h.resting|time:"H:i" }}</strong>: shops asked it to slow down, so it is given no shop until then.{% endif %}{% if h.slowed %} Reading at {{ h.rate }} page{{ h.rate|pluralize }} a second for now.{% endif %}</li>{% endfor %}
+    {% for h in panel.helpers %}<li><b>{{ h.name }}</b>: {% if not h.on %}switched off, {% endif %}reading {{ h.reading }} shop{{ h.reading|pluralize }}, {{ h.waiting }} waiting to be saved; {{ h.seen_words }}. In the last 24 hours: {{ h.saved }} saved, {{ h.failed }} failed, {{ h.handed_back }} handed back to the server{% if h.throttled %}, {{ h.throttled }} stopped when a shop asked it to slow down (HTTP 429){% endif %}.{% if h.resting %} <strong>Resting until {{ h.resting|time:"H:i" }}</strong>: shops asked it to slow down, so it is given no shop until then.{% endif %}{% if h.slowed %} Reading at {{ h.rate }} page{{ h.rate|pluralize }} a second for now.{% endif %}{% if h.idle %} {{ h.idle }}{% endif %}</li>{% endfor %}
   </ul>
   {% endif %}
 

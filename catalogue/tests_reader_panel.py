@@ -131,10 +131,10 @@ class PanelTests(TestCase):
         words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
         self.assertTrue(any(text.startswith("The reader started at") and text.endswith(
             "is filling its slots one job at a time, one every 5 seconds (Wait between jobs).") for text in words))
-        WorkerState.objects.filter(pk=1).update(started_at=self.now - timedelta(hours=1), memory_mb=500)
+        WorkerState.objects.filter(pk=1).update(started_at=self.now - timedelta(hours=1), memory_mb=600)
         words = [text for _level, text in reader_panel.build(self.now)["reasons"]]
-        self.assertIn("The reader uses 500 MB of its 900 MB, over half, so it reads one shop at a time until it "
-                      "hands memory back.", words)
+        self.assertIn("The reader uses 600 MB of its 900 MB, over the 60% in Crawler settings (One shop at a time "
+                      "above), so it reads one shop at a time until it hands memory back.", words)
         self.assertIn("Shop reads are at their most at once (1): the other slots are kept for stock checks and "
                       "pre-order looks, so a big read never holds every slot.", words)
         self.assertIn("Free slots fill one at a time: a job starts at most every 5 seconds after the last one "

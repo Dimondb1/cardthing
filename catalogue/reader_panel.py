@@ -95,7 +95,7 @@ def next_due(now):
 def reasons(state, controls, plan, limit, now):
     """[(level, words)]: why more is not being read now, most important first."""
     from . import crawl, crawl_gate
-    from .worker import MAX_READS, MEMORY_ONE_READ, MEMORY_SHARE
+    from .worker import MAX_READS, MEMORY_SHARE
 
     if state is None or not state.alive(now):
         return [(BAD, "The background reader is not running, so nothing is read. The server starts it again within "
@@ -122,12 +122,13 @@ def reasons(state, controls, plan, limit, now):
                             "slots one job at a time" + (f", one every {gap} seconds (Wait between jobs)." if gap
                                                          else ", one each look.")))
     used, cap = state.memory_mb, state.memory_limit_mb
-    memory_one = bool(used and cap and used > cap * MEMORY_ONE_READ)
+    memory_one = bool(used and cap and used > cap * controls.one_read_memory_percent / 100)
     if used and cap and used > cap * MEMORY_SHARE:
         found.append((WARN, f"The reader uses {used} MB of its {cap} MB: it starts no new job and restarts itself once "
                             "the jobs running finish, to hand the memory back."))
     elif memory_one:
-        found.append((WARN, f"The reader uses {used} MB of its {cap} MB, over half, so it reads one shop at a time "
+        found.append((WARN, f"The reader uses {used} MB of its {cap} MB, over the {controls.one_read_memory_percent}% "
+                            "in Crawler settings (One shop at a time above), so it reads one shop at a time "
                             "until it hands memory back."))
     elsewhere = crawl_gate.running_elsewhere()
     if elsewhere:

@@ -578,13 +578,15 @@ class LightTests(TestCase):
         self.assertTrue(text.startswith("RipRaptor crawl log, "))
         self.assertIn("Verdict: behind. 1 shop was not read in the last hour.", text)
         self.assertIn("up to date 1, late 0, not going 1", text)
-        self.assertIn("limits: 3 whole-shop reads at once, 2 of website shops, 3 requests a second in all", text)
+        # What the reader allows now: one job at a time (the settings' default) leaves one read.
+        self.assertIn("limits: 1 whole-shop read at once now, 2 of website shops, 3 requests a second in all", text)
         self.assertIn("waiting for the import lock now: ", text)
         self.assertIn("shopify: 1 shops, 1 timed, 40 s in all, slowest Fresh Cards 40 s", text)
         self.assertIn("website: 1 shops, 1 timed, 900 s in all, slowest Web Cards 900 s", text)
         # One job at a time (Crawler settings' default): an hour of reading an hour.
         self.assertIn("reading every shop once takes about 15 minutes of reading; the reader has 60 an hour (15 of "
-                      "60 for website shops), with at most 1 job at once (Crawler settings: at most 1 job at once;", text)
+                      "60 for website shops), with at most 1 job at once (Crawler settings: at most 1 job at once, one shop "
+                      "read at a time over 60% of its memory;", text)
         self.assertIn("READS IN THE LAST HOUR\nstarted 1, finished 1, failed 0", text)
         self.assertIn("Web Cards | Not going | website | Its last read failed | ", text)
         self.assertIn("| 900 s | 60 min | 1 | HTTP Error 500", text)

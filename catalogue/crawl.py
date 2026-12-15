@@ -484,8 +484,16 @@ def log_text(now, state, rows, worker, everything_paused):
                 f"memory: {state.memory_mb or '?'} MB of a {state.memory_limit_mb or '?'} MB limit"]
         if state.note:
             out.append(f"note: {state.note}")
-    out.append(f"limits: {reader.MAX_READS} whole-shop reads at once, {reader.MAX_WEBSITE_READS} of website shops, "
-               f"{reader.GLOBAL_RATE[0]:g} requests a second in all")
+    # What the reader allows now (worker.reads_at_once), not the most it ever could: "3 at once" hid that its memory had
+    # held it to one shop at a time all morning (the owner's log, 15 Dec 2026).
+    controls = rows[0]["controls"] if rows else CrawlerSettings.current()
+    jobs = max(1, min(controls.max_jobs, settings.RIPRAPTOR_WORKER_THREADS))
+    used, cap = (state.memory_mb, state.memory_limit_mb) if state is not None else (None, None)
+    reads = reader.reads_at_once(jobs, used, cap, controls.one_read_memory_percent)
+    held = reads == 1 and bool(used and cap and used > cap * controls.one_read_memory_percent / 100)
+    out.append(f"limits: {reads} whole-shop read{'s' if reads != 1 else ''} at once now"
+               + (f" (memory over the {controls.one_read_memory_percent}% in Crawler settings)" if held else "")
+               + f", {reader.MAX_WEBSITE_READS} of website shops, {reader.GLOBAL_RATE[0]:g} requests a second in all")
     plan = worklog.last_plan()
     if not plan:
         out.append("last plan: none noted")
@@ -525,10 +533,6 @@ def log_text(now, state, rows, worker, everything_paused):
             need += total
             if kind == Retailer.Source.WEBSITE:
                 website_need += total
-    # The settings shops() read, else read now.
-    controls = rows[0]["controls"] if rows else CrawlerSettings.current()
-    jobs = max(1, min(controls.max_jobs, settings.RIPRAPTOR_WORKER_THREADS))
-    reads = max(1, min(reader.MAX_READS, jobs - 1))
     out.append(f"reading every shop once takes about {need // 60:,} minutes of reading; the reader has "
                f"{reads * 60} an hour ({website_need // 60:,} of {min(reads, reader.MAX_WEBSITE_READS) * 60} for "
                f"website shops), with at most {jobs} job{'s' if jobs != 1 else ''} at once (Crawler settings: "

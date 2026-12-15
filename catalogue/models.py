@@ -3065,6 +3065,16 @@ class CrawlerSettings(models.Model):
         help_text="Shop reads and stock checks running at the same time. 1 is gentlest on the website; more read the "
                   "shops sooner but take more of the processor. Never more than the reader's threads (4 unless set).",
     )
+    # The owner, 15 Dec 2026: the reader idled at about 55% of its memory, over the half then built in, so it read one
+    # shop at a time whatever Most jobs at once said, and the laptop helper's reads queued to be saved.
+    one_read_memory_percent = models.PositiveSmallIntegerField(
+        "One shop at a time above (% of the reader's memory)", default=60,
+        validators=[MinValueValidator(30), MaxValueValidator(70)],
+        help_text="While the reader uses more than this share of its memory, it reads (or saves a laptop helper's "
+                  "read of) one shop at a time, so two big reads never fill its memory together. Below it, up to "
+                  "Most jobs at once less one. At 75% it restarts itself to hand the memory back, so this stays at "
+                  "70 or under.",
+    )
     cpu_pause_percent = models.PositiveSmallIntegerField(
         "Hold new jobs at (% busy)", default=75, validators=[MinValueValidator(10), MaxValueValidator(100)],
         help_text="When the processors are this busy or more, on average over the time below, no new job starts. "
@@ -3180,7 +3190,8 @@ class CrawlerSettings(models.Model):
     def summary(self):
         """The settings in one line, for the reader's log when they change."""
         quiet = f"quiet shops every {self.quiet_read_every_minutes}" if self.quiet_read_every_minutes else "no quiet shops"
-        return (f"at most {self.max_jobs} job{'s' if self.max_jobs != 1 else ''} at once; new jobs held at "
+        return (f"at most {self.max_jobs} job{'s' if self.max_jobs != 1 else ''} at once, one shop read at a time "
+                f"over {self.one_read_memory_percent}% of its memory; new jobs held at "
                 f"{self.cpu_pause_percent}% over {self.cpu_window_seconds}s, again under {self.cpu_resume_percent}%; "
                 f"running jobs slowed {self.slow_seconds}s a request at {self.cpu_max_percent}%; "
                 f"{self.job_gap_seconds}s between jobs; every shop at least every "

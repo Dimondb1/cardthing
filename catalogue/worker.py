@@ -182,7 +182,8 @@ PROC_LOCKS = "/proc/locks"
 # MEMORY_SHARE of its limit it starts no new job, lets those running finish (for MEMORY_DRAIN at most) and ends
 # itself, for systemd to start a fresh one: a clean restart between reads instead of a kill in the middle of one.
 MEMORY_SHARE = 0.75
-MEMORY_ONE_READ = 0.5   # past this share of its limit, one whole-shop read at a time, so two big reads never peak together
+# Past the share of its limit Crawler settings give (one_read_memory_percent), one whole-shop read at a time, so two big
+# reads never peak together.
 MEMORY_DRAIN = timedelta(minutes=15)
 MEMORY_CHECK = timedelta(seconds=30)
 FREE_EVERY = timedelta(seconds=60)
@@ -349,6 +350,15 @@ class Politeness:
         with self.lock:
             since = self.clock() - seconds
             return sum(1 for at in self.requests if at >= since)
+
+
+def reads_at_once(jobs, used, limit, percent):
+    """How many whole-shop reads (a laptop helper's saves among them) may run at once: one less than ``jobs`` (a slot is
+    kept for checks), at most MAX_READS, and one while ``used`` memory is over ``percent`` of ``limit`` (Crawler
+    settings). The reader and the crawl log both ask this, so the log says what the reader does."""
+    if limit and used and used > limit * percent / 100:
+        return 1
+    return max(1, min(MAX_READS, jobs - 1))
 
 
 class ImportLock:
@@ -718,9 +728,8 @@ class Worker:
         return max(1, min(self.settings_now().max_jobs, self.threads))
 
     def max_reads(self):
-        if self.limit and self.memory_now and self.memory_now > self.limit * MEMORY_ONE_READ:
-            return 1
-        return max(1, min(MAX_READS, self.job_limit() - 1))
+        return reads_at_once(self.job_limit(), self.memory_now, self.limit,
+                             self.settings_now().one_read_memory_percent)
 
     def slow_down(self):
         """Seconds more each request waits now: the settings' slow-down while the processors are over its figure."""

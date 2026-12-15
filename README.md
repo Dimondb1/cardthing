@@ -930,6 +930,7 @@ over background scraping activity".
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Most jobs at once | 1 | Shop reads, stock checks, pre-order looks, the stockist finder and release scans running together. Never more than the reader's threads (`RIPRAPTOR_WORKER_THREADS`, 4). |
+| One shop at a time above (% of the reader's memory) | 60 | While the reader uses more than this share of its memory (MemoryMax), it reads or saves one shop at a time. 30 to 70; at 75% it restarts itself. The owner, 15 Dec 2026: it idled at about 55%, so the old fixed 50% held it to one shop at a time whatever Most jobs at once said. |
 | Wait between jobs | 5 s | After a job starts, the next waits this long, so the slots fill one at a time. A job ending does not start the wait again (the owner, 14 Dec 2026: with it, quick checks ending kept free slots empty). |
 | Read card prices every morning | on | Cardmarket's prices and the chase cards with their pictures, from 6:44, and missing pictures each hour. Read card prices now and Stop are beside it. Read by cron, not the reader (see Card prices: Crawler settings). |
 | Hold new jobs at | 75% | At this average or over, no new job starts and nothing is planned. Jobs already running finish as usual. |

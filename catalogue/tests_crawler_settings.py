@@ -66,7 +66,7 @@ class AdminTests(TestCase):
         self.change = reverse("admin:catalogue_crawlersettings_change", args=[1])
 
     def form(self, **changes):
-        fields = {"max_jobs": 1, "job_gap_seconds": 5, "cpu_pause_percent": 75, "cpu_resume_percent": 55,
+        fields = {"max_jobs": 1, "one_read_memory_percent": 60, "job_gap_seconds": 5, "cpu_pause_percent": 75, "cpu_resume_percent": 55,
                   "cpu_window_seconds": 60, "cpu_max_percent": 90, "slow_seconds": 2, "read_at_least_every_minutes": 60,
                   "quiet_read_every_minutes": 180, "bots_search_share": 25, "bots_search_busy": 85, "bots_other_share": 10, "bots_other_busy": 70,
                   "pages_per_address": 60}
@@ -87,6 +87,13 @@ class AdminTests(TestCase):
         self.assertContains(response, "within 15 seconds, with no restart")
         saved = CrawlerSettings.objects.get(pk=1)
         self.assertEqual((saved.max_jobs, saved.cpu_pause_percent), (2, 70))
+
+    def test_the_memory_line_is_the_owners_to_set_up_to_70(self):
+        self.client.post(self.change, self.form(one_read_memory_percent=65), follow=True)
+        self.assertEqual(CrawlerSettings.objects.get(pk=1).one_read_memory_percent, 65)
+        response = self.client.post(self.change, self.form(one_read_memory_percent=80))
+        self.assertContains(response, "less than or equal to 70")
+        self.assertEqual(CrawlerSettings.objects.get(pk=1).one_read_memory_percent, 65)
 
     def test_start_again_over_hold_is_refused(self):
         response = self.client.post(self.change, self.form(cpu_resume_percent=80))

@@ -1081,7 +1081,7 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
                            "Read on their own schedule, apart from the shops, so they never slow the reading of "
                            "prices. Pause all does not stop them: Stop does.",
         }),
-        ("How much runs at once", {"fields": ("max_jobs", "job_gap_seconds")}),
+        ("How much runs at once", {"fields": ("max_jobs", "one_read_memory_percent", "job_gap_seconds")}),
         ("When the server is busy", {
             "fields": ("cpu_pause_percent", "cpu_resume_percent", "cpu_window_seconds", "cpu_max_percent", "slow_seconds"),
             "description": "The website always comes first. While the processors are busy, the reader starts no new "

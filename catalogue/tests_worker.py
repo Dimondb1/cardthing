@@ -1811,15 +1811,33 @@ class MemoryTests(WorkerTestCase):
         status = crawl.worker_status(state, self.clock())
         self.assertEqual((status["memory"], status["memory_limit"], status["memory_restart"]), (312, 630, 472))
 
-    def test_past_half_its_limit_one_whole_shop_read_runs_at_a_time(self):
+    def test_past_its_settings_share_one_whole_shop_read_runs_at_a_time(self):
         reader = self.reader(used=200, limit=600)
         reader.keep_memory_down(self.clock())
         self.assertEqual(reader.max_reads(), worker.MAX_READS)
+        # Over half but under the 60% Crawler settings give: still every read. The owner, 15 Dec 2026: idling at about
+        # 55%, the reader read one shop at a time whatever Most jobs at once said.
         self.used = 320
+        self.clock.advance(seconds=31)
+        reader.keep_memory_down(self.clock())
+        self.assertEqual(reader.max_reads(), worker.MAX_READS)
+        self.used = 370
         self.clock.advance(seconds=31)
         reader.keep_memory_down(self.clock())
         self.assertEqual(reader.max_reads(), 1)
         self.assertIsNone(reader.draining_since)   # not yet near the restart line
+        # The owner sets the line in Crawler settings; the reader reads them again within seconds.
+        controls = CrawlerSettings.load()
+        controls.one_read_memory_percent = 65
+        controls.save()
+        self.clock.advance(seconds=worker.SETTINGS_EVERY.total_seconds() + 1)
+        self.assertEqual(reader.max_reads(), worker.MAX_READS)
+
+    def test_reads_at_once(self):
+        self.assertEqual(worker.reads_at_once(5, 357, 630, 50), 1)   # the owner's log, 15 Dec 2026: 57% used
+        self.assertEqual(worker.reads_at_once(4, 357, 630, 60), 3)
+        self.assertEqual(worker.reads_at_once(2, 100, 630, 60), 1)   # one slot is kept for checks
+        self.assertEqual(worker.reads_at_once(3, None, None, 60), 2)
 
     def test_each_shop_read_says_its_memory_in_the_readers_own_log(self):
         from catalogue import worklog

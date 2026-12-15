@@ -287,10 +287,17 @@ def light_for(retailer, now, everything_paused, every=None):
     if is_closed(retailer):
         return CLOSED, ("Its website is behind its own password page"
                         + (f"; last open {timezone.localtime(ok_at):%-d %b}" if ok_at else ""))
+    resting = ""
     if retailer.backoff_until is not None and retailer.backoff_until > now:
         tries = retailer.error_streak
-        return STOPPED, (f"Failing: waiting after {tries} failed tr{'y' if tries == 1 else 'ies'}" if tries
-                         else "Waiting")
+        if tries:
+            return STOPPED, f"Failing: waiting after {tries} failed tr{'y' if tries == 1 else 'ies'}"
+        # No failed read: the shop asked to be asked more slowly (shop_limits, often of the laptop helper), so nothing
+        # is asked of it for a while. Its light is its last read's (the owner's log, 15 Dec 2026: 18 shops read minutes
+        # before showed red "Not going, Waiting").
+        resting = f", resting until {timezone.localtime(retailer.backoff_until):%H:%M} as the shop asked"
+        if ok_at is None:
+            return STOPPED, "Waiting" + resting
     if retailer.error_streak:
         return STOPPED, "Its last read failed"
     if ok_at is None:
@@ -298,10 +305,10 @@ def light_for(retailer, now, everything_paused, every=None):
     ago = timesince(ok_at, now, depth=1)
     quiet = ", a quiet shop" if retailer.read_quiet else ""
     if now - ok_at <= fresh:
-        return OK, f"Read {ago} ago{quiet}"
+        return OK, f"Read {ago} ago{quiet}{resting}"
     if now - ok_at <= late:
-        return LATE, f"Read {ago} ago{quiet}"
-    return STOPPED, f"Not read for {ago}"
+        return LATE, f"Read {ago} ago{quiet}{resting}"
+    return STOPPED, f"Not read for {ago}{resting}"
 
 
 def shops(now, state=_UNREAD):
@@ -501,9 +508,9 @@ def log_text(now, state, rows, worker, everything_paused):
         out.append(f"last plan {at(plan.get('at'))}: nothing planned, Pause all is on")
     else:
         queue, lock = plan.get("queue", {}), plan.get("lock", {})
-        jobs = ", ".join(f"{job['label']} ({job['minutes']} min)" for job in plan.get("running", [])) or "nothing"
+        running = ", ".join(f"{job['label']} ({job['minutes']} min)" for job in plan.get("running", [])) or "nothing"
         out += [f"last plan {at(plan.get('at'))}, {plan.get('threads')} threads",
-                f"  running then: {jobs}",
+                f"  running then: {running}",
                 f"  due: {queue.get('reads', 0)} reads ({queue.get('reads_with_room', 0)} with room to start), "
                 f"{queue.get('checks', 0)} shops to check, {queue.get('pulses', 0)} pulses, {queue.get('other', 0)} other",
                 "  import lock: " + (f"held by the reader since {at(lock.get('held_since'))}"

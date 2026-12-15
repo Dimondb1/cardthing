@@ -1833,6 +1833,13 @@ class MemoryTests(WorkerTestCase):
         self.clock.advance(seconds=worker.SETTINGS_EVERY.total_seconds() + 1)
         self.assertEqual(reader.max_reads(), worker.MAX_READS)
 
+    def test_laptop_saves_and_the_servers_own_reads_take_turns(self):
+        """The owner, 15 Dec 2026: "we never catch up on some of the quiet shops but keep up on the busy ones". Every
+        laptop save went first, so the slots were nearly always saving the laptop's small shops."""
+        self.assertEqual(worker.take_turns(["s1", "s2", "s3"], ["r1", "r2"]), ["s1", "r1", "s2", "r2", "s3"])
+        self.assertEqual(worker.take_turns([], ["r1", "r2"]), ["r1", "r2"])
+        self.assertEqual(worker.take_turns(["s1"], []), ["s1"])
+
     def test_reads_at_once(self):
         self.assertEqual(worker.reads_at_once(5, 357, 630, 50), 1)   # the owner's log, 15 Dec 2026: 57% used
         self.assertEqual(worker.reads_at_once(4, 357, 630, 60), 3)

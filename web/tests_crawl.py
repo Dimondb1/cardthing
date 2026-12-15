@@ -468,6 +468,20 @@ class LightTests(TestCase):
     def alive(self):
         WorkerState.objects.update_or_create(pk=1, defaults={"heartbeat_at": timezone.now()})
 
+    def test_a_shop_resting_as_it_asked_keeps_its_last_reads_light(self):
+        """The owner's log, 15 Dec 2026: 18 shops read minutes before showed red "Not going, Waiting": they had asked
+        the laptop helper to slow down, so nothing was asked of them for half an hour."""
+        from catalogue import crawl
+
+        rest = self.now + timedelta(minutes=25)
+        shop = self.shop("Resting Cards", last_ok_at=self.now - timedelta(minutes=10), backoff_until=rest)
+        light, why = crawl.light_for(shop, self.now, False)
+        self.assertEqual(light, crawl.OK)
+        self.assertEqual(why, f"Read 10\xa0minutes ago, resting until {timezone.localtime(rest):%H:%M} as the shop asked")
+        failing = self.shop("Failing Cards", last_ok_at=self.now - timedelta(minutes=10), backoff_until=rest,
+                            error_streak=2)
+        self.assertEqual(crawl.light_for(failing, self.now, False), (crawl.STOPPED, "Failing: waiting after 2 failed tries"))
+
     def test_each_shop_is_up_to_date_late_or_not_going(self):
         self.shop("Fresh Cards", last_ok_at=self.now - timedelta(minutes=50),
                   next_read_at=self.now + timedelta(minutes=10))
@@ -580,6 +594,7 @@ class LightTests(TestCase):
         self.assertIn("up to date 1, late 0, not going 1", text)
         # What the reader allows now: one job at a time (the settings' default) leaves one read.
         self.assertIn("limits: 1 whole-shop read at once now, 2 of website shops, 3 requests a second in all", text)
+        self.assertNotIn("at most nothing jobs", text)   # the running jobs' words once took the count's name
         self.assertIn("waiting for the import lock now: ", text)
         self.assertIn("shopify: 1 shops, 1 timed, 40 s in all, slowest Fresh Cards 40 s", text)
         self.assertIn("website: 1 shops, 1 timed, 900 s in all, slowest Web Cards 900 s", text)

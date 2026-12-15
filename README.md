@@ -4627,8 +4627,14 @@ does when it starts a read, so the two never read it at once.
    collections, sections and single products the importer will want.
 3. The helper reads those and sends them back, in parts of at most 9 MB,
    well under the web server's 25 MB limit.
-4. The reader saves the read before any read of its own starts (it counts as a
-   read for the limits), every page served from what was sent.
+4. The reader saves the read, every page served from what was sent. It counts
+   as a read for the limits, and the reader's slots take turns: a laptop read
+   to save, then the server's own most overdue read, and so on
+   (`worker.take_turns`). Until 15 Dec 2026 every save went first, so the
+   laptop's steady stream of small shops kept the slots busy while the big
+   shops it cannot read waited 15 to 22 hours. A shop resting because it asked
+   to be asked more slowly keeps its last read's light on Crawl health, with
+   "resting until" and the time, rather than a red "Waiting".
 
 The tests check that the helper asks a shop for exactly the pages the server's
 own read would.

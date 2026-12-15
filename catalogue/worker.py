@@ -352,6 +352,20 @@ class Politeness:
             return sum(1 for at in self.requests if at >= since)
 
 
+def take_turns(helped, own):
+    """The reads in the order to start them: a laptop helper's read to save, then the server's own most overdue read,
+    and so on, turn about, then the rest of whichever is longer. Before, every helper read to save went first, and the
+    laptop sent a steady stream of small shops, so the reader's slots were nearly always saving those while the big
+    shops it cannot read waited 15 to 22 hours (the owner's log, 15 Dec 2026: "we never catch up on some of the quiet
+    shops but keep up on the busy ones"). A save is short and a big read long, so over an hour the slots settle at
+    about one saving and the rest reading the shops waiting longest."""
+    turns = []
+    for pair in zip(helped, own):
+        turns.extend(pair)
+    shorter = min(len(helped), len(own))
+    return turns + helped[shorter:] + own[shorter:]
+
+
 def reads_at_once(jobs, used, limit, percent):
     """How many whole-shop reads (a laptop helper's saves among them) may run at once: one less than ``jobs`` (a slot is
     kept for checks), at most MAX_READS, and one while ``used`` memory is over ``percent`` of ``limit`` (Crawler
@@ -779,7 +793,7 @@ class Worker:
         # products?"). Then the shops of High reading priority, then Normal, then Low (Crawler settings), the most
         # overdue first in each.
         reads.sort(key=lambda t: (READ_FIRST.get(t.source_type, len(READ_FIRST)), -t.rank, -t.priority))
-        reads = helped + reads
+        reads = take_turns(helped, reads)
         # The reads there is room for now.
         chosen = []
         for task in reads:

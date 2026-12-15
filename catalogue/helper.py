@@ -76,6 +76,7 @@ HEARD_FROM = timedelta(minutes=2)        # a helper heard from this lately is ru
 # reads it holds with every claim and the rest go back at once (LEFT_BEHIND). An older one cannot say, so a read of
 # its still down as being read READ_LONGEST after it was taken goes back (LEFT_TOO_LONG).
 READ_LONGEST = timedelta(minutes=30)
+REST_MOST_ASKED = timedelta(hours=12)    # the longest Retry-After a helper's rest follows (shop_limits.COOLDOWN_MOST)
 LEFT_BEHIND = "Left behind: the helper was closed or started again."
 LEFT_TOO_LONG = "Left behind: not finished 30 minutes after it was taken."
 # One window a key. A helper that says what it holds would take the reads of a second window with its key for left
@@ -461,14 +462,16 @@ def receive(read, raw, last=False, seconds=None, now=None):
     base = read.retailer.source_url.rstrip("/")
     budget = [READ_BYTES - read.bytes_read]
     pages = 0
-    slow_down = False
+    slow_down, asked_to_wait = False, 0
     for record in records_in(raw, base, budget):
         pages += 1
         if refusal(record):
             note_refusal(record)
-            slow_down = slow_down or record["status"] == THROTTLE_STATUS
+            if record["status"] == THROTTLE_STATUS:
+                slow_down = True
+                asked_to_wait = max(asked_to_wait, record.get("retry_after") or 0)
     if slow_down:
-        throttled(read, now)
+        throttled(read, now, retry_after=asked_to_wait)
         return pages
     target = folder(read)
     target.mkdir(parents=True, exist_ok=True)
@@ -489,10 +492,11 @@ def receive(read, raw, last=False, seconds=None, now=None):
     return pages
 
 
-def throttled(read, now=None):
+def throttled(read, now=None, retry_after=0):
     """A shop told the helper 429: close ``read`` with nothing saved and no failed read counted for the shop (it rests
-    already: note_refusal), and rest the helper: no shop for Helper.REST_FIRST, twice as long for each time in a row.
-    Reads of the same moment count once."""
+    already: note_refusal), and rest the helper: no shop for Helper.REST_FIRST, twice as long for each time in a row,
+    and never less than the shop's own Retry-After (``retry_after``, in seconds, REST_MOST_ASKED at most). Reads of
+    the same moment count once."""
     now = now or timezone.now()
     read.status = HelperRead.Status.THROTTLED
     finish(read, HelperRead.Status.THROTTLED, THROTTLED_NOTE, now)
@@ -501,6 +505,11 @@ def throttled(read, now=None):
         return helper.rest_until
     streak = helper.slowed(now) + 1
     rest = min(Helper.REST_FIRST * 2 ** (streak - 1), Helper.REST_LONGEST)
+    try:
+        asked = timedelta(seconds=min(max(float(retry_after or 0), 0), REST_MOST_ASKED.total_seconds()))
+    except (TypeError, ValueError):
+        asked = timedelta(0)
+    rest = max(rest, asked)   # what the shop asked for is honoured when it is the longer
     Helper.objects.filter(pk=helper.pk).update(rest_until=now + rest, throttled_streak=streak, throttled_at=now)
     logger.warning("Laptop helper %s rests for %d minutes, until %s: a shop asked it to slow down (HTTP 429), "
                    "%d time%s in a row", helper.name, round(rest.total_seconds() / 60),

@@ -9,8 +9,10 @@ or press Ctrl+C, to stop: the shops it was reading go back to the server.
 Each shop is asked one page at a time, no faster than RipRaptor says (a second at least, or the shop's own wait), with
 the same honest user agent RipRaptor uses, and backs off when a shop is busy. A shop that refuses (403, 429, or asks
 to be left for longer than 30 seconds) is asked nothing more: RipRaptor is told and leaves it alone too. When any shop
-says 429 ("too many requests") every shop waits and the pace is halved; it climbs back a little for each minute nobody
-says it. Only shops on the public internet are read, over https, and only the pages RipRaptor names.
+says 429 ("too many requests") that shop is not asked again, every other shop in hand stops too, every shop waits
+(the shop's own Retry-After when that is longer) and the pace is halved; it climbs back a little for each minute nobody
+says it. It starts with a test: five shops, one at a time, and several at once only when none of them refused. Only
+shops on the public internet are read, over https, and only the pages RipRaptor names.
 
 Everything the window says is kept in "RipRaptor helper log.txt" beside this file too (never the key), and the window
 says what it is doing at least once a minute: the shops in hand, or why RipRaptor has none for it.
@@ -39,13 +41,17 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
-VERSION = "1.5"
+VERSION = "1.6"
 PROTOCOL = 1
 SITE = "https://ripraptor.com"
 SELF_AGENT = f"RipRaptor laptop helper/{VERSION}"
 TIMEOUT = 30
 RETRIES = 2
-RETRY_STATUSES = (429, 500, 502, 503, 504)
+# A busy answer from a shop is asked again, after a wait. A 429 never is: the shop is asked nothing more, every other
+# shop in hand stops too, and what was read is sent (Shop.fetch). Until version 1.6 a 429 was asked again up to
+# RETRIES times, as the server's own reader does, and each shop in hand walked into a 429 of its own: the owner's log,
+# 15 Dec 2026, shows ten shops refused inside a minute after the first.
+RETRY_STATUSES = (500, 502, 503, 504)
 REFUSED = (403, 429)
 BACKOFF_FIRST = 2.0
 BACKOFF_MOST = 60.0
@@ -62,6 +68,10 @@ START_RATE = 1.0
 LEAST_RATE = 0.25
 STEP_UP = 0.25
 CLEAN_FOR = 60.0
+# A test before any full run: TEST_SHOPS shops are read first, one at a time, and several at once only when every one
+# of them read with no refusal (Staged). A 429 at any time, in the test or after, starts the test again. The owner,
+# 15 Dec 2026: "Test with 5 shops first, then full run only if clean."
+TEST_SHOPS = 5
 # A shop that cuts the connection off (Windows' error 10054, "connection reset") is asked once more after
 # CUT_RETRY_WAIT, then left to the server: its read goes back, and the server gives it to this computer no more for six
 # hours. Every other shop carries on; the pages a second set in Admin still cap the total. The owner's laptop, 14 Dec
@@ -268,6 +278,7 @@ class Pace:
         self.held_until = 0.0
         self.clean_since = clock()
         self.in_a_row = 0          # 429s without CLEAN_FOR seconds between them
+        self.episode = 0           # counts the 429s: a shop that started before the last one asks nothing more
 
     def allow(self, top):
         """RipRaptor's limit, as each claim tells it: the pace never goes past it."""
@@ -296,6 +307,7 @@ class Pace:
             if now < self.held_until:
                 return 0
             self.in_a_row += 1
+            self.episode += 1
             self.rate = max(LEAST_RATE, self.rate / 2)
             self.held_until = now + min(seconds * 2 ** (self.in_a_row - 1), HOLD_LONGEST)
             self.clean_since = self.held_until
@@ -375,6 +387,46 @@ class Stopped(Exception):
     """The helper is closing: the read goes back to the server."""
 
 
+class AskedToSlowDown(Exception):
+    """Another shop said 429 since this read began: it is about this computer, so this shop is asked nothing more."""
+
+
+class Staged:
+    """The test before the full run (TEST_SHOPS): one shop at a time until ``need`` of them have read with no refusal,
+    then as many at once as RipRaptor allows. A 429 starts the test again."""
+
+    def __init__(self, need=TEST_SHOPS):
+        self.need = need
+        self.clean = 0
+
+    def testing(self):
+        return self.clean < self.need
+
+    def want(self, free, in_hand):
+        """How many shops to ask RipRaptor for, with ``free`` slots and ``in_hand`` shops being read."""
+        if self.testing():
+            return 0 if in_hand else min(1, max(free, 0))
+        return max(free, 0)
+
+    def read_clean(self, shops_at_once):
+        """A shop read with no refusal. The line to say, or None once the full run is on."""
+        if not self.testing():
+            return None
+        self.clean += 1
+        if self.testing():
+            return f"Test: {self.clean} of {self.need} shops read with no refusal."
+        return (f"Test passed: {self.need} shops read with no refusal. Starting the full run, up to "
+                f"{shops_at_once} shop{'' if shops_at_once == 1 else 's'} at once.")
+
+    def refused(self):
+        """A shop said 429. The line to say."""
+        was_testing, self.clean = self.testing(), 0
+        return (f"Test stopped: a shop said HTTP 429. The full run is not started. The next {self.need} shops are "
+                "read one at a time again." if was_testing else
+                f"Full run stopped: a shop said HTTP 429. The next {self.need} shops are read one at a time as a "
+                "test before any full run.")
+
+
 class Shop:
     """Reads one shop as a job from RipRaptor says, and sends its pages back."""
 
@@ -396,6 +448,8 @@ class Shop:
         self.refused = None        # the record of the shop saying stop
         self.unreachable = ""      # why the shop could not be reached at all
         self.pages_read = 0
+        self.episode = getattr(pace, "episode", 0)   # the 429s so far: one more and this read asks nothing more
+        self.clean = False         # read to the end and sent, with no refusal (Staged)
 
     # Asking --------------------------------------------------------------------------------------------------
 
@@ -405,6 +459,8 @@ class Shop:
     def polite_turn(self):
         if self.stopping.is_set():
             raise Stopped
+        if getattr(self.pace, "episode", 0) != self.episode:
+            raise AskedToSlowDown
         if self.last_start is not None:
             left = self.last_start + self.gap - self.clock()
             if left > 0:
@@ -412,7 +468,16 @@ class Shop:
         self.pace.turn()
         if self.stopping.is_set():
             raise Stopped
+        if getattr(self.pace, "episode", 0) != self.episode:
+            raise AskedToSlowDown   # a shop said 429 while this one waited its turn: it does not ask after all
         self.last_start = self.clock()
+
+    def refusal_line(self, status, url, retry_after):
+        """The code, the shop and the page of an answer that was not the page (say adds the time)."""
+        parts = urllib.parse.urlsplit(url)
+        page = parts.path + (f"?{parts.query}" if parts.query else "")
+        wait = "" if retry_after is None else f" (Retry-After: {round(retry_after)} seconds)"
+        return f"HTTP {status} from {self.job['shop']} at {page}{wait}."
 
     def fetch(self, url):
         """The record of one page, tried again as RipRaptor's own reader does (importers.open_with_retries)."""
@@ -434,11 +499,15 @@ class Shop:
                 return {"url": url, "status": 0, "note": answer.error}
             retry_after = retry_after_seconds(answer.headers)
             if answer.status == 429:
+                # Never asked again, and no other shop in hand is asked anything more (polite_turn): the wait is the
+                # shop's own Retry-After when it is longer than ours.
                 held = self.pace.hold(max(HOLD_AFTER_429, retry_after or 0))
-                if held:
-                    say(f"{self.job['shop']} said it is being asked too fast (HTTP 429): every shop waits "
-                        f"{round(held)} seconds and the pace is now {self.pace.rate:g} "
-                        f"page{'' if self.pace.rate == 1 else 's'} a second.")
+                self.episode = getattr(self.pace, "episode", self.episode)   # its own 429: it still sends what it read
+                say(self.refusal_line(answer.status, url, retry_after)
+                    + (f" Nothing is asked of any shop for {round(held)} seconds, and the pace is now "
+                       f"{self.pace.rate:g} page{'' if self.pace.rate == 1 else 's'} a second." if held else ""))
+            elif answer.status in REFUSED or (answer.status >= 500 and attempt >= RETRIES):
+                say(self.refusal_line(answer.status, url, retry_after))
             delay = backoff_delay(attempt, retry_after)
             if answer.status in RETRY_STATUSES and attempt < RETRIES and delay <= INLINE_WAIT_MOST:
                 self.wait(delay)
@@ -564,6 +633,8 @@ class Shop:
             self.send(last=True, seconds=self.clock() - began)
         except Stopped:
             return self.give_back("the helper was closed")
+        except AskedToSlowDown:
+            return self.give_back("another shop said HTTP 429, so this computer asked this one nothing more")
         except ServerError as exc:
             if exc.status in (400, 404, 409, 413):
                 return f"{name}: RipRaptor did not take it ({exc})"
@@ -572,6 +643,7 @@ class Shop:
         if self.refused is not None:
             return (f"{name}: the shop said stop (HTTP {self.refused['status']}), so it is left alone; "
                     f"sent the {self.pages_read} pages read")
+        self.clean = True
         return f"{name}: {self.pages_read} pages read in {minutes:.1f} minutes and sent"
 
     def give_back(self, why):
@@ -638,16 +710,28 @@ def main(argv=None):
     run = new_run()
     lock = threading.Lock()
     executor = ThreadPoolExecutor(max_workers=20)
-    state = {"shops": 1, "active": {}, "next_claim": 0.0, "message": None}
+    state = {"shops": 1, "active": {}, "next_claim": 0.0, "message": None, "episode": 0}
+    staged = Staged()
+    say(f"Test first: {staged.need} shops are read one at a time. The full run starts only if none refuses.")
 
     def finished(read_id, future):
         with lock:
-            state["active"].pop(read_id, None)
+            shop = state["active"].pop(read_id, None)
             state["next_claim"] = 0.0   # a slot is free: ask for another shop now
         try:
             say(future.result())
         except Exception as exc:  # noqa: BLE001 - one shop going wrong never stops the others
             say(f"A read stopped on an error: {exc}")
+        with lock:
+            line = None
+            if pace.episode != state["episode"]:
+                # A shop said 429 since the last read ended: the test starts again, said once.
+                state["episode"] = pace.episode
+                line = staged.refused()
+            elif shop is not None and shop.clean:
+                line = staged.read_clean(state["shops"])
+        if line:
+            say(line)
 
     try:
         while True:
@@ -662,7 +746,7 @@ def main(argv=None):
                 try:
                     # While every shop is held after a 429, no new shop is taken: the claim still goes, so RipRaptor
                     # keeps the shops in hand for this computer.
-                    answer = server.claim(0 if pace.held() else max(free, 0), holding, run)
+                    answer = server.claim(0 if pace.held() else staged.want(free, len(holding)), holding, run)
                 except ServerError as exc:
                     if exc.status in (401, 409):
                         say(str(exc))
@@ -686,7 +770,9 @@ def main(argv=None):
                     state["shops"] = max(1, int(answer.get("shops") or 1))
                     state["message"] = answer.get("message")
                     wait = max(2, int(answer.get("wait") or 30))
-                    state["next_claim"] = now + (min(wait, 60) if free - len(jobs) > 0 else 60)
+                    # In the test a slot is always "free", so ask again soon only when nothing is in hand.
+                    more = free - len(jobs) > 0 and not (staged.testing() and (holding or jobs))
+                    state["next_claim"] = now + (min(wait, 60) if more else 60)
                 for job in jobs:
                     shop = Shop(job, server, pace, answer.get("agent") or SELF_AGENT, int(answer["part_bytes"]),
                                 int(answer["page_bytes"]), stopping=stopping)

@@ -4788,6 +4788,32 @@ the 429 still?" of the afternoon's failed reads). Three faults:
   for 150 seconds after its last claim). A second computer needs a helper of
   its own in Admin.
 
+**Version 1.6: one refusal, one request** (the owner, 15 Dec 2026, of a log
+with ten shops refused inside a minute: "Global pace across all Shopify shops,
+honour Retry-After, stop shop on 429 no retry loop, log code/shop/time. Test
+with 5 shops first, then full run only if clean"). What changed between the
+versions was checked first: the user agent, the headers (`web_get`), the pages
+asked for (`helper.job`, `page_plan`) and the retries were the same in every
+version from 1.0, and the 429s began under 1.2, the build that had read all
+morning, at the 4 pages a second then set in Admin. Every version since asks
+more slowly. So nothing was put back, and 1.6 changes what was never right:
+
+- a 429 is never asked again (`RETRY_STATUSES` no longer holds it; until 1.6
+  it was asked up to twice more, as the server's own reader does);
+- every other shop in hand stops at once and is handed back without another
+  request (`Pace.episode`, `AskedToSlowDown`); before, each walked into a 429
+  of its own;
+- the wait after a 429 is the shop's own Retry-After when that is longer than
+  a minute, and the server rests the helper for at least as long
+  (`helper.throttled`, 12 hours at most);
+- the window and the log say the code, the shop, the page and the Retry-After
+  of each refusal (`Shop.refusal_line`; `say` adds the time);
+- it starts with a test (`Staged`, `TEST_SHOPS`): five shops, one at a time,
+  and several at once only when all five read with no refusal. A 429 at any
+  time starts the test again. The pace is still one for every shop together
+  (`Pace`): 1 page a second to start, a quarter more each clean minute up to
+  the figure in Admin (3 at most), halved on a 429.
+
 **Where to see it.** Crawler settings, **The reader now**, Laptop helpers:
 each helper's shops being read, waiting to be saved, and the last 24 hours'
 saved, failed and handed back. Admin, **Laptop helper reads** lists each read

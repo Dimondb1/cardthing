@@ -511,7 +511,9 @@ class LaptopReadTests(HelperCase):
         before = shop.last_ok_at
         with self.assertLogs("catalogue", "WARNING") as logged:
             self.laptop_shop(read, fake).run()
-        self.assertTrue(any("rests for 5 minutes" in line for line in logged.output))
+        # The shop said to come back in 900 seconds: the helper's rest is never shorter than that.
+        self.assertTrue(any("rests for 15 minutes" in line for line in logged.output))
+        self.assertEqual(fake.asked.count(f"{base}/collections/cards/products.json?limit=250&page=1"), 1)   # asked once
         read.refresh_from_db()
         shop.refresh_from_db()
         self.assertEqual(read.status, HelperRead.Status.THROTTLED)
@@ -530,13 +532,14 @@ class LaptopReadTests(HelperCase):
         light, why = crawl.light_for(shop, timezone.now(), False)
         self.assertEqual(light, crawl.OK)
         self.assertIn("resting until", why)
-        # The helper: no shop for five minutes, then one page a second for an hour.
+        # The helper: no shop for as long as the shop asked, then one page a second for an hour.
         self.helper.refresh_from_db()
         now = timezone.now()
         self.assertIsNotNone(self.helper.resting(now))
         self.shop("Another Shop")
         self.assertEqual(helper.claim(self.helper, 1, now=now), [])
-        after = now + Helper.REST_FIRST + timedelta(seconds=5)
+        self.assertIsNotNone(self.helper.resting(now + Helper.REST_FIRST + timedelta(seconds=5)))
+        after = now + timedelta(seconds=905)
         self.assertIsNone(self.helper.resting(after))
         self.assertEqual(self.helper.rate_now(after), Helper.SLOW_RATE)
         self.assertEqual(self.helper.rate_now(after + Helper.REST_FORGET), 2)
@@ -927,10 +930,15 @@ class LaptopScriptTests(TestCase):
         pace = NoPace()
         reader = laptop.Shop({"id": 1, "shop": "S", "base": base, "first": []}, None, pace, "agent",
                              helper.PART_BYTES, helper.PAGE_BYTES, get=lambda *a: answers.pop(0), wait=waits.append)
-        record = reader.fetch(f"{base}/meta.json")
-        self.assertEqual(record["status"], 200)
+        with mock.patch("builtins.print"):
+            record = reader.fetch(f"{base}/meta.json")
+        # The busy answer (503) is asked again after a wait. The 429 never is: the page that would have answered is
+        # not asked for (the owner, 15 Dec 2026: "stop shop on 429 no retry loop").
+        self.assertEqual((record["status"], record["retry_after"]), (429, 5.0))
+        self.assertEqual(len(answers), 1)
+        self.assertNotIn(5.0, waits)                     # no wait to ask the same page again
         self.assertEqual(pace.held, laptop.HOLD_AFTER_429)
-        self.assertIn(5.0, waits)
+        self.assertNotIn(429, laptop.RETRY_STATUSES)
 
     def test_the_pace_starts_gently_climbs_while_all_is_well_and_halves_on_a_429(self):
         clock = [1000.0]
@@ -1023,16 +1031,70 @@ class LaptopScriptTests(TestCase):
         base = "https://card-shop.example"
         clock = [1000.0]
         pace = laptop.Pace(laptop.START_RATE, clock=lambda: clock[0], wait=lambda seconds: None)
-        answers = [laptop.Answer(429, b"", {}), laptop.Answer(429, b"", {}), laptop.Answer(200, b"{}")]
+        answers = [laptop.Answer(429, b"", {"Retry-After": "120"}), laptop.Answer(200, b"{}")]
         reader = laptop.Shop({"id": 1, "shop": "Card Shop", "base": base, "first": []}, None, pace, "agent",
                              helper.PART_BYTES, helper.PAGE_BYTES, get=lambda *a: answers.pop(0),
                              wait=lambda seconds: None)
         with mock.patch("builtins.print") as shown:
-            reader.fetch(f"{base}/meta.json")
+            reader.fetch(f"{base}/collections/cards/products.json?limit=250&page=1")
         lines = [call[0][0] for call in shown.call_args_list]
         self.assertEqual(len(lines), 1)
-        self.assertIn("Card Shop said it is being asked too fast (HTTP 429): every shop waits 60 seconds and the pace "
-                      "is now 0.5 pages a second.", lines[0])
+        # The code, the shop, the page and what the shop asked for; the window and the log add the time.
+        self.assertRegex(lines[0], r"^\d\d:\d\d:\d\d  HTTP 429 from Card Shop at "
+                         r"/collections/cards/products\.json\?limit=250&page=1 \(Retry-After: 120 seconds\)\. Nothing is "
+                         r"asked of any shop for 120 seconds, and the pace is now 0\.5 pages a second\.$")
+        self.assertEqual(len(answers), 1)                 # not asked again
+        self.assertEqual(pace.held(), 120.0)              # the shop's own Retry-After, longer than ours
+
+    def test_one_429_stops_every_shop_in_hand_without_another_request(self):
+        """The owner's log, 15 Dec 2026: ten shops "said stop (HTTP 429)" inside a minute, each after walking into a
+        429 of its own."""
+        clock = [1000.0]
+        pace = laptop.Pace(laptop.START_RATE, clock=lambda: clock[0], wait=lambda seconds: None)
+        asked, handed_back = [], []
+
+        class Listening:
+            def hand_back(self, read_id, note):
+                handed_back.append((read_id, note))
+
+        def get(url, agent, page_bytes):
+            asked.append(url)
+            return laptop.Answer(200, b"{}")
+
+        other = laptop.Shop({"id": 2, "shop": "Other Shop", "base": "https://other-shop.example",
+                             "first": [{"url": "https://other-shop.example/meta.json"}]}, Listening(), pace, "agent",
+                            helper.PART_BYTES, helper.PAGE_BYTES, get=get, wait=lambda seconds: None)
+        self.assertEqual(pace.hold(60), 60)               # another shop is told 429 while this one is in hand
+        self.assertEqual(other.run(), "Other Shop: handed back to RipRaptor (another shop said HTTP 429, so this "
+                         "computer asked this one nothing more)")
+        self.assertEqual(asked, [])
+        self.assertEqual(handed_back[0][0], 2)
+        self.assertFalse(other.clean)
+        # A shop taken after that 429 reads as usual.
+        later = laptop.Shop({"id": 3, "shop": "Later Shop", "base": "https://later-shop.example", "first": []},
+                            Listening(), pace, "agent", helper.PART_BYTES, helper.PAGE_BYTES, get=get,
+                            wait=lambda seconds: None)
+        later.polite_turn()
+
+    def test_five_shops_are_read_one_at_a_time_before_any_full_run(self):
+        """The owner, 15 Dec 2026: "Test with 5 shops first, then full run only if clean." """
+        staged = laptop.Staged()
+        self.assertEqual(laptop.TEST_SHOPS, 5)
+        self.assertTrue(staged.testing())
+        self.assertEqual((staged.want(8, 0), staged.want(8, 1), staged.want(0, 0)), (1, 0, 0))   # one at a time
+        for number in range(1, 5):
+            self.assertEqual(staged.read_clean(8), f"Test: {number} of 5 shops read with no refusal.")
+        self.assertEqual(staged.read_clean(8), "Test passed: 5 shops read with no refusal. Starting the full run, up to "
+                         "8 shops at once.")
+        self.assertFalse(staged.testing())
+        self.assertEqual((staged.want(8, 0), staged.want(5, 3), staged.want(-1, 9)), (8, 5, 0))
+        self.assertIsNone(staged.read_clean(8))
+        self.assertIn("Full run stopped: a shop said HTTP 429.", staged.refused())
+        self.assertTrue(staged.testing())                 # and the test starts again
+        self.assertEqual(staged.want(8, 0), 1)
+        staged.read_clean(8)
+        self.assertIn("Test stopped: a shop said HTTP 429. The full run is not started.", staged.refused())
+        self.assertEqual(staged.clean, 0)
 
     def test_the_helper_names_its_window_and_the_reads_it_holds_with_every_claim(self):
         sent = []

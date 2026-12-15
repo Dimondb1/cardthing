@@ -5678,6 +5678,37 @@ def save_claude_jobs(request):
 
 @staff_member_required
 @not_for_editors
+def checks_compare(request):
+    """Two possible duplicates side by side: each one's picture, facts and cheapest price, and what each shop calls
+    it, charges and says of it (catalogue.checks.compare). The owner, 15 Dec 2026: "can I click a compare button and
+    it shows both images from each site the description and the price so I can see if it's the same or not".
+
+    Things to check asks for the pairs it opens, several in one request (``pair=keep:other``, COMPARE_MOST at most),
+    and gets each panel back by its pair. Opened as a page (no JavaScript) it shows them with the page's own Same and
+    Not the same buttons."""
+    from django.template.loader import render_to_string
+
+    from catalogue import checks
+
+    pairs = []
+    for value in request.GET.getlist("pair")[:checks.COMPARE_MOST]:
+        keep, _, other = value.partition(":")
+        if keep.isdigit() and other.isdigit():
+            pairs.append((int(keep), int(other)))
+    found = checks.compare(pairs)
+    if request.headers.get("X-Checks-Tap"):
+        response = JsonResponse({item["key"]: render_to_string("admin/_checks_compare.html", {"pair": item})
+                                 for item in found})
+    else:
+        response = render(request, "admin/checks_compare.html", {
+            **admin.site.each_context(request), "title": "Compare possible duplicates", "pairs": found})
+    response["Cache-Control"] = "private, no-store"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+@staff_member_required
+@not_for_editors
 @sensitive_post_parameters("claude_key")
 def checks_page(request):
     """Things to check: what the autopilot answered, with Undo, then doubtful and excluded prices, wrong

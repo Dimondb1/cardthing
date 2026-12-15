@@ -689,3 +689,89 @@ def waiting_counts(now=None):
         "unknown_delivery": len(unknown_delivery_shops()),
         "excluded": sanity["excluded"],
     }
+
+
+# Compare ------------------------------------------------------------------------------------------------------
+# The owner, 15 Dec 2026, of the possible duplicates on Things to check: "can I click a compare button and it shows
+# both images from each site the description and the price so I can see if it's the same or not ... I want to be able
+# to rapidly sort these, so maybe an expand all button is needed too, think about speed".
+COMPARE_MOST = 12      # pairs compared in one request
+COMPARE_SHOPS = 4      # shops shown under each product, the cheapest first
+COMPARE_WORDS = 260    # characters of a shop's description shown
+FAR_APART = 1.5        # the dearer of two cheapest prices is this many times the cheaper: said as a difference
+
+
+def compare(pairs):
+    """What the Compare panel shows for each (keep id, other id) in ``pairs``: [{"key": "keep:other", "sides": [the
+    kept product, the other], "differs": [plain statements], "same": [what matches]}], in the order asked, leaving
+    out a pair with a product that is gone. Each side: the product, its picture, its facts, its cheapest price, how
+    many shops sell it and, for up to COMPARE_SHOPS of them, the shop's own name for it, its price and the start of
+    its description. Two queries however many pairs."""
+    from .models import Listing, Product
+
+    pairs = list(pairs)[:COMPARE_MOST]
+    ids = {pk for pair in pairs for pk in pair}
+    products = {product.pk: product for product in
+                Product.objects.filter(pk__in=ids).select_related("game", "product_set")}
+    listings = {}
+    for listing in (Listing.objects.filter(product_id__in=ids, is_active=True, retailer__is_active=True)
+                    .defer(None).select_related("retailer").order_by("price", "pk")):
+        listings.setdefault(listing.product_id, []).append(listing)
+    found = []
+    for keep_pk, other_pk in pairs:
+        keep, other = products.get(keep_pk), products.get(other_pk)
+        if keep is None or other is None:
+            continue
+        sides = [compare_side(keep, listings.get(keep.pk, [])), compare_side(other, listings.get(other.pk, []))]
+        differs, same = compare_differs(*sides)
+        found.append({"key": f"{keep_pk}:{other_pk}", "keep": keep, "other": other, "sides": sides,
+                      "differs": differs, "same": same})
+    return found
+
+
+def compare_side(product, listings):
+    """One product of a compared pair (compare)."""
+    shops = []
+    for listing in listings[:COMPARE_SHOPS]:
+        words = " ".join((listing.description or "").split())
+        shops.append({
+            "shop": listing.retailer.name, "title": listing.title, "price": listing.price, "url": listing.url,
+            "stock": listing.get_availability_display(),
+            "words": words[:COMPARE_WORDS] + ("..." if len(words) > COMPARE_WORDS else ""),
+        })
+    facts = [("Set", product.product_set.name if product.product_set_id else "No set"),
+             ("Type", product.get_product_type_display()),
+             ("Language", product.language_name or "English"),
+             ("Barcode", product.ean or "None")]
+    if product.release_date:
+        facts.append(("Out", product.release_date.strftime("%-d %b %Y")))
+    return {"product": product, "image": product.image_src, "facts": facts,
+            "price": listings[0].price if listings else None, "sellers": len(listings), "shops": shops,
+            # The cheapest shop is shown at once; ``rest`` are a tap away and ``more`` are not listed.
+            "rest": max(0, len(shops) - 1), "more": max(0, len(listings) - COMPARE_SHOPS)}
+
+
+def compare_differs(one, two):
+    """(what differs between two sides, in sentences; what is the same, in words), for a glance before the detail."""
+    a, b = one["product"], two["product"]
+    differs, same = [], []
+
+    def weigh(name, first, second, known=True):
+        if not known:
+            return
+        if first == second:
+            same.append(name)
+        else:
+            differs.append(f"Different {name}: {first} and {second}.")
+
+    weigh("set", a.product_set.name if a.product_set_id else "no set", b.product_set.name if b.product_set_id else "no set")
+    weigh("type", a.get_product_type_display(), b.get_product_type_display())
+    weigh("language", a.language_name or "English", b.language_name or "English")
+    weigh("barcode", a.ean, b.ean, known=bool(a.ean and b.ean))
+    low, high = sorted([one["price"], two["price"]], key=lambda price: (price is None, price))
+    if low is not None and high is not None and low > 0:
+        if high >= low * Decimal(str(FAR_APART)):
+            differs.append(f"Prices far apart: \u00a3{low} and \u00a3{high}.")
+        else:
+            same.append("price range")
+    return differs, same

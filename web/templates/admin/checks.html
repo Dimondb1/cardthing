@@ -1,7 +1,7 @@
 {% extends "admin/base_site.html" %}
 {% load dashboard %}
 {% block title %}Things to check | {{ site_title }}{% endblock %}
-{% block extrastyle %}{{ block.super }}<style>
+{% block extrastyle %}{{ block.super }}{% include "admin/_checks_compare_style.html" %}<style>
   .chk { display: grid; gap: 28px; max-width: 60rem; }
   .chk h2 { margin: 0 0 4px; }
   .chk p.note { margin: 0 0 12px; color: var(--body-quiet-color); }
@@ -304,7 +304,7 @@
     </ul>{% else %}<p class="none">Nothing to check.</p>{% endif %}
   </section>
 
-  <section id="duplicates">
+  <section id="duplicates" data-compare="{% url 'checks_compare' %}">
     <h2>Possible duplicates{% if not duplicates_wait %} ({{ duplicates|length }}){% endif %}</h2>
     {% if sure_pairs %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="merge_sure">{% for keep, other, ask in sure_pairs %}<input type="hidden" name="pair" value="{{ keep.pk }}:{{ other.pk }}">{% endfor %}<input type="submit" value="Merge the {{ sure_pairs|length }} pair{{ sure_pairs|pluralize }} Claude is sure are the same"></form>{% endif %}
     <p class="note">Merge only when they are the same product. Tap Not the same if not.</p>
@@ -314,8 +314,9 @@
       <label class="pick" hidden><input type="checkbox" data-all="ticked-pairs"> Tick all</label>
       <button type="submit" class="act" name="do" value="merge">Merge ticked</button>
       <button type="submit" class="act" name="do" value="apart">Ticked are not the same</button>
+      <button type="button" class="act" data-compare-all aria-pressed="false" hidden>Compare all</button>
     </form>
-    <p class="note">Tick the pairs you have checked, then tap Merge ticked. Each merge can be undone under Sorted for you.</p>
+    <p class="note">Compare shows both products side by side: the pictures, what each shop calls it, charges and says of it. Then tap Same or Not the same. Or tick the pairs you have checked and tap Merge ticked. Each merge can be undone under Sorted for you.</p>
     {% for label, count, pairs in duplicate_sections %}
     <h3>{{ label }} ({{ count }})</h3>
     <ul>
@@ -323,8 +324,11 @@
       <li class="item"><label class="pick"><input type="checkbox" name="pick" value="{{ keep.pk }}:{{ other.pk }}" form="ticked-pairs"> Tick</label>
         <a href="{{ other.get_absolute_url }}" target="_blank" rel="noopener">{{ other.name }}</a> into <a href="{{ keep.get_absolute_url }}" target="_blank" rel="noopener">{{ keep.name }}</a>
         {% if other.claude %}{% include "admin/_claude_said.html" with ask=other.claude %}{% else %}<span class="why">Claude has not rated this pair yet.</span>{% endif %}
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ticked"><input type="hidden" name="do" value="merge"><input type="hidden" name="pick" value="{{ keep.pk }}:{{ other.pk }}"><input type="submit" value="Merge this pair"></form>
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="apart"><input type="hidden" name="keep" value="{{ keep.pk }}"><input type="hidden" name="other" value="{{ other.pk }}"><input type="submit" value="Not the same"></form>
+        <details class="cmp" data-pair="{{ keep.pk }}:{{ other.pk }}"><summary>Compare</summary><div class="cmp-body"><a href="{% url 'checks_compare' %}?pair={{ keep.pk }}:{{ other.pk }}">Open the comparison</a></div></details>
+        <div class="row">
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="ticked"><input type="hidden" name="do" value="merge"><input type="hidden" name="pick" value="{{ keep.pk }}:{{ other.pk }}"><input type="submit" value="Same: merge them"></form>
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="apart"><input type="hidden" name="keep" value="{{ keep.pk }}"><input type="hidden" name="other" value="{{ other.pk }}"><input type="submit" value="Not the same"></form>
+        </div>
       </li>
       {% endfor %}
     </ul>
@@ -485,6 +489,59 @@
       .catch(function () { say("That did not go through. Reload the page and try again."); })
       .finally(function () { form.querySelectorAll("input[type=submit], button").forEach(function (b) { b.disabled = false; }); });
   });
+  // Compare: a pair's two products side by side, asked for when it is opened. After Compare all every pair is open,
+  // and each is asked for only as it nears the screen, several in one request, so a long list opens at once and
+  // sorts fast. Without this script Compare holds a link to the same comparison as a page.
+  var pairsSection = document.getElementById("duplicates");
+  var compareUrl = pairsSection && pairsSection.dataset.compare, waiting = [], asking = false, soon;
+  function fetchPanels() {
+    if (asking || !waiting.length) return;
+    var batch = waiting.splice(0, 12);
+    asking = true;
+    var query = batch.map(function (details) { return "pair=" + encodeURIComponent(details.dataset.pair); }).join("&");
+    fetch(compareUrl + "?" + query, {credentials: "same-origin", headers: {"X-Checks-Tap": "1"}})
+      .then(function (response) { if (!response.ok) throw new Error(response.status); return response.json(); })
+      .then(function (reply) {
+        batch.forEach(function (details) {
+          var body = details.querySelector(".cmp-body"), html = reply[details.dataset.pair];
+          if (!body) return;
+          if (html) body.innerHTML = html;
+          else body.textContent = "These two cannot be compared: one of them is no longer on the site.";
+        });
+      })
+      .catch(function () { batch.forEach(function (details) { delete details.dataset.asked; }); })
+      .finally(function () { asking = false; fetchPanels(); });
+  }
+  function askFor(details) {
+    if (details.dataset.asked || !window.fetch || !compareUrl) return;
+    details.dataset.asked = "1";
+    waiting.push(details);
+    clearTimeout(soon);
+    soon = setTimeout(fetchPanels, 40);
+  }
+  var near = window.IntersectionObserver ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      near.unobserve(entry.target);
+      if (entry.target.open) askFor(entry.target);
+    });
+  }, {rootMargin: "900px 0px"}) : null;
+  page.querySelectorAll("details.cmp").forEach(function (details) {
+    details.addEventListener("toggle", function () {
+      if (!details.open) return;
+      if (near) near.observe(details); else askFor(details);
+    });
+  });
+  var all = page.querySelector("[data-compare-all]");
+  if (all && window.fetch) {
+    all.hidden = false;
+    all.addEventListener("click", function () {
+      var open = all.getAttribute("aria-pressed") !== "true";
+      all.setAttribute("aria-pressed", open ? "true" : "false");
+      all.textContent = open ? "Close all" : "Compare all";
+      page.querySelectorAll("#duplicates li.item:not(.done) details.cmp").forEach(function (details) { details.open = open; });
+    });
+  }
 })();
 </script>
 {% endblock %}

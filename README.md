@@ -2179,6 +2179,28 @@ Claude's rating sits beside each pair. Labels come from the rules, not from Clau
 percentage is never taken as proof. `python manage.py certainty_sample` prints a random sample
 of each level, for checking by hand before trusting a level.
 
+**Compare** (the owner, 15 Dec 2026: "can I click a compare button and it
+shows both images from each site the description and the price so I can see
+if it's the same or not. Same merges, not the same sets them as separate
+listings", then "I want to be able to rapidly sort these, so maybe an expand
+all button is needed too, think about speed"). Each pair has a **Compare**
+button that opens the two products side by side, the one kept on the left
+(`catalogue.checks.compare`, `admin/_checks_compare.html`): each one's
+picture, name, cheapest price and how many shops sell it, its set, type,
+language and barcode, and what the cheapest shop calls it, charges and says
+of it (the first 260 characters of the shop's own description, kept for
+checks and never shown to visitors), with the other shops a tap away. Under
+them one line says what differs (set, type, language, barcode, or prices one
+and a half times apart) and what is the same. Then **Same: merge them** or
+**Not the same**, the pair's own buttons, which answer in place.
+
+Built to sort fast. **Compare all** opens every pair at once; a panel is
+asked for only as it nears the screen, up to 12 pairs in one request
+(`checks_compare`, `COMPARE_MOST`), each request two queries however many
+pairs, so a list of hundreds opens at once and the pictures load as they are
+reached. On a phone a pair fits about one screen. Without JavaScript Compare
+holds a link to the same comparison as a page, with the same two buttons.
+
 Possible duplicates are pairs, each a product to keep and one to merge into
 it, found by any key two names of one product share in one game and
 language (`merge_duplicates.duplicate_pairs`):

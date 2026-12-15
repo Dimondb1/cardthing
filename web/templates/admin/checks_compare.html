@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+{% block title %}{{ title }} | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block extrastyle %}{{ block.super }}{% include "admin/_checks_compare_style.html" %}<style>
+  .cmp-page { display: grid; gap: 20px; max-width: 60rem; }
+  .cmp-page .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  .cmp-page form { margin: 0; }
+  .cmp-page input[type=submit] { min-height: 44px; padding: 0 16px; }
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'checks' %}#duplicates">Things to check</a> &rsaquo; Compare</div>{% endblock %}
+{% block content %}
+<div class="cmp-page">
+  {% for pair in pairs %}<section>
+    {% include "admin/_checks_compare.html" %}
+    <div class="row">
+      <form method="post" action="{% url 'checks' %}">{% csrf_token %}<input type="hidden" name="action" value="ticked"><input type="hidden" name="do" value="merge"><input type="hidden" name="pick" value="{{ pair.key }}"><input type="submit" value="Same: merge them"></form>
+      <form method="post" action="{% url 'checks' %}">{% csrf_token %}<input type="hidden" name="action" value="apart"><input type="hidden" name="keep" value="{{ pair.keep.pk }}"><input type="hidden" name="other" value="{{ pair.other.pk }}"><input type="submit" value="Not the same"></form>
+      <a href="{% url 'checks' %}#duplicates">Back to the list</a>
+    </div>
+  </section>{% empty %}<p>These two cannot be compared: one of them is no longer on the site. <a href="{% url 'checks' %}#duplicates">Back to the list</a></p>{% endfor %}
+</div>
+{% endblock %}

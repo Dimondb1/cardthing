@@ -40,6 +40,7 @@ admin.site.login_template = "twostep/login.html"
 
 urlpatterns = [
     path("admin/insights/", web_views.insights_page, name="insights"),
+    path("admin/checks/compare/", web_views.checks_compare, name="checks_compare"),
     path("admin/checks/", web_views.checks_page, name="checks"),
     path("admin/android-app/", web_android_app.android_app_page, name="android_app"),
     # Android checks here that the Play app and the site have one owner (web/android_app.py).

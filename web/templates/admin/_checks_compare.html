@@ -1,0 +1,17 @@
+{# Two possible duplicates side by side (catalogue.checks.compare): the kept product first, then the other. #}
+<div class="cmp-pair">
+  {% for side in pair.sides %}<div class="cmp-side">
+    {% if side.image %}<img src="{{ side.image }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" width="220" height="220">{% else %}<p class="cmp-none">No picture</p>{% endif %}
+    <p class="cmp-role">{% if forloop.first %}Kept{% else %}Merged into it{% endif %}</p>
+    <h4><a href="{{ side.product.get_absolute_url }}" target="_blank" rel="noopener">{{ side.product.name }}</a></h4>
+    <p class="cmp-price">{% if side.price is not None %}From &pound;{{ side.price }} <span class="cmp-quiet">at {{ side.sellers }} shop{{ side.sellers|pluralize }}</span>{% else %}<span class="cmp-quiet">No shop sells it now</span>{% endif %}</p>
+    <ul class="cmp-facts">{% for label, value in side.facts %}<li><span class="cmp-quiet">{{ label }}:</span> {{ value }}</li>{% endfor %}</ul>
+    {# The cheapest shop is shown; the others are one tap away, so a pair fits a phone's screen and sorts fast. #}
+    {% for row in side.shops %}{% if forloop.first %}<ul class="cmp-shops">{% elif forloop.counter == 2 %}<details class="cmp-more"><summary>{{ side.rest }} more shop{{ side.rest|pluralize }}</summary><ul class="cmp-shops">{% endif %}<li>
+      <span class="cmp-shop">{{ row.shop }}: &pound;{{ row.price }}</span> <span class="cmp-quiet">{{ row.stock }}</span>
+      <a href="{{ row.url }}" target="_blank" rel="noopener noreferrer nofollow">{{ row.title|default:"Open at the shop" }}</a>
+      {% if row.words %}<span class="cmp-words">{{ row.words }}</span>{% endif %}
+    </li>{% if forloop.first %}</ul>{% endif %}{% if forloop.last and not forloop.first %}</ul>{% if side.more %}<p class="cmp-quiet">And {{ side.more }} more.</p>{% endif %}</details>{% endif %}{% endfor %}
+  </div>{% endfor %}
+</div>
+<p class="cmp-differs">{% if pair.differs %}{% for line in pair.differs %}{{ line }} {% endfor %}{% else %}Nothing in their details differs.{% endif %}{% if pair.same %} <span class="cmp-quiet">Same {{ pair.same|join:", " }}.</span>{% endif %}</p>

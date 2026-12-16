@@ -46,7 +46,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 
 from . import crawl, importers, sale_days, shop_limits
@@ -60,6 +60,12 @@ KEY_PREFIX = "rrh_"
 # keeps its reads for this long again, so a laptop closed mid-read gives its shops back to the server within minutes.
 LEASE = timedelta(minutes=10)
 WAITING_LONGEST = timedelta(hours=2)     # pages sent but not saved by then are too old to save
+# A helper with this many reads waiting to be saved is given no more until some are: it reads only as fast as the
+# server saves. The owner's page, 16 Dec 2026: 146 of the laptop's reads waiting, the server saving a few an hour, so
+# most were thrown away unsaved at WAITING_LONGEST and their shops read again ("the massive queue of laptop reads
+# waiting to be saved was a problem ... the read if not saved will soon be out of date anyway"). Twelve is saved
+# within minutes by a server keeping up, so a price is never old by the time it is on the site.
+WAITING_MOST = 12
 KEPT = timedelta(days=2)                 # finished reads are kept this long, for Admin and the reader panel
 PART_BYTES = 9 * 1024 * 1024             # one request's body, compressed: well under Caddy's 25 MB
 MOST_PARTS = 8
@@ -186,8 +192,16 @@ def eligible(now, helper=None):
     )
     if helper is not None:
         found = found.exclude(pk__in=barred(helper, now))
-    # The shop unread longest first, as the reader's own line goes (worker.line_key).
-    return found.order_by("-read_priority", "last_ok_at", "name")
+    # The owner's Read now first, then by priority, then the shop unread longest, as the reader's own line goes
+    # (worker.line_key).
+    asked = Case(When(next_read_at__lte=now - (crawl.READ_NOW_AHEAD - timedelta(hours=1)), then=Value(0)),
+                 default=Value(1), output_field=IntegerField())
+    return found.annotate(asked=asked).order_by("asked", "-read_priority", "last_ok_at", "name")
+
+
+def waiting_for(helper):
+    """How many of ``helper``'s reads are sent and not yet saved (WAITING_MOST)."""
+    return HelperRead.objects.filter(helper=helper, status__in=[HelperRead.Status.WAITING, HelperRead.Status.SAVING]).count()
 
 
 def gap_for(shop):
@@ -214,7 +228,7 @@ def claim(helper, want, now=None, version="", holding=None):
     if not helper.is_active or crawl.all_paused() or helper.resting(now):
         return []
     room = max(0, min(int(want or 0), helper.max_shops - held))
-    if not room:
+    if not room or waiting_for(helper) >= WAITING_MOST:
         return []
     taken = []
     for shop in eligible(now, helper)[:room * 3]:
@@ -257,6 +271,11 @@ def idle_words(helper, now=None):
     resting = helper.resting(now)
     if resting:
         return rest_words(resting, now)
+    unsaved = waiting_for(helper)
+    if unsaved >= WAITING_MOST:
+        return (f"Nothing for this computer to read right now: {unsaved} shops it has read are waiting for RipRaptor "
+                f"to save them, and it is given no more until fewer than {WAITING_MOST} wait, so no read goes out of "
+                "date unsaved.")
     rows = (Retailer.objects.filter(is_active=True, reading_paused=False, source_type=Retailer.Source.SHOPIFY,
                                     session_url="", feed_url="", closed_since__isnull=True)
             .exclude(source_url="").values_list("pk", "error_streak", "last_ok_at", "backoff_until", "next_read_at"))

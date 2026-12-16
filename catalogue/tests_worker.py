@@ -401,11 +401,41 @@ class PolitenessTests(WorkerTestCase):
                          last_ok_at=now - timedelta(minutes=61))
         reader = self.make_worker(executor=HeldExecutor())
         line = [task.retailer_id for task in reader.plan(now) if task.kind == worker.SHOP_READ]
-        self.assertEqual(line, [ebay.pk, high.pk, asked.pk, never.pk, handed_back.pk, waiting.pk])
+        # The owner's own Read now goes before a priority shop (16 Dec 2026: "adds it to top of queue").
+        self.assertEqual(line, [ebay.pk, asked.pk, high.pk, never.pk, handed_back.pk, waiting.pk])
         # Crawl health gives each the same place.
         places = {row["retailer"].pk: row["doing"] for row in crawl.shops(now)}
         self.assertEqual([places[pk] for pk in line],
                          ["1st in line", "2nd in line", "3rd in line", "4th in line", "5th in line", "6th in line"])
+
+    def test_the_laptops_reads_are_saved_longest_unread_first_and_read_now_goes_to_the_front(self):
+        """The owner's page, 16 Dec 2026: a dozen shops 11 to 13 hours unread while others were saved twice ("Why isn't
+        doing these instead of one's that have already been done recently"). Saves went in the order the laptop sent
+        them, and a read not saved in two hours is thrown away, so with more waiting than could be saved the same
+        shops lost theirs again and again."""
+        from catalogue import crawl
+        from catalogue.models import Helper, HelperRead
+
+        now = self.clock()
+        laptop = Helper.objects.create(name="Laptop", key_hash="x" * 64, max_shops=4)
+        recent = self.shop("Recent Shop", last_ok_at=now - timedelta(hours=1), next_read_at=now + timedelta(hours=1))
+        longest = self.shop("Longest Unread", last_ok_at=now - timedelta(hours=12), next_read_at=now + timedelta(hours=1))
+        asked = self.shop("Asked For", last_ok_at=now - timedelta(minutes=30), next_read_at=now + timedelta(hours=1))
+        high = self.shop("High Shop", last_ok_at=now - timedelta(minutes=40), next_read_at=now + timedelta(hours=1),
+                         read_priority=ReadPriority.HIGH)
+        # Sent in this order: the recently read shop first, the one unread longest last.
+        for minutes_ago, shop in ((50, recent), (40, asked), (30, high), (20, longest)):
+            HelperRead.objects.create(helper=laptop, retailer=shop, claimed_at=now - timedelta(minutes=minutes_ago + 5),
+                                      expires_at=now, status=HelperRead.Status.WAITING,
+                                      uploaded_at=now - timedelta(minutes=minutes_ago))
+        crawl.read_now(asked, now)
+        reader = self.make_worker(executor=HeldExecutor())
+        saves = [task.retailer_id for task in reader.plan(now) if task.kind == worker.SHOP_READ and task.helped]
+        self.assertEqual(saves, [asked.pk, high.pk, longest.pk, recent.pk][:len(saves)])
+        self.assertEqual(saves[:3], [asked.pk, high.pk, longest.pk])
+        # Asked for with a read waiting, the shop is saved from it, never read a second time by the server.
+        own = [task.retailer_id for task in reader.plan(now) if task.kind == worker.SHOP_READ and not task.helped]
+        self.assertNotIn(asked.pk, own)
 
     def test_a_read_waits_while_another_command_holds_the_import_lock_and_probes_go_on(self):
         self.shop("Due Shop", due=True)
@@ -890,7 +920,7 @@ class CrawlPageWorkerTests(WorkerTestCase):
         self.assertFalse(WorkerState.objects.get().paused)
         WorkerState.objects.filter(pk=1).update(heartbeat_at=timezone.now())
         page = self.client.post(self.url, {"action": "read_now", "shop": shop.pk}, follow=True)
-        self.assertContains(page, "Shop is first in line and will be read within a few minutes, as soon as a reading slot is free.")
+        self.assertContains(page, "Shop is at the top of the queue. It is read next, within a minute or two.")
 
 
 class VariantProbeTests(WorkerTestCase):

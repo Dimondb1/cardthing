@@ -367,17 +367,18 @@ def unread_minutes(shop, now):
 
 
 def line_key(shop, now):
-    """Where a due shop stands in line, least first: eBay's and Amazon's hourly reads (READ_FIRST), then by reading
-    priority, then a shop the owner asked for with Read now (crawl.read_now), then one never read, then the shop whose
-    last good read is oldest.
+    """Where a due shop stands in line, least first: eBay's and Amazon's hourly reads (READ_FIRST), then a shop the
+    owner asked for with Read now or Top of queue (crawl.read_now), then by reading priority, then one never read,
+    then the shop whose last good read is oldest. A laptop helper's reads waiting to be saved stand in the same line
+    (Worker.plan). The owner's own tap goes before the standing priority (16 Dec 2026: "the read now button on crawl
+    health does nothing ... adds it to top of queue").
 
     Until 15 Dec 2026 the line went by how long a shop had been due (its next read's time). Anything that made a shop
     due afresh sent it to the back: the laptop helper handing it back, a read that failed, Read all. With more reads
     due than the reader could do, the same shops were sent back again and again and went a day unread while others
     were read every hour (the owner: "we never catch up on some of the quiet shops but keep up on the busy ones").
     How long since it was last read is the thing itself, and nothing but a read moves it."""
-    asked = shop.next_read_at is not None and now - shop.next_read_at >= crawl.READ_NOW_AHEAD - timedelta(hours=1)
-    return (READ_FIRST.get(shop.source_type, len(READ_FIRST)), -shop.read_priority, not asked,
+    return (READ_FIRST.get(shop.source_type, len(READ_FIRST)), not crawl.asked_for(shop, now), -shop.read_priority,
             shop.last_ok_at is not None, shop.last_ok_at or now, shop.name.lower())
 
 
@@ -809,7 +810,7 @@ class Worker:
             helped.append(Task(SHOP_READ, read.retailer_id, read.retailer.source_type, WEIGHTS[SHOP_READ],
                                f"Save {read.retailer.name} (read by {read.helper.name})"[:120],
                                last_read_seconds=read.retailer.last_read_seconds, rank=read.retailer.read_priority,
-                               helped=read.pk))
+                               helped=read.pk, line=line_key(read.retailer, now)))
         reads = []
         for shop in Retailer.due(now):
             if shop.pk in busy or any(t.retailer_id == shop.pk for t in helped):
@@ -826,8 +827,12 @@ class Worker:
         # products?"). Then the shops of High reading priority, then Normal, then Low (Crawler settings), the one
         # unread longest first in each (line_key).
         reads.sort(key=lambda t: t.line)
-        # A priority shop's read by the laptop is saved before the others', which keep the order they came in.
-        helped.sort(key=lambda t: -t.rank)
+        # The laptop's reads are saved in the same order: the owner's Read now, then a priority shop, then the shop
+        # unread longest. Until 16 Dec 2026 they were saved in the order they came in, and one not saved within
+        # helper.WAITING_LONGEST is thrown away: with more waiting than could be saved, which shop lost its read was
+        # chance, and the same shops lost it again and again (the owner's page: a dozen shops 11 to 13 hours unread
+        # while others were saved twice, "Why isn't doing these instead of one's that have already been done").
+        helped.sort(key=lambda t: t.line)
         reads = take_turns(helped, reads)
         # The reads there is room for now.
         chosen = []

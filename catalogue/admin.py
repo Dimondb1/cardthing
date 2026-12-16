@@ -1141,7 +1141,34 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
                      name="catalogue_crawlersettings_recommended"),
                 path("cards/", self.admin_site.admin_view(self.cards_view), name="catalogue_crawlersettings_cards"),
                 path("panel/", self.admin_site.admin_view(self.panel_view), name="catalogue_crawlersettings_panel"),
+                path("next/", self.admin_site.admin_view(self.next_view), name="catalogue_crawlersettings_next"),
                 *super().get_urls()]
+
+    def next_view(self, request):
+        """Top of queue on a shop in the reader's slots (crawl.read_now, as Read now on Crawl health): the owner, 16
+        Dec 2026, "Add a button crawler settings on each shop that adds it to top of queue". Posted only."""
+        from django.core.exceptions import PermissionDenied
+        from django.db import DatabaseError
+        from django.http import Http404, HttpResponseNotAllowed, HttpResponseRedirect
+
+        from . import crawl
+
+        if request.method != "POST":
+            return HttpResponseNotAllowed(["POST"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        pk = request.POST.get("shop", "")
+        shop = (Retailer.objects.filter(is_active=True).exclude(source_type=Retailer.Source.MANUAL)
+                .filter(pk=pk).first() if pk.isdigit() else None)
+        if shop is None:
+            raise Http404("No such shop.")
+        try:
+            crawl.read_now(shop)
+            self.message_user(request, crawl.asked_words(shop), messages.SUCCESS)
+        except (DatabaseError, OSError):
+            self.message_user(request, "The database was busy, so nothing changed. Tap the button again.", messages.ERROR)
+        return HttpResponseRedirect(
+            reverse("admin:catalogue_crawlersettings_change", args=[CrawlerSettings.load().pk]) + "#reader-panel")
 
     def panel_view(self, request):
         """The reader's slots on their own (catalogue/reader_panel.py), for the page's script to swap in every 10

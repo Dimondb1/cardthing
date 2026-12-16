@@ -994,6 +994,12 @@ own request, which is the slow home page.
   same minute, and the peaks were one job, the tidy at 5 past, not several
   at once. It is left as it is.
 
+**The Drops page** had the same fault in a smaller way: whether a shop
+takes pre-orders for a set was asked of each set inside the sets' query,
+and answered by reading every pre-order listing each time. 3.7 seconds a
+visit on the owner's server, 40 on the copy. It is asked once, on its own
+(`drops.preorder_sets`): 0.04 seconds, the same sets.
+
 **Saving what the laptop read** was slow for the same reason, not in
 itself. The owner's reader page that morning: 146 laptop reads waiting, one
 save at "6 minutes of its usual 10". A save asks no shop anything; it is
@@ -4819,6 +4825,26 @@ does when it starts a read, so the two never read it at once.
    to be asked more slowly keeps its last read's light on Crawl health, with
    "resting until" and the time, rather than a red "Waiting".
 
+**The save queue** (the owner, 16 Dec 2026, with 146 of the laptop's reads
+waiting, a dozen shops 11 to 13 hours unread and others saved twice: "Why
+isn't doing these instead of one's that have already been done recently",
+and "the massive queue of laptop reads waiting to be saved was a problem").
+A read not saved within two hours is thrown away as too old
+(`helper.WAITING_LONGEST`), and saves went in the order the laptop sent
+them. With more waiting than the server could save, which shop lost its
+read was chance, and the same shops lost it again and again. Now:
+
+- **Saves go in the reader's own line** (`worker.line_key`): a shop you
+  asked for with Read now or Top of queue, then a priority shop, then the
+  shop unread longest. A read thrown away is the read of a shop saved
+  lately, never the one that has waited longest.
+- **The laptop is given no more shops while 12 of its reads wait to be
+  saved** (`helper.WAITING_MOST`), so it reads only as fast as the server
+  saves and nothing is read to be thrown away. Its window says so: "12
+  shops it has read are waiting for RipRaptor to save them".
+- **The laptop is handed shops in the same order** (`helper.eligible`): one
+  you asked for first.
+
 The tests check that the helper asks a shop for exactly the pages the server's
 own read would.
 
@@ -5040,8 +5066,17 @@ aren't going ... nothing feels like it works"):
   **Pause** or **Resume**. The shops up to date are folded under **Up to
   date**, open when nothing needs a look.
 - **Read now** puts the shop first in line (`crawl.read_now`: its next read is
-  set a day back, so it is the most overdue shop and the reader takes it next,
-  after eBay's hourly search) and forgets its errors and its wait. Until 24 Nov
+  set a day back, which no schedule does, so the reader knows you asked,
+  `crawl.asked_for`) and forgets its errors and its wait. It goes before
+  every shop, a priority one included, after eBay's and Amazon's hourly
+  reads in their own lane; when the laptop's read of it is waiting, that is
+  saved next instead of the shop being read a second time. A read in
+  progress is never cut short, so it starts when one of the reads running
+  ends, and the message says how many are running (`crawl.asked_words`;
+  the owner, 16 Dec 2026, told "first in line" while every slot was 20 to
+  40 minutes into a read: "the read now button on crawl health does
+  nothing"). The same button is on each shop under **When each shop was
+  last read** on Crawler settings, as **Top of queue**. Until 24 Nov
   2026 it made the shop due now, which put it behind every shop already
   overdue: with many waiting, hours later. **Pause** and **Resume** set the
   shop's Reading paused box, which stops its stock checks too.
@@ -5219,9 +5254,9 @@ shops read no longer than 3 hours and the website still being usable". Five
 causes were measured on a copy of the catalogue, and each has its fix:
 
 - **The line goes by how long a shop has gone unread** (`worker.line_key`):
-  eBay and Amazon, then High, Normal and Low priority, and in each a shop you
-  asked for with Read now, then one never read, then the oldest last good
-  read. It went by how long a shop had been due, so whatever made a shop due
+  eBay and Amazon, then a shop you asked for with Read now or Top of queue
+  (before the priority shops since 16 Dec 2026), then High, Normal and Low
+  priority, and in each one never read, then the oldest last good read. It went by how long a shop had been due, so whatever made a shop due
   afresh (the laptop handing it back, a failed read, Read all) sent it to the
   back, and the same shops were sent back all day.
 - **eBay and Amazon have a lane of their own** (`MAX_MARKETPLACE_READS`, one

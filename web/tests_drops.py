@@ -416,9 +416,11 @@ class OnePageTests(DropData):
             make_listing(fresh, self.north, price="12.00")
         after = {show: self.queries(show=show) for show in ("soon", "out")}
         self.assertEqual(before, after)
-        # The old drop tracker took 4 and the old Latest drops page 10 with an empty cache.
-        self.assertLessEqual(after["soon"], 6)
-        self.assertLessEqual(after["out"], 14)
+        # The old drop tracker took 4 and the old Latest drops page 10 with an empty cache. One more since 16 Dec 2026:
+        # the sets a shop takes pre-orders for are asked for once, on their own (drops.preorder_sets), where the same
+        # question inside the sets' query read every pre-order listing for every set.
+        self.assertLessEqual(after["soon"], 7)
+        self.assertLessEqual(after["out"], 15)
 
 
 class OneSourceTests(DropData):

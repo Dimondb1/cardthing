@@ -134,6 +134,12 @@ def delete_shop(shop, by="", reason="", note=""):
     clear_list_caches(force=True)
 
 
+def asked_for(shop, now):
+    """Whether the owner asked for this shop with Read now or Top of queue and it has not been read since: its next
+    read stands READ_NOW_AHEAD in the past, which no schedule sets."""
+    return shop.next_read_at is not None and now - shop.next_read_at >= READ_NOW_AHEAD - timedelta(hours=1)
+
+
 def read_now(shop, now=None):
     """Read now: the shop first in line, its errors and wait forgotten, as the Crawl health page's button does."""
     now = now or timezone.now()
@@ -183,6 +189,34 @@ def set_priority(shop, on, by="", now=None):
         shop.save(update_fields=["read_priority"])
     ShopNote.record(shop, ShopNote.Reason.PRIORITY if on else ShopNote.Reason.PRIORITY_OFF, "", by)
     return True
+
+
+def asked_words(shop, state=_UNREAD, now=None):
+    """What to tell the owner after Read now or Top of queue on ``shop``: where it stands and what it waits for. He
+    was told "first in line" and saw nothing for half an hour, every reading slot being in the middle of a long read
+    (16 Dec 2026: "the read now button on crawl health does nothing")."""
+    from .models import HelperRead
+
+    now = now or timezone.now()
+    if state is _UNREAD:
+        state = WorkerState.current()
+    if state is None or not state.alive(now):
+        words = f"{shop.name} is at the top of the queue and will be read at the next hourly read: the background reader is not running."
+    else:
+        running = [str(job.get("label", "")) for job in (state.running or []) if isinstance(job, dict)]
+        reads = [label for label in running if label.startswith(("Read ", "Save "))]
+        waiting = HelperRead.objects.filter(retailer=shop, status=HelperRead.Status.WAITING).exists()
+        what = "What the laptop has read of it is saved next" if waiting else "It is read next"
+        if reads:
+            words = (f"{shop.name} is at the top of the queue. {what}, as soon as one of the {len(reads)} "
+                     f"read{'' if len(reads) == 1 else 's'} running now ends: a read in progress is never cut short.")
+        else:
+            words = f"{shop.name} is at the top of the queue. {what}, within a minute or two."
+    if shop.reading_paused:
+        words += " It is paused: tap Resume as well."
+    elif all_paused(state):
+        words += " Reading is paused for every shop: tap Resume all as well."
+    return words
 
 
 def make_all_due(now=None):

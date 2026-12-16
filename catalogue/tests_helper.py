@@ -161,6 +161,33 @@ class ClaimTests(HelperCase):
         self.assertFalse(Retailer.due(self.now).filter(pk=shop.pk).exists())
         self.assertEqual(helper.claim(self.helper, 3, now=self.now), [])
 
+    def test_a_helper_is_given_no_more_while_a_dozen_of_its_reads_wait_to_be_saved(self):
+        # The owner's page, 16 Dec 2026: 146 of the laptop's reads waiting, most thrown away unsaved two hours on, their
+        # shops 12 hours unread ("the massive queue of laptop reads waiting to be saved was a problem").
+        for n in range(helper.WAITING_MOST):
+            done = self.shop(f"Read Shop {n}")
+            HelperRead.objects.create(helper=self.helper, retailer=done, claimed_at=self.now, expires_at=self.now,
+                                      status=HelperRead.Status.WAITING, uploaded_at=self.now)
+        due = self.shop("Due Shop")
+        self.assertEqual(helper.claim(self.helper, 3, now=self.now), [])
+        self.assertEqual(helper.idle_words(self.helper, self.now),
+                         "Nothing for this computer to read right now: 12 shops it has read are waiting for RipRaptor "
+                         "to save them, and it is given no more until fewer than 12 wait, so no read goes out of date "
+                         "unsaved.")
+        # One saved, and it reads again.
+        HelperRead.objects.filter(status=HelperRead.Status.WAITING).first().delete()
+        self.assertIn(due, [read.retailer for read in helper.claim(self.helper, 3, now=self.now)])
+
+    def test_the_owners_read_now_is_handed_out_first_then_priority_then_the_longest_unread(self):
+        from catalogue import crawl
+        from catalogue.models import ReadPriority
+
+        longest = self.shop("Longest Unread", last_ok_at=self.now - timedelta(hours=12))
+        priority = self.shop("Priority Shop", read_priority=ReadPriority.HIGH)
+        asked = self.shop("Asked For", last_ok_at=self.now - timedelta(minutes=5))
+        crawl.read_now(asked, self.now)
+        self.assertEqual(list(helper.eligible(self.now, self.helper)), [asked, priority, longest])
+
     def test_shops_the_server_should_read_itself_are_never_handed_out(self):
         self.shop("Session Shop", session_url="https://session-shop.example/login")
         self.shop("Feed Shop", feed_url="https://feed-shop.example/feed.csv")
@@ -678,7 +705,8 @@ class ApiTests(HelperCase):
                          "date, the next due in 12 minutes; 3 are left to the server (resting after a 429 or an "
                          "error, or not read yet).")
         self.assertEqual(self.claim_data(want=0)["message"], "")   # it asked for none (every shop held after a 429)
-        with self.assertNumQueries(4):   # Pause all, the shops, the ones left to the server, the ones in hand
+        # Pause all, its reads not yet saved, the shops, the ones left to the server, the ones in hand.
+        with self.assertNumQueries(5):
             helper.idle_words(self.helper, now)
         Retailer.objects.filter(source_type=Retailer.Source.SHOPIFY).delete()
         self.assertEqual(self.claim_data()["message"],

@@ -84,7 +84,8 @@ class CrawlPageTests(TestCase):
         self.shop.save()
         page = self.client.post(self.url, {"action": "read_now", "shop": self.shop.pk}, follow=True)
         self.assertRedirects(page, self.url)
-        self.assertContains(page, "Harbour Games will be read at the next hourly read.")
+        self.assertContains(page, "Harbour Games is at the top of the queue and will be read at the next hourly read: "
+                                  "the background reader is not running.")
         self.shop.refresh_from_db()
         # First in line: due longer than any shop already overdue (the owner, 24 Nov 2026: "nothing feels like it
         # works": made due now, it went behind every shop waiting).
@@ -634,7 +635,7 @@ class LightTests(TestCase):
                                                                                   "3rd in line"))
         self.assertTrue(doing["Later Cards"].startswith("Next read "))
         page = self.client.post(self.url, {"action": "read_now", "shop": later.pk}, follow=True)
-        self.assertContains(page, "Later Cards is first in line and will be read within a few minutes")
+        self.assertContains(page, "Later Cards is at the top of the queue. It is read next, within a minute or two.")
         doing = {row["retailer"].name: row["doing"] for row in crawl.shops(timezone.now())}
         self.assertEqual((doing["eBay"], doing["Later Cards"], doing["Long Wait"]), ("1st in line", "2nd in line",
                                                                                    "3rd in line"))

@@ -6338,17 +6338,7 @@ def crawl_page(request):
             )
             if action == "read_now":
                 crawl.read_now(shop)
-                state = WorkerState.current()
-                if state is not None and state.alive():
-                    note = (f"{shop.name} is first in line and will be read within a few minutes, as soon as a "
-                            "reading slot is free.")
-                else:
-                    note = f"{shop.name} will be read at the next hourly read."
-                if shop.reading_paused:
-                    note += " It is paused: tap Resume as well."
-                elif crawl.all_paused(state):
-                    note += " Reading is paused for every shop: tap Resume all as well."
-                messages.success(request, note)
+                messages.success(request, crawl.asked_words(shop))
             else:
                 # Set rather than toggled, so a second tap from a page loaded earlier cannot undo the first. Resume
                 # also ends a shop's setting aside, noted in its history like Back to normal.

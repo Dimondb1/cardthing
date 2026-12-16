@@ -31,7 +31,7 @@ offers.
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
-from django.db.models import Exists, OuterRef, Prefetch, Q, Subquery
+from django.db.models import OuterRef, Prefetch, Q, Subquery
 from django.utils import timezone
 
 from .models import Listing, Product, ProductSet, Release, Retailer
@@ -95,14 +95,17 @@ def shop_offers():
     )
 
 
-def shop_preorders():
-    """True when a UK shop (not eBay or Amazon) takes a current pre-order for one of the set's products."""
-    return Exists(
+def preorder_sets():
+    """The ids of the sets a UK shop (not eBay or Amazon) takes a current pre-order for one of whose products, in one
+    query read once through. Until 16 Dec 2026 the question was asked of each set inside drop_queryset, and the
+    database answered each by reading every pre-order listing: 40 seconds for the Drops page on a copy of half the
+    catalogue, 3.7 on the owner's server, every visit."""
+    return list(
         Listing.objects.buyable().filter(
-            product__product_set=OuterRef("pk"), product__is_active=True,
+            product__product_set__isnull=False, product__is_active=True,
             availability=Listing.Availability.PREORDER,
         ).exclude(retailer__source_type__in=MARKETPLACES)
-    )
+        .order_by().values_list("product__product_set_id", flat=True).distinct())
 
 
 def drop_queryset(today):
@@ -111,11 +114,10 @@ def drop_queryset(today):
     products = Product.objects.active().prefetch_related(shop_offers()).order_by("name")
     return (
         with_month(ProductSet.objects.filter(game__is_active=True, not_in_shops=False).select_related("game"))
-        .annotate(shop_preorder=shop_preorders())
         .filter(
             Q(release_date__gte=today - timedelta(days=RECENT_DAYS))
             | Q(release_date__isnull=True, drop_month__gte=month_start(today))
-            | (Q(release_date__isnull=True, shop_preorder=True)
+            | (Q(release_date__isnull=True, pk__in=preorder_sets())
                & (Q(drop_month__isnull=True) | Q(drop_month__lt=month_start(today))))
         )
         .prefetch_related(Prefetch("products", queryset=products, to_attr="drop_products"))

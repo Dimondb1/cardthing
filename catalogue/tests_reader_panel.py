@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from catalogue import reader_panel, worklog
-from catalogue.models import CrawlerSettings, Retailer, ServerSample, WorkerState
+from catalogue.models import CrawlerSettings, ImportRun, Retailer, ServerSample, WorkerState
 from catalogue.testing import make_retailer
 
 
@@ -125,6 +125,41 @@ class PanelTests(TestCase):
         for words in ("Next in line", "Read Kestrel Cards", "due 40 minutes ago", "and 4 more",
                       "When each shop was last read", "2 hours ago · Late", 'style="width: 33%"'):
             self.assertIn(words, page)
+
+    def test_top_of_queue_on_a_shop_puts_it_first_and_says_what_it_waits_for(self):
+        # The owner, 16 Dec 2026: "the read now button on crawler health does nothing. Add a button crawler settings on
+        # each shop that adds it to top of queue".
+        from catalogue import crawl
+        from catalogue.models import Helper, HelperRead
+
+        waiting = make_retailer("Moor Toys", source_type=Retailer.Source.SHOPIFY,
+                                last_ok_at=self.now - timedelta(hours=12), next_read_at=self.now + timedelta(hours=1))
+        aside = make_retailer("Closed Cards", source_type=Retailer.Source.SHOPIFY, reading_paused=True,
+                              aside_reason="away", last_ok_at=self.now - timedelta(days=3))
+        ImportRun.objects.create(retailer=self.big, started_at=self.now)         # a whole read of it is open
+        panel_url = reverse("admin:catalogue_crawlersettings_panel")
+        page = self.client.get(panel_url).content.decode()
+        self.assertIn(f'<input type="hidden" name="shop" value="{waiting.pk}"><button type="submit" class="button" '
+                      'aria-label="Top of queue: Moor Toys">Top of queue</button>', page)
+        self.assertNotIn(f'name="shop" value="{aside.pk}"', page)                # set aside: not read at all
+        self.assertNotIn(f'name="shop" value="{self.big.pk}"', page)             # being read this minute
+        url = reverse("admin:catalogue_crawlersettings_next")
+        answer = self.client.post(url, {"shop": waiting.pk}, follow=True)
+        self.assertContains(answer, "Moor Toys is at the top of the queue. It is read next, as soon as one of the 2 "
+                                    "reads running now ends: a read in progress is never cut short.")
+        waiting.refresh_from_db()
+        self.assertTrue(crawl.asked_for(waiting, timezone.now()))
+        page = self.client.get(panel_url).content.decode()
+        self.assertIn("12 hours ago · Not going · top of the queue", page)
+        self.assertNotIn(f'name="shop" value="{waiting.pk}"', page)              # asked already: no second button
+        # With the laptop's read of it waiting, that is what is saved next.
+        laptop = Helper.objects.create(name="Laptop", key_hash="x" * 64, max_shops=4)
+        HelperRead.objects.create(helper=laptop, retailer=waiting, claimed_at=self.now, expires_at=self.now,
+                                  status=HelperRead.Status.WAITING, uploaded_at=self.now)
+        self.assertIn("What the laptop has read of it is saved next", crawl.asked_words(waiting))
+        # Posted only, by a login that may change the settings, for a shop there is.
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url, {"shop": "999999"}).status_code, 404)
 
     def test_a_new_reader_memory_and_the_wait_between_jobs_are_said(self):
         WorkerState.objects.filter(pk=1).update(started_at=self.now - timedelta(seconds=30))

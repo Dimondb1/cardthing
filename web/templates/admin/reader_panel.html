@@ -61,9 +61,9 @@
   {% if panel.shops %}
   <details class="last-reads" open data-keep="last-reads">
     <summary><h3>When each shop was last read</h3></summary>
-    <p class="quiet">Each bar is the time since the shop's last good read, full at {{ panel.bar_hours }} hours or more, coloured as on <a href="{% url 'crawl' %}">Crawl health</a>: green up to date, amber late, red not going, grey set aside, closed or waiting for Amazon. The longest since come first.</p>
+    <p class="quiet">Each bar is the time since the shop's last good read, full at {{ panel.bar_hours }} hours or more, coloured as on <a href="{% url 'crawl' %}">Crawl health</a>: green up to date, amber late, red not going, grey set aside, closed or waiting for Amazon. The longest since come first. Top of queue puts a shop first in line, as Read now does on Crawl health: it is read, or what the laptop read of it is saved, as soon as a read running now ends.</p>
     <ul class="shop-bars">
-      {% for shop in panel.shops %}<li class="{{ shop.light }}"><span class="shop-name">{{ shop.name }}</span><span class="shop-bar" aria-hidden="true"><span class="fill" style="width: {{ shop.percent }}%"></span></span><span class="shop-ago">{{ shop.ago }} · {{ shop.word }}{% if shop.reading %} · reading now{% endif %}</span></li>{% endfor %}
+      {% for shop in panel.shops %}<li class="{{ shop.light }}"><span class="shop-name">{{ shop.name }}</span><span class="shop-bar" aria-hidden="true"><span class="fill" style="width: {{ shop.percent }}%"></span></span><span class="shop-ago">{{ shop.ago }} · {{ shop.word }}{% if shop.reading %} · reading now{% endif %}{% if shop.asked %} · top of the queue{% endif %}</span>{% if shop.can_ask and not shop.asked %}<form method="post" action="{% url 'admin:catalogue_crawlersettings_next' %}" class="shop-next">{% csrf_token %}<input type="hidden" name="shop" value="{{ shop.pk }}"><button type="submit" class="button" aria-label="Top of queue: {{ shop.name }}">Top of queue</button></form>{% endif %}</li>{% endfor %}
     </ul>
   </details>
   {% endif %}

@@ -248,7 +248,12 @@ def last_reads(state, now):
         shop = row["retailer"]
         seconds = (now - shop.last_ok_at).total_seconds() if shop.last_ok_at else None
         found.append({
-            "name": shop.name, "light": row["light"], "word": row["word"], "reading": row["doing"] == "Reading now",
+            "pk": shop.pk, "name": shop.name, "light": row["light"], "word": row["word"],
+            "reading": row["doing"] == "Reading now",
+            # Top of queue (crawl.read_now), for a shop that is read on a schedule now: not one set aside, closed or
+            # waiting for Amazon, nor one being read this minute. One already asked for says so.
+            "asked": crawl.asked_for(shop, now),
+            "can_ask": row["light"] not in grey and row["doing"] != "Reading now" and not shop.reading_paused,
             "ago": "never read" if seconds is None else f"{age_words(seconds)} ago",
             "percent": 100 if seconds is None else max(1, min(100, int(seconds * 100 / (BAR_HOURS * 3600)))),
             "grey": row["light"] in grey, "seconds": float("inf") if seconds is None else seconds,

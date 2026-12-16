@@ -60,5 +60,7 @@
   .reader-panel li.stopped .shop-bar .fill { background: #ba2121; }
   .reader-panel li.aside .shop-bar .fill, .reader-panel li.closed .shop-bar .fill, .reader-panel li.waiting .shop-bar .fill { background: var(--body-quiet-color); }
   .reader-panel .shop-ago { flex: 0 1 auto; font-size: 0.85em; color: var(--body-quiet-color); }
+  .reader-panel .shop-next { flex: 0 0 auto; margin: 0 0 0 auto; }
+  .reader-panel .shop-next .button { padding: 4px 10px; font-size: 0.85em; }
 </style>{% endblock %}
 {% block content %}{{ block.super }}<div data-panel="{% url 'admin:catalogue_crawlersettings_panel' %}">{% include "admin/reader_panel.html" %}</div>{% endblock %}

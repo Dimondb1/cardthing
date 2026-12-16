@@ -53,7 +53,7 @@ from ripraptor import csp
 from . import answers, askrip, compact, feed, gifts, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_help, rip_list, share, shopping
 from . import product_words, versions
 from . import find as find_steps
-from .pagecache import cached_page
+from .pagecache import MONEY_SECONDS, cached_page
 from .charts import price_chart
 from .templatetags.ripraptor import gbp, short_date
 
@@ -72,6 +72,17 @@ PRICE_BANDS = [
     ("50-100", "£50 to £100"),
     ("100-", "£100 and up"),
 ]
+
+
+def bare(products):
+    """The same products with nothing worked out for them, for a count or a yes or no. A list's own count or
+    exists() carries every figure the list shows and the order it is in (the shops' prices grouped by product, the
+    pack band's lookups), all worked out for every product before one row is counted."""
+    return Product.objects.filter(pk__in=products.order_by().values("pk"))
+
+
+def any_of(products):
+    return bare(products).exists()
 
 
 def page_of(products, page):
@@ -406,11 +417,14 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         products, terms = in_order(products, coded), terms_for(query)
     elif words:
         found, terms = apply_search(products, words, named=query)
-        if not found.exists():
+        # Asked once and kept: each asking read every match with its prices worked out before it could say "yes".
+        any_found = any_of(found)
+        if not any_found:
             coded = codes.by_sku(query, products)
             if coded:
                 found, terms = in_order(products, coded), terms_for(query)
-        if spoken is not None and not found.exists():
+                any_found = any_of(found)
+        if spoken is not None and not any_found:
             searched_for = nearest(words, products)
             if searched_for:
                 found, terms = apply_search(products, searched_for)
@@ -519,6 +533,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         tab = asked or opening
         products = products.filter(stock_tab(tab, compared))
 
+    unordered = products   # the list before its order is worked out, for its count (bare)
     sort = form.value("sort", form.default_sort)
     if sort == "best" and not terms:
         sort = "newest"
@@ -539,6 +554,10 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     paginator = Paginator(products, settings.RIPRAPTOR_PAGE_SIZE)
     if tabs:
         paginator.count = tab_counts[tab]   # counted with the tabs already
+    else:
+        # Counted bare: asked of the ordered list, the database worked out every figure the order needs for every
+        # product before counting them, a quarter of a second of a broad search's second.
+        paginator.count = bare(unordered).count()
     if page_number is not None and page_number > paginator.num_pages:
         raise Http404("No such page.")
     if page_number is None and request.GET.get("page") is not None:
@@ -1399,6 +1418,7 @@ def game_covers(games):
 
 
 @require_GET
+@cached_page(period=MONEY_SECONDS)
 def home(request):
     """The money page kept short: search, the games, the visitor's own picks, deals worth having and new
     releases. Savings, price drops, restocks and trending live on the Deals page; every set on Games. While the
@@ -1695,6 +1715,7 @@ GAMES_PAGE_SETS = 8
 
 
 @require_GET
+@cached_page
 def games(request):
     game_list = (
         Game.objects.filter(is_active=True)
@@ -3397,6 +3418,7 @@ def deals_lists(fresh=False, candidates=None):
 
 
 @require_GET
+@cached_page(period=MONEY_SECONDS)
 def deals(request):
     from . import black_friday
 
@@ -4778,6 +4800,7 @@ def drops_url(show="soon", game=None):
 
 
 @require_GET
+@cached_page
 def drops(request):
     """The drops page, one place for new sets: Coming soon (every set still to come, soonest first, each with
     its cheapest UK pre-order and one button, Pre-order or Remind me) and Out now (products just out and in

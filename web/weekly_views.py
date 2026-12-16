@@ -13,6 +13,7 @@ from django.views.decorators.http import require_GET
 from catalogue.models import WeeklyWrap
 
 from . import hubs, weekly
+from .pagecache import cached_page
 from .views import breadcrumbs_json, ld_json, text
 
 
@@ -50,6 +51,7 @@ def summary(request, wrap):
 
 
 @require_GET
+@cached_page
 def weekly_index(request):
     """Every wrap, newest first: one query."""
     wraps = list(WeeklyWrap.objects.all())
@@ -66,6 +68,7 @@ def weekly_index(request):
 
 
 @require_GET
+@cached_page
 def weekly_wrap(request, day):
     """One week's wrap as published. Four queries: the wrap, the dates of the others, its products and its sets."""
     try:

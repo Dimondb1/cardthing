@@ -71,7 +71,11 @@ def steps(low, high):
 #   type     .product-image--type fills its tile's picture well: half a phone's width less the gaps, a fifth of
 #            the page from 48rem, 11rem once the page stops growing.
 #   large    the product page's picture well: 17rem on a phone; from 60rem as tall as the name and price box
-#            beside it, 22 to 35rem by how many shops it lists. 33rem takes the 540 copy on a 1x screen, sharp for all of them.
+#            beside it, 22 to 35rem by how many shops it lists. 33rem takes the 540 copy on a 1x screen, sharp for all
+#            of them up to a 1440px screen. Wider than that the well is up to 42rem (the golden split of 27 Nov 2026)
+#            and the picture 37rem, drawn from the 540 copy until a test of the site (15 Dec 2026: "images light but
+#            soft, hero 540px in about 800px well"): from 80rem, the nearest width site.css breaks at, it says
+#            37rem, and a 1x screen takes the 700 copy.
 #   spotlight the home page's drop spotlight: a fan of the set's boxes, 5.5rem a picture on a phone, 8rem from 48rem.
 #   tile     the feed's product type tile (.feed-tile__well, web/feed.py): a 4.5rem picture in a 5.25rem well.
 #   deal_grid the compact home page's deal card: 3.5rem in the phone's strip, 12rem in the desktop grid.
@@ -98,7 +102,7 @@ SLOTS = {
                    "(min-width: 48rem) calc(23.56vw - 2.31rem), calc(38.26vw - 2.4rem)", steps(84, 510)),
     "type": (200, "(min-width: 74rem) 11rem, (min-width: 48rem) calc(20vw - 3.5rem), calc(50vw - 3.5rem)",
              steps(96, 600)),
-    "large": (540, "(min-width: 60rem) 33rem, 17rem", steps(272, 1440)),
+    "large": (540, "(min-width: 80rem) 37rem, (min-width: 60rem) 33rem, 17rem", steps(272, 1440)),
     "swipe": (420, "(min-width: 48rem) 20.5rem, (min-width: 30rem) 27.5rem, 85vw", steps(245, 1362)),
     "spotlight": (200, "(min-width: 48rem) 8rem, 5.5rem", steps(88, 384)),
     "tile": (100, "4.5rem", steps(72, 216)),
@@ -106,8 +110,10 @@ SLOTS = {
     # grid from 64rem (the owner, 9 Nov 2026: "A reasonably large product image").
     "deal_grid": (100, "(min-width: 64rem) 12rem, 3.5rem", steps(56, 576)),
     # A product row in the compact layout: 4.5rem on a phone (3.5rem until 28 Nov 2026; the owner: "I would like images to
-    # be better and bigger"), a card's picture in a desktop screen's grid from 64rem.
-    "crow": (130, "(min-width: 64rem) 12rem, 4.5rem", steps(72, 576)),
+    # be better and bigger"), a card's picture in a desktop screen's grid from 64rem: 6rem, the height of the card's
+    # short well (tokens.css --desk-row-well, 16 Dec 2026). It said 12rem, the taller well's, until then, so a 1x
+    # screen took a copy twice as wide as the picture it drew.
+    "crow": (130, "(min-width: 64rem) 6rem, 4.5rem", steps(72, 576)),
     # The same row drawn as a picture tile (site.css crows--tiles, the Black Friday pages): a picture the height of
     # the tile's well, 8.5rem on a phone and a tablet; the list's first, the width of a phone, 12.5rem.
     "crow_tile": (200, "(min-width: 64rem) 12rem, 8.5rem", steps(136, 576)),

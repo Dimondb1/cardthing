@@ -296,6 +296,10 @@ RIPRAPTOR_LIST_MAX_STALE_SECONDS = int(os.environ.get("RIPRAPTOR_LIST_MAX_STALE_
 # Ten minutes, as the lists (RIPRAPTOR_LIST_REBUILD_SECONDS): each game's page is built again by the reader
 # once its copy has gone, and at five minutes that was every game's whole page twelve times an hour.
 RIPRAPTOR_PAGE_CACHE_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_PAGE_CACHE_SECONDS", "600"))
+# How long a visitor's own browser may reuse a page kept above without asking the server again (Cache-Control:
+# private, max-age). Only pages that are the same for everyone say it; a product's page and a search never do.
+# 0 says nothing, as before.
+RIPRAPTOR_BROWSER_CACHE_SECONDS = int(os.environ.get("RIPRAPTOR_BROWSER_CACHE_SECONDS", "60"))
 
 # A product counts as "back in stock" for this long after a shop restocks it.
 

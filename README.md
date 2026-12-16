@@ -6036,6 +6036,7 @@ index.
 | `RIPRAPTOR_CHECK_PICTURES`     | on      | Ask shops every hour whether product pictures are still there, and take gone ones off (off in the tests). |
 | `RIPRAPTOR_HOME_CACHE_SECONDS` | 300     | How long a feed is kept, and how old a cached page list nothing cleared may grow before the background jobs build it again, when that is longer than `RIPRAPTOR_LIST_REBUILD_SECONDS`. |
 | `RIPRAPTOR_PAGE_CACHE_SECONDS` | 600     | How long a built game or set page (each tab and set of filters under its own address) is served whole from the shared cache. 0 turns it off. |
+| `RIPRAPTOR_BROWSER_CACHE_SECONDS` | 60 | How long a visitor's own browser may reuse a page served from that cache without asking again (`Cache-Control: private, max-age`). 0 says nothing. |
 | `RIPRAPTOR_LIST_REBUILD_SECONDS` | 600 | A cached page list is built again once its copy is this old, and no sooner, whether background work changed it (a shop read, a stock check, a tidy) or not. Lower shows price changes on the lists sooner and costs the reader processor time it would spend reading shops; the owner's own edits are never held to it. |
 | `RIPRAPTOR_WORKER_CPU_PERCENT` | 50 | The most of one processor the background reader may use, as a whole number (10 to 400). `deploy/install.sh` writes it into the reader's service as `CPUQuota` at each update. |
 | `RIPRAPTOR_JOBS_CPU_PERCENT` | 60 | The most of one processor the scheduled jobs may use together, as a whole number (10 to 400). `deploy/install.sh` sets it on cron's service as `CPUQuota` at each update. |
@@ -9436,6 +9437,77 @@ The smaller faults of the same test (17 Dec 2026):
   first three have a filled Buy now. Black Friday's link is at the top only in
   its season and at the foot otherwise. A restock the shop has sold out of
   again is kept for a day (`pricing.SOLD_AGAIN_KEPT`), 15 a day at most.
+
+Speed, from the same test (17 Dec 2026: "TTFB measured 0.72 to 0.80 seconds
+homepage, deals, search ... cache public pages safely, prices still fresh,
+explain cache strategy"):
+
+- **What is kept, and for how long** (`web/pagecache.py`). A page that is
+  the same for every visitor is built once and the copy served to the next
+  visitor:
+
+  | Page | Kept for |
+  |---|---|
+  | A game's, a set's and a price list's pages, Games, Drops, the weekly pages, Black Friday, the gift lists | `RIPRAPTOR_PAGE_CACHE_SECONDS` (10 minutes) |
+  | The home page and Deals, which put a price beside a Buy button | `pagecache.MONEY_SECONDS` (2 minutes) |
+  | A product's page, a search, the watchlist, every form, any page that sets a cookie | never |
+
+  The reader builds each game's page, Games and Drops ahead of a visit
+  (`pagecache.site_paths`, `web.warming`); the home page and Deals build in
+  a twentieth of a second from the kept lists, so they are not warmed. A
+  copy is thrown away when the owner changes something in Admin
+  (`listcache.mark_stale(hard=True)`), and a staff preview (`?look=`,
+  `?theme=`) is never kept. On the large test copy the second ask of each
+  page takes 2 to 5 ms (the first: home 1.0 s cold, Deals 44 ms, Games
+  259 ms, Drops 3.9 s).
+- **The browser's minute.** Every page served through that cache says
+  `Cache-Control: private, max-age=60` (`RIPRAPTOR_BROWSER_CACHE_SECONDS`),
+  so going back to the home page or a list within a minute asks the server
+  nothing. `private`: only the visitor's own browser, never a proxy between.
+  Before this no public page said anything, so each was fetched again on
+  every visit; only the visitor check says `no-store`, and still does. A
+  page view answered by the browser is not counted in Insights.
+- **Search is not shared**, because each search is counted once its page is
+  shown (`insights.hold_search`), and a shared copy would lose the count.
+  Its own cost fell instead: "did anything match" is asked once and kept,
+  and that and the list's count are asked bare (`views.bare`), where each
+  worked out every figure of every match first. A broad word ("booster",
+  4,504 matches on the large test copy): 1,185 ms to 798 ms.
+- **A second change of order no longer waits.** `tabs.js` fetched the other
+  tabs' lists in the background after every change; a second choice queued
+  behind them, so the menu said one order and the list another for seconds
+  ("sort state race ... label mismatch Lowest price vs Cheapest per card").
+  A new choice now stops those fetches at once (`ripraptor:loading`), and
+  the label of what is chosen dims with the list until the new one lands.
+- **Prices on the first laptop screen.** On a desktop list the labels of
+  step two and step three sit beside their rows (`--desk-step`), a tab's
+  count beside its name, and the status line at the end of the trail's
+  line. The three steps stay, in their order. The first row's prices moved
+  up 97px: on a 1280 by 900 screen they are in view (866px down, where they
+  were at 963px). A shorter screen still has to scroll; folding the steps
+  or slimming the header would fix that and is the owner's call.
+- **Pictures.** Every picture already had `srcset` and `sizes`
+  (`catalogue/images.py`), with the shop's CDN choosing WebP or AVIF. Two
+  slots told the browser the wrong size: the product page's main picture
+  said 33rem while a wide screen draws it at 37rem since the golden split
+  (a 540 copy stretched to 591px, the "soft" hero), and the desktop grid
+  card still said the taller well's 12rem. They now say 37rem from 80rem
+  wide and 6rem. The hero is never cropped: it is fitted whole
+  (`object-fit: contain`).
+
+Security checks from the same test:
+
+- **Links out.** `web/tests_links.py` renders the pages and fails if a
+  `/go/` link lacks `rel="sponsored nofollow noopener"`, a link that opens
+  a new tab lacks `noopener`, or a share link lacks `noopener noreferrer`
+  (three share links gained `noreferrer`).
+- **Alert limits.** Every alert is double opt-in and limited on the server.
+  Stock alerts gained a limit per connection, 20 asks an hour whoever they
+  name (`alerts.ASKS_PER_ADDRESS_HOUR`), beside the 10 confirmation emails
+  a day and 30 alerts an address may have; search and drop alerts allow 10
+  asks an hour per connection; referrals 10 an hour and 30 a day per
+  network, 3 confirmation emails a day per address and 300 emails an hour
+  in all.
 
 ## Watchlist
 

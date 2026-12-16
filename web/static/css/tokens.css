@@ -581,6 +581,7 @@
   --desk-list: 22rem;              /* the least a column of slim rows is wide on a desktop screen (Deals' lists) */
   --rip-side: clamp(22rem, 25vw, 23.75rem);   /* Ask Rip beside the page: 352px on a laptop, up to 380px where there is room */
   --desk-game: 7rem;               /* the least a game's button is wide in a desktop screen's row of games */
+  --desk-step: 8.5rem;             /* a step's label beside its row on a desktop list ("2. Pick a set or collection") */
 }
 @media (min-width: 64rem) {
   :root { --page-width: 80rem; }   /* 1280px of content once the screen has room, the header and footer with it */

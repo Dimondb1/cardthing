@@ -8,6 +8,15 @@ RIPRAPTOR_PAGE_CACHE_SECONDS and served from there, each tab's list and each set
 address. Prices on a list can then be that many seconds behind the shops; the product page, the money
 page, is never cached. warm_pages (web.warming) builds each game's own page before a visitor asks, so the
 first tap of the day never pays either.
+
+What is kept, and for how long (a test of the site, 15 Dec 2026: "cache public pages safely, prices still fresh,
+explain cache strategy"):
+
+- A game's, a set's and a price list's pages, Games, Drops, the weekly pages, Black Friday and the gift lists:
+  RIPRAPTOR_PAGE_CACHE_SECONDS (ten minutes).
+- The home page and Deals: MONEY_SECONDS (two minutes), since each puts a price beside a Buy button.
+- A product's page, a search, the watchlist, every form and every page that sets a cookie: never.
+- The visitor's own browser may reuse any page kept here for RIPRAPTOR_BROWSER_CACHE_SECONDS (a minute).
 """
 
 import hashlib
@@ -76,9 +85,33 @@ def has(path):
     return cache.has_key(page_key(path, host, scheme))
 
 
-def cached_page(view):
-    """Keep the view's answer to a GET in the shared cache for RIPRAPTOR_PAGE_CACHE_SECONDS, by its full
-    address, and serve the copy to the next visitor. Only a 200 is kept, and never with cookies to set."""
+# The home page and Deals put a price beside a Buy button, so their copy is kept a fifth as long as a list's: a
+# price there is never more than two minutes behind our records. Both are quick to build from the kept lists
+# (web.listcache), so no visitor waits for the rebuild.
+MONEY_SECONDS = 120
+
+
+def browser_seconds():
+    return settings.RIPRAPTOR_BROWSER_CACHE_SECONDS
+
+
+def for_browser(response):
+    """Let the visitor's own browser reuse a page that is the same for everyone for a minute
+    (RIPRAPTOR_BROWSER_CACHE_SECONDS): going back to the home page or a game's list then asks the server nothing.
+    ``private``: only their browser, never a proxy between. A test of the site (15 Dec 2026) found every public
+    page fetched again on every visit, since none said it could be kept. A page that says otherwise is left as is."""
+    if browser_seconds() > 0 and not response.has_header("Cache-Control"):
+        response["Cache-Control"] = f"private, max-age={browser_seconds()}"
+    return response
+
+
+def cached_page(view=None, *, period=None):
+    """Keep the view's answer to a GET in the shared cache for RIPRAPTOR_PAGE_CACHE_SECONDS (or ``period``, when
+    that is shorter), by its full address, and serve the copy to the next visitor. Only a 200 is kept, and never
+    with cookies to set."""
+    if view is None:
+        return lambda inner: cached_page(inner, period=period)
+
     def wrapper(request, *args, **kwargs):
         # A staff preview of a seasonal theme (?theme=, web.seasons) or a look (?look=, web.look) is never kept or
         # served from the cache.
@@ -98,11 +131,13 @@ def cached_page(view):
             for name, value in found["headers"]:
                 response[name] = value
             response[HEADER] = "cached"
-            return response
+            return for_browser(response)
         response = view(request, *args, **kwargs)
         if response.status_code == 200 and not response.cookies and not getattr(response, "streaming", False):
             headers = [(name, value) for name, value in response.items() if name.lower() != "set-cookie"]
-            cache.set(key, {"body": response.content, "headers": headers, "nonce": fresh}, seconds())
+            kept_for = min(period, seconds()) if period else seconds()
+            cache.set(key, {"body": response.content, "headers": headers, "nonce": fresh}, kept_for)
+            for_browser(response)
         return response
 
     wrapper.__name__, wrapper.__doc__, wrapper.__wrapped__ = view.__name__, view.__doc__, view
@@ -160,6 +195,16 @@ def gift_paths():
     return [gifts.url(gift) for _tab, listed in seasons.gift_tabs() for gift in listed]
 
 
+def site_paths():
+    """The pages every visit starts from or passes, kept warm like a game's page: Games (every game and its
+    sets) and Drops (every set to come and just out), each a good part of a second to build. The home page and
+    Deals are kept too (MONEY_SECONDS) but not warmed: they build in a twentieth of a second from the kept lists.
+    None while off."""
+    from django.urls import reverse
+
+    return [reverse("web:games"), reverse("web:drops")] if on() else []
+
+
 def warm_paths(games):
     """Every page kept warm (web.warming)."""
-    return game_paths(games) + event_paths() + gift_paths()
+    return game_paths(games) + site_paths() + event_paths() + gift_paths()

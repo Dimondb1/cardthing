@@ -138,7 +138,10 @@ MEASURED = {
              768: 98, 900: 121, 959: 131, 960: 131, 1024: 143, 1180: 170, 1280: 171, 1920: 171},
     "trend": {375: 151, 412: 172, 480: 209, 600: 276, 700: 332, 767: 369,
               768: 141, 960: 141, 1024: 150, 1180: 181, 1280: 182, 1920: 182},
-    "large": {320: 272, 375: 272, 767: 272, 959: 272, 960: (352, 528), 1280: (352, 549), 1920: (354, 557)},
+    # On a wide screen the well is wider than it is tall and the picture as tall as the well: 437 at 1280, 520 at
+    # 1440, 591 at 1920 (measured 16 Dec 2026, after the golden split of 27 Nov made the well the larger share).
+    "large": {320: 272, 375: 272, 767: 272, 959: 272, 960: (352, 528), 1279: (352, 528), 1280: (437, 549),
+              1440: (520, 591), 1920: (520, 591)},
     "swipe": {375: (295, 321), 412: (329, 358), 480: (392, 426), 600: (418, 454), 767: (418, 454),
               768: (314, 341), 1280: (314, 341)},
     "thumb": {320: 48, 1280: 48},
@@ -228,9 +231,19 @@ class SizesFollowTheLayoutTests(SimpleTestCase):
         # The game tile's picture is 255px on a 767px phone (Nov 2026: large above the name), so a 2x one takes 540.
         self.assertEqual(chosen(cover[2], sizes_at(cover[1], 767), 2), 540)
         self.assertEqual(chosen(trend[2], sizes_at(trend[1], 700), 2), 700)
-        # A 1x desktop: the 352 to 557px hero takes the 540 copy, not the 1200 one.
-        for viewport in (960, 1280, 1920):
+        # A 1x desktop: the 352 to 528px hero takes the 540 copy, not the 1200 one.
+        for viewport in (960, 1024, 1279):
             self.assertEqual(chosen(large[2], sizes_at(large[1], viewport), 1), 540)
+        # On a wide screen the picture is up to 591px: the 700 copy, where the 540 one was drawn stretched (a test
+        # of the site, 15 Dec 2026: "images light but soft"). A sharp screen takes the largest.
+        for viewport in (1280, 1440, 1920, 2560):
+            self.assertEqual(chosen(large[2], sizes_at(large[1], viewport), 1), 700)
+            self.assertEqual(chosen(large[2], sizes_at(large[1], viewport), 2), 1200)
+        # A desktop grid card's picture is 96px, the height of its short well: the 100 copy on a 1x screen, the 200
+        # on a sharp one, where it took the 200 and the 420.
+        crow = SLOTS["crow"]
+        self.assertEqual(chosen(crow[2], sizes_at(crow[1], 1280), 1), 100)
+        self.assertEqual(chosen(crow[2], sizes_at(crow[1], 1280), 2), 200)
         # A 2x tablet: the 96px card takes the 200 copy, not the 400 one.
         self.assertEqual(chosen(card[2], sizes_at(card[1], 768), 2), 200)
 

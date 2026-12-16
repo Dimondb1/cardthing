@@ -20,6 +20,20 @@
   if (!track || !nav || !("fetch" in window)) return null;
   const gone = new AbortController();
   const { signal } = gone;
+  // The other lists are fetched under a signal of their own. A new choice of order or filter (browse.js sends
+  // ripraptor:loading as it asks for the page) stops them at once, so the server has only that choice to answer:
+  // they queued ahead of it, and a second change of order waited seconds behind two lists nobody had asked to see
+  // (a test of the site, 15 Dec 2026: "sort state race seen on category"). A tab tapped after that still fetches
+  // its list; the lists of the page that lands are fetched afresh when it does.
+  let fetching = new AbortController();
+  let quiet = false;
+  signal.addEventListener("abort", () => fetching.abort());
+  document.addEventListener("ripraptor:loading", () => {
+    quiet = true;
+    fetching.abort();
+    pending.clear();
+    fetching = new AbortController();
+  }, { signal });
   // The tab the page opens on needs no tab in its address.
   const opening = root.dataset.opening;
   const tabs = Array.from(nav.querySelectorAll("a[data-tab]"));
@@ -72,7 +86,7 @@
     if (loaded.has(key)) return Promise.resolve();
     if (pending.has(key)) return pending.get(key);
     const holder = pane(key);
-    const job = fetch(holder.dataset.src, { credentials: "same-origin", signal })
+    const job = fetch(holder.dataset.src, { credentials: "same-origin", signal: fetching.signal })
       .then((response) => {
         if (!response.ok) throw new Error(String(response.status));
         return response.text();
@@ -155,7 +169,7 @@
     if (signal.aborted) return;
     keys.filter((key) => !loaded.has(key))
       .sort((a, b) => Math.abs(keys.indexOf(a) - current) - Math.abs(keys.indexOf(b) - current))
-      .reduce((chain, key) => chain.then(() => load(key)), Promise.resolve());
+      .reduce((chain, key) => chain.then(() => (quiet ? null : load(key))), Promise.resolve());
   });
 
   return () => {

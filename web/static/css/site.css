@@ -2634,7 +2634,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 ::view-transition-old(root), ::view-transition-new(root), ::view-transition-group(masthead) { animation-duration: var(--motion-normal); }
 .masthead { view-transition-name: masthead; }
 [data-browse] .stock-panes, [data-browse] > .cards, [data-browse] > .crows, [data-browse] > .empty { transition: opacity var(--motion-fast) var(--ease-standard); }
-[data-browse][aria-busy="true"] .stock-panes, [data-browse][aria-busy="true"] > .cards, [data-browse][aria-busy="true"] > .crows, [data-browse][aria-busy="true"] > .empty { opacity: var(--opacity-waiting); transition-delay: var(--motion-fast); }
+[data-browse][aria-busy="true"] .stock-panes, [data-browse][aria-busy="true"] > .cards, [data-browse][aria-busy="true"] > .crows, [data-browse][aria-busy="true"] > .empty, [data-browse][aria-busy="true"] .filter-panel__chosen { opacity: var(--opacity-waiting); transition-delay: var(--motion-fast); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; animation-delay: 0ms !important; }
@@ -4233,6 +4233,16 @@ a.hub-answer__kind { color: var(--color-brand); }
   .cx-setrow__name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-sm); font-weight: var(--weight-strong); line-height: var(--leading-snug); }
   /* Step three on a game's own page, where a phone lists the sets alone. */
   .compact-look .cx-desk { display: block; }
+  /* The label of step two and of step three sits beside its row, not over it, a tab's count beside its name, and
+     the status line at the end of the trail's line, so the first row of prices is on the first screen of a laptop
+     (a test of the site, 15 Dec 2026: "category carousels fill viewport, first product barely visible ... products
+     in first viewport"). The three steps stay, in their order; the games keep the whole width, so as many show. */
+  .compact-look .cx-setrow, .compact-look .cx-tiles { display: grid; grid-template-columns: var(--desk-step) minmax(0, 1fr); align-items: center; gap: var(--space-2) var(--space-3); }
+  .compact-look .cx-setrow > *, .compact-look .cx-tiles > * { grid-column: 1 / -1; }
+  .compact-look .cx-setrow > .cx-step, .compact-look .cx-tiles > .cx-step { grid-column: 1; margin: 0; line-height: var(--leading-snug); }
+  .compact-look .cx-setrow > .cx-step + *, .compact-look .cx-tiles > .cx-step + * { grid-column: 2; }
+  .compact-look .stock-tabs a { flex-direction: row; justify-content: center; align-items: baseline; gap: var(--space-2); }
+  .compact-look .cx-status:has(~ .browse-head) { float: right; margin: var(--space-1) 0 0 var(--space-4); }
 
   /* The products as cards: the deal card's shape (compact_strip.html), its picture in a well, then the name, why it is
      a deal, the Price check, the price and its lines, and Compare prices at the foot; Watch in the picture's corner. */

@@ -65,6 +65,22 @@ class ScriptTests(TestCase):
         self.assertEqual(script.count("history.pushState("), 1)
         self.assertIn("if (leaving) {", script)
         self.assertIn('if (error.name === "AbortError" || turn !== newest) return;', script)
+        # The lists of the other tabs, fetched in the background, stop the moment a new order or filter is chosen
+        # (the same test: "sort state race seen on category, label mismatch Lowest price vs Cheapest per card"): they
+        # were ahead of the choice in the server's queue, so the menu said one order and the list and its label
+        # another for seconds. A tab tapped after that still fetches its list.
+        tabs = static_text("js/tabs.js")
+        self.assertIn('document.addEventListener("ripraptor:loading", () => {', tabs)
+        stop = tabs[tabs.index('document.addEventListener("ripraptor:loading", () => {'):]
+        stop = stop[:stop.index("}, { signal });")]
+        for line in ("quiet = true;", "fetching.abort();", "pending.clear();", "fetching = new AbortController();"):
+            self.assertIn(line, stop)
+        self.assertIn('fetch(holder.dataset.src, { credentials: "same-origin", signal: fetching.signal })', tabs)
+        self.assertIn("chain.then(() => (quiet ? null : load(key)))", tabs)
+        self.assertIn("ripraptor:loading", script)   # browse.js says so as it asks for the page
+        # And the label of what is chosen waits with the list, so it never reads as the new list's.
+        css = static_text("css/site.css")
+        self.assertIn('[data-browse][aria-busy="true"] .filter-panel__chosen', css)
         # A page of results is a page load, so its top comes into view; other pages' links are theirs.
         self.assertIn('link.closest(".pagination")', script)
         self.assertIn("url.pathname !== location.pathname", script)
@@ -106,6 +122,7 @@ class MotionTests(TestCase):
         css = static_text("css/site.css")
         # Cards, and the compact look's rows (the Black Friday pages' tiles among them), dim alike.
         self.assertIn('[data-browse][aria-busy="true"] .stock-panes, [data-browse][aria-busy="true"] > .cards, '
-                      '[data-browse][aria-busy="true"] > .crows, [data-browse][aria-busy="true"] > .empty '
+                      '[data-browse][aria-busy="true"] > .crows, [data-browse][aria-busy="true"] > .empty, '
+                      '[data-browse][aria-busy="true"] .filter-panel__chosen '
                       "{ opacity: var(--opacity-waiting); transition-delay: var(--motion-fast); }", css)
         self.assertIn("--opacity-waiting: 0.6;", static_text("css/tokens.css"))

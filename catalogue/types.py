@@ -240,7 +240,7 @@ def refresh_types(dry_run=False, log=None):
     Returns how many changed."""
     from django.utils import timezone
 
-    from .classify import plain_type
+    from .classify import makers_line, plain_type
     from .models import Product
     from .search import build_search_text
 
@@ -248,7 +248,11 @@ def refresh_types(dry_run=False, log=None):
     changed = []
     now = timezone.now()
     for product in Product.objects.select_related("game", "product_set").exclude(pk__in=keep):
-        kind = plain_type(product.name, product.product_type)
+        if makers_line(product.name, product.game.slug):
+            # A sports card maker's own line under a card game is none of that game's kinds (classify.CARD_MAKERS).
+            kind = None if product.product_type == Product.Type.OTHER else Product.Type.OTHER
+        else:
+            kind = plain_type(product.name, product.product_type)
         if kind is None or kind not in {code for code, _label in GAME_TYPES.get(product.game.slug, DEFAULT)}:
             continue
         if log:

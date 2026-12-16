@@ -100,10 +100,11 @@ def set_rows(game=None):
     products = products.filter(game=game) if game is not None else products.filter(game__is_active=True)
     rows = (products.with_prices().with_pack_band().order_by()
             .values_list("pk", "product_set_id", "product_type", "lowest_known", "in_stock_count", "preorder_count",
-                         "listing_count", "packs", "packs_found", "image", "image_url", "name", "pack_band_low"))
+                         "listing_count", "packs", "packs_found", "image", "image_url", "name", "pack_band_low",
+                         "release_date", "product_set__release_date"))
     found = {}
     for (pk, set_id, kind, price, stocked, preordered, listed, owner_packs, shop_packs, image, image_url, name,
-         low) in rows:
+         low, released, set_released) in rows:
         packs = verified_packs(name, owner_packs, shop_packs)   # Product.packs_inside
         row = found.setdefault(set_id, {"products": 0, "in_stock": 0, "preorder": 0, "from": None, "from_preorder": None,
                                         "pack": None, "cover": None, "cover_rank": None})
@@ -116,7 +117,7 @@ def set_rows(game=None):
             row["preorder"] += 1
             if price is not None and (row["from_preorder"] is None or price < row["from_preorder"]):
                 row["from_preorder"] = price
-        each = pack_price(price, kind, packs, low) if stocked else None
+        each = pack_price(price, kind, packs, low, released or set_released) if stocked else None
         if each is not None and (row["pack"] is None or each < row["pack"]):
             row["pack"] = each
         rank = cover_rank(pk, name, kind, listed, image, image_url)

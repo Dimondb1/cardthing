@@ -3606,7 +3606,9 @@ does saving the game.
 **Best match.** A product named exactly what was typed leads every other
 (`apply_search`'s `named`: the owner's test, 15 Dec 2026, "Exact title
 first"; before, a longer name that only started with the same words could
-lead when more shops listed it). Then the words as typed (a name that starts with them, then
+lead when more shops listed it). Then what a shop has in stock now, then
+English unless a language is asked for (`ordering.best_match_lead`: the same
+test, of a search that led with an accessory nobody had in stock). Then the words as typed (a name that starts with them, then
 one that holds them), then the products with more of the words whole, so "set
 3" leads with Set 3 and not Set 30, then products with a price, then everyday products ahead
 of bulk lots, then the products more shops list, then the newest. A bulk lot
@@ -6475,6 +6477,32 @@ file is named:
   read as English.
 - **The Track price box** refuses in the browser what the server refuses
   (a pattern for 0.50 to 5,000, with the server's own message).
+- **The cheapest a hub names is weighed** (`hubs.believable_cheapest`): the
+  cheapest of a kind is very often the one product filed under it by mistake,
+  which is why it is so cheap ("Lorcana cheapest booster box was Starter Deck
+  Display £18.50"). The offer named is the cheapest in stock whose product is
+  English (any language only when the hub has none in English), whose name
+  does not plainly say another kind, whose price the Price check counts
+  without doubt, and that is not under 60% of the cheapest tenth of its kind
+  in its game (`CHEAPEST_FLOOR`, the price bands). Such a product is still
+  listed; it is only never called the cheapest. None believable, none named,
+  and a kind's price range starts at the cheapest believable price too.
+- **Kinds** (`catalogue/classify.py`; `types.refresh_types` refiles pages
+  already made, each hour): a display of decks is a deck ("Starter Deck
+  Display"), a sports card maker's box under a card game is Other
+  (`CARD_MAKERS`: "Panini One Piece ... Mega Box"; under Sports cards their
+  boxes are the booster boxes), and a set named a collection keeps its
+  booster box and pack ("Rarity Collection II Booster Box"). An acrylic
+  display, a box protector and a magnetic holder are accessories, not listed.
+- **A price a pack has a ceiling** (`contents.believable`, `PACK_CEILING`): in
+  a set out for under three years, over eight times the cheapest tenth of
+  single packs is another unit's price (a case or a box filed as one pack:
+  "From £43.94 a pack") and is not shown; an older set is left alone, where a
+  pack long out of print does cost that.
+- **Best match leads with what can be bought** (`ordering.best_match_lead`):
+  a product named exactly what was typed, then what a shop has in stock, then
+  English unless the search or a filter names a language, then how well the
+  words sit in the name. Nothing is hidden.
 - **A page of a sorted list is one cheaper query** (`views.page_of`): the
   page's products are picked by their order alone in an inner query of ids,
   and only those are read in full. Asked whole, the database worked out every

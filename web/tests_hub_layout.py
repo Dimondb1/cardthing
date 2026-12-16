@@ -424,12 +424,13 @@ class IntroWordingTests(HubLayoutTestCase):
         self.assertEqual(self.intro(), "1 sealed product compared across 1 UK shop.")
         self.assertIn('class="cheapest-card"', self.get(self.url))
 
-    def test_hub_numbers_still_take_three_queries(self):
+    def test_hub_numbers_take_four_queries(self):
         from . import hubs
 
         self.product(self.archive, "Duelist Archive Box", (self.a, PRE))
         self.product(self.archive, "Duelist Archive Tin", (self.b, STOCK), kind=Product.Type.TIN)
-        with self.assertNumQueries(3):
+        # The fourth is the price bands the cheapest offer is weighed against (hubs.believable_cheapest).
+        with self.assertNumQueries(4):
             stats = hubs.hub_stats(product_set=self.archive)
         self.assertEqual((stats.products, stats.in_stock, stats.preorder), (2, 1, 1))
 

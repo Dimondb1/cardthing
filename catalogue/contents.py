@@ -137,6 +137,13 @@ CARTON = re.compile(r"\bper\s+cartons?\b|\bcartons?\s+(?:of|contains?|holds?)\b"
 # about £4. A count and a price can each be another unit's: a description counting the carton a blister ships in, a
 # case one shop prices at a single blister's price, a pre-order's deposit. With no band nothing contradicts it.
 PACK_FLOOR = Decimal("0.5")
+# And one over this many times that cheapest tenth is not believed either, in a set out for under PACK_CEILING_YEARS
+# years: it is another unit's price, a case or a box filed as one pack ("From £43.94 a pack" on a 2025 set whose
+# packs sell for about £5; a sleeved pack at £111.99, the price of a case of 24: a test of the site, 15 Dec 2026).
+# An older set is left alone, where a pack long out of print does cost many times a new one, and so is a set with
+# no date.
+PACK_CEILING = Decimal("8")
+PACK_CEILING_YEARS = 3
 
 
 def one(found):
@@ -232,10 +239,34 @@ def price_a_pack(price, packs):
     return (Decimal(price) / packs).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def believable(each, low):
+def recent(released, today=None):
+    """Whether ``released`` (a date, or None) is within PACK_CEILING_YEARS years: a set whose packs are still sold
+    new."""
+    from django.utils import timezone
+
+    if released is None:
+        return False
+    today = today or timezone.localdate()
+    return (today - released).days <= 365 * PACK_CEILING_YEARS
+
+
+def released_of(product):
+    """When ``product`` came out: its own date, else its set's (for_lists carries it as ``release``), or None."""
+    found = getattr(product, "release", None) or getattr(product, "release_date", None)
+    if found is None and getattr(product, "product_set_id", None):
+        found = product.product_set.release_date
+    return found
+
+
+def believable(each, low, released=None):
     """``each``, a price a pack, unless it is under PACK_FLOOR of ``low``, the cheapest tenth of single booster packs'
-    prices (band_low): None then, and when ``each`` is None. Without a band it stands."""
-    if each is None or (low and Decimal(each) < low * PACK_FLOOR):
+    prices (band_low), or, for a set out since ``released`` and still recent, over PACK_CEILING times it: None then,
+    and when ``each`` is None. Without a band it stands."""
+    if each is None:
+        return None
+    if low and Decimal(each) < low * PACK_FLOOR:
+        return None
+    if low and recent(released) and Decimal(each) > low * PACK_CEILING:
         return None
     return each
 
@@ -262,23 +293,24 @@ def each_pack(price, product_type, packs):
     return price_a_pack(price, packs)
 
 
-def pack_price(price, product_type, packs, low):
-    """each_pack, or None when it is not believable against ``low`` (band_low): for rows read as values."""
-    return believable(each_pack(price, product_type, packs), low)
+def pack_price(price, product_type, packs, low, released=None):
+    """each_pack, or None when it is not believable against ``low`` (band_low) for a set out since ``released``: for
+    rows read as values."""
+    return believable(each_pack(price, product_type, packs), low, released)
 
 
 def product_pack_price(price, product):
     """each_pack for ``product`` at ``price``, or None when not believable. The band is looked for only when there is a
     figure to weigh, so a product without a count costs no query."""
     each = each_pack(price, product.product_type, product.packs_inside)
-    return believable(each, band_low(product)) if each is not None else None
+    return believable(each, band_low(product), released_of(product)) if each is not None else None
 
 
 def product_price_a_pack(price, product):
     """``price`` shared over ``product``'s packs (price_a_pack), as its page, rows and cards show it, or None when the
     single packs' band contradicts it (believable). The band is looked for only when there is a figure to weigh."""
     each = price_a_pack(price, product.packs_inside)
-    return believable(each, band_low(product)) if each is not None else None
+    return believable(each, band_low(product), released_of(product)) if each is not None else None
 
 
 def packs_counted(product):
@@ -303,7 +335,7 @@ def price_a_card(price, product):
     total = cards_total(product)
     if price is None or not total:
         return None
-    if believable(Decimal(price) / packs_counted(product), band_low(product)) is None:
+    if believable(Decimal(price) / packs_counted(product), band_low(product), released_of(product)) is None:
         return None
     return (Decimal(price) / total).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
 

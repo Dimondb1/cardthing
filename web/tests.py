@@ -2237,7 +2237,12 @@ class ComingSoonTests(PageTestCase):
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
 
+        from catalogue import product_urls
+
         cache.clear()
+        # The games' addresses kept in memory count as a cache too: each page is measured from cold, whichever test
+        # ran before (the count had rested on an earlier test having read them).
+        product_urls.forget_games()
         with CaptureQueriesContext(connection) as queries:
             self.assertEqual(self.client.get(url).status_code, 200)
         return len(queries)

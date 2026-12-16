@@ -151,6 +151,9 @@ NOT_SEALED = re.compile(
     r"\b(?:svp|swshp?|smp?|xyp?|bwp?)[ -]?\d{3}\b|\bholo\b(?!\s*(?:collection|box|tin|booster|pack))|\bplaymat\b|\bsleeves?\b|\bbinders?\b|"
     # A folio is a portfolio: "Tournament Folios 3 Pack" (three binders) was a booster pack on the English Pokémon
     # booster packs page (a test of the site, 15 Dec 2026).
+    # A clear case or guard for a box: "Booster Box Acrylic Display" led a search for booster boxes, out of stock (a
+    # test of the site, 15 Dec 2026). A collection's acrylic standee is part of a sealed product.
+    r"\bacrylic\b(?!\s+standees?\b)|\bprotectors?\b|\bmagnetic\b|"
     r"\bdeck box\b|\bportfolios?\b|\bfolios?\b|\btop[- ]?loader|\bevent\b|\bpre[\s-]?release event\b|\bticket\b|\bcase\b(?! of)|\bcarton\b|"
     # A plush packed in a tin with booster packs is the tin ("Electric Plush Blind Box Tin", Solent Cards), also
     # in an address that glues the tin to the next word ("...-blind-box-tinsimplified-chinese"). Not "tiny".
@@ -450,8 +453,14 @@ DISPLAY_CATEGORIES = {"display", "displays", "booster display", "booster display
 # list names "Double pack set" (catalogue/types.py). Left to the shop's category it sat among the booster boxes: the
 # app's testers, 10 Dec 2026, asked Rip for the cheapest One Piece booster box and were shown "a Double Pack Set (DP),
 # which is not a booster box".
+#
+# A display of decks holds decks: "Fabled Starter Deck Display" at £18.50 was the cheapest Lorcana booster box, and a
+# sports card maker's box of another game's cards is none of that game's kinds: "Panini One Piece ... Mega Box" at
+# £25.98 was the cheapest One Piece booster box (a test of the site, 15 Dec 2026: "Cheapest lists misclassified").
 SETTLED_KINDS = (
     (re.compile(r"\bmini[\s-]*tins?\b|\btins?[\s-]+mini\b|\btins?\s+(?:sealed\s+)?display\b", re.I), "tin"),
+    (re.compile(r"\b(?:starter|structure|theme|battle|commander|start|trial|precon(?:structed)?)\s+decks?\s+"
+                r"(?:sealed\s+)?display\b", re.I), "deck"),
     (re.compile(r"\b(?:single|one|1)[\s-]*(?:booster[\s-]*)?pack[\s-]*blisters?\b", re.I), "booster_pack"),
     (re.compile(r"\b(?:bundles?|blisters?)\s+(?:sealed\s+)?display\b", re.I), "bundle"),
     (re.compile(r"\bdouble[\s-]+packs?\s+sets?\b", re.I), "bundle"),
@@ -460,12 +469,33 @@ SETTLED_KINDS = (
 )
 
 
+# The makers of sports and entertainment trading cards. A box of theirs that carries a card game's name ("Panini One
+# Piece ... Mega Box", "Topps Chrome Star Wars Hobby Box") is their own line of cards, not that game's booster box,
+# deck or tin: under a card game it is filed as Other, so it never leads that game's booster boxes. Under Sports cards
+# their boxes are the booster boxes. Not "Leaf": Pokémon's Leaf Charge deck is a deck.
+CARD_MAKERS = re.compile(r"\b(?:panini|topps|upper deck|bowman|donruss|kayou|fleer|futera)\b", re.I)
+SPORTS = "sports-cards"
+
+
+def makers_line(name, game):
+    """Whether ``name`` is a sports card maker's own line filed under a card game (CARD_MAKERS): its kind is Other."""
+    return game != SPORTS and bool(CARD_MAKERS.search(name or ""))
+
+
 def settled_kind(title):
     """The kind a name settles by itself (SETTLED_KINDS), or None."""
     for pattern, kind in SETTLED_KINDS:
         if pattern.search(title or ""):
             return kind
     return None
+
+
+# A set named a collection, sold as a box or a pack of boosters: "25th Anniversary Rarity Collection II Booster Box"
+# is a booster box and "Rarity Collection 2 Booster Pack" a pack, where the word "collection" alone had made both
+# collection boxes (a test of the site, 15 Dec 2026). Only where the name says the booster kind itself, one of it and
+# not as what a box holds ("Pikachu Collection with 4 Booster Packs" is still a collection).
+BOOSTER_NAMED = re.compile(r"(?<!with )(?<!and )(?<!plus )(?<!includes )(?<!contains )(?<!containing )"
+                           r"\bbooster (?:box|display|pack)\b(?!s)")
 
 
 def find_type(title, shop_type=""):
@@ -479,7 +509,10 @@ def find_type(title, shop_type=""):
         if any(w.lower() in shop_type for w in named) and kind != "booster_pack":
             return kind
     for kind, words in TYPES:
-        if any(f" {w} " in text or text.strip().endswith(" " + w) for w in words):
+        found = [w for w in words if f" {w} " in text or text.strip().endswith(" " + w)]
+        if found == ["collection"] and BOOSTER_NAMED.search(text):
+            continue
+        if found:
             return kind
     if "booster pack" in shop_type or shop_type == "pack":
         return "booster_pack"
@@ -820,6 +853,8 @@ def classify(title, shop_type="", vendor="", tags=(), price=None):
         return None
     # The shop's category goes first, but a title that plainly says another type is right.
     kind = plain_type(title, kind) or kind
+    if makers_line(title, game):
+        kind = "other"
     floor = MIN_PACK_PRICE if kind == "booster_pack" and PLAIN_PACK.search(title) else MIN_PRICE
     if price is not None and price < floor:
         return None

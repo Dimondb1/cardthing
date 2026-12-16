@@ -9,7 +9,7 @@ from django.db.models import (
     Case, DecimalField, ExpressionWrapper, F, FloatField, IntegerField, Min, OuterRef, Q, Subquery, Value, When,
 )
 from django.db.models.functions import Cast, Coalesce
-from django.db.models.lookups import GreaterThanOrEqual
+from django.db.models.lookups import GreaterThan, GreaterThanOrEqual
 from django.utils import timezone
 
 from . import languages
@@ -44,10 +44,12 @@ def with_card_price(products):
     contents.price_a_card says, so no such product heads Cheapest per card. It rests on ``lowest_known``, the price
     with delivery in it: a price whose delivery is not known is not ranked against delivered ones (a test of the
     site, 15 Dec 2026: "plus delivery item claimed delivered"), so such a product comes after those that can be."""
-    from .contents import PACK_FLOOR
+    from .contents import PACK_CEILING, PACK_CEILING_YEARS, PACK_FLOOR
 
     if "pack_band_low" not in products.query.annotations:
         products = products.with_pack_band()
+    if "release" not in products.query.annotations:
+        products = products.with_release()
     one_pack = Case(When(product_type__in=PACK_TYPES, then=Value(1)), default=Value(None), output_field=IntegerField())
     packs = Coalesce("packs", "packs_found", one_pack, output_field=IntegerField())
     cards = Coalesce("cards_per_pack", "cards_found", output_field=IntegerField())
@@ -55,8 +57,12 @@ def with_card_price(products):
     each = ExpressionWrapper(price / packs, output_field=FloatField())
     floor = ExpressionWrapper(Cast("pack_band_low", FloatField()) * Value(float(PACK_FLOOR)), output_field=FloatField())
     per_card = ExpressionWrapper(price / F("cards_total"), output_field=FloatField())
+    # And over the single packs' band by PACK_CEILING times, in a set still recent (contents.believable).
+    ceiling = ExpressionWrapper(Cast("pack_band_low", FloatField()) * Value(float(PACK_CEILING)), output_field=FloatField())
+    recent_from = timezone.localdate() - timedelta(days=365 * PACK_CEILING_YEARS)
     return products.annotate(cards_total=ExpressionWrapper(packs * cards, output_field=IntegerField())).annotate(
         price_per_card=Case(When(pack_band_low__isnull=True, then=per_card),
+                            When(GreaterThan(each, ceiling), release__gte=recent_from, then=Value(None)),
                             When(GreaterThanOrEqual(each, floor), then=per_card),
                             default=Value(None), output_field=FloatField()))
 
@@ -79,8 +85,22 @@ def apply_languages(products, codes):
     return products.filter(q)
 
 
+def best_match_lead(products, any_language=False):
+    """``products`` (a search's, with apply_search's ``name_rank``) and the keys a Best match order leads with, for
+    order_products' ``first``: a product named exactly what was typed, then what a shop has in stock now, then
+    English unless the search or a filter names a language (``any_language``), then how well the words sit in the
+    name. A test of the site, 15 Dec 2026: a search for "booster box" led with an accessory nobody had in stock, and
+    "Japanese and Chinese mixed into English search". Nothing is hidden: the rest follow."""
+    products = products.annotate(
+        best_exact=Case(When(name_rank__lt=0, then=Value(0)), default=Value(1), output_field=IntegerField()),
+        best_out=Case(When(in_stock_count__gt=0, then=Value(0)), default=Value(1), output_field=IntegerField()),
+        best_foreign=Value(0) if any_language else Case(When(language="", then=Value(0)), default=Value(1),
+                                                         output_field=IntegerField()))
+    return products, ["best_exact", "best_out", "best_foreign", "name_rank"]
+
+
 def order_products(products, sort, first=None):
-    """Order a ``for_lists()`` queryset by one of SORTS. ``first`` goes before everything."""
+    """Order a ``for_lists()`` queryset by one of SORTS. ``first``, a key or a list of keys, goes before everything."""
     has_price = Case(When(lowest_price__isnull=True, then=Value(1)), default=Value(0), output_field=IntegerField())
     products = products.annotate(has_price=has_price)
     if sort == "price":
@@ -131,7 +151,7 @@ def order_products(products, sort, first=None):
     else:
         ordering = ["has_price", F("release").desc(nulls_last=True), "name"]
     if first:
-        ordering.insert(0, first)
+        ordering[0:0] = [first] if isinstance(first, str) else list(first)
     return products.order_by(*ordering)
 
 

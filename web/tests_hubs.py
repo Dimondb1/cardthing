@@ -200,12 +200,41 @@ class GameHubTests(PageTestCase):
             make_listing(product, make_retailer(f"Shop {number}"), price=f"{5 + number}.00")
         self.assertEqual(count(), before)
 
-    def test_hub_numbers_take_three_queries(self):
-        with self.assertNumQueries(3):
+    def test_hub_numbers_take_four_queries(self):
+        # The fourth is the price bands the cheapest offer is weighed against (hubs.believable_cheapest).
+        with self.assertNumQueries(4):
             stats = hubs.hub_stats(game=self.game)
         self.assertEqual((stats.products, stats.in_stock, stats.shops, stats.stock_shops), (3, 1, 2, 2))
         self.assertEqual(stats.cheapest.product, self.etb)
         self.assertEqual(stats.stocked_types, [Product.Type.ELITE_TRAINER_BOX])
+
+    def test_the_cheapest_named_matches_the_kind_the_language_and_the_band(self):
+        """A test of the site, 15 Dec 2026: "Lorcana cheapest booster box was Starter Deck Display £18.50. One Piece
+        cheapest booster box was Panini Mega Box £25.98 ... Cheapest list must match game, kind and language"."""
+        from catalogue.models import TypeBand
+
+        BOX = Product.Type.BOOSTER_BOX
+        shop = make_retailer("Quay Cards")
+
+        def box(name, price, **extra):
+            product = make_product(self.pre, name=name, slug=name.lower().replace(" ", "-"), product_type=BOX, **extra)
+            make_listing(product, shop, price=price)
+            return product
+
+        real = box("Prismatic Evolutions Booster Box", "120.00")
+        japanese = box("Prismatic Evolutions Japanese Booster Box", "70.00", language="ja")
+        box("Prismatic Evolutions Starter Deck Display", "18.50")           # a display of decks, filed as a box
+        box("Panini Prismatic Trading Cards Mega Box", "25.98")             # a card maker's own line
+        box("Prismatic Evolutions Booster Box Opened", "40.00")             # far under every other box
+        TypeBand.objects.create(game=self.game, product_type=BOX, n=20, p10="100.00", median="130.00", p90="200.00",
+                                computed_at=timezone.now())
+        self.assertEqual(hubs.hub_stats(game=self.game, product_type=BOX).cheapest.product, real)
+        # With no English box in stock, the cheapest in any language is named.
+        real.listings.update(availability="out_of_stock")
+        self.assertEqual(hubs.hub_stats(game=self.game, product_type=BOX).cheapest.product, japanese)
+        # And with nothing believable, none is: the page says less, never something wrong.
+        japanese.listings.update(availability="out_of_stock")
+        self.assertIsNone(hubs.hub_stats(game=self.game, product_type=BOX).cheapest)
 
     def test_a_tab_fetched_by_script_skips_the_hub_numbers(self):
         with CaptureQueriesContext(connection) as full:

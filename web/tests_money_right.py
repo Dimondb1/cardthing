@@ -256,3 +256,140 @@ class TaxonomyTests(TestCase):
                       "Journey Together Booster Pack", "Battle Partners"):
             self.assertEqual(languages.language_of(title, "pokemon"), "", title)
         self.assertEqual(languages.language_of("Battle Partners - Booster Pack", "one-piece"), "")
+
+
+class PackCeilingTests(TestCase):
+    """ "Category says From £43.94 a pack, box price used as pack." A recent set's price a pack is weighed against
+    what single packs sell for, from above as well as from below."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_a_recent_sets_pack_is_never_many_times_the_single_packs_band(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from catalogue import contents
+
+        today = timezone.localdate()
+        low = D("5.00")
+        new, old = today - timedelta(days=200), today - timedelta(days=365 * 6)
+        self.assertIsNone(contents.believable(D("43.94"), low, new))        # a box or a case priced as one pack
+        self.assertEqual(contents.believable(D("12.00"), low, new), D("12.00"))   # a dear pack is still a pack
+        self.assertEqual(contents.believable(D("43.94"), low, old), D("43.94"))   # long out of print: packs do cost it
+        self.assertEqual(contents.believable(D("43.94"), low), D("43.94"))        # no date, nothing to say it is new
+        self.assertEqual(contents.believable(D("43.94"), None, new), D("43.94"))  # no band, nothing contradicts it
+        self.assertIsNone(contents.believable(D("1.00"), low, new))         # the floor stands as it did
+
+    def test_a_sets_row_passes_over_a_pack_price_the_band_does_not_believe(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from catalogue.models import TypeBand
+        from web import compact
+
+        game = make_game()
+        recent = make_set(game, name="Fabled", slug="fabled", release_date=timezone.localdate() - timedelta(days=120))
+        shop = make_retailer("Harbour Games")
+        wrong = make_product(recent, name="Fabled Booster Pack", slug="fabled-pack", product_type="booster_pack")
+        make_listing(wrong, shop, price="43.94")
+        TypeBand.objects.create(game=game, product_type="booster_pack", n=20, p10="4.80", median="5.50", p90="9.00",
+                                computed_at=timezone.now())
+        [row] = compact.set_rows(game)
+        self.assertEqual((row["from"], row["pack"]), (D("43.94"), None))
+        # A believable pack beside it is the one the row names.
+        right = make_product(recent, name="Fabled Sleeved Booster Pack", slug="fabled-sleeved", product_type="booster_pack")
+        make_listing(right, shop, price="5.20")
+        [row] = compact.set_rows(game)
+        self.assertEqual(row["pack"], D("5.20"))
+
+
+class KindTests(TestCase):
+    """ "Lorcana cheapest booster box was Starter Deck Display £18.50. One Piece cheapest booster box was Panini Mega
+    Box £25.98." And a set named a collection whose booster box was filed as a collection box."""
+
+    def test_a_display_of_decks_a_makers_box_and_a_collections_booster_box(self):
+        from catalogue import classify
+
+        for title, kind in (
+            ("Disney Lorcana - Fabled - Starter Deck Display (8 Decks)", "deck"),
+            ("Yu-Gi-Oh! Structure Deck Display", "deck"),
+            ("One Piece Card Game Starter Deck Display ST-21", "deck"),
+            ("Panini One Piece Epic Journey Trading Cards Mega Box", "other"),
+            ("Topps Chrome Star Wars 2024 Hobby Box", "other"),
+            ("Yu-Gi-Oh! 25th Anniversary Rarity Collection II Booster Box", "booster_box"),
+            ("Yu-Gi-Oh! Rarity Collection 2 Booster Pack", "booster_pack"),
+            # What must not change.
+            ("Pokemon Pikachu Collection with 4 Booster Packs", "collection_box"),
+            ("Pokemon Charizard ex Premium Collection", "collection_box"),
+            ("Pokemon Surging Sparks Booster Display", "booster_box"),
+            ("2025 Topps Chrome Football Hobby Box", "booster_box"),          # Sports cards: the makers' own game
+            ("Pokemon Sun & Moon Celestial Storm Leaf Charge Theme Deck", "deck"),
+        ):
+            found = classify.classify(title)
+            self.assertIsNotNone(found, title)
+            self.assertEqual(found.product_type, kind, title)
+
+    def test_the_hourly_tidy_refiles_them(self):
+        from catalogue import types
+        from catalogue.models import Product
+
+        product_set = make_set(make_game())
+        display = make_product(product_set, name="Fabled Starter Deck Display 8 Decks", slug="deck-display",
+                               product_type="booster_box")
+        maker = make_product(product_set, name="Panini Epic Journey Trading Cards Mega Box", slug="mega-box",
+                             product_type="booster_box")
+        box = make_product(product_set, name="Fabled Booster Box", slug="box", product_type="booster_box")
+        self.assertEqual(types.refresh_types(), 2)
+        kinds = dict(Product.objects.values_list("pk", "product_type"))
+        self.assertEqual((kinds[display.pk], kinds[maker.pk], kinds[box.pk]), ("deck", "other", "booster_box"))
+        self.assertEqual(types.refresh_types(), 0)     # and it settles
+
+
+class BestMatchTests(TestCase):
+    """ "Booster box 953 results, first result acrylic display case out of stock. Japanese and Chinese mixed into
+    English search." A search's Best match leads with what is in stock and in English; nothing is hidden."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        product_set = make_set(make_game())
+        shop = make_retailer("Harbour Games")
+
+        def box(name, stock="in_stock", **extra):
+            product = make_product(product_set, name=name, slug=name.lower().replace(" ", "-"),
+                                   product_type="booster_box", **extra)
+            make_listing(product, shop, price="100.00", availability=stock)
+            return product
+
+        self.sold_out = box("Booster Box Of Delta Reign", stock="out_of_stock")   # its name starts with the words
+        self.japanese = box("Delta Reign Japanese Booster Box", language="ja")
+        self.english = box("Pitch Black Booster Box")
+
+    def names(self, **query):
+        import html
+        import re
+
+        page = self.client.get(reverse("web:search"), query).content.decode()
+        found = re.findall(r'class="card__name"[^>]*>(?:<a[^>]*>)?([^<]+)<', page) or \
+            re.findall(r'class="crow__name">([^<]+)<', page)
+        return [html.unescape(name) for name in found]
+
+    def test_in_stock_and_english_lead_and_an_exact_name_still_comes_first(self):
+        self.assertEqual(self.names(q="booster box"), [self.english.name, self.japanese.name, self.sold_out.name])
+        # A language asked for is not put behind English.
+        self.assertEqual(self.names(q="booster box", lang="ja"), [self.japanese.name])
+        # The product named exactly leads, in stock or not.
+        self.assertEqual(self.names(q="Booster Box Of Delta Reign")[0], self.sold_out.name)
+
+    def test_a_boxs_clear_case_is_an_accessory(self):
+        from catalogue import classify
+
+        for title in ("Pokemon Booster Box Acrylic Display", "Pokemon Booster Box Protector",
+                      "Pokemon Elite Trainer Box Magnetic Display"):
+            self.assertIsNone(classify.classify(title), title)
+        kept = classify.classify("Pokemon Cynthia's Garchomp ex Premium Collection Acrylic Standee Sheet")
+        self.assertEqual(kept.product_type, "collection_box")

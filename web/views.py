@@ -30,7 +30,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from catalogue import (alerts, clicks, codes, fair_price, images, insights, languages, mail, offers, picks, popularity,
                        pricing, referrals, sports, traffic)
 from catalogue.contents import cards_total, delivered_card_price, price_a_card
-from catalogue.ordering import CARDS_KNOWN, LANGUAGES, SORTS, apply_languages, order_products, order_products_default
+from catalogue.ordering import (CARDS_KNOWN, LANGUAGES, SORTS, apply_languages, best_match_lead, order_products,
+                                order_products_default)
 from catalogue.models import (
     CrawlerSettings, DailyPageView, DropSpotlight, FeaturedSettings, Game, Listing, OutboundClick, Product, ProductAlias, ProductSet, Referral, ReferralSettings, Referrer, RemovedProduct,
     Retailer, StockAlert, amazon_shown_cutoff, stale_cutoff,
@@ -527,7 +528,13 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     if default_ordering and sort == "newest":
         products = order_products_default(products, sort, default_ordering)
     else:
-        products = order_products(products, sort, first="name_rank" if sort == "best" else None)
+        lead = None
+        if sort == "best" and closest_shown or sort == "best" and coded:
+            lead = "name_rank"      # the closest products, or a barcode's, in their own order
+        elif sort == "best":
+            products, lead = best_match_lead(products, any_language=bool(
+                form.value("lang") or (spoken is not None and spoken.language)))
+        products = order_products(products, sort, first=lead)
 
     paginator = Paginator(products, settings.RIPRAPTOR_PAGE_SIZE)
     if tabs:

@@ -7,12 +7,13 @@ price in stock. The wording is in Site wording (content/registry.py, the "meta" 
 module only works out the numbers and picks the wording that is true for them. Nothing says "in stock" or
 "cheapest" unless a shop has it in stock now, so a hub with no stock gets plainer wording.
 
-Three queries per page, however big the hub: the products by type and stock, the shops with a current price,
-and the cheapest in-stock offer.
+Four queries per page, however big the hub: the products by type and stock, the shops with a current price,
+the cheapest in-stock offers and the price bands they are weighed against (believable_cheapest).
 """
 
 import re
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 from django.db.models import Count, Exists, OuterRef, Q
 from django.utils.html import escape, format_html
@@ -44,6 +45,7 @@ class HubStats:
     stocked_types: list = field(default_factory=list)   # product type codes with something in stock
     all_types: list = field(default_factory=list)       # product type codes in the hub at all
     cheapest: Listing = None    # the cheapest in-stock offer with a known delivered price, with product and shop
+    floor: Decimal = None       # the cheapest believable price in stock in any language (believable_cheapest)
 
 
 def in_stock_listings():
@@ -94,14 +96,55 @@ def hub_stats(**scope):
     stats.shops, stats.stock_shops = counted["shops"], counted["stock_shops"]
     stats.preorder_shops = counted["preorder_shops"]
     if stats.in_stock:
-        stats.cheapest = (
+        stats.cheapest, stats.floor = believable_cheapest(
             in_stock_listings()
             .filter(product__is_active=True, delivery_known=True, **listing_scope)
-            .select_related("product", "retailer")
-            .order_by("delivered_price", "retailer__name", "pk")
-            .first()
-        )
+            .select_related("product", "product__game", "retailer")
+            .order_by("delivered_price", "retailer__name", "pk"))
     return stats
+
+
+# The offer a hub names as its cheapest in stock is weighed first (a test of the site, 15 Dec 2026: "Magic cheapest
+# play booster box was Naruto box £53.50. Lorcana cheapest booster box was Starter Deck Display £18.50. One Piece
+# cheapest booster box was Panini Mega Box £25.98 ... Cheapest list must match game, kind and language"). The
+# cheapest of a kind is very often the one product filed under it by mistake, which is why it is so cheap. So the
+# offer named is the cheapest whose product is English (any language only when the hub has none in English), whose
+# name does not plainly say another kind, whose price is one the Price check counts without doubt, and that is not
+# under CHEAPEST_FLOOR of the cheapest tenth of its kind in its game (the price band, catalogue/sanity.py). Such a
+# product is still listed and compared; it is only never called the hub's cheapest. Among the cheapest
+# CHEAPEST_WEIGHED offers; none believable, none named, and the hub's wording says less.
+CHEAPEST_FLOOR = Decimal("0.6")
+CHEAPEST_WEIGHED = 40
+
+
+def believable_cheapest(offers):
+    """(offer, floor): the first of ``offers`` (cheapest first) that may be named a hub's cheapest, or None, and the
+    cheapest believable price in any language, which a range of prices starts from. Two queries: the offers weighed,
+    and the games' price bands."""
+    from catalogue import classify
+    from catalogue.models import TypeBand
+
+    weighed = list(offers.filter(sanity=Listing.Sanity.OK)[:CHEAPEST_WEIGHED])
+    if not weighed:
+        return None, None
+    bands = {(game_id, kind): low for game_id, kind, low in
+             TypeBand.objects.filter(game_id__in={offer.product.game_id for offer in weighed}, product_set__isnull=True)
+             .order_by().values_list("game_id", "product_type", "p10")}
+
+    def believable(offer):
+        product = offer.product
+        kind = product.product_type
+        if classify.makers_line(product.name, product.game.slug):
+            return False
+        settled = classify.settled_kind(product.name)
+        if (settled and settled != kind) or classify.plain_type(product.name, kind):
+            return False
+        low = bands.get((product.game_id, kind))
+        return not (low and offer.delivered_price < low * CHEAPEST_FLOOR)
+
+    kept = [offer for offer in weighed if believable(offer)]
+    english = [offer for offer in kept if not offer.product.language]
+    return (english or kept or [None])[0], kept[0].delivered_price if kept else None
 
 
 def join_words(words, joiner):
@@ -676,6 +719,10 @@ def type_faq(words, game, kinds, stats, prices, checked):
     faq = []
     lead = stats.cheapest
     low, high, priced = prices
+    if low is not None and stats.floor is not None and low < stats.floor <= high:
+        # The range starts at the cheapest believable price, as the cheapest named does: a product filed under the
+        # kind by mistake is no part of what the kind costs (believable_cheapest).
+        low = stats.floor
     if lead is not None and stats.in_stock:
         answer = [words("browse.type.faq.cost.a_cheapest", game=name, types=kinds, product=lead.product.name,
                         shop=lead.retailer.name, price=money(lead.delivered_price), checked=stamp(lead.last_checked))]

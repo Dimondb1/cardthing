@@ -50,6 +50,21 @@ PROGRAMS = {
 }
 
 
+# A scheduled job's own share is kept beside the programs' in a sample's ``programs``, under this prefix and its
+# command's name ("job:tidy_all"), so a busy spell put down to Scheduled jobs can be put down to one of them. The
+# owner, 16 Dec 2026, with scheduled jobs at 47% of the processors and nothing saying which: "name scheduled job".
+JOB_PREFIX = "job:"
+JOB_LEAST = 0.5   # percent of all the processors in a sample: a job under it is not named
+
+
+def job_for(args):
+    """The command a scheduled job runs, from its command line ("tidy_all" of "python manage.py tidy_all"), or ""."""
+    for index, part in enumerate(args[:-1]):
+        if os.path.basename(part) == "manage.py":
+            return args[index + 1] if args[index + 1].replace("_", "").isalnum() else ""
+    return ""
+
+
 def program_for(args):
     """Which of PROGRAMS a process belongs to, from its command line."""
     line = " ".join(args)
@@ -97,7 +112,7 @@ def process_ticks(stat_text):
 
 
 def processes(proc="/proc"):
-    """{pid: (program, processor ticks)} of every process that can be read."""
+    """{pid: (program, processor ticks, the command of a scheduled job or "")} of every process that can be read."""
     found = {}
     try:
         names = os.listdir(proc)
@@ -110,7 +125,8 @@ def processes(proc="/proc"):
         if ticks is None:
             continue
         args = [part for part in (read_text(f"{proc}/{name}/cmdline") or "").split("\0") if part]
-        found[int(name)] = (program_for(args), ticks)
+        program = program_for(args)
+        found[int(name)] = (program, ticks, job_for(args) if program == JOBS else "")
     return found
 
 
@@ -171,14 +187,21 @@ class Sampler:
         if total <= 0:
             return None
         programs = dict.fromkeys(PROGRAMS, 0.0)
-        for pid, (program, ticks) in procs.items():
+        jobs = {}
+        for pid, (program, ticks, *named) in procs.items():
             before = last_procs.get(pid)
             # A process started since the last look counts all its time; one that was there, the time since.
             spent = ticks - before[1] if before is not None and before[0] == program else ticks
             if spent > 0:
                 programs[program] += spent
+                if named and named[0]:
+                    jobs[named[0]] = jobs.get(named[0], 0.0) + spent
         # /proc/stat counts every processor; a process's ticks are on the same clock, so both are shares of all.
         shares = {name: round(min(100.0, ticks * 100 / total), 1) for name, ticks in programs.items()}
+        for name, ticks in jobs.items():
+            share = round(min(100.0, ticks * 100 / total), 1)
+            if share >= JOB_LEAST:
+                shares[JOB_PREFIX + name] = share
         used, memory_total = memory_mb(self.read("/proc/meminfo"))
         return Reading(
             cpu=round(max(0.0, min(100.0, busy * 100 / total)), 1), cpus=self.cpus(),
@@ -289,7 +312,16 @@ def busy_now(now=None):
 
 def top_programs(programs, least=1.0):
     """[(words, percent)] of the programs using the processors, most first, leaving out those under ``least``."""
-    found = [(PROGRAMS.get(name, name), share) for name, share in (programs or {}).items() if share >= least]
+    found = [(PROGRAMS.get(name, name), share) for name, share in (programs or {}).items()
+             if share >= least and not name.startswith(JOB_PREFIX)]
     return sorted(found, key=lambda item: -item[1])
+
+
+def top_jobs(programs, least=JOB_LEAST):
+    """[(command, percent)] of the scheduled jobs using the processors, most first, from a sample's ``programs`` or an
+    average of several, leaving out those under ``least``."""
+    found = [(name[len(JOB_PREFIX):], share) for name, share in (programs or {}).items()
+             if name.startswith(JOB_PREFIX) and share >= least]
+    return sorted(found, key=lambda item: (-item[1], item[0]))
 
 

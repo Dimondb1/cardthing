@@ -947,6 +947,53 @@ On that copy the same five minutes of reading (19 jobs against 18) took 22
 seconds of processor time in place of 77, and the hourly tidy 10 in place
 of 27. The reader's ceiling (above) holds whatever else changes.
 
+### Why scheduled jobs took half the processors (16 Dec 2026)
+
+The owner's log: scheduled jobs at 47% of both processors from 05:13 to
+05:28 and at peaks every hour, the reader at its ceiling and holding new
+jobs, the home page 7.3 seconds a visit. "Name scheduled job ... profile it
+... cap CPU ... scheduled work is starving reader."
+
+Measured on a copy of half the catalogue (8,900 products, 56,000 listings,
+2,400 sets), the hourly tidy took 204 seconds under the profiler and 132 of
+them were its last step, building the page lists. Inside that, one list:
+**the sets coming soon**. It was a single query that asked eleven questions
+of every set, and the database answered each by reading every listing: 54
+seconds for the whole site, 44 for Pokémon alone, and it ran once for the
+site and once for each of 14 games at every build. The cost grows with sets
+times listings, so the live catalogue pays about four times that.
+
+Everything that builds the page lists ran it: the hourly tidy (5 past), the
+five-minute `warm_pages --due` (killed by its four-minute limit part way and
+started again five minutes later, for as long as the reader was holding
+back), and the reader itself, inside its ceiling, in place of reading
+shops. Once a list's copy was 20 minutes old a visitor built it in their
+own request, which is the slow home page.
+
+- **The query** (`web.views.coming_soon_rows`) is now four plain queries
+  whose work does not grow with sets times listings, and each game's list
+  is that game's rows of the whole list, at no query. On the copy: 56.6
+  seconds to 0.14, with the same rows, order and figures (checked row for
+  row against the old query). A full build of every page list went from
+  about two minutes to 5 seconds, and the hourly tidy to 35 seconds.
+- **Server health names the job.** Each sample keeps every scheduled job's
+  own share beside the programs' (`server_health.job_for`, `JOB_PREFIX`:
+  `job:tidy_all` in `ServerSample.programs`). The page lists them under
+  What is using the processors, the log says "scheduled jobs by command",
+  and each ten-minute line of the log ends with the job that used most. A
+  job that starts and ends inside a minute is not seen.
+- **A ceiling for the scheduled jobs.** They run under cron, so the update
+  sets `CPUQuota=60%` and `CPUWeight=20` on cron's service
+  (`deploy/install.sh`, `systemctl set-property cron.service`): together
+  they never use more than 60% of one processor, under a third of a server
+  with two, and the website is served first. `RIPRAPTOR_JOBS_CPU_PERCENT`
+  in `.env` (a whole number, 10 to 400) sets another figure at the next
+  update. With the reader's 50%, the website always has at least 90% of one
+  processor to itself.
+- **The timetable** was already spread: no two hourly jobs start in the
+  same minute, and the peaks were one job, the tidy at 5 past, not several
+  at once. It is left as it is.
+
 ## Crawler settings
 
 **Crawler settings** (Admin home, under Shops;
@@ -5924,6 +5971,7 @@ index.
 | `RIPRAPTOR_PAGE_CACHE_SECONDS` | 600     | How long a built game or set page (each tab and set of filters under its own address) is served whole from the shared cache. 0 turns it off. |
 | `RIPRAPTOR_LIST_REBUILD_SECONDS` | 600 | A cached page list is built again once its copy is this old, and no sooner, whether background work changed it (a shop read, a stock check, a tidy) or not. Lower shows price changes on the lists sooner and costs the reader processor time it would spend reading shops; the owner's own edits are never held to it. |
 | `RIPRAPTOR_WORKER_CPU_PERCENT` | 50 | The most of one processor the background reader may use, as a whole number (10 to 400). `deploy/install.sh` writes it into the reader's service as `CPUQuota` at each update. |
+| `RIPRAPTOR_JOBS_CPU_PERCENT` | 60 | The most of one processor the scheduled jobs may use together, as a whole number (10 to 400). `deploy/install.sh` sets it on cron's service as `CPUQuota` at each update. |
 | `RIPRAPTOR_LIST_MAX_STALE_SECONDS` | 1200 | A cached page list is never served once its build started longer ago than this: the visitor who finds it builds it first. Keep it at twice `RIPRAPTOR_LIST_REBUILD_SECONDS` or more, so the jobs reach a list before a visitor must build it. |
 | `RIPRAPTOR_CACHE_DIR`          | `/var/lib/ripraptor/cache` (`.cache` with `DJANGO_DEBUG` on) | The cache folder the site and every command share. Must be writable by the user the site runs as. |
 | `RIPRAPTOR_WORKER_THREADS`     | 6       | Threads the background reader has: four shop reads, eBay's or Amazon's, and one for stock checks. Most jobs at once (Crawler settings) decides how many are used. 2 suits a server with under 1.5 GB of memory, and `deploy/install.sh` writes 2 on such a server when the setting is missing, and removes that 2 once the server has 1.5 GB or more. Restart `ripraptor-worker` after changing it. |

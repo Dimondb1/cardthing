@@ -96,6 +96,30 @@ class SamplerTests(TestCase):
         self.assertEqual((reading.cpus, reading.load, reading.disk_used_percent), (2, 1.5, 41))
         self.assertEqual((reading.memory_used_mb, reading.memory_total_mb), (1465, 1953))
 
+    def test_a_scheduled_job_is_named_beside_the_programs(self):
+        # The owner, 16 Dec 2026: scheduled jobs at 47% of the processors and nothing saying which ("name scheduled job").
+        self.assertEqual(server_health.job_for([".venv/bin/python", "manage.py", "tidy_all"]), "tidy_all")
+        self.assertEqual(server_health.job_for(["/srv/ripraptor/.venv/bin/python", "/srv/ripraptor/manage.py",
+                                                "warm_pages", "--due"]), "warm_pages")
+        self.assertEqual(server_health.job_for(["python", "manage.py"]), "")
+        self.assertEqual(server_health.job_for(["python", "manage.py", "--version"]), "")
+        proc = FakeProc()
+        sampler = proc.sampler()
+        self.assertIsNone(sampler.take())
+        proc.busy += 900
+        proc.idle += 100
+        proc.procs = {1: (WEBSITE, 200, ""), 2: (JOBS, 400, "tidy_all"), 3: (JOBS, 60, "warm_pages"),
+                      4: (JOBS, 2, "check_alerts")}
+        programs = sampler.take().programs
+        self.assertEqual(programs[JOBS], 46.2)
+        self.assertEqual(programs["job:tidy_all"], 40.0)
+        self.assertEqual(programs["job:warm_pages"], 6.0)
+        self.assertNotIn("job:check_alerts", programs)      # too little to name
+        # The programs' list leaves the jobs' own lines out, and the jobs' list holds only them.
+        self.assertEqual([words for words, _share in server_health.top_programs(programs)],
+                         ["Scheduled jobs (hourly and nightly tasks)", "Website (the pages visitors open)"])
+        self.assertEqual(server_health.top_jobs(programs), [("tidy_all", 40.0), ("warm_pages", 6.0)])
+
     def test_no_time_passed_gives_nothing(self):
         proc = FakeProc()
         sampler = proc.sampler()
@@ -465,6 +489,20 @@ class PageTests(TestCase):
         log = self.client.get(self.url).context["log"]
         self.assertIn("then the share of the processors by program: reader %, website %, scheduled jobs %", log)
         self.assertRegex(log, r"80\.0   80\.0 .*  26\.0    7\.0   45\.0\n")
+        self.assertNotIn("scheduled jobs by command", log)
+
+    def test_the_page_and_its_log_name_the_scheduled_job(self):
+        start = timezone.now() - timedelta(minutes=3)
+        for i in range(10):
+            sample(start + timedelta(seconds=i), 80, **{READER: 26.0, WEBSITE: 7.0, JOBS: 45.0, "job:tidy_all": 41.0,
+                                                        "job:warm_pages": 3.0})
+        page = self.client.get(self.url)
+        self.assertContains(page, "Scheduled jobs by command: tidy_all 41.0%, warm_pages 3.0%.")
+        log = page.context["log"]
+        self.assertIn("Last 15 minutes, scheduled jobs by command: tidy_all 41.0%; warm_pages 3.0%", log)
+        self.assertRegex(log, r"  26\.0    7\.0   45\.0  tidy_all 41\.0(\n|$)")
+        # The programs' list on the page holds programs only.
+        self.assertNotIn("job:", "".join(words for words, _share in page.context["using"]))
 
     def test_busy_says_so_here_and_on_admin_home(self):
         for i in range(20):

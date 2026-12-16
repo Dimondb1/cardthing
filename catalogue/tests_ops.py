@@ -459,6 +459,31 @@ class CronTests(TestCase):
         self.assertEqual(lines["post_discord"][0], "8-58/10 * * * *")
         self.assertIn("flock -n /tmp/ripraptor-discord.lock .venv/bin/python manage.py post_discord", lines["post_discord"][1])
 
+    def test_the_scheduled_jobs_have_a_processor_ceiling_the_owner_can_move(self):
+        # The owner, 16 Dec 2026: scheduled jobs at 47% of both processors, the reader held ("cap CPU").
+        text = (DEPLOY / "install.sh").read_text()
+        start = text.index('JOBS_CPU="$(env_value RIPRAPTOR_JOBS_CPU_PERCENT)"')
+        block = text[start:text.index("\nfi\n", start) + len("\nfi\n")]
+        self.assertGreater(start, text.index("| crontab -u ripraptor -"))     # once the jobs are installed
+        with tempfile.TemporaryDirectory() as folder:
+            said = Path(folder) / "said"
+            for value, quota in (("", "60%"), ("80", "80%"), ("400", "400%"), ("5", "60%"), ("500", "60%"),
+                                 ("half", "60%"), ("80%", "60%"), ("80; touch hacked", "60%"), ("-20", "60%")):
+                said.write_text("")
+                script = ("env_value() { printf '%s' \"$VALUE\"; }\n"
+                          f"systemctl() {{ [ \"$1\" = cat ] || printf '%s\\n' \"$*\" >> {said}; }}\n" + block)
+                subprocess.run(["bash", "-c", script], cwd=folder, check=True, env={**os.environ, "VALUE": value})
+                self.assertEqual(said.read_text(), f"set-property cron.service CPUQuota={quota} CPUWeight=20\n", value)
+                self.assertFalse((Path(folder) / "hacked").exists())
+            # A server whose cron is not a service of that name is left alone, and a refusal never stops the update.
+            said.write_text("")
+            script = "env_value() { :; }\nsystemctl() { return 1; }\n" + block + "echo carried on\n"
+            done = subprocess.run(["bash", "-ec", script], cwd=folder, check=True, capture_output=True, text=True)
+            self.assertEqual(done.stdout, "carried on\n")
+            script = ("env_value() { :; }\nsystemctl() { [ \"$1\" = cat ]; }\n" + block + "echo carried on\n")
+            done = subprocess.run(["bash", "-ec", script], cwd=folder, check=True, capture_output=True, text=True)
+            self.assertIn("could not be set; carrying on.\ncarried on\n", done.stdout)
+
     def test_the_reader_has_a_processor_ceiling_the_owner_can_move(self):
         # The owner, 28 Nov 2026, with a second processor added: "here we are cpu sitting at 99 percent again".
         unit = (DEPLOY / "ripraptor-worker.service").read_text()

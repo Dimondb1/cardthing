@@ -390,6 +390,22 @@ RIPRAPTOR_NICE=10
 1-59/5 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 240 flock -n /tmp/ripraptor-warm.lock .venv/bin/python manage.py warm_pages --due >> /var/log/ripraptor-import.log 2>&1
 14 7 * * 1 cd $DIR && set -a && . ./.env && set +a && timeout -k 30 900 .venv/bin/python manage.py publish_weekly_wrap >> /var/log/ripraptor-import.log 2>&1
 45 6 * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-index.lock .venv/bin/python manage.py fair_price_index >> /var/log/ripraptor-import.log 2>&1" | crontab -u ripraptor -
+
+# The scheduled jobs' processor ceiling. They run under cron, so the ceiling is on cron's service: together they never
+# use more than this much of one processor (60%, under a third of a server with two, unless .env says otherwise), and
+# when they and the website both want a processor the website gets about five times their share. The owner, 16 Dec
+# 2026, with scheduled jobs at 47% of both processors, the reader held and pages slow: "cap CPU ... scheduled work is
+# starving reader". RIPRAPTOR_JOBS_CPU_PERCENT is a whole number of percent of one processor, 10 to 400; anything
+# else counts as 60. Set at once and kept across restarts; an update never fails for it.
+JOBS_CPU="$(env_value RIPRAPTOR_JOBS_CPU_PERCENT)"
+case "$JOBS_CPU" in
+  ''|*[!0-9]*) JOBS_CPU=60 ;;
+  *) if [ "$JOBS_CPU" -lt 10 ] || [ "$JOBS_CPU" -gt 400 ]; then JOBS_CPU=60; fi ;;
+esac
+if systemctl cat cron.service >/dev/null 2>&1; then
+  systemctl set-property cron.service "CPUQuota=${JOBS_CPU}%" CPUWeight=20 \
+    || echo "The scheduled jobs' processor ceiling could not be set; carrying on."
+fi
 touch /var/log/ripraptor-import.log && chown ripraptor /var/log/ripraptor-import.log
 
 # The background reader. A shop never read before has no next read, so on its first start it reads

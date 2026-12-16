@@ -84,6 +84,7 @@
       {% for words, share in using %}<li><span>{{ words }}</span><span class="share">{{ share|floatformat:1 }}%</span><meter min="0" max="100" value="{{ share|floatformat:1 }}" aria-label="{{ words }}">{{ share|floatformat:1 }}%</meter></li>{% endfor %}
     </ul>
     {% else %}<p class="note">Nothing in the last 15 minutes.</p>{% endif %}
+    {% if jobs_using %}<p class="note">Scheduled jobs by command: {% for name, share in jobs_using %}{{ name }} {{ share|floatformat:1 }}%{% if not forloop.last %}, {% endif %}{% endfor %}. A job that starts and ends inside a minute is not seen.</p>{% endif %}
   </section>
 
   <section aria-labelledby="asked-title">

@@ -175,9 +175,10 @@ class FlatQueryCountTests(TestCase):
         self.add(20)
         many = {url: self.cold(url) for url in urls}
         self.assertEqual(many, few)
-        # A handful of queries each, whatever the catalogue holds.
+        # A handful of queries each, whatever the catalogue holds. 22 since 16 Dec 2026, when the sets coming soon
+        # became four quick queries in place of one that read every listing for every set (views.coming_soon_rows).
         for url, count in many.items():
-            self.assertLessEqual(count, 20, url)
+            self.assertLessEqual(count, 22, url)
 
     def test_after_warming_a_visitor_builds_nothing(self):
         self.add(5)

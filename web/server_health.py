@@ -97,6 +97,13 @@ class Slot:
         """The program's average share of all the processors over the slot, in percent."""
         return self.programs.get(program, 0.0) / self.samples if self.samples else 0.0
 
+    def top_job(self):
+        """(command, its average share over the slot) of the scheduled job that used the processors most, or None."""
+        if not self.samples:
+            return None
+        found = server_health.top_jobs({name: total / self.samples for name, total in self.programs.items()})
+        return found[0] if found else None
+
     def label(self):
         return f"{timezone.localtime(self.start):%H:%M} to {timezone.localtime(self.start + SLOT):%H:%M}"
 
@@ -284,7 +291,8 @@ def state_for(latest, busy, now, controls):
     return "ok"
 
 
-def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=(), tidy=None, asked=None):
+def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=(), tidy=None, asked=None,
+             jobs_using=()):
     """Everything on the page as plain text, to paste into a message."""
     lines = [f"Server health at {timezone.localtime(now):%d %b %Y %H:%M} (UK time)", f"State: {state}",
              f"Crawler settings: {controls.summary()}"]
@@ -301,6 +309,9 @@ def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=
         lines.append(f"Busy for {busy.minutes} minutes, since {clock(busy.since, now)}")
     if using:
         lines.append("Last 15 minutes, by program: " + "; ".join(f"{words} {share:.1f}%" for words, share in using))
+    if jobs_using:
+        lines.append("Last 15 minutes, scheduled jobs by command: "
+                     + "; ".join(f"{name} {share:.1f}%" for name, share in jobs_using))
     if work:
         lines.append("Last 15 minutes, the reader's own processor time by kind of work, seconds a minute: "
                      + "; ".join(f"{words} {seconds:.1f} ({share:.0f}%)" for words, seconds, share in work))
@@ -321,13 +332,14 @@ def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=
                      + ("; ".join(f"{name} {seconds:.0f}" for name, seconds in tidy["steps"]) or "none over half a second"))
     lines.append("Last 24 hours, 10 minutes a line: processors average and peak %, pages and their average ms, "
                  "requests to shops a minute, minutes held, then the share of the processors by program: reader %, "
-                 "website %, scheduled jobs %")
+                 "website %, scheduled jobs %, and the scheduled job that used them most with its %")
     for slot in day_slots:
         if slot.samples:
             lines.append(f"  {timezone.localtime(slot.start):%d %b %H:%M}  {slot.average:5.1f}  {slot.peak:5.1f}  "
                          f"{slot.pages:5d}  {slot.page_ms if slot.page_ms is not None else '-':>5}  "
                          f"{slot.requests_a_minute:5.1f}  {slot.held:2d}  {slot.share(server_health.READER):5.1f}  "
-                         f"{slot.share(server_health.WEBSITE):5.1f}  {slot.share(server_health.JOBS):5.1f}")
+                         f"{slot.share(server_health.WEBSITE):5.1f}  {slot.share(server_health.JOBS):5.1f}"
+                         + ("  {} {:.1f}".format(*slot.top_job()) if slot.top_job() else ""))
     return "\n".join(lines)
 
 
@@ -368,6 +380,7 @@ def server_page(request):
     state = state_for(latest, busy, now, controls)
     recent = [row[2] for row in rows if row[0] >= now - RECENT]
     using = server_health.top_programs(averaged(recent), least=0.1)
+    jobs_using = server_health.top_jobs(averaged(recent), least=0.1)
     work = reader_work([row[10] for row in rows if row[0] >= now - RECENT])
     asked = {when: {"who": requests_by(found, "who"), "what": requests_by(found, "what"),
                     "by": requests_by(found, "by", FINER_MOST), "other": requests_by(found, "other", FINER_MOST)}
@@ -386,6 +399,7 @@ def server_page(request):
         "busy": busy,
         "busy_since": clock(busy.since, now) if busy else "",
         "using": using,
+        "jobs_using": jobs_using,
         "work": work,
         "asked_sections": [("Last 15 minutes", asked["recent"]), ("Last 24 hours", asked["day"])],
         "tidy": tidy,
@@ -399,7 +413,7 @@ def server_page(request):
         "busy_percent": server_health.BUSY_PERCENT,
         "busy_minutes": int(server_health.BUSY_FOR.total_seconds() // 60),
         "keep_days": server_health.KEEP_DAYS,
-        "log": log_text(now, state, latest, busy, using, day_slots, controls, reader, work, tidy, asked),
+        "log": log_text(now, state, latest, busy, using, day_slots, controls, reader, work, tidy, asked, jobs_using),
     })
     response["Cache-Control"] = "private, no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"

@@ -136,7 +136,7 @@ class Offer:
 
 def offer_order(listing):
     """The order every list ranks shop offers in, the same as the Coming soon rows (web.views
-    coming_soon_queryset): a confirmed delivered price first, then the shown price, then the listing."""
+    coming_soon_rows): a confirmed delivered price first, then the shown price, then the listing."""
     return (not listing.delivery_known, listing.shown_price, listing.pk)
 
 

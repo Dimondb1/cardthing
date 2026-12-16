@@ -2212,25 +2212,50 @@ class ComingSoonTests(PageTestCase):
         self.assertIn("Date from Cardfight Vanguard site", html)
         self.assertNotIn("!", (re.sub(r"<[^>]*>", " ", html)).replace(OWNERS_SLOGAN, ""))   # the slogan under the logo is his
 
-    def test_coming_soon_sets_is_one_query(self):
+    def test_coming_soon_sets_are_a_few_queries_and_a_games_list_costs_none(self):
         from django.core.cache import cache
 
-        from web.views import coming_soon_queryset, coming_soon_sets
+        from web.views import coming_soon_rows, coming_soon_sets
 
         for n in range(3):
             product_set = make_set(self.game, name=f"Future {n}", slug=f"future-{n}", code=f"F{n}",
                                    release_date=self.today + timedelta(days=n + 1))
             self.add_preorder(product_set)
             self.add_preorder(product_set, retailer=self.north, price="60.00")
-        with self.assertNumQueries(1):
-            rows = list(coming_soon_queryset())
+        # The pre-orders by set, the sets and their offers, however many sets; a fourth for undated sets (below).
+        with self.assertNumQueries(3):
+            rows = coming_soon_rows()
         self.assertEqual(len(rows), 4)
         self.assertEqual([row.preorder_count for row in rows], [2, 2, 2, 0])
+        self.assertEqual([row.has_preorder for row in rows], [True, True, True, False])
         cache.clear()
-        with self.assertNumQueries(1):
-            coming_soon_sets(self.game)
+        # A game's list is its rows of the whole list: the whole list's queries and no more.
+        with self.assertNumQueries(3):
+            mine = coming_soon_sets(self.game, limit=None)
+        self.assertEqual([row.pk for row in mine], [row.pk for row in rows if row.game_id == self.game.pk])
         with self.assertNumQueries(0):
             self.assertEqual(len(coming_soon_sets(self.game, limit=2)), 2)
+            self.assertEqual(len(coming_soon_sets(limit=None)), 4)
+
+    def test_an_undated_set_is_coming_only_while_no_shop_sells_it_from_stock(self):
+        from web.views import coming_soon_rows
+
+        waiting = make_set(self.game, name="Undated Waiting", slug="undated-waiting", code="UW")
+        self.add_preorder(waiting)
+        out = make_set(self.game, name="Undated Out", slug="undated-out", code="UO")
+        self.add_preorder(out)
+        make_listing(make_product(out, name="Undated Out Booster Pack", slug="undated-out-pack"), self.north,
+                     price="4.00")
+        make_set(self.game, name="Undated Unsold", slug="undated-unsold", code="UU")
+        with self.assertNumQueries(4):
+            names = [row.name for row in coming_soon_rows()]
+        self.assertIn("Undated Waiting", names)
+        self.assertNotIn("Undated Out", names)        # a shop sells it from stock: it is out
+        self.assertNotIn("Undated Unsold", names)     # no shop takes pre-orders
+        # Dated sets come first, soonest first, then the undated by name.
+        dated = [row.release_date for row in coming_soon_rows() if row.release_date]
+        self.assertEqual(dated, sorted(dated))
+        self.assertIsNone(coming_soon_rows()[-1].release_date)
 
     def page_queries(self, url):
         from django.core.cache import cache

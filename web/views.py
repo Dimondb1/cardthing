@@ -1158,8 +1158,8 @@ def home_drops_new(fresh=False):
 COMING_SOON_ON_HOME = 3   # the home page is the money page: only sets a visitor can pre-order now, and few
 
 
-def coming_soon_queryset(game=None):
-    """Announced sets still to come, in one query: dated today or later, or undated with a shop taking
+def coming_soon_rows(game=None):
+    """Announced sets still to come, soonest first: dated today or later, or undated with a shop taking
     pre-orders and none selling it from stock, since an undated set a shop already sells is out. Each
     carries how many shops take pre-orders and the offer its row leads with (``best_*``): the cheapest
     pre-order, or when no shop takes pre-orders the cheapest shop already selling it from stock (a UK street
@@ -1169,6 +1169,12 @@ def coming_soon_queryset(game=None):
     Only a current offer at a shop counts: active, checked within the stale window, its price not kept out,
     and never eBay or Amazon, whose pre-orders are resellers' guesses. The cheapest is a confirmed delivered
     price when any shop has one, else an item price shown as plus delivery, the order every list uses.
+
+    Four queries, each read once through: the pre-orders by set, the sets, which undated ones a shop sells from
+    stock, and the offers of the sets left. Until 16 Dec 2026 it was one query that asked eleven questions of every
+    listing for every set, 54 seconds on a copy of half the catalogue, and it ran once for the site and once for
+    each game whenever the page lists were built: the owner's server spent 47% of its processors on scheduled
+    jobs and the reader was held ("scheduled work is starving reader").
     """
     from catalogue.pricing import MARKETPLACES
 
@@ -1177,57 +1183,66 @@ def coming_soon_queryset(game=None):
     in_drop = (Q(product__release_date__isnull=True) | Q(product__product_set__release_date__isnull=True)
                | Q(product__release_date__lte=F("product__product_set__release_date")))
     current = Listing.objects.filter(
-        in_drop, product__product_set=OuterRef("pk"), product__is_active=True, is_active=True,
+        in_drop, product__product_set__isnull=False, product__is_active=True, is_active=True,
         retailer__is_active=True, last_checked__gte=stale_cutoff(), sanity__in=Listing.COUNTED,
     ).exclude(retailer__source_type__in=MARKETPLACES)
-    preorders = current.filter(availability=Listing.Availability.PREORDER)
-    best = (
-        current.filter(availability__in=Listing.BUYABLE)
-        .annotate(
-            shown=Case(When(delivery_known=True, then=F("delivered_price")), default=F("price")),
-            later=Case(When(availability=Listing.Availability.PREORDER, then=Value(0)), default=Value(1)),
-        )
-        .order_by("later", "-delivery_known", "shown", "pk")
-    )
-    shops = (
-        preorders.order_by().values("product__product_set")
-        .annotate(shops=Count("retailer", distinct=True)).values("shops")
-    )
+    if game is not None:
+        current = current.filter(product__product_set__game=game)
+    preorder_counts = dict(
+        current.filter(availability=Listing.Availability.PREORDER).order_by()
+        .values_list("product__product_set_id").annotate(shops=Count("retailer", distinct=True)))
     # A set sold only at events or direct by the publisher is never coming soon to a UK shop.
     sets = ProductSet.objects.filter(game__is_active=True, not_in_shops=False)
     if game is not None:
         sets = sets.filter(game=game)
     today = timezone.localdate()
-    return (
+    rows = list(
         sets.select_related("game")
-        .annotate(
-            has_preorder=Exists(preorders),
-            in_stock=Exists(current.filter(availability=Listing.Availability.IN_STOCK)),
-            preorder_count=Coalesce(Subquery(shops[:1]), Value(0)),
-            best_id=Subquery(best.values("pk")[:1]),
-            best_price=Subquery(best.values("shown")[:1]),
-            best_known=Subquery(best.values("delivery_known")[:1]),
-            best_slug=Subquery(best.values("product__slug")[:1]),
-            best_type=Subquery(best.values("product__product_type")[:1]),   # for the product's address
-            best_product=Subquery(best.values("product__name")[:1]),
-            best_shop=Subquery(best.values("retailer__name")[:1]),
-            best_checked=Subquery(best.values("last_checked")[:1]),
-        )
-        .filter(Q(release_date__gte=today) | Q(release_date__isnull=True, has_preorder=True, in_stock=False))
-        .order_by(F("release_date").asc(nulls_last=True), "name")
-    )
+        .filter(Q(release_date__gte=today) | Q(release_date__isnull=True, pk__in=list(preorder_counts)))
+        .order_by(F("release_date").asc(nulls_last=True), "name"))
+    undated = [row.pk for row in rows if row.release_date is None]
+    sold = set(current.filter(availability=Listing.Availability.IN_STOCK, product__product_set_id__in=undated)
+               .order_by().values_list("product__product_set_id", flat=True).distinct()) if undated else set()
+    rows = [row for row in rows if row.pk not in sold]
+    best = {}
+    offers_of = (
+        current.filter(availability__in=Listing.BUYABLE, product__product_set_id__in=[row.pk for row in rows])
+        .order_by().values_list("product__product_set_id", "availability", "delivery_known", "delivered_price", "price",
+                                "pk", "product__slug", "product__product_type", "product__name", "retailer__name",
+                                "last_checked")) if rows else ()
+    in_stock = set()
+    for set_id, availability, known, delivered, price, pk, slug, kind, name, shop, checked in offers_of:
+        if availability == Listing.Availability.IN_STOCK:
+            in_stock.add(set_id)
+        shown = delivered if known else price
+        # A pre-order before a shop selling from stock, then a confirmed delivered price, then the cheapest.
+        place = (availability != Listing.Availability.PREORDER, not known, shown, pk)
+        if set_id not in best or place < best[set_id][0]:
+            best[set_id] = (place, pk, shown, known, slug, kind, name, shop, checked)
+    for row in rows:
+        row.preorder_count = preorder_counts.get(row.pk, 0)
+        row.has_preorder = bool(row.preorder_count)
+        row.in_stock = row.pk in in_stock
+        _place, row.best_id, row.best_price, row.best_known, row.best_slug, row.best_type, row.best_product, \
+            row.best_shop, row.best_checked = best.get(row.pk) or (None,) * 9
+    return rows
 
 
 def coming_soon_sets(game=None, limit=8, fresh=False):
     """Sets still to come, soonest first, for the New page (limit None), a game page or the home page.
 
     Cached with the other lists under 'web:coming-soon:v2', or ':<game>' for one game's (web.listcache), so
-    every clear_list_caches marks them stale.
+    every clear_list_caches marks them stale. A game's list is that game's rows of the whole list, so building
+    every game's costs no query beyond the whole list's.
     """
     from catalogue.signals import COMING_SOON_CACHE_KEY
 
-    key = COMING_SOON_CACHE_KEY if game is None else f"{COMING_SOON_CACHE_KEY}:{game.slug}"
-    rows = listcache.get_or_build(key, lambda: list(coming_soon_queryset(game)), fresh=fresh)
+    if game is None:
+        rows = listcache.get_or_build(COMING_SOON_CACHE_KEY, coming_soon_rows, fresh=fresh)
+    else:
+        rows = listcache.get_or_build(
+            f"{COMING_SOON_CACHE_KEY}:{game.slug}",
+            lambda: [row for row in coming_soon_sets(limit=None) if row.game_id == game.pk], fresh=fresh)
     return rows if limit is None else rows[:limit]
 
 

@@ -43,7 +43,8 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from . import codes, languages, pricing, sale_days, sports
-from .classify import GAMES, MULTI_BUY_VARIANT, classify, find_game, game_word, one_label, variant_differs
+from .classify import (GAMES, MULTI_BUY_VARIANT, RESTRICTED_PRICE_VARIANT, classify, find_game, game_word, one_label,
+                       restricted_price_label, standard_price_label, variant_differs)
 from .matching import (
     AUTO_LINK, ONE_A_SET, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key,
     names_something, naming_words, one_box, own_name_off, same_product, score, set_codes, shop_title, sold_as_another_unit,
@@ -958,8 +959,11 @@ def product_offers(base, product, preorder=False):
             availability = Listing.Availability.IN_STOCK
         title = product.get("title", "")
         variant_url = url
-        if variant.get("title") and variant["title"] != "Default Title":
-            title = f"{title} ({variant['title']})"
+        label = variant.get("title") or ""
+        if label and label != "Default Title":
+            # "Standard price" names the price everyone pays, not another product: the title stays the page's.
+            if not standard_price_label(label):
+                title = f"{title} ({label})"
             # Land the buyer on this variant, not the page's variant menu.
             if variant.get("id"):
                 variant_url = f"{url}?variant={variant['id']}"
@@ -977,8 +981,10 @@ def product_offers(base, product, preorder=False):
             published_at=published_at,
             description=description,
             list_price=money(variant.get("compare_at_price")) or NO_LIST_PRICE,
-            # Only a page with several variants can mix products up; a lone "6 Packs" variant is the page itself.
-            variant=variant["title"] if len(product.get("variants") or []) > 1 and variant.get("title") not in (None, "", "Default Title") else "",
+            # Only a page with several variants can mix products up; a lone "6 Packs" variant is the page itself. A
+            # members' price is judged even alone: it is never a price a shopper can pay.
+            variant=label if label not in ("", "Default Title") and (
+                len(product.get("variants") or []) > 1 or restricted_price_label(label)) else "",
         )
 
 
@@ -2559,11 +2565,14 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
                 why = variant_differs(page_title, offer.variant, offer.shop_type)
                 if why:
                     unmatched.append(f"{offer.title} [{why}] {offer.url}")
-                    if why == MULTI_BUY_VARIANT and variant_of(offer.url):
+                    # A listing made on a "Buy 3+" or a members' price before the rule knew it goes at the end of the
+                    # read: neither was ever the price of one to a shopper.
+                    if why in (MULTI_BUY_VARIANT, RESTRICTED_PRICE_VARIANT) and variant_of(offer.url):
                         multi_buy.add(link_key(offer.url))
                     continue
-                if one_label(offer.variant):
-                    # "Buy 1" beside "Buy 3+": the page's own product at its own price, named as the page names it.
+                if one_label(offer.variant) or standard_price_label(offer.variant):
+                    # "Buy 1" beside "Buy 3+", or "Standard price" beside a members' price: the page's own product at
+                    # its own price, named as the page names it.
                     offer.title = page_title
             if not offer.ean and held_barcodes:
                 offer.ean = held_barcodes.get(link_key(offer.url), "")

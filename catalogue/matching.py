@@ -34,17 +34,30 @@ SUGGEST = 60
 
 # "TGC" is shops' slip for "TCG": Pixel-Hub's "Pokémon (TGC): Mega Evolution Delta Reign Elite Trainer Box" kept
 # the word, so it never met "Delta Reign Elite Trainer Box" and became a second page (the owner, 1 Nov 2026).
+# "30th Anniversary" is what some shops call Pokémon's 30th Celebration: a shop's "30th Anniversary Elite Trainer Box"
+# was a page of its own beside the 30th Celebration one (the owner, 16 Dec 2026). Every other game's "30th
+# Anniversary" (Magic's edition) reads the same on both sides, so nothing else changes.
 ABBREVIATIONS = {" etb ": " elite trainer box ", " bb ": " booster box ", " upc ": " ultra premium collection ",
-                 " centre ": " center ", " tgc ": " tcg "}
+                 " centre ": " center ", " tgc ": " tcg ", " 30th anniversary ": " 30th celebration "}
 
 # A shop that sells several artworks on one page names the one chosen in brackets at the end: "30th Celebration
 # Sylveon / Greninja Ex Tin (Greninja)" is the Greninja tin, which other shops call "30th Celebration Greninja ex
 # Tin", and "Paldea Collection Sprigatito / Fuecoco / Quaxly (Sprigatito)" the Sprigatito one. Each option has as
 # many words as the choice: the first ends the words before the first slash, the last starts those after the last.
 CHOSEN = re.compile(r"^(?P<before>[^()]*/[^()]*?)\s*\((?P<chosen>[^()/]+)\)\s*$")
-# The variant a shop's system names when a product has only one ("Default", "Default Title"), or the plain one
-# beside a damaged one ("Normal"): never part of it.
-DEFAULT_VARIANT = re.compile(r"\s*[\[(]\s*(?:default(?: title)?|normal)\s*[\])]\s*$|\s*[-–:|]\s*default title\s*$", re.I)
+# The variant a shop's system names when a product has only one ("Default", "Default Title"), the plain one beside a
+# damaged one ("Normal"), or the price everyone pays ("Standard price", "RRP": classify.STANDARD_PRICE): never part of
+# it. The hourly tidy takes it off names already made, and merges a product renamed onto another's name into it.
+DEFAULT_VARIANT = re.compile(
+    r"\s*[\[(]\s*(?:default(?: title)?|normal|(?:standard|regular|normal|full|retail|public|usual|everyday|"
+    r"non[\s-]?members?)\s+(?:price|rrp)|r\.?r\.?p\.?)\s*[\])]\s*$|\s*[-–:|]\s*default title\s*$",
+    re.I)
+# Only the price one: a product whose name carries it was made from a shop's price option, and the tidy looks for
+# the product the name meant (tidy_catalogue).
+PRICE_VARIANT = re.compile(
+    r"\s*[\[(]\s*(?:(?:standard|regular|normal|full|retail|public|usual|everyday|non[\s-]?members?)\s+(?:price|rrp)|"
+    r"r\.?r\.?p\.?)\s*[\])]\s*$",
+    re.I)
 # What some shops add to every name, which never says which product it is (the owner, 9 Nov 2026: "Other duplicates
 # are getting through probably"). The shop's own web address: TCG Shop UK's page titles end "tcgshopuk.co.uk", and
 # 351 pages carried it, many a second page for a product already listed. A marketplace tag: Impact's "Delta Reign

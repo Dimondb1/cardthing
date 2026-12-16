@@ -19,7 +19,7 @@ from django.db.models import Count, Min
 from catalogue.classify import find_type, MIN_PRICE, NOT_SEALED, is_generic, tidy_name
 from catalogue.languages import product_language
 from catalogue.management.commands.merge_duplicates import merge_with_undo, undone_merges
-from catalogue.matching import own_name_off
+from catalogue.matching import PRICE_VARIANT, own_name_off
 from catalogue.models import Game, Listing, Product, ProductAlias, RemovedProduct
 from catalogue.pricing import MARKETPLACES
 from catalogue.types import owner_typed
@@ -30,6 +30,8 @@ CENTER_HEAD = re.compile(r"Cent(?:er|re)\s+\S")
 
 # Why the tidy joined two products, as Sorted for you on Things to check says it.
 TIDY_WHY = "The hourly tidy merged them: with the shop's wording taken off, the two names are the same"
+PRICE_WHY = ("The hourly tidy merged them: the one-shop product was made from the shop's price option "
+             "(\"Standard price\"), and without it the shop's name is this product's")
 
 
 class Command(BaseCommand):
@@ -86,6 +88,35 @@ class Command(BaseCommand):
         self.stdout.write(f"{moved} product address{'es' if moved != 1 else ''} "
                           f"{'would be' if dry_run else ''}{' ' if dry_run else ''}cleaned of a shop's name.")
 
+    def meant(self, product, name):
+        """The product a read would now link ``name`` to for sure (importers.Catalogue.best_match), when it is shown,
+        of the same type and language, and not one the owner keeps apart from ``product``; else None. The index
+        leaves out every name still carrying a price option, so a product never finds itself."""
+        from catalogue.importers import AUTO_LINK, Catalogue
+
+        if getattr(self, "named", None) is None:
+            rows = Product.objects.filter(is_active=True).values_list("pk", "name", "game__slug")
+            self.named = Catalogue(row for row in rows if not PRICE_VARIANT.search(row[1]))
+            self.slugs = dict(Game.objects.values_list("pk", "slug"))
+        game = self.slugs.get(product.game_id)
+        # A shop that files its pages by set leaves the set out of their names ("Knock Out Collection POKÉMON English
+        # (Standard price)" under 30th Celebration): the set it was filed under is tried in front of it too.
+        tries = [name]
+        if product.product_set_id and product.product_set.name.lower() not in name.lower():
+            tries.append(f"{product.product_set.name} {name}")
+        for tried in tries:
+            match, value = self.named.best_match(tried, game=game)
+            if match is not None and value >= AUTO_LINK and match[0] != product.pk:
+                break
+        else:
+            return None
+        other = Product.objects.filter(pk=match[0], is_active=True, product_type=product.product_type).first()
+        if other is None or product_language(other) != product_language(product):
+            return None
+        if frozenset((other.pk, product.pk)) in getattr(self, "apart", ()):
+            return None
+        return other
+
     def tidy(self, product, dry_run, typed=frozenset()):
         """Remove, retype, merge or rename one product. Returns what was done, or "" for nothing."""
         name = tidy_name(product.name)
@@ -134,12 +165,18 @@ class Command(BaseCommand):
             if other is not None and frozenset((other.pk, product.pk)) in getattr(self, "apart", ()):
                 # The owner said they are not the same, or undid their merge: renamed, and left side by side.
                 other = None
+            why = TIDY_WHY
+            if other is None and PRICE_VARIANT.search(product.name):
+                # Made from a shop's price option ("... Booster Bundle (Standard price)", the owner, 16 Dec 2026: "Stop
+                # this happening"): the product the shop's name means, as a read would match it now the option is
+                # no part of the name, if one is sure.
+                other, why = self.meant(product, name), PRICE_WHY
             if other is not None:
                 self.stdout.write(f"{'would merge' if dry_run else 'merged'}: {product.name} -> {other.name}")
                 if not dry_run:
                     # Listings, price history, restocks, clicks and alerts move across, the old address redirects
                     # to the kept product for good, and Things to check lists it with Undo.
-                    merge_with_undo(other, product, TIDY_WHY)
+                    merge_with_undo(other, product, why)
                 return "merged"
             self.stdout.write(f"{'would rename' if dry_run else 'renamed'}: {product.name} -> {name}")
             if not dry_run:

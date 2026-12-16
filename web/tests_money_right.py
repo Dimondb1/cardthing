@@ -587,3 +587,119 @@ class WhoRunsItTests(TestCase):
 
         self.assertIn("RipRaptor Ltd, a UK registered company (number 17568644)",
                       REGISTRY["about.compare.faq.legit.a"].default)
+
+
+class PriceOptionTests(TestCase):
+    """The owner, 16 Dec 2026, of a set page listing "Booster Bundle (Standard price)", "30th Anniversary Elite Trainer
+    Box (Standard price)", "Knock Out Collection ... (Standard price)" and "Eevee 2 Pack Blister (Standard price)",
+    each from one shop beside the same product at 16: "Stop this happening". The shop's page offers a price option,
+    and its name was glued onto the product's, so no product matched and each made a page of its own."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        from catalogue.models import Game
+
+        self.game = make_game() if not Game.objects.filter(slug="pokemon").exists() else Game.objects.get(slug="pokemon")
+        self.set = make_set(self.game, name="30th Celebration")
+        self.bundle = make_product(self.set, name="30th Celebration Booster Bundle", product_type="bundle")
+        make_listing(self.bundle, make_retailer("Harbour Games"), price="34.71")
+        self.shop = make_retailer("Pull House Cards")
+        self.page = "https://pullhouse.example/products/30th-celebration-booster-bundle"
+
+    def shopify(self, *variants):
+        return {"title": "Pokemon TCG: 30th Celebration Booster Bundle", "handle": "30th-celebration-booster-bundle",
+                "product_type": "Pokemon", "variants": [
+                    {"id": n, "title": label, "price": price, "available": True} for n, (label, price) in enumerate(variants, 1)]}
+
+    def test_a_standard_price_option_is_the_product_itself(self):
+        from catalogue.importers import product_offers
+
+        offers = list(product_offers("https://pullhouse.example", self.shopify(("Standard price", "24.95"))))
+        self.assertEqual([o.title for o in offers], ["Pokemon TCG: 30th Celebration Booster Bundle"])
+        self.assertEqual(offers[0].variant, "")
+        apply_offers(self.shop, offers, complete=False)
+        [listing] = Listing.objects.filter(retailer=self.shop)
+        self.assertEqual((listing.product_id, listing.price), (self.bundle.pk, D("24.95")))
+        self.assertEqual(Listing.objects.filter(retailer=self.shop).count(), 1)
+        from catalogue.models import Product
+
+        self.assertFalse(Product.objects.filter(name__icontains="standard price").exists())
+
+    def test_a_members_price_beside_it_prices_nothing(self):
+        from catalogue.importers import product_offers
+
+        offers = list(product_offers("https://pullhouse.example", self.shopify(("Standard price", "24.95"),
+                                                                                ("Member price", "22.45"))))
+        self.assertEqual([o.variant for o in offers], ["Standard price", "Member price"])
+        apply_offers(self.shop, offers, complete=False)
+        [listing] = Listing.objects.filter(retailer=self.shop)
+        self.assertEqual((listing.product_id, listing.price), (self.bundle.pk, D("24.95")))
+
+    def test_a_listing_made_from_a_members_price_goes(self):
+        make_listing(self.bundle, self.shop, price="22.45", url=f"{self.page}?variant=2",
+                     title="30th Celebration Booster Bundle (Member price)")
+        from catalogue.importers import product_offers
+
+        offers = list(product_offers("https://pullhouse.example", self.shopify(("Standard price", "24.95"),
+                                                                                ("Member price", "22.45"))))
+        apply_offers(self.shop, offers, complete=False)
+        self.assertEqual(list(Listing.objects.filter(retailer=self.shop).values_list("price", flat=True)), [D("24.95")])
+
+    def test_the_labels_read_as_meant(self):
+        from catalogue.classify import restricted_price_label, standard_price_label, variant_differs
+
+        for label in ("Standard price", "Regular Price", "RRP", "Non-member price", "Full price"):
+            self.assertTrue(standard_price_label(label), label)
+            self.assertEqual(variant_differs("Booster Bundle", label), "", label)
+        for label in ("Member price", "Members Price", "VIP price", "Club price", "Trade price", "Price for members"):
+            self.assertTrue(restricted_price_label(label), label)
+            self.assertEqual(variant_differs("Booster Bundle", label), "a price only some customers can pay", label)
+        # "Standard" alone can be an edition beside a deluxe one: it stays a part of the name.
+        self.assertFalse(standard_price_label("Standard"))
+
+    def test_30th_anniversary_is_the_30th_celebration(self):
+        from catalogue.importers import product_offers
+        from catalogue.matching import match_key
+        from catalogue.models import Product
+
+        self.assertEqual(match_key("30th Anniversary Elite Trainer Box", "pokemon"),
+                         match_key("30th Celebration Elite Trainer Box", "pokemon"))
+        etb = make_product(self.set, name="30th Celebration Elite Trainer Box", slug="30th-celebration-etb")
+        make_listing(etb, make_retailer("Quay Cards"), price="49.95")
+        product = {"title": "30th Anniversary Elite Trainer Box", "handle": "30th-anniversary-etb", "product_type": "Pokemon",
+                   "variants": [{"id": 9, "title": "Standard price", "price": "39.95", "available": True}]}
+        apply_offers(self.shop, list(product_offers("https://pullhouse.example", product)), complete=False)
+        [listing] = Listing.objects.filter(retailer=self.shop)
+        self.assertEqual(listing.product_id, etb.pk)
+        self.assertEqual(Product.objects.filter(product_type="elite_trainer_box").count(), 1)
+
+    def test_the_tidy_merges_the_pages_already_made_into_the_product_they_meant(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        from catalogue.models import Product
+
+        exact = make_product(self.set, name="30th Celebration Booster Bundle (Standard price)", product_type="bundle")
+        loose = make_product(self.set, name="Pokemon TCG 30th Celebration Booster Bundle (Standard price)",
+                             product_type="bundle", slug="pokemon-tcg-30th-celebration-booster-bundle-standard-price")
+        alone = make_product(self.set, name="Eevee 2 Pack Blister (Standard price)", product_type="booster_pack",
+                             slug="eevee-2-pack-blister-standard-price")
+        knock = make_product(self.set, name="30th Celebration Knock Out Collection", product_type="collection_box",
+                             slug="30th-celebration-knock-out-collection")
+        make_listing(knock, make_retailer("Quay Cards"), price="9.99")
+        unset = make_product(self.set, name="Knock Out Collection POKÉMON English (Standard price)",
+                             product_type="collection_box", slug="knock-out-collection-pokemon-english-standard-price")
+        for product, n in ((exact, 1), (loose, 2), (alone, 3), (unset, 4)):
+            make_listing(product, self.shop, price="24.95", url=f"{self.page}?variant={n}")
+        call_command("tidy_catalogue", stdout=StringIO())
+        self.assertFalse(Product.objects.filter(pk__in=[exact.pk, loose.pk], is_active=True).exists())
+        # A shop's name without the set it was filed under is matched with the set in front.
+        self.assertFalse(Product.objects.filter(pk=unset.pk, is_active=True).exists())
+        self.assertTrue(Listing.objects.filter(product=knock, retailer=self.shop).exists())
+        # The shop's price is on the bundle (one listing a shop: the two pages were the same product to it).
+        self.assertTrue(Listing.objects.filter(product=self.bundle, retailer=self.shop).exists())
+        self.assertFalse(Product.objects.filter(is_active=True, name__icontains="standard price").exists())
+        # One with no product of its name is renamed, never left carrying the option.
+        self.assertEqual(Product.objects.get(pk=alone.pk).name, "Eevee 2 Pack Blister")

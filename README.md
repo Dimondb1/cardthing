@@ -9550,6 +9550,29 @@ Design, from the same test:
   box (9 Dec), the header's two rows, the footer, the partner card, Ask
   Rip open beside the page, and one shape of card for every page.
 
+A shop's price options (16 Dec 2026). The owner found a set page listing
+"Booster Bundle (Standard price)", "30th Anniversary Elite Trainer Box
+(Standard price)" and two more, each from one shop beside the same product at
+16 shops: "Stop this happening". The shop's Shopify pages offer a price
+option, and a variant's name is put after the product's, so no product
+matched and each became a page of its own.
+
+- **"Standard price", "Regular price", "RRP", "Non-member price"** name the
+  price everyone pays: the variant is the page's own product and its label
+  is never added to the name (`classify.standard_price_label`).
+- **"Member price", "VIP price", "Club price", "Trade price"** are prices
+  only some customers can pay: never listed, and a listing made from one
+  before goes at the end of the shop's next read
+  (`classify.restricted_price_label`).
+- **"30th Anniversary"** reads as Pokémon's 30th Celebration when names are
+  matched (`matching.ABBREVIATIONS`).
+- **The pages already made** are put right by the hourly tidy: the option
+  comes off the name (`matching.DEFAULT_VARIANT`), and the product the
+  shop's name now matches for sure, with the set it was filed under tried in
+  front, takes its listing, price history and address, listed on Things to
+  check with Undo (`tidy_catalogue.meant`). One with no sure match is renamed
+  and left to the duplicates list.
+
 ## Watchlist
 
 The Watchlist and the shopping list are one list since 9 December 2026

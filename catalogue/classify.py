@@ -315,6 +315,33 @@ def one_label(label):
     return bool(ONE_OF.fullmatch((label or "").strip()))
 
 
+# A variant that names the price everyone pays: "Standard price", "Regular price", "RRP", "Non-member price". It is
+# the page's own product, so its label is no part of the product's name. Left on, a shop's "30th Celebration Booster
+# Bundle (Standard price)" was a product of its own, one shop beside the same bundle at 16, and so were the shop's
+# Elite Trainer Box, Knock Out Collection and Eevee blister (the owner, 16 Dec 2026: "Stop this happening").
+STANDARD_PRICE = re.compile(
+    r"(?:(?:standard|regular|normal|full|retail|public|usual|everyday|non[\s-]?members?)\s+(?:price|rrp)|r\.?r\.?p\.?)",
+    re.I)
+# A variant that is a price only some customers can pay: members, a club, loyalty, VIP, subscribers or the trade. It
+# is never the price of the product to a shopper, so it prices nothing: "Member price" beside "Standard price".
+RESTRICTED_PRICE = re.compile(
+    r"(?<!non-)(?<!non )(?<!non)\b(?:members?|membership|club|loyalty|vip|subscribers?|subscription|patreon|trade|"
+    r"wholesale|staff)\b(?:['’]s?)?\s*(?:only\s+)?(?:price|pricing|rate|discount|deal)\b"
+    r"|\b(?:price|discount)\s+(?:for\s+)?(?:members?|vip|subscribers?)\b",
+    re.I)
+RESTRICTED_PRICE_VARIANT = "a price only some customers can pay"
+
+
+def standard_price_label(label):
+    """Whether a variant label only names the price everyone pays (STANDARD_PRICE)."""
+    return bool(STANDARD_PRICE.fullmatch((label or "").strip()))
+
+
+def restricted_price_label(label):
+    """Whether a variant label names a price only some customers can pay (RESTRICTED_PRICE)."""
+    return not standard_price_label(label) and bool(RESTRICTED_PRICE.search(label or ""))
+
+
 def multi_buy_label(label):
     """Whether a variant label names a price for buying two or more (MULTI_BUY)."""
     return any(int(next(n for n in found if n)) > 1 for found in MULTI_BUY.findall(label or ""))
@@ -328,8 +355,10 @@ def variant_differs(page_title, label, shop_type=""):
     that names another kind, another amount or a pack count the page's own title does not state is
     left out; "English", "Japanese" or the page's own count ("36 Packs" on "...(36x Packs)") are not.
     """
-    if not label:
+    if not label or standard_price_label(label):
         return ""
+    if restricted_price_label(label):
+        return RESTRICTED_PRICE_VARIANT
     if multi_buy_label(label):
         return MULTI_BUY_VARIANT
     if OTHER_AMOUNT.search(label):

@@ -1,0 +1,76 @@
+{% extends "admin/base_site.html" %}
+{# Admin, Release schedule (web/schedule_admin.py, catalogue/schedule.py): the owner's calendar of drops, and whether the shop is ready for each. #}
+{% block title %}Release schedule | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block extrastyle %}{{ block.super }}<style>
+  .rs { display: grid; gap: 16px; max-width: 72rem; }
+  .rs p { margin: 0 0 8px; }
+  .rs .note { color: var(--body-quiet-color); }
+  .rs .box { padding: 12px; border: 1px solid var(--hairline-color); border-radius: 8px; }
+  .rs .box form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0 0 8px; }
+  .rs h2 { margin: 8px 0 0; }
+  .rs .rows { margin: 0; padding: 0; list-style: none; }
+  .rs .rows > li { list-style-type: none; display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--hairline-color); overflow-wrap: anywhere; }
+  .rs .head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+  .rs .when { font-weight: 600; white-space: nowrap; }
+  .rs .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--hairline-color); font-size: 0.85em; white-space: nowrap; }
+  .rs .tag--public { border-color: #2e7d32; color: #2e7d32; }
+  .rs .light { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; background: #9e9e9e; }
+  .rs .light--ready { background: #2e7d32; }
+  .rs .light--waiting { background: #f9a825; }
+  .rs .some { margin: 0; color: var(--body-quiet-color); font-size: 0.92em; }
+  .rs .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .rs .acts form { margin: 0; }
+  .rs .acts button { padding: 6px 12px; }
+</style>{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Release schedule</div>{% endblock %}
+{% block content %}
+<div class="rs">
+  <p class="note">Your calendar of drops, and whether the shop is ready for each. Nothing here is shown to the public by itself. A line marked <b>public</b> adds its set and release day to the site. A line marked <b>admin only</b> changes nothing people see: its set waits under <a href="{% url 'checks' %}#announced-sets">Announced sets to check</a>, and is added when you tap it there, when Claude finds it on the publisher's own pages, or when a second source gives the same day. Either way, its products are checked for stock like a drop's from {{ before }} days before its first day to {{ after }} days after.</p>
+
+  <div class="box">
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <input type="hidden" name="action" value="upload">
+      <label for="rs-file"><b>Add to the schedule</b></label>
+      <input type="file" id="rs-file" name="file" accept=".csv,text/csv" required>
+      <button type="submit" class="button default">Upload</button>
+    </form>
+    <p class="some">A spreadsheet saved as CSV with these columns: {{ columns }}. Upload it as often as it grows: a line already here is updated, a new one is added, and a line the file leaves out stays. A file can make a line public and never takes one off the site. {% if total %}<a href="?download=1">Download the schedule as it is now</a> to add to it.{% endif %}</p>
+  </div>
+
+  {% if total %}
+  <p><b>{{ total }} line{{ total|pluralize }} on the schedule: {{ ready }} ready, {{ public }} public.</b></p>
+  {% for title, rows in groups %}
+  <h2>{{ title }} ({{ rows|length }})</h2>
+  <ul class="rows">
+    {% for row in rows %}
+    <li>
+      <div class="head">
+        <span class="when">{% if row.release_date %}{{ row.release_date|date:"D j M Y" }}{% elif row.month %}{{ row.month|date:"M Y" }}, day not announced{% elif row.prerelease_start %}{{ row.prerelease_start|date:"D j M Y" }}{% else %}No day yet{% endif %}</span>
+        <b>{{ row.name }}{% if row.code %} ({{ row.code }}){% endif %}</b>
+        <span>{{ row.game.name }}{% if row.release_type %} · {{ row.release_type }}{% endif %}{% if row.language %} · {{ row.language }}{% endif %}{% if row.region %} · {{ row.region }}{% endif %}</span>
+        <span class="tag">{{ row.get_date_status_display }}</span>
+        <span class="tag{% if row.visibility == 'public' %} tag--public{% endif %}">{{ row.get_visibility_display }}</span>
+      </div>
+      <p><span class="light light--{{ row.ready }}" aria-hidden="true"></span>{{ row.state }}</p>
+      <p class="some">{{ row.radar }}{% if row.site_set %} <a href="{{ row.site_set.get_absolute_url }}">See the set</a>.{% endif %}</p>
+      {% if row.prerelease_start %}<p class="some">Pre-release {{ row.prerelease_start|date:"j M" }}{% if row.prerelease_end %} to {{ row.prerelease_end|date:"j M Y" }}{% endif %}.</p>{% endif %}
+      {% if row.window %}<p class="some">{% if row.checking %}Stock checks are stepped up now, until {{ row.window.1|date:"j M" }}.{% elif row.days_to_go >= 0 %}Stock checks step up on {{ row.window.0|date:"j M Y" }}.{% endif %}</p>{% endif %}
+      {% if row.source_name or row.source_url or row.notes %}<p class="some">{% if row.source_url %}<a href="{{ row.source_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ row.source_name|default:"Source" }}</a>{% elif row.source_name %}{{ row.source_name }}{% endif %}{% if row.source_checked %} (checked {{ row.source_checked|date:"j M Y" }}){% endif %}{% if row.notes %}{% if row.source_name or row.source_url %} · {% endif %}{{ row.notes }}{% endif %}</p>{% endif %}
+      <div class="acts">
+        {% if row.visibility == "public" %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" name="action" value="admin">Make admin only</button></form>
+        {% else %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" name="action" value="public" class="default">Make public</button></form>
+        {% endif %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" name="action" value="remove">Take off the schedule</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+  {% else %}
+  <p>The schedule is empty. Upload your file above to fill it.</p>
+  {% endif %}
+</div>
+{% endblock %}

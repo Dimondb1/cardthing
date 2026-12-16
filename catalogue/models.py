@@ -2497,6 +2497,56 @@ class Release(models.Model):
         return f"{self.name} ({self.source})"
 
 
+class ScheduledRelease(models.Model):
+    """One line of the owner's release schedule (catalogue/schedule.py): a set, a product or an event, with the
+    day it is due and how sure that day is. The owner, 16 Dec 2026, with a list of 36 drops: "add these drops to our
+    calendar so we ensure the shop is ready to sync and display them. It needs to be able to do this dynamically as
+    we add to the schedule".
+
+    A line is the owner's note and nothing the public sees. What goes on the site goes through the release
+    radar's own rules (catalogue/releases.py): a line marked public adds its set and date; one marked admin only
+    waits under Announced sets to check, and its products are checked like a drop's all the same.
+    """
+
+    class DateStatus(models.TextChoices):
+        OFFICIAL = "official", "Official"
+        REPORTED = "reported", "Reported"
+        TBA_MONTH = "tba_month", "Month only"
+        TBA_QUARTER = "tba_quarter", "Quarter only"
+        TBA = "tba", "Not announced"
+
+    class Visibility(models.TextChoices):
+        ADMIN = "admin", "Admin only"
+        PUBLIC = "public", "Public"
+
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="scheduled")
+    name = models.CharField(max_length=120)
+    code = models.CharField(max_length=20, blank=True)
+    key = models.CharField(max_length=160, help_text="What makes it the same line at the next upload.")
+    release_type = models.CharField(max_length=40, blank=True)
+    language = models.CharField(max_length=30, blank=True)
+    region = models.CharField(max_length=30, blank=True)
+    release_date = models.DateField(null=True, blank=True)
+    prerelease_start = models.DateField(null=True, blank=True)
+    prerelease_end = models.DateField(null=True, blank=True)
+    date_status = models.CharField(max_length=12, choices=DateStatus.choices, default=DateStatus.REPORTED)
+    source_name = models.CharField(max_length=80, blank=True)
+    source_url = models.URLField(max_length=500, blank=True)
+    source_checked = models.DateField(null=True, blank=True)
+    visibility = models.CharField(max_length=6, choices=Visibility.choices, default=Visibility.ADMIN)
+    notes = models.CharField(max_length=300, blank=True)
+    added_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["release_date", "name"]
+        unique_together = [("game", "key")]
+        verbose_name = "scheduled release"
+
+    def __str__(self):
+        return f"{self.name} ({self.game})"
+
+
 class ReleaseSourceState(models.Model):
     """When one release source was last read, what it gave and when it is read next."""
 

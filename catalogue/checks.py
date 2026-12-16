@@ -570,7 +570,7 @@ def release_disagreements(now=None):
 def name_sources(rows):
     """Give each Release row a source_label the owner can read: the source's own name ("TCGdex"), or "a
     Total Cards product title" for a shop's title. One query for the shops, however many rows."""
-    from .releases import BY_NAME, NAMES_SOURCE, SHOP_PREFIX
+    from .releases import BY_NAME, NAMES_SOURCE, OWNER_SCHEDULE, SHOP_PREFIX
 
     rows = list(rows)
     slugs = {row.source[len(SHOP_PREFIX):] for row in rows if row.source.startswith(SHOP_PREFIX)}
@@ -578,6 +578,8 @@ def name_sources(rows):
     for row in rows:
         if row.source in BY_NAME:
             row.source_label = BY_NAME[row.source].label
+        elif row.source == OWNER_SCHEDULE:
+            row.source_label = "your release schedule"
         elif row.source == NAMES_SOURCE:
             row.source_label = "product names on the site"
         elif row.source.startswith(SHOP_PREFIX):

@@ -366,7 +366,7 @@
 
   <section id="announced-sets">
     <h2>Announced sets to check ({{ releases|length }})</h2>
-    <p class="note">New sets named by a source. Check the name and date, then tap Add set, or Not a set.{% if claude.state.enabled and claude.server_on %} Claude checks each one on the publisher's site and trusted references first, and the list shrinks as it settles them; each answer shows the pages it rests on.{% endif %}</p>
+    <p class="note">New sets named by a source. Check the name and date, then tap Add set, or Not a set. Sets from your own list are on the <a href="{% url 'release_schedule' %}">Release schedule</a>.{% if claude.state.enabled and claude.server_on %} Claude checks each one on the publisher's site and trusted references first, and the list shrinks as it settles them; each answer shows the pages it rests on.{% endif %}</p>
     {% if releases %}<ul>
       {% for row in releases %}
       <li class="item"><b>{{ row.name }}{% if row.code and row.code != row.name %} ({{ row.code }}){% endif %}</b>

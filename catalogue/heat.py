@@ -44,7 +44,8 @@ HOT_CAP = 600
 
 
 def heat_scores(now=None):
-    """{product id: points} for every active product with any points, in four queries."""
+    """{product id: points} for every active product with any points, in four queries and one for the owner's
+    release schedule (more only while a line of it is near its day)."""
     now = now or timezone.now()
     today = timezone.localdate(now)
     by_slug_views, watched = {}, set()
@@ -85,6 +86,11 @@ def heat_scores(now=None):
     )
     new_since = now - timedelta(days=NEW_DAYS)
     drop_from, drop_to = today - timedelta(days=DROP_AFTER), today + timedelta(days=DROP_BEFORE)
+    # Products of a line of the owner's release schedule near its day (catalogue/schedule.py): a drop he knows is
+    # coming is checked like one, though the site shows no day for it yet.
+    from . import schedule
+
+    scheduled = schedule.due_products(today)
     scores = {}
     for pk, slug, created_at, shops, preorders, own_date, set_date in products:
         points = min(VIEW_POINTS * by_slug_views.get(slug, 0), VIEW_CAP)
@@ -100,7 +106,7 @@ def heat_scores(now=None):
         if created_at and created_at >= new_since:
             points += NEW_POINTS
         out = own_date or set_date   # a product dated later than its set drops on its own day (catalogue.drops)
-        if out is not None and drop_from <= out <= drop_to:
+        if (out is not None and drop_from <= out <= drop_to) or pk in scheduled:
             points += DROP_POINTS
         if points:
             scores[pk] = points

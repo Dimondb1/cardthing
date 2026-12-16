@@ -13,7 +13,7 @@ from . import pricing, sanity
 from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
     PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
-    ProductBarcode, FairPriceReport, IndexProduct, ShopNote, Helper, HelperRead, ShopEvidence,
+    ProductBarcode, FairPriceReport, IndexProduct, ShopNote, Helper, HelperRead, ShopEvidence, ScheduledRelease,
 )
 
 # A listing field the product page shows. Changing one here stamps the listing's changed_at, the sitemap's
@@ -83,6 +83,31 @@ class ReleaseAdmin(admin.ModelAdmin):
     def hide(self, request, queryset):
         count = queryset.exclude(status=Release.Status.DISMISSED).update(status=Release.Status.DISMISSED)
         self.message_user(request, f"{count} hidden. They are not suggested again from their source.", messages.SUCCESS)
+
+
+@admin.register(ScheduledRelease)
+class ScheduledReleaseAdmin(admin.ModelAdmin):
+    """One line of the owner's release schedule, to add or correct by hand (Admin, Release schedule takes a whole
+    file). Saving tells the release radar, as an upload does."""
+
+    list_display = ("name", "game", "code", "release_date", "date_status", "visibility", "release_type", "language")
+    list_filter = ("visibility", "date_status", "game")
+    search_fields = ("name", "code", "notes")
+    list_select_related = ("game",)
+    exclude = ("key", "added_at", "updated_at")
+
+    def save_model(self, request, obj, form, change):
+        from . import schedule
+
+        obj.key = schedule.key_for(obj.name, obj.code, obj.language)
+        obj.updated_at = timezone.now()
+        super().save_model(request, obj, form, change)
+        schedule.sync()
+
+    def delete_model(self, request, obj):
+        from . import schedule
+
+        schedule.remove(obj)
 
 
 class BarcodeFilter(admin.SimpleListFilter):

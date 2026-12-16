@@ -441,7 +441,8 @@ class Autopilot:
                      if releases.choose_set(name, rules, row.game.slug) == 0]
             if not named or any(set_id is not None for set_id in named):
                 continue
-            label = releases.BY_NAME[row.source].label if row.source in releases.BY_NAME else row.source
+            label = (releases.BY_NAME[row.source].label if row.source in releases.BY_NAME
+                     else "your release schedule" if row.source == releases.OWNER_SCHEDULE else row.source)
 
             def add(row=row):
                 if not Release.objects.filter(pk=row.pk, status=Release.Status.PENDING, product_set__isnull=True).exists():

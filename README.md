@@ -6211,6 +6211,72 @@ update runs it; `--dry-run` lists what would change), and every hour by
 `tidy_all`. A type you set in Django Admin is never changed, and a product
 is only given a type its game uses.
 
+## Release schedule (the owner's calendar of drops)
+
+The owner, 16 Dec 2026, with a spreadsheet of 36 drops across eleven games:
+"add these drops to our calendar so we ensure the shop is ready to sync and
+display them. It needs to be able to do this dynamically as we add to the
+schedule". `catalogue/schedule.py`, `ScheduledRelease`, Admin, **Release
+schedule** (`/admin/schedule/`, `web/schedule_admin.py`), tests in
+`catalogue/tests_schedule.py`.
+
+**The file.** A spreadsheet saved as CSV with the columns `game, set_name,
+set_code, release_type, language, region_basis, release_date,
+prerelease_start, prerelease_end, date_status, source_name, source_url,
+source_checked, public_visibility, notes`. Days are written `2027-01-29` (or
+`29/01/2027`); `date_status` is `official`, `reported`, `TBA month`, `TBA
+quarter` or `TBA`; `public_visibility` is `admin only` or `public`. Upload it
+on the page as often as it grows, or load it on the server:
+
+```bash
+python manage.py load_release_schedule /path/to/schedule.csv
+```
+
+A line already on the calendar is updated (the same set code, else the same
+name, in the same game and language), a new one is added, and a line the file
+leaves out stays. A line whose game the site does not have is left out and
+named. A file can make a line public and never makes one admin only again:
+taking something back is a tap on the page. **Download the schedule as it is
+now** gives the same kind of file back, to add to. One line can also be added
+or corrected by hand under Admin, Scheduled releases.
+
+**The schedule is not kept in the code.** It is the owner's research, each
+line marked admin only, and the code is public. Nothing loads it at an update.
+
+**What a line does.**
+
+- It is kept with everything the file said. Only Admin sees the calendar.
+- A line that is a **set in English** is told to the release radar (above) as
+  one more source, `owner_schedule`, under the radar's own rules. Marked
+  **public**, its set is added and its day written, as a publisher's would be.
+  Marked **admin only**, it publishes nothing by itself: it waits under
+  Announced sets to check for a tap, for Claude to find it on the publisher's
+  own pages, or for a second source to give the same day. The schedule's day
+  never replaces the owner's own date or a publisher's, a publisher's replaces
+  it later, and no public page says a date came from the schedule. A month
+  ("Feb 2027, day TBA" in the notes) is kept as a month and never written as a
+  day. A line the owner marked Not a set stays so at every later upload.
+- **Its products are checked like a drop's**, public or not, from
+  `heat.DROP_BEFORE` (14) days before its first day (its pre-release, where it
+  has one) to `heat.DROP_AFTER` (7) days after its last: every ten minutes at
+  every shop (`schedule.due_products`, read by `heat.heat_scores`; one query
+  a minute when no line is near its day).
+- A line in another language, a product (a collection, a tin) and an event (a
+  pre-release) stay on the calendar only. The radar speaks of English sets,
+  and no product is ever made from a schedule: a product's page appears when a
+  shop lists it.
+
+**The page** lists the lines by day (Next two weeks, Later, No day yet, Out
+already), each with a light and one sentence: ready (products on the site, on
+sale at N shops), waiting (the set or its products are on the site and no shop
+has it on sale), or nothing on the site yet. Under it: what the site shows for
+the set and its day, when the stock checks step up, the source and notes, and
+**Make public**, **Make admin only** and **Take off the schedule**. Making a
+line admin only again publishes nothing more from it; a set and day already
+on the site stay until the set is changed under Sets. Taking a line off
+removes its waiting note from Announced sets to check and never removes a
+set.
+
 ## Drops
 
 `/drops/` is the one page for new sets (Drops in the header and every

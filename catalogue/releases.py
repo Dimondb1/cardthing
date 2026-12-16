@@ -49,6 +49,9 @@ from .models import Game, Listing, Product, ProductSet, Release, ReleaseSourceSt
 logger = logging.getLogger(__name__)
 
 OWNER = "owner"
+# The Release.source of a line of the owner's release schedule (catalogue/schedule.py). It is not in SOURCES or
+# BY_NAME: nothing is read for it, it is no publisher, and no public page says a date came from it.
+OWNER_SCHEDULE = "owner_schedule"
 SHOP_PREFIX = "shop:"
 JSON, HTML = "json", "html"
 DAY, MONTH, NONE = Release.Precision.DAY, Release.Precision.MONTH, Release.Precision.NONE

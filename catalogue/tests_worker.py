@@ -153,7 +153,8 @@ class WorkerTestCase(TestCase):
 
 
 class HeatTests(WorkerTestCase):
-    def test_points_add_up_in_four_queries(self):
+    def test_points_add_up_in_five_queries(self):
+        # Four of its own, and one for the lines of the owner's release schedule near their day (catalogue/schedule.py).
         shop, other = self.shop("Shop A"), self.shop("Shop B")
         viewed = self.product("viewed-box", views=9)   # 4 x 9 is capped at 20, plus 5 for one shop
         compared = self.product("compared-box")        # two shops, old, nothing else: no points
@@ -165,7 +166,7 @@ class HeatTests(WorkerTestCase):
         self.listing(alerted, other, 30, availability="preorder")
         StockAlert.objects.create(product=alerted, email="a@example.com", confirmed_at=self.clock())
         DailyPageView.objects.create(date=timezone.localdate(self.clock()), kind="watched", key="compared-box", hits=1)
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(5):
             scores = heat.heat_scores(self.clock())
         self.assertEqual(scores[viewed.pk], 25)
         self.assertEqual(scores[compared.pk], 6)          # watchlisted only
@@ -190,7 +191,7 @@ class HeatTests(WorkerTestCase):
         late = self.product("late-box", release_date=today + timedelta(days=3))
         self.listing(late, shop, 30)
         self.listing(late, other, 30)
-        with self.assertNumQueries(4):
+        with self.assertNumQueries(5):
             scores = heat.heat_scores(self.clock())
         hot = {name for name, (product, *_listings) in found.items() if scores.get(product.pk, 0) >= heat.HOT}
         self.assertEqual(hot, {"due-soon", "just-out"})
@@ -298,9 +299,10 @@ class PlanTests(WorkerTestCase):
                 self.listing(self.product(f"box-{n}-{m}", views=m), shop, 20 + 30 * m)
         self.assertEqual(count(), few)
         # Pause all, the crawler settings, the laptop helpers' reads to hand back or forget and those waiting to be
-        # saved (catalogue/helper.py), the shops due, four for how hot each product is, the listings to check and the
-        # shops due a pre-order pulse.
-        self.assertEqual(few, 11)
+        # saved (catalogue/helper.py), the shops due, four for how hot each product is and one for the lines of the
+        # owner's release schedule near their day (catalogue/schedule.py), the listings to check and the shops due a
+        # pre-order pulse.
+        self.assertEqual(few, 12)
 
 
 class PolitenessTests(WorkerTestCase):

@@ -13,6 +13,7 @@ from web import delivery as web_delivery
 from web import ebay_health as web_ebay_health
 from web import quality as web_quality
 from web import missing_sets as web_missing_sets
+from web import schedule_admin as web_schedule_admin
 from web import merge_box as web_merge_box
 from web import email_admin as web_email
 from web import media as web_media
@@ -65,6 +66,7 @@ urlpatterns = [
     path("admin/merge/", web_merge_box.merge_page, name="merge_products"),
     path("admin/quality/", web_quality.quality_page, name="catalogue_quality"),
     path("admin/missing-sets/", web_missing_sets.missing_sets_page, name="missing_sets"),
+    path("admin/schedule/", web_schedule_admin.schedule_page, name="release_schedule"),
     path("admin/add-shops/", web_add_shops.add_shops_page, name="add_shops"),
     path("admin/shop-delivery/", web_delivery.delivery_page, name="shop_delivery"),
     path("admin/shop-check/", web_shop_check.shop_check_page, name="shop_check"),

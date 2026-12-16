@@ -1,4 +1,5 @@
 import datetime
+import sys
 import urllib.parse
 from decimal import Decimal
 from io import StringIO
@@ -958,7 +959,17 @@ class RunTimeTests(TestCase):
     def test_the_run_finishes_as_a_good_read_and_tomorrow_starts_with_the_rest(self):
         api = FakeApi([])
         ticks = iter(range(0, 10_000, 600))
-        with mock.patch.object(ebay, "http", api), mock.patch.object(ebay.time, "monotonic", lambda: next(ticks)), \
+        now = [0]
+
+        def clock():
+            # Only the eBay read's own looks at the clock move it on: logging, the run log and the list caches read it
+            # too, as often as the run's log lines and caches happen to need, so the count of products was 3 on some
+            # runs and 4 on others (16 Dec 2026).
+            if sys._getframe(1).f_code.co_filename.endswith("ebay.py"):
+                now[0] = next(ticks)
+            return now[0]
+
+        with mock.patch.object(ebay, "http", api), mock.patch.object(ebay.time, "monotonic", clock), \
                 mock.patch.object(ebay, "PAUSE", 0):
             run = run_import(self.retailer)
         self.assertEqual(run.error, "")
@@ -975,15 +986,18 @@ class RunTimeTests(TestCase):
         self.assertEqual(searched, not_reached)
 
     def test_name_cleaning_is_remembered_and_gives_the_same_answers(self):
-        from .matching import expand, score, words
+        from .matching import _words, expand, score, words
 
+        # Both caches emptied: what earlier tests left in them decided whether a name was cleaned again here.
         expand.cache_clear()
+        _words.cache_clear()
         self.assertEqual(words("Pokémon Surging Sparks ETB"), ["surging", "sparks", "elite", "trainer", "box"])
         listed = words("Pokémon Surging Sparks ETB")
         listed.append("changed")   # a caller changing its copy never changes the next answer
         self.assertEqual(words("Pokémon Surging Sparks ETB"), ["surging", "sparks", "elite", "trainer", "box"])
         self.assertEqual(score("Surging Sparks Elite Trainer Box", "Pokemon Surging Sparks ETB New"), 100)
-        self.assertGreater(expand.cache_info().hits, 0)
+        # The same name three times: cleaned once, remembered twice.
+        self.assertGreaterEqual(_words.cache_info().hits, 2)
 
 
 @override_settings(**KEYS)

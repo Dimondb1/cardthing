@@ -5516,6 +5516,15 @@ Two things took most of it, and neither changed anything:
 A listing whose price or stock did change still costs 13 to 20 ms (its
 product's prices judged again, its price history), as before.
 
+Memory (the reader panel the same evening: "The reader uses 525 MB of its
+630 MB"). The shop's listings are held as a few fields each, with the shop's
+description only as a fingerprint (`importers.held_listings`, `HeldListing`),
+never whole rows, and the kept index holds plain tuples. Measured on a copy,
+a read of 8,216 listings with 4,000-character descriptions peaked at 173 MB
+before the change, 172 MB with whole rows held, and 144 MB now. The kept
+index costs about 23 MB for 9,000 products, and each read's fork about 1 MB
+more.
+
 Why the laptop does not write to the database itself: the database is one
 file on the server (SQLite), which only programs on that machine can write
 safely. A laptop writing straight to it would need another kind of database

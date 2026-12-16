@@ -2296,6 +2296,36 @@ def without_shop_name(offer, shop_name):
     return cleaned + suffix if cleaned != page and cleaned else offer.title
 
 
+# What apply_offers needs of a listing to tell that an offer changes nothing on it (quiet): a few fields, and the
+# shop's description only as a fingerprint. The whole rows, descriptions and all, held for a big shop's read ran
+# the reader into its memory rule (the owner's reader panel, 16 Dec 2026: "The reader uses 525 MB of its 630 MB").
+HELD_FIELDS = ("pk", "product_id", "url", "title", "shop_ean", "shop_sku", "shop_published_at", "deal_quantity",
+               "deal_price", "list_price", "seller_note", "seller_name", "seller_feedback", "seller_ratings",
+               "closed_why", "shop_sale", "shop_sale_at", "availability", "price", "delivery_known", "delivery_cost")
+
+
+class HeldListing:
+    """One listing as a read started, as small as it can be: the fields quiet reads, under the names unchanged
+    reads them by. ``description_hash`` is hash() of the description, compared only within this process."""
+
+    __slots__ = HELD_FIELDS + ("description_hash", "_state")
+
+    class _State:
+        adding = False
+
+    def __init__(self, values, description):
+        for name, value in zip(HELD_FIELDS, values):
+            setattr(self, name, value)
+        self.description_hash = hash(description or "")
+        self._state = HeldListing._State
+
+
+def held_listings(retailer):
+    """{product id: HeldListing} of the shop's listings, read in chunks so the descriptions are never all held."""
+    rows = Listing.objects.filter(retailer=retailer).values_list(*HELD_FIELDS, "description")
+    return {values[1]: HeldListing(values[:-1], values[-1]) for values in rows.iterator(chunk_size=500)}
+
+
 def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, short=None, covered=None):
     """Update listings from ``offers``.
 
@@ -2335,7 +2365,7 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
     # listing, two thirds of a read in which nothing had changed. Only an offer that changes nothing is decided from
     # these: any other loads its listing afresh, as before, so what is written is never from this older copy. A
     # listing another reader checked while this read ran is stamped as checked like any other unchanged one.
-    held_rows = {row.product_id: row for row in Listing.objects.defer(None).filter(retailer=retailer)}
+    held_rows = held_listings(retailer)
     # Each listing's link, the variant it selects included, so one variant never takes over another's listing.
     links = LinkIndex(
         ((url, pk) for pk, url in Listing.objects.filter(retailer=retailer).values_list("product_id", "url")),
@@ -2417,7 +2447,7 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
                 and (marketplace or not offer.sku or offer.sku == listing.shop_sku)
                 and (offer.published_at is None or listing.shop_published_at is not None)
                 and (offer.deal is None or offer.deal == (listing.deal_quantity, listing.deal_price))
-                and (offer.description is None or offer.description == listing.description)
+                and (offer.description is None or hash(offer.description) == listing.description_hash)
                 and (offer.list_price is None or (offer.list_price or None) == listing.list_price)
                 and (offer.seller_note is None or offer.seller_note == listing.seller_note)
                 and (offer.seller is None
@@ -2900,6 +2930,11 @@ class Catalogue:
                 self.by_letters.setdefault((game, letters), []).append(pk)
             for word in set(words(name)):
                 self.index.setdefault(word, set()).add(pk)
+        # Kept as tuples: they are only ever looped over, and a tuple of numbers takes a fraction of a set's room. The
+        # reader keeps one catalogue between reads (shared_catalogue), under the reader's memory rule.
+        self.index = {word: tuple(pks) for word, pks in self.index.items()}
+        self.by_key = {key: tuple(pks) for key, pks in self.by_key.items()}
+        self.by_letters = {key: tuple(pks) for key, pks in self.by_letters.items()}
 
     def add(self, pk, name, game=None):
         # Each list and set is replaced, never changed in place: a fork shares them with the catalogue it came from
@@ -2907,19 +2942,20 @@ class Catalogue:
         self.names[pk] = name
         self.games[pk] = game
         key = (game, match_key(name, game or ""))
-        self.by_key[key] = [*self.by_key.get(key, ()), pk]
+        self.by_key[key] = (*self.by_key.get(key, ()), pk)
         letters = squash_key(name, game or "")
         if letters:
-            self.by_letters[(game, letters)] = [*self.by_letters.get((game, letters), ()), pk]
+            self.by_letters[(game, letters)] = (*self.by_letters.get((game, letters), ()), pk)
         for word in set(self._words(name)):
-            self.index[word] = self.index.get(word, frozenset()) | {pk}
+            if pk not in self.index.get(word, ()):
+                self.index[word] = (*self.index.get(word, ()), pk)
         if self._by_code is not None:
             self._add_code(pk, name, game)
 
     def _add_code(self, pk, name, game):
         key = code_key(name, game or "")
         if key:
-            self._by_code[(game, key)] = [*self._by_code.get((game, key), ()), pk]
+            self._by_code[(game, key)] = (*self._by_code.get((game, key), ()), pk)
 
     def fork(self):
         """A catalogue that starts as this one and takes its own additions (a product a read makes): its dicts

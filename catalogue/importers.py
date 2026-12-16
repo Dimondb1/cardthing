@@ -28,6 +28,7 @@ import logging
 import random
 import re
 import socket
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -2327,8 +2328,14 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
     marketplace = retailer.source_type in (Retailer.Source.AMAZON, Retailer.Source.EBAY)
     # A new page waiting for Claude (new_pages) is matched too, so a second shop's item joins it rather than making
     # another page that waits beside it.
-    catalogue = Catalogue(Product.objects.filter(Q(is_active=True) | Q(new_page__status="waiting"))
-                          .values_list("pk", "name", "game__slug"))
+    catalogue = shared_catalogue(Product.objects.filter(Q(is_active=True) | Q(new_page__status="waiting"))
+                                 .values_list("pk", "name", "game__slug"))
+    # This shop's listings as the read starts, to tell an offer that changes nothing without asking the database
+    # for its listing one at a time (quiet). A profile of a 9,700-product read, 16 Dec 2026: 8,216 lookups of a
+    # listing, two thirds of a read in which nothing had changed. Only an offer that changes nothing is decided from
+    # these: any other loads its listing afresh, as before, so what is written is never from this older copy. A
+    # listing another reader checked while this read ran is stamped as checked like any other unchanged one.
+    held_rows = {row.product_id: row for row in Listing.objects.defer(None).filter(retailer=retailer)}
     # Each listing's link, the variant it selects included, so one variant never takes over another's listing.
     links = LinkIndex(
         ((url, pk) for pk, url in Listing.objects.filter(retailer=retailer).values_list("product_id", "url")),
@@ -2401,11 +2408,46 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
     pages = set()
     page = None
 
+    def quiet(listing, offer):
+        """Whether ``offer`` would change nothing on ``listing`` (this shop's listing as the read started), so write
+        would only stamp it as checked: every test write makes before it writes anything, answered the same way."""
+        title = (offer.title or "")[:300]
+        shop_ean = listing.shop_ean if marketplace else ((offer.ean or "")[:20] or listing.shop_ean or "")
+        if not (listing.url == offer.url and listing.title == title and listing.shop_ean == shop_ean
+                and (marketplace or not offer.sku or offer.sku == listing.shop_sku)
+                and (offer.published_at is None or listing.shop_published_at is not None)
+                and (offer.deal is None or offer.deal == (listing.deal_quantity, listing.deal_price))
+                and (offer.description is None or offer.description == listing.description)
+                and (offer.list_price is None or (offer.list_price or None) == listing.list_price)
+                and (offer.seller_note is None or offer.seller_note == listing.seller_note)
+                and (offer.seller is None
+                     or offer.seller == (listing.seller_name, listing.seller_feedback, listing.seller_ratings))
+                and listing.closed_why == offer.closed):
+            return False
+        if offer.sale is not None and not marketplace:
+            stamped = listing.shop_sale_at
+            if offer.sale and (listing.shop_sale != offer.sale or stamped is None or checked_at - stamped >= SALE_STAMP):
+                return False
+            if not offer.sale and listing.shop_sale:
+                return False
+        said = stated_delivery(offer)
+        delivery = (None if offer.delivery_unknown
+                    else said if said is not None else retailer.delivery_for(offer.price))
+        return unchanged(listing, offer, delivery)
+
     def write(product_pk, offer, final=False):
         """Bring the product's listing at this shop up to ``offer``. Unless ``final``, an offer from another
         page than the listing's waits in ``late`` while the listing's own page has not been read yet. An offer
         that names its product (eBay's, one per product) never waits: eBay's reads keep each as it comes, so
         an interrupted run keeps its work."""
+        held_row = held_rows.get(product_pk)
+        if held_row is not None and quiet(held_row, offer):
+            image = web_image(offer.image)
+            if image and getattr(settings, "RIPRAPTOR_USE_FEED_IMAGES", True):
+                images_by_product.setdefault(product_pk, []).append(image)
+            offer.description = None
+            to_stamp.append(held_row.pk)
+            return
         listing, created = Listing.objects.defer(None).get_or_create(
             product_id=product_pk, retailer=retailer, defaults={"url": offer.url, "price": offer.price}
         )
@@ -2815,6 +2857,25 @@ class Identities:
         return self.get(pk)[0]
 
 
+# The catalogue every read matches against, built once and kept while the products it was built from stay the same
+# (shared_catalogue). Building it worked out three keys for every product's name: over a second each read, on the
+# owner's server more (a profile, 16 Dec 2026). The reader's slots are threads, so it is built under a lock and
+# each read is handed a fork of it.
+_SHARED = {"rows": None, "catalogue": None}
+_SHARED_LOCK = threading.Lock()
+
+
+def shared_catalogue(rows):
+    """A Catalogue of ``rows`` ((pk, name, game slug) of the products), for one read: a fork of the kept one when
+    the rows are the same as the ones it was built from, else a new one, kept for the next read. Reading the rows is
+    one quick query; comparing them catches a product added, renamed, moved to another game or taken off."""
+    rows = list(rows)
+    with _SHARED_LOCK:
+        if _SHARED["rows"] != rows:
+            _SHARED["catalogue"], _SHARED["rows"] = Catalogue(rows), rows
+        return _SHARED["catalogue"].fork()
+
+
 class Catalogue:
     """Our products, indexed by word so an offer is only scored against likely matches."""
 
@@ -2828,25 +2889,47 @@ class Catalogue:
         self.by_letters = {}   # (game, squash_key) -> [pk]: the same name with the spaces in other places
         self._by_code = None   # (game, code_key) -> [pk], made when first asked
         self._words = words
-        for row in rows:
-            self.add(*row)
+        # Built in place: nothing shares these yet.
+        for pk, name, *game in rows:
+            game = game[0] if game else None
+            self.names[pk] = name
+            self.games[pk] = game
+            self.by_key.setdefault((game, match_key(name, game or "")), []).append(pk)
+            letters = squash_key(name, game or "")
+            if letters:
+                self.by_letters.setdefault((game, letters), []).append(pk)
+            for word in set(words(name)):
+                self.index.setdefault(word, set()).add(pk)
 
     def add(self, pk, name, game=None):
+        # Each list and set is replaced, never changed in place: a fork shares them with the catalogue it came from
+        # and with the other reads' forks (fork, shared_catalogue).
         self.names[pk] = name
         self.games[pk] = game
-        self.by_key.setdefault((game, match_key(name, game or "")), []).append(pk)
+        key = (game, match_key(name, game or ""))
+        self.by_key[key] = [*self.by_key.get(key, ()), pk]
         letters = squash_key(name, game or "")
         if letters:
-            self.by_letters.setdefault((game, letters), []).append(pk)
+            self.by_letters[(game, letters)] = [*self.by_letters.get((game, letters), ()), pk]
         for word in set(self._words(name)):
-            self.index.setdefault(word, set()).add(pk)
+            self.index[word] = self.index.get(word, frozenset()) | {pk}
         if self._by_code is not None:
             self._add_code(pk, name, game)
 
     def _add_code(self, pk, name, game):
         key = code_key(name, game or "")
         if key:
-            self._by_code.setdefault((game, key), []).append(pk)
+            self._by_code[(game, key)] = [*self._by_code.get((game, key), ()), pk]
+
+    def fork(self):
+        """A catalogue that starts as this one and takes its own additions (a product a read makes): its dicts
+        are its own copies, and the lists and sets in them are shared until add replaces one."""
+        forked = Catalogue.__new__(Catalogue)
+        forked.names, forked.games = dict(self.names), dict(self.games)
+        forked.index, forked.by_key, forked.by_letters = dict(self.index), dict(self.by_key), dict(self.by_letters)
+        forked._by_code = dict(self._by_code) if self._by_code is not None else None
+        forked._words = self._words
+        return forked
 
     def twin(self, name, title, game=None):
         """The one product that is surely the one a shop names ``name`` (its title as classify cleans it), under

@@ -5486,6 +5486,43 @@ lock; no new read starts while it runs, single-listing checks go on). The back-i
 every ten minutes whatever the reader is doing, the price history and a
 backup (`backup_db --keep 5`) nightly, and the delivery check weekly.
 
+### What a save costs (16 Dec 2026)
+
+The owner, of shops 6 to 15 hours unread while the laptop helper waited for
+the server to save its reads: "how do we offset cpu use to speed up these
+reads". A save was profiled on a copy of the site, a shop's whole read with
+nothing changed in it:
+
+| Read | Before | After |
+|---|---|---|
+| 9,716 products, 8,216 ours | 19.5 s | 5.0 s |
+| 942 products, 342 ours | 1.5 s | 0.4 s |
+
+Two things took most of it, and neither changed anything:
+
+- **One lookup a listing.** Each offer fetched its listing from the database
+  to see whether anything had changed. The shop's listings are now read once
+  as the read starts, and an offer that changes nothing is told from that
+  (`importers.apply_offers`, `quiet`) and only stamped as checked. Any other
+  offer loads its listing afresh, as before, so what is written never comes
+  from the older copy.
+- **The product index, built every read.** Every read worked out three keys
+  for every product's name. It is now built once and kept in the reader while
+  the products are the same (`importers.shared_catalogue`); a product added,
+  renamed or taken off builds it again. The reader's slots are threads, so
+  each read is handed its own fork, and a product one read makes never
+  reaches another read's.
+
+A listing whose price or stock did change still costs 13 to 20 ms (its
+product's prices judged again, its price history), as before.
+
+Why the laptop does not write to the database itself: the database is one
+file on the server (SQLite), which only programs on that machine can write
+safely. A laptop writing straight to it would need another kind of database
+open to the internet, every save would make thousands of round trips over a
+home connection, and whoever had the laptop could change anything on the
+site.
+
 ## Pre-order pulse
 
 A pre-order shows on the site within about 15 minutes of a Shopify shop

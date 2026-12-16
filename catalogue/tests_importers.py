@@ -1517,6 +1517,44 @@ class MatchKeyTests(TestCase):
         self.assertEqual((match[0], value), (1, 100))
 
 
+class SharedCatalogueTests(TestCase):
+    """Every read matches against one catalogue built once (importers.shared_catalogue): building it took over a
+    second a read (a profile, 16 Dec 2026). Reads run in threads, so each is handed a fork."""
+
+    ROWS = [(1, "Surging Sparks Booster Box", "pokemon"), (2, "Surging Sparks Elite Trainer Box", "pokemon")]
+
+    def test_the_same_products_share_one_build_and_a_change_builds_again(self):
+        from unittest import mock
+
+        from . import importers
+
+        with mock.patch.object(importers, "_SHARED", {"rows": None, "catalogue": None}):
+            with mock.patch.object(importers.Catalogue, "__init__", wraps=importers.Catalogue.__init__,
+                                   autospec=True) as built:
+                importers.shared_catalogue(list(self.ROWS))
+                importers.shared_catalogue(list(self.ROWS))
+                self.assertEqual(built.call_count, 1)
+                # A product renamed, or one more, is a different catalogue.
+                renamed = importers.shared_catalogue([self.ROWS[0], (2, "Surging Sparks Booster Bundle", "pokemon")])
+                self.assertEqual(built.call_count, 2)
+            self.assertEqual(renamed.names[2], "Surging Sparks Booster Bundle")
+
+    def test_a_product_one_read_makes_stays_in_that_reads_fork(self):
+        from unittest import mock
+
+        from . import importers
+
+        with mock.patch.object(importers, "_SHARED", {"rows": None, "catalogue": None}):
+            mine, theirs = importers.shared_catalogue(self.ROWS), importers.shared_catalogue(self.ROWS)
+            mine.add(3, "Surging Sparks Booster Bundle", "pokemon")
+            match, _value = mine.best_match("Pokemon Surging Sparks Booster Bundle", game="pokemon")
+            self.assertEqual(match[0], 3)
+            self.assertNotIn(3, theirs.names)
+            self.assertNotIn(3, importers._SHARED["catalogue"].names)
+            self.assertFalse(any(3 in pks for pks in theirs.index.values()))
+            self.assertFalse(any(3 in pks for pks in theirs.by_key.values()))
+
+
 class MergeDuplicatesTests(TestCase):
     def test_duplicates_are_merged_onto_the_product_with_most_listings(self):
         from io import StringIO
@@ -1580,7 +1618,9 @@ class WriteSkippingTests(TestCase):
             # 21: and the pages a standing move placed on a product (catalogue/moves.py), once a read.
             # 22: and the barcode each of the shop's pages gave before (catalogue/shop_barcodes.py), once a read.
             # 23: and the products' other barcodes, one for each market (ProductBarcode), once a read.
-            with self.assertNumQueries(23):
+            # 22: the shop's listings are read once as the read starts, so the two that changed nothing are told
+            # from that without a fetch of their own (importers.apply_offers, quiet); only the changed one is fetched.
+            with self.assertNumQueries(22):
                 found, updated, unmatched = apply_offers(self.retailer, offers, checked_at=checked_at)
         self.assertEqual((found, updated, unmatched), (3, 3, []))
         self.assertEqual(cleared.call_count, 1)

@@ -2101,7 +2101,10 @@ a, button, summary, select, input, label { touch-action: manipulation; }
   .offer--amazon:not(.offer--amazon-priced) .offer__price, .offer--amazon:not(.offer--amazon-priced) .offer__delivery, .offer--amazon:not(.offer--amazon-priced) .offer__total, .offer--amazon:not(.offer--amazon-priced) .offer__checked { display: none; }
 }
 @media (min-width: 60rem) {
-  .offers__head, .offer { grid-template-columns: minmax(8rem, 1.6fr) minmax(7rem, 1fr) 5.5rem 5.5rem 6.5rem minmax(6.5rem, 1fr) 7.5rem; grid-template-areas: "retailer stock price delivery total checked action"; column-gap: var(--space-4); }
+  /* The seven columns fit the narrowest table a desktop screen gives: the page beside Ask Rip's column on a 1280px
+     laptop. Their least widths and gaps added up to more than that, so the row ran past the table's edge and the Buy
+     buttons were cut off there (seen 16 Dec 2026). The button's column holds "Buy on Amazon" on one line. */
+  .offers__head, .offer { grid-template-columns: minmax(var(--offer-shop), 1.6fr) minmax(var(--offer-shop), 1fr) var(--offer-figure) var(--offer-figure) var(--offer-total) minmax(var(--offer-figure), 1fr) var(--offer-action); grid-template-areas: "retailer stock price delivery total checked action"; column-gap: var(--space-3); }
   .offers__head { display: grid; padding: var(--space-2) var(--card-pad); background: var(--color-shelf); font-size: var(--text-xs); font-weight: var(--weight-strong); letter-spacing: 0.07em; text-transform: uppercase; color: var(--color-ink-subtle); }
   .offer__price, .offer__delivery, .offer__checked { display: block; }
   .offer__price { grid-area: price; } .offer__delivery { grid-area: delivery; }

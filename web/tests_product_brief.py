@@ -96,7 +96,18 @@ class ColourAndLayoutTests(Base):
         self.assertIn("--color-paper: light-dark(#ffffff, #141519);", TOKENS)
         self.assertIn("--color-panel: light-dark(#f6f6f8, #20232b);", TOKENS)
         self.assertIn("--color-panel-history: light-dark(#eef3f9, #1a2532);", TOKENS)
-        self.assertIn("--color-buy: #ff6c36;", TOKENS)
+        # The Buy button's orange is the other buttons' (the owner chose "Darker orange" once white words on his
+        # #ff6c36 measured 2.8:1; a test of the site, 15 Dec 2026: "contrast test white on orange"). White on it
+        # is 4:1, over the 3:1 large bold words need.
+        self.assertIn("--color-buy: #e5470e;", TOKENS)
+        self.assertIn("--color-brand-action: #e5470e;", TOKENS)
+
+        def luminance(colour):
+            parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            parts = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+            return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+
+        self.assertGreaterEqual(1.05 / (luminance("#e5470e") + 0.05), 3.9)
         self.assertIn(".buybox { border-color: var(--color-line); background: var(--color-panel); }", CSS)
         self.assertIn(".offers { background: var(--color-panel); }", CSS)
         self.assertIn(".product-lower > .history { background: var(--color-panel-history); }", CSS)
@@ -108,6 +119,28 @@ class ColourAndLayoutTests(Base):
                       "--buy-surface: var(--color-buy); }", CSS)
         # Save, Track price, Share and Add to list: columns of one width, however many are shown.
         self.assertIn(".buybox__save { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);", CSS)
+
+    def test_the_shops_table_fits_beside_ask_rip_on_a_laptop(self):
+        """Seen 16 Dec 2026 on a 1280px screen with Ask Rip's column open: the seven columns' least widths and their
+        gaps came to more than the table, the row ran past its edge and every Buy button was cut off there."""
+        import re
+
+        self.assertIn(".offers__head, .offer { grid-template-columns: minmax(var(--offer-shop), 1.6fr) "
+                      "minmax(var(--offer-shop), 1fr) var(--offer-figure) var(--offer-figure) var(--offer-total) "
+                      "minmax(var(--offer-figure), 1fr) var(--offer-action); grid-template-areas: "
+                      '"retailer stock price delivery total checked action"; column-gap: var(--space-3); }', CSS)
+
+        def rem(name):
+            return float(re.search(rf"  {name}: (?:calc\()?([\d.]+)rem", TOKENS).group(1))
+
+        least = (2 * rem("--offer-shop") + 3 * rem("--offer-figure") + rem("--offer-total") + rem("--offer-action")
+                 + 6 * rem("--space-3") + 2 * rem("--space-4"))            # six gaps, and the row's padding either side
+        # The page beside Ask Rip at 80rem: the screen less its gutters, his column (22rem there) and the gap to it.
+        beside_rip = 80 - 2 * rem("--gutter-wide") - 22 - rem("--space-5")
+        self.assertIn("--rip-side: clamp(22rem, 25vw, 23.75rem);", TOKENS)
+        self.assertLessEqual(least, beside_rip)
+        # The button's column holds Amazon's on one line, the longest there is.
+        self.assertEqual(rem("--offer-action"), 8.5)
 
     def test_the_cheapest_row_is_graphite_with_a_green_stripe(self):
         self.assertIn(".offer--cheapest { background: none; box-shadow: inset var(--offer-stripe) 0 0 var(--color-price); }",

@@ -134,7 +134,7 @@
   --color-ink: #1f2430;          /* text */
   --color-ink-muted: #545b68;
   --color-ink-subtle: #626a79;   /* 5.4:1 on white, 5:1 on a quiet ground, 4.9:1 on the slate blue panel (#667085 until
-                                    17 Dec 2026: 4.46:1 there; a test of the site, "strengthen grey meta") */
+                                    16 Dec 2026: 4.46:1 there; a test of the site, "strengthen grey meta") */
   --color-paper: #ffffff;        /* page background */
   --color-shelf: #f6f6f8;        /* image wells and quiet backgrounds */
   --color-raised: #ffffff;       /* a panel over the page (the search box's menu): lifted by its shadow in the light */
@@ -148,7 +148,7 @@
   --color-brand-ink: #ffffff;
   --color-brand-action: #e5470e; /* buttons: 4:1 with white text */
   --color-brand-text: #c2410c;   /* orange words at small sizes: 5.2:1 on white, 4.8:1 on the graphite panel, 4.7:1 on
-                                    the soft orange (#cc4410 until 17 Dec 2026: 4.4:1 and 4.3:1 on those two) */
+                                    the soft orange (#cc4410 until 16 Dec 2026: 4.4:1 and 4.3:1 on those two) */
   --color-brand-hover: #cc4410;
   --color-brand-soft: #fff1ea;   /* card borders and tints. Plain --color-brand text on it is 2.8:1, so words use --color-brand-text */
   --color-brand-line: #ffd6c4;
@@ -176,8 +176,8 @@
   --color-fair-bad-rule: #e3c977;
 
   --color-in-stock: #107a32;
-  --color-preorder: #a35600;     /* 5.4:1 on white, 5:1 on the graphite panel (#b25e00 until 17 Dec 2026: 4.3:1 there) */
-  --color-out: #676e7b;          /* 5.1:1 on white (#7a8190 until 17 Dec 2026: 3.9:1, under the 4.5:1 small words need) */
+  --color-preorder: #a35600;     /* 5.4:1 on white, 5:1 on the graphite panel (#b25e00 until 16 Dec 2026: 4.3:1 there) */
+  --color-out: #676e7b;          /* 5.1:1 on white (#7a8190 until 16 Dec 2026: 3.9:1, under the 4.5:1 small words need) */
 
   --color-focus: #1f2430;
   --color-backdrop: rgb(31 36 48 / 0.45);   /* the page behind a sheet or dialog */
@@ -488,8 +488,17 @@
   --color-panel: #f6f6f8;          /* graphite: the price box, the shops' table and Product details */
   --color-panel-history: #eef3f9;  /* slate blue: Price history */
   --color-rip-warm: #fff1ea;       /* warm charcoal: the Ask Rip button and the head of his column, one look in both states */
-  --color-buy: #ff6c36;            /* RipRaptor orange for the main Buy buttons, as the owner gave it */
+  --color-buy: #e5470e;            /* the main Buy buttons: the orange of every other button, white words on it 4:1.
+                                      The owner's #ff6c36 of 9 Dec 2026 until he chose this one ("Darker orange"), when
+                                      a test of the site measured white words on it at 2.8:1, under the 3:1 large
+                                      words need */
   --offer-stripe: 4px;             /* the green line down the cheapest shop's row */
+  /* The shops' table on a desktop screen: the least its columns are wide. With six gaps and the table's padding they
+     come to 51rem, inside the 52rem the page has beside Ask Rip on a 1280px laptop. */
+  --offer-shop: 6.5rem;            /* the shop's name, and its stock line */
+  --offer-figure: 5.5rem;          /* the price, the delivery and when it was checked */
+  --offer-total: 6.5rem;           /* the delivered price */
+  --offer-action: 8.5rem;          /* the button: "Buy on Amazon" on one line */
   --panel-gap: var(--space-4);     /* 16px: inside a panel and between two side by side */
   --set-banner-from: #fafafa;       /* a set's banner (compact/set.html): from near the page's white at the set's name */
   --set-banner-to: #fcc0a8;         /* to a soft orange at its end, from the owner's picture of 9 Dec 2026 */
@@ -656,7 +665,7 @@
 @supports (color: light-dark(#000, #fff)) {
   :root {
     color-scheme: light dark;
-    /* By night a shade softer again (#e6e8ee until 17 Dec 2026): the product page's well is the largest light thing
+    /* By night a shade softer again (#e6e8ee until 16 Dec 2026): the product page's well is the largest light thing
        on a dark page, and a test of the site asked to "reduce white image slab glare in dark mode". */
     --color-well: light-dark(#f6f6f8, #d6d9e0);
     --color-ink: light-dark(#1f2430, #eef0f4);

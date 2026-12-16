@@ -419,7 +419,7 @@ class OnePageTests(DropData):
         # The old drop tracker took 4 and the old Latest drops page 10 with an empty cache. One more since 16 Dec 2026:
         # the sets a shop takes pre-orders for are asked for once, on their own (drops.preorder_sets), where the same
         # question inside the sets' query read every pre-order listing for every set.
-        # And one more since 17 Dec 2026 for the undated sets among them (drops.undated_preorders), with two only when
+        # And one more since 16 Dec 2026 for the undated sets among them (drops.undated_preorders), with two only when
         # there are some, to leave out the ones a shop was once seen selling (drops.sold_before).
         self.assertLessEqual(after["soon"], 8)
         self.assertLessEqual(after["out"], 16)

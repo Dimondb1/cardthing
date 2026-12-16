@@ -9389,7 +9389,7 @@ The tester's list of wrong or unexplained answers, and where each is settled
 - **A link's heading clears whatever is stuck to the top** (`:target` scroll
   margin, with `--sticky-top` from `tokens.css`).
 
-The smaller faults of the same test (17 Dec 2026):
+The smaller faults of the same test (16 Dec 2026):
 
 - **Escape in a search box** closes the suggestions and keeps what was typed;
   pressed again it clears the box and opens nothing (`site.js`). A request for
@@ -9438,7 +9438,7 @@ The smaller faults of the same test (17 Dec 2026):
   its season and at the foot otherwise. A restock the shop has sold out of
   again is kept for a day (`pricing.SOLD_AGAIN_KEPT`), 15 a day at most.
 
-Speed, from the same test (17 Dec 2026: "TTFB measured 0.72 to 0.80 seconds
+Speed, from the same test (fixed 16 Dec 2026; the test: "TTFB measured 0.72 to 0.80 seconds
 homepage, deals, search ... cache public pages safely, prices still fresh,
 explain cache strategy"):
 
@@ -9519,9 +9519,10 @@ Design, from the same test:
   (`#626a79`, 4.46:1 on the slate blue panel), Out of stock (`#676e7b`,
   3.9:1 on white) and Pre-order (`#a35600`, 4.3:1 on the panel). A price
   struck through is in the stronger grey. Prices already used tabular
-  figures. Not changed: white words on the main Buy button's orange
-  (`--color-buy`, the owner's colour of 9 Dec) measure 2.8:1, under the 3:1
-  large words need; that one is the owner's to decide.
+  figures. White words on the main Buy button's orange (`--color-buy`,
+  `#ff6c36`, the owner's colour of 9 Dec) measured 2.8:1, under the 3:1
+  large words need; asked, the owner chose the other buttons' darker
+  orange (`#e5470e`, 4:1) for it.
 - **The picture well by night** is a shade softer (`#d6d9e0`, was
   `#e6e8ee`): the product page's well is the largest light thing on a dark
   page ("reduce white image slab glare in dark mode").
@@ -9536,6 +9537,14 @@ Design, from the same test:
   links. Prices can change before you pay." with the Terms link under its
   savings, as a product's page does under its prices; it was only in the
   footer there.
+- **The shops' table beside Ask Rip.** On a 1280px laptop with Ask Rip's
+  column open the price table's seven columns needed more room than the
+  page had, so each row ran past the table's edge and its Buy button was
+  cut off (found while checking the Buy colour, 16 Dec 2026). The columns'
+  least widths are tokens now (`--offer-shop`, `--offer-figure`,
+  `--offer-total`, `--offer-action`) and a test adds them up against the
+  page beside Ask Rip; measured in a browser from 320px to 1920px, nothing
+  passes the table's edge.
 - Left as they are, each the owner's design or decision: the three steps
   on a desktop list (made more compact, above), the product page's price
   box (9 Dec), the header's two rows, the footer, the partner card, Ask
@@ -10600,7 +10609,8 @@ of the same hues in the light look. The price box lines up on one edge, the
 price and "delivered" share a baseline, Buy now, Compare prices and Amazon are
 one width with Buy now's words centred (`--buy-side`). The cheapest shop's
 row is graphite with a green line down its left edge (`--offer-stripe`), and
-its Buy and Buy now are the owner's orange (`--color-buy`, `#ff6c36`).
+its Buy and Buy now are the buttons' orange (`--color-buy`: the owner's `#ff6c36`
+until 16 Dec 2026, when he chose the darker `#e5470e` for its contrast).
 Amazon's button is a neutral outline, in place of the turning ring of
 16 Nov. Price history and Product details are two panels side by side, level
 at the top, 16px inside and between (`--panel-gap`).

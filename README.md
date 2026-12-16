@@ -5149,10 +5149,18 @@ that keeps prices fresh all day:
   points for page views today (4 each, at most 20), a watchlist in the
   last two days (6), clicks in the last week (3 each, at most 15), a
   confirmed back-in-stock alert waiting (8), one shop or none selling it
-  (5), any pre-order (6) and being new in the last fortnight (5). With 10
+  (5), any pre-order (6), being new in the last fortnight (5), and 10
+  while it is in its drop window: out in the last 7 days or due in the next
+  14, by its own release date or else its set's (the owner, 16 Dec 2026:
+  "stock levels being up to date as frequently as can be especially when
+  it's a drop"). With 10
   points a product's listings are checked every ten minutes (at most 600
   listings; the rest wait their turn hourly), with 3 every hour, otherwise
-  only by its shop's whole read. A listing checked in the last 8 minutes,
+  only by its shop's whole read. So every product of a set in its drop
+  window is checked every ten minutes at every shop that lists it, by the
+  cheap check of one listing; whole-shop reads, the costly kind, are not
+  made more often for it. In a week with more than 600 such listings the
+  ones with most points go first and the rest are checked hourly. A listing checked in the last 8 minutes,
   or at a shop being read, is skipped. Feed shops and Amazon are never
   asked about single listings, and since 24 Nov 2026 neither is eBay
   (`probe.NEVER_CHECKED`). Its checks went through eBay's bulk item

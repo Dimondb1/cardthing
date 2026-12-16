@@ -10,10 +10,14 @@ Points come from what visitors do and from what makes a price likely to move:
 - 5 when one shop or none can sell it now (one more shop changes the comparison)
 - 6 when any shop has it on pre-order
 - 5 when it was added in the last fourteen days
+- 10 while it is in its drop window: out in the last seven days or due in the next fourteen, by its own
+  release date or else its set's. The owner, 16 Dec 2026: "I'm more concerned about stock levels being up to
+  date as frequently as can be especially when it's a drop". Stock moves most in those three weeks, and a
+  check of one listing is the cheap way to see it: a whole-shop read costs minutes.
 
 A product with 10 points or more is HOT: its listings are probed every ten minutes, at most 600 at a
 time (the rest wait as WARM). With 3 or more it is WARM: probed every hour. The rest are COLD and are
-refreshed only by whole-shop reads.
+refreshed only by whole-shop reads. So a product in its drop window is HOT at every shop that lists it.
 """
 
 from datetime import timedelta
@@ -30,6 +34,8 @@ ALERT_POINTS = 8
 FEW_SHOPS_POINTS = 5
 PREORDER_POINTS = 6
 NEW_POINTS, NEW_DAYS = 5, 14
+# Out in the last DROP_AFTER days or due in the next DROP_BEFORE: enough points on their own to be HOT.
+DROP_POINTS, DROP_AFTER, DROP_BEFORE = 10, 7, 14
 
 HOT, WARM = 10, 3
 HOT_EVERY = timedelta(minutes=10)
@@ -75,11 +81,12 @@ def heat_scores(now=None):
             shops=Count("listings__retailer", filter=buyable, distinct=True),
             preorders=Count("listings", filter=Q(listings__availability=Listing.Availability.PREORDER, listings__is_active=True)),
         )
-        .values_list("pk", "slug", "created_at", "shops", "preorders")
+        .values_list("pk", "slug", "created_at", "shops", "preorders", "release_date", "product_set__release_date")
     )
     new_since = now - timedelta(days=NEW_DAYS)
+    drop_from, drop_to = today - timedelta(days=DROP_AFTER), today + timedelta(days=DROP_BEFORE)
     scores = {}
-    for pk, slug, created_at, shops, preorders in products:
+    for pk, slug, created_at, shops, preorders, own_date, set_date in products:
         points = min(VIEW_POINTS * by_slug_views.get(slug, 0), VIEW_CAP)
         if slug in watched:
             points += WATCHED_POINTS
@@ -92,6 +99,9 @@ def heat_scores(now=None):
             points += PREORDER_POINTS
         if created_at and created_at >= new_since:
             points += NEW_POINTS
+        out = own_date or set_date   # a product dated later than its set drops on its own day (catalogue.drops)
+        if out is not None and drop_from <= out <= drop_to:
+            points += DROP_POINTS
         if points:
             scores[pk] = points
     return scores

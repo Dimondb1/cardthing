@@ -173,6 +173,39 @@ class HeatTests(WorkerTestCase):
         self.assertEqual(scores[fresh.pk], 5 + 5)         # new and one shop
         self.assertEqual(heat.tier_counts(scores), (3, 1))
 
+    def test_a_product_in_its_drop_window_is_checked_every_ten_minutes_at_every_shop(self):
+        # The owner, 16 Dec 2026: "stock levels being up to date as frequently as can be especially when it's a drop".
+        from catalogue.testing import make_set
+
+        today = timezone.localdate(self.clock())
+        shop, other = self.shop("Shop A"), self.shop("Shop B")
+        found = {}
+        for name, days in (("due-soon", 14), ("due-later", 15), ("just-out", -7), ("out-a-while", -8), ("no-date", None)):
+            dated = make_set(self.set.game, name=f"Set {name}", slug=f"set-{name}", code=name[:6].upper(),
+                             release_date=None if days is None else today + timedelta(days=days))
+            product = self.product(f"{name}-box")
+            Product.objects.filter(pk=product.pk).update(product_set=dated)
+            found[name] = (product, self.listing(product, shop, 30), self.listing(product, other, 30))
+        # In an old set, but with a later day of its own: it drops on its own day.
+        late = self.product("late-box", release_date=today + timedelta(days=3))
+        self.listing(late, shop, 30)
+        self.listing(late, other, 30)
+        with self.assertNumQueries(4):
+            scores = heat.heat_scores(self.clock())
+        hot = {name for name, (product, *_listings) in found.items() if scores.get(product.pk, 0) >= heat.HOT}
+        self.assertEqual(hot, {"due-soon", "just-out"})
+        self.assertEqual(scores[late.pk], heat.DROP_POINTS)
+        self.assertNotIn(found["no-date"][0].pk, scores)            # two shops, old, undated: nothing says check it
+        # Both shops' listings of a drop product are in the reader's ten-minute checks.
+        tasks = [task for task in self.make_worker().plan(self.clock()) if task.kind == worker.PROBE and task.tier == "hot"]
+        checked = {pk for task in tasks for pk in task.listings}
+        for name in ("due-soon", "just-out"):
+            _product, first, second = found[name]
+            self.assertLessEqual({first.pk, second.pk}, checked, name)
+        for name in ("due-later", "out-a-while", "no-date"):
+            _product, first, second = found[name]
+            self.assertFalse({first.pk, second.pk} & checked, name)
+
 
 class PlanTests(WorkerTestCase):
     def test_a_due_read_comes_first_then_hot_then_warm_one_job_per_shop(self):

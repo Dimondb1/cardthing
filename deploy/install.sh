@@ -268,6 +268,9 @@ site $STEP .venv/bin/python manage.py set_types >/dev/null
 site $STEP .venv/bin/python manage.py load_category_copy >/dev/null || true
 site $STEP .venv/bin/python manage.py collectstatic --noinput -v0
 site $STEP .venv/bin/python manage.py setup_shops
+# The priority list's first shop (the owner, 16 Dec 2026: Zatu Games, "way behind and an affiliate"): read every hour,
+# first in line. Only until the owner has decided for the shop on Crawl health; after that this changes nothing.
+site $STEP .venv/bin/python manage.py priority_shops zatu || true
 # Products added by hand rather than by a shop read, so they are on the site before any shop lists them.
 site $STEP .venv/bin/python manage.py import_products catalogue/data/union_arena.csv >/dev/null
 [ -f /var/lib/ripraptor/dbip-country.mmdb ] || site $STEP .venv/bin/python manage.py fetch_geoip || true

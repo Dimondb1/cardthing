@@ -6309,6 +6309,26 @@ def crawl_page(request):
                 shop.save(update_fields=["reading_paused", "aside_reason", "aside_note", "aside_at"])
                 crawl.read_now(shop)
                 messages.success(request, f"{shop.name} is back to normal and will be read soon.")
+        elif action in ("priority_on", "priority_off"):
+            # The priority list (crawl.set_priority): read every hour and first in line. The owner, 16 Dec 2026: "Add
+            # zatu games to a priority list to be read hourly as they are way behind and an affiliate".
+            pk = request.POST.get("shop", "")
+            if not pk.isdigit():
+                raise Http404("No such shop.")
+            shop = get_object_or_404(
+                Retailer.objects.filter(is_active=True).exclude(source_type=Retailer.Source.MANUAL), pk=pk
+            )
+            crawl.set_priority(shop, action == "priority_on", request.user.get_username())
+            if action == "priority_on":
+                note = (f"{shop.name} is on the priority list: read every {crawl.PRIORITY_EVERY} minutes, before "
+                        "every other shop.")
+                if shop.reading_paused:
+                    note += " It is paused: tap Resume as well."
+                elif shop.backoff_until is not None and shop.backoff_until > timezone.now():
+                    note += " It asked us to wait, so its next read comes when that wait is over."
+                messages.success(request, note)
+            else:
+                messages.success(request, f"{shop.name} is off the priority list and read on its usual schedule.")
         elif action in ("read_now", "pause", "resume"):
             pk = request.POST.get("shop", "")
             if not pk.isdigit():
@@ -6359,6 +6379,8 @@ def crawl_page(request):
         "waiting": [] if show or cause else [row for row in rows if row["light"] == crawl.WAITING],
         "closed": [] if show or cause else [row for row in rows if row["light"] == crawl.CLOSED],
         "aside": [] if show or cause else [row for row in rows if row["light"] == crawl.ASIDE],
+        # The priority list: the shops read every hour and first in line (crawl.set_priority), whatever is filtered.
+        "priority": [row for row in rows if row["priority"]], "priority_every": crawl.PRIORITY_EVERY,
         # The late and stopped shops by why (crawl.cause_of), each group a filter; the one chosen, with what it means.
         "causes": crawl.causes(rows), "cause": cause, "cause_name": crawl.CAUSE_NAMES.get(cause, ""),
         "cause_what": next((what for key, _name, what in crawl.CAUSES if key == cause), ""), "kept": kept,

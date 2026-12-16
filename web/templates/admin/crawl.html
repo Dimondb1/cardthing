@@ -96,6 +96,14 @@
     <p class="note">Read all puts every shop in line now. Read now on a shop puts it first in line. Pause all stops every read until you tap Resume all; reads already running finish first. <a href="{% url 'admin:catalogue_crawlersettings_changelist' %}">Crawler settings</a> says how many run at once and when they are held for a busy server.</p>
   </section>
 
+  <section id="priority" aria-labelledby="priority-title">
+    <h2 id="priority-title">Priority shops ({{ priority|length }})</h2>
+    {% if priority %}
+    <ul class="priority">{% for row in priority %}<li><a href="#shop-{{ row.retailer.slug }}">{{ row.retailer.name }}</a>: {{ row.word|lower }}, {{ row.why|lower }}{% if row.doing %} &middot; {{ row.doing|lower }}{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+    <p class="note">A priority shop is read every {{ priority_every }} minutes, before every other shop, and what the laptop reads of it is saved first. {% if priority %}Take off priority on a shop below removes it.{% else %}None yet: tap Make priority on a shop below.{% endif %} Keep the list short: every shop on it pushes the others back. A shop that has asked us to wait is still left alone until its wait is over.</p>
+  </section>
+
   <section id="shops">
     {% if show %}<p class="note" id="showing">Showing only the shops {{ show_word }}. Tap a box above for another kind. <a href="{{ crawl_url }}#shops">Show all shops</a></p>{% endif %}
     {% if cause %}<p class="note" id="showing">Showing only: {{ cause_name }}. {{ cause_what }} <a href="{{ crawl_url }}#shops">Show all shops</a></p>{% endif %}

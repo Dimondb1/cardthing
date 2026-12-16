@@ -994,6 +994,14 @@ own request, which is the slow home page.
   same minute, and the peaks were one job, the tidy at 5 past, not several
   at once. It is left as it is.
 
+**Saving what the laptop read** was slow for the same reason, not in
+itself. The owner's reader page that morning: 146 laptop reads waiting, one
+save at "6 minutes of its usual 10". A save asks no shop anything; it is
+processor work, and the reader's whole allowance (half of one processor)
+was going on the page lists. Timed on the copy with a stand-in shop of
+4,000 products, 400 of them ours, served from memory: 7 seconds the first
+time and 2.7 seconds every time after. Nothing in the save needed changing.
+
 ## Crawler settings
 
 **Crawler settings** (Admin home, under Shops;
@@ -5048,6 +5056,22 @@ aren't going ... nothing feels like it works"):
   started in the last hour is not deleted: tap Pause and delete it once the
   read ends. Only a login allowed to delete shops sees it, and never on eBay
   or Amazon, which are set up on their own pages.
+- **The priority list** (the owner, 16 Dec 2026: "Add zatu games to a
+  priority list to be read hourly as they are way behind and an
+  affiliate"). **Make priority** on a shop puts it on the list at the top of
+  the page; **Take off priority** removes it. A priority shop is read every
+  60 minutes whatever the target is, goes before every other shop when it
+  is due (after eBay's and Amazon's hourly reads), has the laptop helper's
+  read of it saved before the others', is never read as a quiet shop, and
+  shows Late here once it has gone over its hour unread. It is the shop's
+  Reading priority set to High with Read every at 60 (`crawl.set_priority`),
+  and each change is in the shop's history with who made it. A wait the
+  shop itself asked for after a 429 or 403 still stands: priority is the
+  site's own order, never a reason to ask a shop sooner than it said. Keep
+  the list short, since every shop on it pushes the others back. The update
+  puts Zatu Games on it once (`python manage.py priority_shops zatu`, in
+  `deploy/install.sh`); once a shop's history says it was put on or taken
+  off, the command leaves it as it is.
 - **Set aside with a reason** (the owner, 14 Dec 2026, of shops whose owners
   go on holiday, block the reader or close down: "So we've got a reason and a
   timestamp ... why did I get rid of that shop?"). A shop that needs a look,

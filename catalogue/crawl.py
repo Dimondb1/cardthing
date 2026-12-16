@@ -147,6 +147,44 @@ def read_now(shop, now=None):
     shop_limits.forget(shop)
 
 
+# The priority list: the shops of High reading priority. The owner, 16 Dec 2026: "Add zatu games to a priority list
+# to be read hourly as they are way behind and an affiliate". A shop on it is read every PRIORITY_EVERY minutes,
+# goes before every other shop when it is due (worker.line_key), has a laptop helper's read of it saved first, is never
+# read as a quiet shop (Retailer.is_quiet), and shows Late on this page once it has gone longer than that unread.
+PRIORITY_EVERY = 60
+
+
+def on_priority(shop):
+    from .models import ReadPriority
+
+    return shop.read_priority == ReadPriority.HIGH
+
+
+def set_priority(shop, on, by="", now=None):
+    """Put ``shop`` on the priority list or take it off, noted in the shop's history (ShopNote). On: it is read every
+    PRIORITY_EVERY minutes and is due now. A wait the shop itself asked for (a 429 or 403 cooldown) still stands:
+    priority is our order, never a reason to ask a shop sooner than it said. Off: Normal priority, its own interval
+    kept. Returns whether anything changed."""
+    from .models import ReadPriority, ShopNote
+
+    if on == on_priority(shop):
+        if on and (shop.read_every_minutes or PRIORITY_EVERY) > PRIORITY_EVERY:
+            # High priority set in Admin with a longer interval of its own: on the list it is read every hour.
+            shop.read_every_minutes = PRIORITY_EVERY
+            shop.save(update_fields=["read_every_minutes"])
+        return False
+    if on:
+        shop.read_priority = ReadPriority.HIGH
+        shop.read_every_minutes = min(shop.read_every_minutes or PRIORITY_EVERY, PRIORITY_EVERY)
+        shop.next_read_at = now or timezone.now()
+        shop.save(update_fields=["read_priority", "read_every_minutes", "next_read_at"])
+    else:
+        shop.read_priority = ReadPriority.NORMAL
+        shop.save(update_fields=["read_priority"])
+    ShopNote.record(shop, ShopNote.Reason.PRIORITY if on else ShopNote.Reason.PRIORITY_OFF, "", by)
+    return True
+
+
 def make_all_due(now=None):
     """Read all: every shop read on a schedule and not paused is due now, its errors forgotten, as Read now does for
     one. Returns (shops made due, shops left paused)."""
@@ -470,10 +508,15 @@ def shops(now, state=_UNREAD):
             state = "Idle"
         next_read = next_read_for(retailer, now, everything_paused)
         every = retailer.shown_every(controls)
-        light, why = light_for(retailer, now, everything_paused, every, controls.target_minutes())
+        priority = on_priority(retailer)
+        # A priority shop is judged against its hour, not the target every other shop has.
+        target = controls.target_minutes()
+        light, why = light_for(retailer, now, everything_paused, every,
+                               min(target, PRIORITY_EVERY) if priority and target else target)
         row = {
             "retailer": retailer,
             "state": state,
+            "priority": priority,
             "problem": backing_off and light not in (WAITING, CLOSED, ASIDE),
             "light": light, "word": WORDS[light], "why": why,
             "doing": "Reading now" if retailer.reading else "",

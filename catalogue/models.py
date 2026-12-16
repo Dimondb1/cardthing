@@ -2268,9 +2268,9 @@ class ShopEvidence(models.Model):
 
 
 class ShopNote(models.Model):
-    """Each time the owner set a shop aside on Crawl health, brought it back or deleted it, with the reason and when:
-    the shop's history, kept after the shop is deleted (its name and slug are copied), so "why did I get rid of that
-    shop?" always has an answer. The owner, 14 Dec 2026."""
+    """Each time the owner set a shop aside on Crawl health, brought it back or deleted it, or put it on the priority
+    list or took it off, with the reason and when: the shop's history, kept after the shop is deleted (its name and
+    slug are copied), so "why did I get rid of that shop?" always has an answer. The owner, 14 Dec 2026."""
 
     class Reason(models.TextChoices):
         CLOSED_FOR_NOW = "closed_for_now", "Temporarily closed"
@@ -2281,6 +2281,8 @@ class ShopNote(models.Model):
         OTHER = "other", "Something else"
         BACK = "back", "Back to normal"
         DELETED = "deleted", "Deleted"
+        PRIORITY = "priority", "Added to the priority list"
+        PRIORITY_OFF = "priority_off", "Taken off the priority list"
 
     retailer = models.ForeignKey(Retailer, on_delete=models.SET_NULL, null=True, blank=True, related_name="notes")
     shop_name = models.CharField("shop", max_length=120)

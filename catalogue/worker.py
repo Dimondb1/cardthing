@@ -826,6 +826,8 @@ class Worker:
         # products?"). Then the shops of High reading priority, then Normal, then Low (Crawler settings), the one
         # unread longest first in each (line_key).
         reads.sort(key=lambda t: t.line)
+        # A priority shop's read by the laptop is saved before the others', which keep the order they came in.
+        helped.sort(key=lambda t: -t.rank)
         reads = take_turns(helped, reads)
         # The reads there is room for now.
         chosen = []

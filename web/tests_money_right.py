@@ -1,6 +1,7 @@
 """The owner's deep test, 15 Dec 2026, "P1 money wrong": each fault here showed a shopper a wrong figure. One test a
 fault, named for what he saw."""
 
+import re
 from decimal import Decimal
 
 from django.core.cache import cache
@@ -393,3 +394,106 @@ class BestMatchTests(TestCase):
             self.assertIsNone(classify.classify(title), title)
         kept = classify.classify("Pokemon Cynthia's Garchomp ex Premium Collection Acrylic Standee Sheet")
         self.assertEqual(kept.product_type, "collection_box")
+
+
+class SecurityTests(TestCase):
+    """The fix list's security section, 15 Dec 2026, with the owner's answers of 16 Dec."""
+
+    def test_security_txt_names_the_contact_and_an_expiry_ahead(self):
+        from datetime import datetime, timezone as tz
+
+        page = self.client.get("/.well-known/security.txt")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page["Content-Type"], "text/plain; charset=utf-8")
+        lines = dict(line.split(": ", 1) for line in page.content.decode().splitlines())
+        self.assertEqual(lines["Contact"], "mailto:info@ripraptor.com")
+        self.assertEqual(lines["Canonical"], "http://testserver/.well-known/security.txt")
+        expires = datetime.strptime(lines["Expires"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=tz.utc)
+        self.assertGreater((expires - datetime.now(tz.utc)).days, 300)
+
+    def test_every_page_says_what_it_may_ask_the_browser_for(self):
+        for url in (reverse("web:home"), reverse("web:search"), "/admin/login/"):
+            header = self.client.get(url)["Permissions-Policy"]
+            self.assertIn("camera=(self), microphone=(self), geolocation=()", header)
+
+    def test_admin_signs_out_after_twelve_hours_unused(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.SESSION_COOKIE_AGE, 12 * 60 * 60)
+        self.assertTrue(settings.SESSION_SAVE_EVERY_REQUEST)       # counted from the last use, not the sign-in
+        self.assertTrue(settings.SESSION_COOKIE_HTTPONLY)
+        self.assertEqual(settings.SESSION_COOKIE_SAMESITE, "Lax")
+
+    def test_the_reader_says_where_to_find_us(self):
+        from catalogue import importers
+
+        self.assertEqual(importers.USER_AGENT, "RipRaptor price check (+https://ripraptor.com)")
+
+
+class FourLinksTests(TestCase):
+    """The four pages the tester sent on 16 Dec 2026 as examples of faults in the fix list."""
+
+    def test_a_naruto_box_is_never_filed_under_a_shops_own_game(self):
+        from catalogue import classify
+
+        # No game's name in the title, so the shop's category decided: Magic's cheapest play booster box at £53.50.
+        for title in ("Naruto TCG Konoha Shidai Booster Box", "Naruto Tcg Konoha Shido First Set 2Nd Edition Booster Box",
+                      "Boruto Card Game Booster Pack", "Kayou Naruto Tier 4 Wave 5 Booster Box"):
+            self.assertIsNone(classify.classify(title, shop_type="Play Booster Box", vendor="Magic: The Gathering",
+                                                tags=("Magic The Gathering",), price=53.50), title)
+        # Union Arena's Naruto set is a set of a game the site lists.
+        kept = classify.classify("Union Arena Naruto Booster Box", price=80)
+        self.assertEqual(kept.product_type, "booster_box")
+
+    def test_a_number_in_a_sets_name_is_not_a_count_of_packs(self):
+        from catalogue import contents
+
+        # "Rarity Collection 5" read as five packs made one pack £20.67 on Yu-Gi-Oh's page.
+        self.assertIsNone(contents.packs_in("Rarity Collection 5 Booster Pack"))
+        self.assertIsNone(contents.packs_in("Yu-Gi-Oh! Rarity Collection 5 Booster Packs"))
+        # Its box is read as several boxes, so it gives no count rather than a wrong one.
+        self.assertIsNone(contents.packs_in("Rarity Collection 5 Booster Box: 24 booster packs"))
+        self.assertEqual(contents.packs_in("Booster Box: 24 booster packs"), 24)
+        self.assertEqual(contents.packs_in("Bundle of 5 booster packs"), 5)
+
+
+class WhoRunsItTests(TestCase):
+    """The owner's answers of 16 Dec 2026: the company, its contact, the law, and suppliers by what they do."""
+
+    def setUp(self):
+        cache.clear()
+        self.html = self.client.get(reverse("web:terms")).content.decode()
+
+    def section(self, name):
+        """One section of the page: from its heading to the next section's."""
+        begin = self.html.index(f'<h2 id="{name}">')
+        end = self.html.find('<h2 id="terms-', begin + 1)
+        return self.html[begin:end if end > 0 else len(self.html)]
+
+    def test_the_terms_open_with_who_runs_the_site(self):
+        who = self.section("terms-who")
+        self.assertIn("RipRaptor Ltd", who)
+        self.assertIn("company number 17568644", who)
+        self.assertIn("info@ripraptor.com", who)
+        firsts = [found.start() for found in re.finditer(r'<h2 id="terms-', self.html)]
+        self.assertEqual(firsts[0], self.html.index('<h2 id="terms-who">'))
+
+    def test_the_data_section_names_the_controller_the_rights_and_no_supplier(self):
+        data = self.section("terms-data")
+        self.assertIn("data controller", data)
+        self.assertIn("Information Commissioner", data)
+        self.assertLess(data.index("data controller"), data.index("ask us what we hold"))
+        for name in ("Anthropic", "Claude", "DigitalOcean", "Cloudflare", "Mailgun", "Brevo", "Postmark", "SendGrid"):
+            self.assertNotIn(name, data, name)
+
+    def test_the_terms_end_with_the_law_and_the_date_they_took_effect(self):
+        law = self.section("terms-law")
+        self.assertIn("law of England and Wales", law)
+        self.assertIn("Nothing in these terms limits the rights the law gives you as a consumer", law)
+        self.assertIn("These terms took effect on 16 December 2026.", law)
+
+    def test_the_legit_answer_names_the_company(self):
+        from content.registry import REGISTRY
+
+        self.assertIn("RipRaptor Ltd, a UK registered company (number 17568644)",
+                      REGISTRY["about.compare.faq.legit.a"].default)

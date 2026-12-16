@@ -6,6 +6,11 @@
   <h1 class="page-title">{% copy "terms.title" %}</h1>
   <div class="prose prose--lead">{% copy "terms.introduction" %}</div>
 
+  <section aria-labelledby="terms-who">
+    <h2 id="terms-who">{% copy "terms.who.title" %}</h2>
+    <div class="prose">{% copy "terms.who.body" %}</div>
+  </section>
+
   <section aria-labelledby="terms-prices">
     <h2 id="terms-prices">{% copy "terms.prices.title" %}</h2>
     <div class="prose">{% copy "product.price_disclaimer" %}</div>
@@ -37,6 +42,7 @@
 
   <section aria-labelledby="terms-data">
     <h2 id="terms-data">{% copy "terms.data.title" %}</h2>
+    <div class="prose">{% copy "terms.data.controller" %}</div>
     <div class="prose">{% copy "terms.data.body" %}</div>
     <div class="prose">{% copy "terms.data.search_alerts" %}</div>
     <div class="prose">{% copy "terms.data.manage" %}</div>
@@ -47,6 +53,7 @@
     <div class="prose">{% copy "terms.data.shops" %}</div>
     {% if refer_terms %}<div class="prose">{% copy "terms.data.refer" %}</div>{% endif %}
     {% if ga_id %}<div class="prose">{% copy "terms.analytics" %}</div>{% endif %}
+    <div class="prose">{% copy "terms.data.rights" %}</div>
     {# How to have your data deleted, last, where the app's Play listing links (web/android_app.py, delete_url). #}
     <div class="prose" id="terms-delete">{% copy "terms.data.delete" %}</div>
   </section>
@@ -56,5 +63,10 @@
     <div class="prose">{% copy "terms.refer.body" %}</div>
   </section>
   {% endif %}
+  <section aria-labelledby="terms-law">
+    <h2 id="terms-law">{% copy "terms.law.title" %}</h2>
+    <div class="prose">{% copy "terms.law.body" %}</div>
+    <p class="prose">{% copy "terms.updated" %}</p>
+  </section>
 </div>
 {% endblock %}

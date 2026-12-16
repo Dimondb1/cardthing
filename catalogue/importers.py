@@ -57,7 +57,9 @@ from .sanity import judge_product, trust_expiry
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = "RipRaptor price check (+https://ripraptor.example)"
+# Who is reading, with where to find us: a shop that sees the reader in its logs can look us up and get in touch. The
+# address was ripraptor.example from 22 Nov to 16 Dec 2026, a placeholder that led nowhere.
+USER_AGENT = "RipRaptor price check (+https://ripraptor.com)"
 MAX_SHOPIFY_PAGES = 400
 TIMEOUT = 30
 PREORDER_WORDS = re.compile(r"pre[\s-]?order", re.I)

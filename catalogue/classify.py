@@ -90,6 +90,10 @@ LIVE_RIP = re.compile(LIVE_RIP_PATTERN, re.I)
 # down nothing but what its comment names. A traded-in box and a mystery pack are the owner's to decide, never
 # these rules' (catalogue/not_products.py).
 NOT_PRODUCT_PATTERN = (
+    # Another card game than the ones the site lists: "Naruto TCG Konoha Shidai Booster Box" has no game's name in
+    # its title, so it took the game of the shop's own category and was Magic's cheapest play booster box at £53.50
+    # (a test of the site, 15 Dec 2026). Not a Union Arena set that carries the name.
+    r"^(?!.*\bunion[\s-]+arena\b).*\b(?:naruto|boruto|kayou)\b|"
     # A subscription ("Pack Club Monthly Subscription", "Anime Club Subscription Monthly Booster Packs").
     r"\bsubscriptions?\b|"
     # A multi-buy offer ("Buy 12 Booster Packs Get 5 Off", "Buy 2 ... Play Booster Boxes Save 10", "Buy Both ...

@@ -52,7 +52,10 @@ SHARE = re.compile(r"\s+(?:of|from)\s+" + NUMBER, re.I)
 # A number that names a release, not a count: "Gem Pack Vol 7 Booster Pack" and "Gym Promo Vol. 10 Booster Pack" are one
 # pack each (the owner, 10 Nov 2026: "not 7 packs"), as are "Special Series 15", "Season 3", "Kaiju No. 8". Not
 # "Collection": "Ascended Heroes Collection 2 Pack Blister" holds two packs.
-NAMES_RELEASE = re.compile(r"\b(?:vol|volume|series|season|wave|part|chapter|no)\.?\s*#?\s*$|#\s*$", re.I)
+# Yu-Gi-Oh's Rarity Collection is numbered too: "Rarity Collection 5 Booster Box" read as five packs, so the box's
+# price was shared over five and the game's page said "£20.67 a pack" (a test of the site, 15 Dec 2026).
+NAMES_RELEASE = re.compile(
+    r"\b(?:vol|volume|series|season|wave|part|chapter|no|rarity\s+collection)\.?\s*#?\s*$|#\s*$", re.I)
 LOOK_BACK = 120
 CARDS = (
     # "10 cards per pack", "5 cards in each pack", "14 Magic cards per Play Booster".

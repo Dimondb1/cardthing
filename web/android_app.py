@@ -91,6 +91,31 @@ def assetlinks(request):
     return response
 
 
+# Where someone who finds a security fault can tell us (RFC 9116): the owner's address for it, 16 Dec 2026.
+SECURITY_CONTACT = "info@ripraptor.com"
+SECURITY_DAYS = 365
+
+
+@require_GET
+def security_txt(request):
+    """/.well-known/security.txt: who to tell about a security fault. Its Expires date is a year from the day it is
+    read, as the standard asks for one and the contact does not change. Public, never behind the visitor check."""
+    from datetime import timedelta
+
+    from django.http import HttpResponse
+    from django.utils import timezone
+
+    expires = (timezone.now() + timedelta(days=SECURITY_DAYS)).replace(hour=0, minute=0, second=0, microsecond=0)
+    lines = [f"Contact: mailto:{SECURITY_CONTACT}",
+             f"Expires: {expires.strftime('%Y-%m-%dT%H:%M:%SZ')}",
+             "Preferred-Languages: en",
+             f"Canonical: {request.build_absolute_uri(request.path)}"]
+    response = HttpResponse("\n".join(lines) + "\n", content_type="text/plain; charset=utf-8")
+    response["Cache-Control"] = "public, max-age=86400"
+    response["X-Robots-Tag"] = "noindex"
+    return response
+
+
 @require_GET
 def service_worker(request):
     """/sw.js, at the top of the site so every page is in its scope. Never kept by the browser's cache, so a change

@@ -115,8 +115,8 @@ class ComparePageTests(TestCase):
         for words in ("affiliate links", "you pay the same price either way", "shops cannot pay to change that order",
                       "Rip's Deals row on the home page is different"):
             self.assertIn(words, money)
-        # Nothing the site cannot back: no company named until the owner gives its registered name.
-        self.assertNotIn("Ltd", answers["Is RipRaptor legit?"])
+        # The company is the one the owner gave on 16 Dec 2026, with its number, and nothing more is claimed of it.
+        self.assertIn("run by RipRaptor Ltd, a UK registered company (number 17568644)", answers["Is RipRaptor legit?"])
 
     def test_website_and_organisation_data_with_the_social_profiles(self):
         html = self.client.get(URL).content.decode()

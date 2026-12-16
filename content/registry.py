@@ -4326,10 +4326,11 @@ ENTRIES = [
     Entry("about.compare.faq.legit.q", T, "Compare page: question 6", "Is RipRaptor legit?",
           "A question on the compare page."),
     Entry("about.compare.faq.legit.a", T, "Compare page: answer 6",
-          "RipRaptor is an independent price comparison site for UK buyers. It does not take payment for cards: you "
+          "RipRaptor is an independent price comparison site for UK buyers, run by RipRaptor Ltd, a UK registered "
+          "company (number 17568644). It does not take payment for cards: you "
           "always pay the shop you choose, on that shop's own website. Every price says when it was checked, and "
           "shops cannot pay to change the order.",
-          "Its answer. Name the company that runs the site here once you have its registered name.", legal=True),
+          "Its answer, naming the company that runs the site (the owner, 16 Dec 2026).", legal=True),
     Entry("about.compare.guide_tile", T, "Compare page: line on the Guides page", "Live shop count, updated through the day",
           "Under the page's link on the Guides page, where the guides give a reading time."),
 
@@ -5886,6 +5887,56 @@ ENTRIES = [
         "and for nothing else. Your conversation is deleted six months after its last message. A cookie in your "
         "browser remembers the private link to your conversation.",
         "Data section of the terms page.",
+        legal=True,
+    ),
+    # Who runs the site, how its use of data is justified and which law applies: the owner's answers of 16 Dec 2026 to
+    # a test of the site ("Privacy page names no controller, company ... Terms lack governing law, liability,
+    # effective date"). No street address and no ICO number, by his choice; suppliers by what they do, not by name.
+    Entry("terms.who.title", H, "Who runs RipRaptor heading", "Who runs RipRaptor", "Heading on the terms page."),
+    Entry(
+        "terms.who.body", P, "Who runs RipRaptor",
+        "RipRaptor is run by RipRaptor Ltd, a company registered in the United Kingdom, company number 17568644. "
+        "You can reach us at info@ripraptor.com or from Contact us.",
+        "Terms page, first section: the company behind the site and how to reach it.",
+        legal=True,
+    ),
+    Entry(
+        "terms.data.controller", P, "Who is responsible for your data",
+        "RipRaptor Ltd decides how the details described here are used, which makes it the data controller. We use "
+        "your email address and your notification address only because you asked us to, and you can withdraw that "
+        "at any time by stopping the alert. We count visits, protect the site from automated traffic and keep the "
+        "enquiries people send us because we need to in order to run the service and keep it safe.\n\n"
+        "A few other companies handle some of this for us, and only on our instructions: an email delivery service "
+        "sends our emails, your browser's own notification service delivers notifications, an AI provider writes "
+        "Rip's answers, and a hosting company runs our servers. Ask us at info@ripraptor.com and we will tell you "
+        "who they are.",
+        "Data section of the terms page, first: who the data controller is, why data is used and who handles it.",
+        legal=True,
+    ),
+    Entry(
+        "terms.data.rights", P, "Your rights over your data",
+        "You can ask us what we hold about you, and ask us to correct or delete it, at info@ripraptor.com. If you "
+        "are unhappy with how we have handled your details, you can complain to the Information Commissioner's "
+        "Office, the UK's data protection regulator.",
+        "Data section of the terms page, before Deleting your data: what a person may ask for and who to complain to.",
+        legal=True,
+    ),
+    Entry("terms.law.title", H, "Law and liability heading", "The law that applies", "Heading on the terms page."),
+    Entry(
+        "terms.law.body", P, "Law and liability",
+        "We work to keep every price, stock level and delivery charge right, but they come from the shops and can "
+        "change between our checks, so we cannot promise a figure is still correct when you buy. Check the price "
+        "on the shop's own page before you pay. What a shop sells, charges and delivers is the shop's "
+        "responsibility, not ours. Nothing in these terms limits the rights the law gives you as a consumer, or "
+        "any liability the law does not allow us to limit.\n\n"
+        "These terms are governed by the law of England and Wales, and its courts decide any dispute about them. "
+        "If you live in Scotland or Northern Ireland you can also bring a claim in your own courts.",
+        "Terms page, last section: what the site is and is not responsible for, and the governing law.",
+        legal=True,
+    ),
+    Entry(
+        "terms.updated", T, "Terms effective date", "These terms took effect on 16 December 2026.",
+        "Terms page, last line. Change the date here whenever the terms change.",
         legal=True,
     ),
     Entry("terms.refer.title", H, "Keyring offer heading", "Refer a friend keyring offer",

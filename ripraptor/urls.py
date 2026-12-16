@@ -45,6 +45,7 @@ urlpatterns = [
     path("admin/android-app/", web_android_app.android_app_page, name="android_app"),
     # Android checks here that the Play app and the site have one owner (web/android_app.py).
     path(".well-known/assetlinks.json", web_android_app.assetlinks, name="assetlinks"),
+    path(".well-known/security.txt", web_android_app.security_txt, name="security_txt"),
     path("admin/claude/", web_views.claude_page, name="claude"),
     path("admin/claude/report/", web_claude_report.claude_report_page, name="claude_report"),
     path("admin/crawl/", web_views.crawl_page, name="crawl"),

@@ -264,6 +264,8 @@ site $STEP .venv/bin/python manage.py file_sports_cards
 site $STEP .venv/bin/python manage.py backfill_restocks >/dev/null
 site $STEP .venv/bin/python manage.py set_languages >/dev/null
 site $STEP .venv/bin/python manage.py set_types >/dev/null
+# The category copy the owner was given (14 Dec 2026), for the pages that have none yet. Never changes one that has.
+site $STEP .venv/bin/python manage.py load_category_copy >/dev/null || true
 site $STEP .venv/bin/python manage.py collectstatic --noinput -v0
 site $STEP .venv/bin/python manage.py setup_shops
 # Products added by hand rather than by a shop read, so they are on the site before any shop lists them.

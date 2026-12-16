@@ -104,10 +104,14 @@ MIDDLEWARE = [
     "web.middleware.PageViewMiddleware",
 ]
 
-# The admin sign-in lasts two weeks (Django's default) from the last time it was used, so the admin
-# home screen app stays signed in while it is opened at least once a fortnight. Only the admin has a
-# session: public pages never start one, so this writes nothing for visitors.
+# The admin sign-in lasts 12 hours from the last time it was used (the owner, 16 Dec 2026, after a test of the site
+# found Admin still signed in on a shared browser: it had lasted two weeks). Used daily it is one sign-in a day; the
+# admin home screen app asks again after a night. Only the admin has a session: public pages never start one, so
+# this writes nothing for visitors.
 SESSION_SAVE_EVERY_REQUEST = True
+SESSION_COOKIE_AGE = 12 * 60 * 60
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
 
 ROOT_URLCONF = "ripraptor.urls"
 

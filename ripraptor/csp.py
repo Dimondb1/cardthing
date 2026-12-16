@@ -16,6 +16,12 @@ import secrets
 from django.conf import settings
 
 HEADER = "Content-Security-Policy"
+# What a page may ask the browser for. The camera (the barcode scanner and search by photo) and the microphone (voice
+# search) are the site's own to ask for; nothing else is ever asked, by the site or by anything framed in it. A test
+# of the site, 15 Dec 2026: "Missing Permissions-Policy, add it".
+PERMISSIONS_HEADER = "Permissions-Policy"
+PERMISSIONS = ("camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), bluetooth=(), "
+               "accelerometer=(), gyroscope=(), magnetometer=(), midi=(), browsing-topics=()")
 ADMIN_PREFIX = "/admin/"
 # Awin's MasterTag (web/templates/web/base.html) talks to these; Google's tag and adverts to those.
 AWIN = ["https://*.awin1.com", "https://*.dwin1.com", "https://*.dwin2.com", "https://*.awin.com"]
@@ -77,4 +83,5 @@ class ContentSecurityPolicyMiddleware:
         response = self.get_response(request)
         if HEADER not in response:
             response[HEADER] = policy(request.csp_nonce, admin=request.path.startswith(ADMIN_PREFIX))
+        response.setdefault(PERMISSIONS_HEADER, PERMISSIONS)
         return response

@@ -4035,6 +4035,24 @@ Ben's handover, 14 Dec 2026: the category copy comes "with link markers for
 you to wire to live pages". Once the Fair-Price Index is published, the About
 section also links to it, below the products.
 
+**The written copy.** `content/data/category_copy.json` holds the copy
+written for eight pages on 14 Dec 2026: Pokémon booster boxes, Elite Trainer
+Boxes, booster packs and tins, and the booster boxes of Digimon, Dragon Ball,
+Cardfight Vanguard and Weiss Schwarz. Each has three paragraphs, a line of
+links and four questions.
+
+```sh
+python manage.py load_category_copy
+```
+
+adds each page's text and questions, and the update runs it. It only ever
+adds: a page that already has a Category text entry is left exactly as it
+is, shown or not, so your edits in Admin are never written over. To take one
+off the site, untick **Show on the site**: an entry you delete comes back
+with the written copy at the next update. A link to a page that is not live
+(a game with no page of that kind, a guide not yet published) is left out of
+the line of links, and the rest still show.
+
 ### What is not editable in admin
 
 Short functional labels tied to data stay in code: stock statuses (In stock,
@@ -6510,6 +6528,52 @@ file is named:
   half the catalogue: lowest price 0.58 s to 0.14 s, newest 0.58 to 0.25,
   biggest saving 0.72 to 0.27, cheapest per card 0.77 to 0.41.
 
+### The four example pages, 16 Dec 2026
+
+The tester sent four pages as examples. What each showed:
+
+- **A Naruto box as Magic's cheapest play booster box.** Its title names no
+  game the site lists, so it took the game of the shop's own category. A
+  title that says Naruto, Boruto or Kayou is now refused, unless it says
+  Union Arena, whose Naruto set is a set of a game the site lists
+  (`classify.NOT_PRODUCT_PATTERN`). The hourly tidy takes the page down.
+- **"Rarity Collection 5" at £20.67 a pack.** The 5 in the set's name was
+  read as five packs. A number after "Rarity Collection" names the release
+  (`contents.NAMES_RELEASE`), as one after Vol, Series or Wave does.
+- **A shop's members-only box with a Buy button.** The shop says so only on
+  its product page. Its feed says the box is available and carries no such
+  wording, and the reader reads feeds, not pages, so no rule here can see
+  it. Left for the owner to decide: set the shop aside, or leave it.
+- **A search for a product the site does not have** returned its nearest
+  set. Not checked on the live site: it answered busy to the check.
+
+### The owner's answers, 16 Dec 2026
+
+- **Who runs the site.** The Terms page opens with RipRaptor Ltd, its
+  company number and info@ripraptor.com, names it as the data controller,
+  says why details are used and what a person may ask for, describes the
+  companies that handle data by what they do and never by name, and ends
+  with the law that applies (England and Wales) and the day the terms took
+  effect. All of it is Site wording, marked legal (`terms.who.*`,
+  `terms.data.controller`, `terms.data.rights`, `terms.law.*`,
+  `terms.updated`). Change `terms.updated` whenever the terms change. No
+  street address and no ICO number, by the owner's choice.
+- **`/.well-known/security.txt`** gives info@ripraptor.com as the contact
+  for a security report, with an expiry a year ahead worked out on each
+  request (`web/android_app.py` `security_txt`).
+- **A Permissions-Policy header** on every page (`ripraptor/csp.py`
+  `PERMISSIONS`): the camera and microphone for the site's own pages only
+  (the barcode scanner, photo search and voice search), and location,
+  payment, USB, Bluetooth and the motion sensors for nobody.
+- **Admin signs out after 12 hours unused** (`SESSION_COOKIE_AGE`), counted
+  from the last use. It was two weeks. Two-step login was already required
+  for every staff login on the server.
+- **The reader's address** in what it tells a shop it is
+  (`importers.USER_AGENT`) is ripraptor.com. It said ripraptor.example.
+- **The category copy** of 14 Dec 2026 (eight pages) is in
+  `content/data/category_copy.json`, and `python manage.py
+  load_category_copy` adds it: see "Category text".
+
 ## Layout rules
 
 The site's layout and design rules are strict and enforced. `CLAUDE.md`
@@ -6810,8 +6874,8 @@ answers to find and cite.
   the About part at the foot of every game's and kind's page, below the products.
 - **Its words** are in Site wording, How it works page section, `about.compare.*`. In the steps, the restocks text and
   the index text, `[words](/page/)` is a link to a page of this site, as in the category text. The answer on how
-  RipRaptor makes money is the how it works page's disclosure. "Is RipRaptor legit?" names no company: add the
-  registered company name there (`about.compare.faq.legit.a`) once it has one.
+  RipRaptor makes money is the how it works page's disclosure. "Is RipRaptor legit?" names the company that runs the
+  site and its number (`about.compare.faq.legit.a`; the owner gave them on 16 Dec 2026).
 
 ## Price box for other sites
 
@@ -9687,8 +9751,10 @@ the apps so it replaces Django's own). The admin home has an Admin app box
 with an Add to home screen button where Chrome offers one, and the steps for
 an iPhone; it hides once the app is opened from its icon.
 
-The sign-in renews each time the admin is used (`SESSION_SAVE_EVERY_REQUEST`),
-so the app stays signed in while it is opened at least once a fortnight.
+The sign-in renews each time the admin is used (`SESSION_SAVE_EVERY_REQUEST`)
+and ends 12 hours after the last use (`SESSION_COOKIE_AGE`; the owner, 16 Dec
+2026, after a test of the site asked for a shorter one). So the app asks for
+the password and the code again when it has not been opened for half a day.
 Public pages never start a session, so this writes nothing for visitors.
 
 ## Admin sign-in security
@@ -9710,7 +9776,7 @@ package and no paid service.
   public pages it is a visitor.
 - *Signed in before the update?* That sign-in counts once two-step is set up
   only if it gave a code, so the admin app asks you to sign in again, with
-  the code. It then stays signed in as before.
+  the code. It then stays signed in while it is used, and for 12 hours after.
 - *A new phone:* Two-step login, **Set up a new phone**. The old phone keeps
   working until the new one gives its first code.
 - The key shown on the set-up page is kept in that sign-in's session, never on the login's row, and only that

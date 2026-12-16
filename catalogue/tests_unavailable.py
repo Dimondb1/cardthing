@@ -38,6 +38,27 @@ class ClosedWordsTests(TestCase):
                 self.assertEqual(closed_reason(text), "members")
         self.assertEqual(closed_reason("Join our VIP club for early access to future drops."), "")
 
+    def test_member_and_in_store_wording_a_shop_may_use(self):
+        # A test of the site, 15 Dec 2026: a Delta Reign ETB listed in stock whose page was for members or in store only.
+        for text in ("Member only product.", "This is a member-only item.", "Members' exclusive pre-release.",
+                     "Tavern membership required to purchase.", "You must be a member to buy this.",
+                     "You need to be a Tavern Club member to order."):
+            with self.subTest(text=text):
+                self.assertEqual(closed_reason(text), "members")
+        for text in ("In store only.", "Available in-store only, no postage.", "This box can only be purchased in store.",
+                     "Only available in store.", "Store pickup only.", "Instore only", "In-store exclusive."):
+            with self.subTest(text=text):
+                self.assertEqual(closed_reason(text), "collection")
+        for text in ("Members get 5% off every order.", "Become a member for early access.", "Online only, not in store.",
+                     "Also available in store.", "This is not in store only: we post it too.",
+                     "Remember to add sleeves.", "Free store pickup or delivery.",
+                     "You don't need to be a member to buy this.", "You do not have to be a member.",
+                     "There is no need to be a member."):
+            with self.subTest(text=text):
+                self.assertEqual(closed_reason(text), "")
+        self.assertEqual(closed_reason("", (), "Delta Reign Elite Trainer Box (Members Only)"), "members")
+        self.assertEqual(closed_reason("", (), "Delta Reign Elite Trainer Box - In Store Only"), "collection")
+
     def test_a_page_that_calls_the_product_a_pre_order_is_one(self):
         self.assertTrue(description_says_preorder("This is a pre-order product with a 6th November 2026 release date."))
         self.assertTrue(description_says_preorder("Pre-Order item: ships on release day."))

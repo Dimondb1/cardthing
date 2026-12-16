@@ -836,7 +836,13 @@ MEMBERS_ONLY = re.compile(
     r"\bvip[\s-]*(?:exclusive|only)\b"
     r"|\b(?:exclusive(?:ly)?|only)\s+(?:available\s+)?(?:to|for)\s+(?:\S+\s+){0,4}?(?:vip|members?)\b"
     r"|\bmembers[\s-]+only\b"
-    r"|\b(?:will\s+)?not\s+be\s+available\s+(?:to|for)\s+purchase\b",
+    r"|\b(?:will\s+)?not\s+be\s+available\s+(?:to|for)\s+purchase\b"
+    # "Member only", "members' exclusive", "membership required", "you must be a member": a shop's Delta Reign ETB was
+    # listed in stock at £58 while its page was for members or in store only (a test of the site, 15 Dec 2026:
+    # "Member-only listing slipped through").
+    r"|\bmembers?['’]?[\s-]+(?:only|exclusive)\b"
+    r"|\bmembership\s+(?:is\s+)?(?:required|needed|only)\b"
+    r"|(?<!n't )(?<!n’t )(?<!not )(?<!no )\b(?:must|need\s+to|have\s+to)\s+be\s+an?\s+(?:\S+\s+){0,2}?member\b",
     re.I,
 )
 # Sold only to people the shop invites, by its own words: "invite only", "by invitation", "only available to invited
@@ -856,7 +862,12 @@ COLLECTION_ONLY = re.compile(
     r"\b(?:collection|pick[\s-]?up|click\s*(?:and|&)\s*collect)\s+(?:in[\s-]?store\s+)?only\b(?!\s+(?:one|1)\b)"
     r"|\bin[\s-]?store\s+(?:collection|pick[\s-]?up|purchase)\s+only\b"
     r"|\bnot\s+available\s+(?:for|by)\s+(?:delivery|post(?:age)?|shipping)\b"
-    r"|\b(?:can\s*not|cannot|will\s+not|won't)\s+be\s+(?:posted|shipped|delivered)\b",
+    r"|\b(?:can\s*not|cannot|will\s+not|won't)\s+be\s+(?:posted|shipped|delivered)\b"
+    # "In store only", "only available in store", "store pickup only", "in-store exclusive". "Online only" and "not in
+    # store only" say the opposite.
+    r"|(?<!not )\b(?:available\s+)?in[\s-]?store\s+(?:only|exclusive)\b|\binstore\s+only\b"
+    r"|\bonly\s+(?:be\s+)?(?:available|sold|purchased|bought)\s+in[\s-]?store\b"
+    r"|\b(?:local|store|shop)\s+pick[\s-]?up\s+only\b",
     re.I,
 )
 # A tag a shop puts on a product it keeps for members or for collection. TCG Group, 11 Nov 2026: "tier1_only_pokemon"
@@ -900,6 +911,8 @@ def closed_reason(description, tags=(), title=""):
             return COLLECTION if COLLECT_WORD.search(word) else INVITE if INVITE_WORD.search(word) else MEMBERS
     if title and INVITE_ONLY.search(title):
         return INVITE
+    if title and MEMBERS_ONLY.search(title):
+        return MEMBERS
     if title and COLLECTION_ONLY.search(title):
         return COLLECTION
     return ""

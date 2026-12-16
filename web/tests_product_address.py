@@ -56,9 +56,9 @@ class AddressTests(TestCase):
         # A product that never was, old or new: the closest page there is.
         # No record of it and no game in its words: the Games page, for good (web/old_addresses.py).
         never = self.client.get("/products/never-existed/")
-        self.assertEqual((never.status_code, never["Location"]), (301, "/games/"))
+        self.assertEqual((never.status_code, never["Location"]), (301, "/games/#moved"))
         unknown = self.client.get("/games/pokemon/booster-bundles/never-existed/")
-        self.assertEqual((unknown.status_code, unknown["Location"]), (301, "/games/pokemon/booster-bundles/"))
+        self.assertEqual((unknown.status_code, unknown["Location"]), (301, "/games/pokemon/booster-bundles/#moved"))
 
     def test_an_address_with_the_wrong_game_or_kind_sends_on_to_the_right_one(self):
         # A product retyped by the hourly tidy moves, and its last address follows it.

@@ -770,6 +770,12 @@ class NeverComparedTests(TestCase):
         cta = cta[:cta.index("</a>")]
         self.assertIn('<span class="amazon-cta__label">Request invite on Amazon</span>', cta)
         self.assertContains(page, "Amazon sells this by invitation only. Its price is in the list below.")
+        # And it is in the list in sight, not folded away with the shops that have no current price (a test of the
+        # site, 15 Dec 2026: "Product page says Amazon price is in list below, Amazon not in list").
+        self.assertNotIn(self.on_amazon, page.context["unavailable"])
+        shown = html[html.index('<ul class="offers">'):]
+        self.assertIn("offer--amazon-priced", shown[:shown.index("</ul>")])
+        self.assertEqual(html.count("offer--amazon-priced"), 1)
         # Never the cheapest, never in stock anywhere on the page: the shop is.
         self.assertEqual(page.context["cheapest"].retailer, self.shop)
 

@@ -43,7 +43,7 @@ class PictureTests(Base):
         # Each under the words it shows.
         def after(picture, words):
             self.assertLess(html.index(words), html.index(picture), picture)
-        after("hiw-1-how-it-works.svg", "each shop checked every hour")
+        after("hiw-1-how-it-works.svg", "checked through the day")
         self.assertLess(html.index("hiw-1-how-it-works.svg"), html.index('id="promise"'))
         after("hiw-2-delivered-price.svg", "The price you will pay")
         after("hiw-4-stock-you-can-buy.svg", "Only stock you can buy")

@@ -54,7 +54,7 @@ class ShopsPageGoneTests(ShopsCase):
                 self.assertNotIn("/shops/", html)
                 self.assertNotIn("Shops we compare</a>", html)
         about = self.client.get(reverse("web:about"))
-        self.assertContains(about, "Today that means 5 UK shops, with delivery included in every price")
+        self.assertContains(about, "Today that means 5 UK shops, checked through the day.")
         self.assertContains(about, "Every price on RipRaptor names its shop, includes that shop&#x27;s standard UK "
                                    "delivery and says when we last checked it.")
 

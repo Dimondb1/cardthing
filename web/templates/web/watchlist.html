@@ -13,8 +13,8 @@
 {% if shared %}
 <section class="plan-order watch-shared" aria-labelledby="shared-title">
   <div class="plan-order__head">
-    <h2 class="plan-order__shop" id="shared-title">{% copy "watchlist.shared.title" %}</h2>
-    <p class="plan-order__sum">{% copy "watchlist.shared.note" %}</p>
+    <h2 class="plan-order__shop" id="shared-title">{% if undo %}{% copy "watchlist.undo.title" %}{% else %}{% copy "watchlist.shared.title" %}{% endif %}</h2>
+    <p class="plan-order__sum">{% if undo %}{% copy "watchlist.undo.note" %}{% else %}{% copy "watchlist.shared.note" %}{% endif %}</p>
   </div>
   <ul class="watch">
     {% for product, summary in shared %}
@@ -30,7 +30,7 @@
     </li>
     {% endfor %}
   </ul>
-  {% if full %}<p class="plan__note">{% copy "watchlist.full" %}</p>{% else %}<form class="watch-shared__save" method="post" action="{% url 'web:watchlist_save_all' %}" data-list-form>{% csrf_token %}<input type="hidden" name="p" value="{% for product, summary in shared %}{{ product.slug }}{% if not forloop.last %},{% endif %}{% endfor %}"><button class="button" type="submit">{% copy_count "watchlist.shared.save" shared|length %}</button></form>{% endif %}
+  {% if full %}<p class="plan__note">{% copy "watchlist.full" %}</p>{% else %}<form class="watch-shared__save" method="post" action="{% url 'web:watchlist_save_all' %}" data-list-form>{% csrf_token %}<input type="hidden" name="p" value="{% for product, summary in shared %}{{ product.slug }}{% if undo.was %}@{{ undo.was }}{% endif %}{% if not forloop.last %},{% endif %}{% endfor %}">{% if undo %}<input type="hidden" name="qty" value="{{ undo.quantity }}">{% endif %}<button class="button" type="submit">{% if undo %}{% copy "watchlist.undo.button" %}{% else %}{% copy_count "watchlist.shared.save" shared|length %}{% endif %}</button></form>{% endif %}
 </section>
 {% endif %}
 {% if plan.products %}

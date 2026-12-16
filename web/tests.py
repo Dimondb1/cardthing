@@ -217,6 +217,20 @@ class PageTests(PageTestCase):
         self.assertContains(response, "Cheapest price when last available: £139.00")
         self.assertNotContains(response, "Buy for")
 
+    def test_a_sold_out_page_gives_the_time_its_shops_were_last_read(self):
+        # The fix list, 15 Dec 2026: "stale price not checked since 23 Nov under out of stock everywhere". The listing
+        # went three weeks ago; its shop was read an hour ago and still has none, and that is the check.
+        from datetime import timedelta
+
+        now = timezone.now()
+        listing = Listing.objects.filter(product=self.sold_out).select_related("retailer").first()
+        Listing.objects.filter(product=self.sold_out).update(last_checked=now - timedelta(days=23))
+        self.assertRegex(self.client.get(self.sold_out.get_absolute_url()).content.decode(), r"Last checked on \d+ \w+\.")
+        Retailer.objects.filter(pk=listing.retailer_id).update(last_ok_at=now - timedelta(hours=1))
+        response = self.client.get(self.sold_out.get_absolute_url())
+        self.assertContains(response, "Last checked 1 hour ago.")
+        self.assertNotContains(response, "Last checked on ")
+
     def test_product_without_prices(self):
         response = self.client.get(self.unpriced.get_absolute_url())
         self.assertContains(response, "We don&#x27;t have prices for this product yet.")
@@ -560,6 +574,15 @@ class TermsAndRefreshTests(PageTestCase):
 
 
 class SeoAndEdgeCaseTests(PageTestCase):
+    def test_a_search_sent_empty_says_why_it_lists_everything(self):
+        # The fix list, 15 Dec 2026: "empty search dumps 16,846 products". The list is the same; the page now says so.
+        said = "Nothing was typed, so this is every product we list."
+        self.assertContains(self.client.get(reverse("web:search") + "?q="), said)
+        self.assertContains(self.client.get(reverse("web:search") + "?q=+++&via=header"), said)
+        # The All products list opened on purpose, a search with words, and a filtered list say nothing of it.
+        for url in ("", "?q=etb", "?q=&type=tin"):
+            self.assertNotContains(self.client.get(reverse("web:search") + url), said)
+
     def test_sitemap_lists_products_games_and_pages(self):
         response = self.client.get("/sitemap.xml")
         self.assertEqual(response.status_code, 200)
@@ -1181,7 +1204,12 @@ class AmazonLeadTests(PageTestCase):
             sold = self.client.get(self.sold_out.get_absolute_url()).content.decode()
             priced = self.client.get(self.etb.get_absolute_url()).content.decode()
         self.assertIn("buybox__amazon--lead", sold)
-        self.assertIn("Sold out at the shops we check. Amazon and eBay sellers often still have it", sold)
+        self.assertIn("Sold out at the shops we check. We do not check prices on Amazon or eBay", sold)
+        # A search of Amazon or eBay is a quiet button: a filled one beside an old price read as an offer at that price.
+        lead = sold[sold.index("buybox__amazon--lead"):sold.index("buybox__save")]
+        self.assertIn('class="button button--quiet buybox__amazon-button"', lead)
+        self.assertNotIn("button--big", lead)
+        self.assertNotIn("{#", sold)   # a template comment over two lines is shown as words
         self.assertLess(sold.index("buybox__amazon--lead"), sold.index("buybox__save"))
         self.assertNotIn("buybox__amazon--lead", priced)
         self.assertEqual(priced.count("Check the price on Amazon"), 1)
@@ -1251,7 +1279,7 @@ class FeaturedAndMarketplaceTests(TestCase):
         # The buttons go through /go/search/, so the page itself never carries the campaign or the tag.
         self.assertNotIn("campid=", body)
         self.assertNotIn("tag=ripraptor-21", body)
-        self.assertIn("Amazon and eBay sellers often still have it", body)
+        self.assertIn("We do not check prices on Amazon or eBay", body)
         found = re.findall(r'<a[^>]+href="/go/search/30th-bundle/(?:ebay|amazon)/\?b=(?:ebay|amazon_box|amazon_list)"[^>]+>',
                            body)
         self.assertEqual(len(found), 3)   # Amazon and eBay in the price box, Amazon again as the last price row
@@ -1516,7 +1544,7 @@ class DealsAndAliasTests(PageTestCase):
         self.assertEqual((response.status_code, response["Location"]), (301, self.etb.get_absolute_url()))
         # No record of it and no game in its words: the Games page, for good (web/old_addresses.py).
         never = self.client.get("/products/never-existed/")
-        self.assertEqual((never.status_code, never["Location"]), (301, "/games/"))
+        self.assertEqual((never.status_code, never["Location"]), (301, "/games/#moved"))
 
     def test_merging_duplicates_records_the_old_address(self):
         from io import StringIO

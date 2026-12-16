@@ -1614,6 +1614,10 @@ def search_page(request):
             "asked_missed": bool(asked) and request.GET.get("missed") == "1",
             "seen": seen,
             **({"intro": text(request, f"home.gifts.{gift.word}.holds")} if gift is not None else {}),
+            # A search box sent with nothing in it: the list is every product, and the page says why, where it gave
+            # only the heap (the fix list, 15 Dec 2026: "empty search dumps 16,846 products").
+            **({"intro": text(request, "browse.all.nothing_typed")}
+               if "q" in request.GET and not query and set(request.GET) <= PLAIN_SEARCH else {}),
             # Where the products searched for live, game / set / type, as links (search_path).
             "search_path": search_path(query) if query else [],
             # The sort and filters fold under one button, as on a game's page, so the list is in reach on a phone.
@@ -2476,6 +2480,7 @@ def product_detail(request, slug, game=None, kind=None):
         if listing.availability == Listing.Availability.LOTTERY and listing.is_active and listing.retailer.is_active
         and not listing.is_stale and listing.sanity != Listing.Sanity.EXCLUDED
     ]
+    invited = amazon_listing if amazon_listing is not None and not amazon_listing.is_buyable else None
     cheapest = current[0] if current else None
     # The shop the page leads with, its Buy now, counted with the view (web.middleware, insights.record_view).
     request.lead_shop = cheapest.retailer_id if cheapest else None
@@ -2494,6 +2499,14 @@ def product_detail(request, slug, game=None, kind=None):
     in_stock_count = sum(1 for l in current if l.availability == Listing.Availability.IN_STOCK)
     preorder_count = sum(1 for l in current if l.availability == Listing.Availability.PREORDER)
     last_checked = max((l.last_checked for l in listings), default=None)
+    if cheapest is None and last_checked is not None:
+        # Sold out everywhere. A listing a shop no longer carries keeps the time it went (importers: the shop's read
+        # finds nothing to update), so the page said "Last checked 23 Nov" of shops read that morning (the fix list,
+        # 15 Dec 2026: "stale price not checked since 23 Nov under out of stock everywhere"). A shop read since, and
+        # still without it, is a check: the time is the latest good read of a shop that lists it.
+        reads = [l.retailer.last_ok_at for l in listings
+                 if l.retailer.last_ok_at and l.retailer.source_type not in pricing.MARKETPLACES]
+        last_checked = max([last_checked, *reads])
     alerts_preorder = alerts.preorder_alerts_on()
     alert_hides = Listing.BUYABLE if alerts_preorder else [Listing.Availability.IN_STOCK]
     # Once pre-order emails are on, a shop pre-order hides the form too: the alert would be sent at once.
@@ -2674,7 +2687,11 @@ def product_detail(request, slug, game=None, kind=None):
             "meta_image": (request.build_absolute_uri(images.sized_image_url(product.image_src, images.SHARE_WIDTH))
                            if product.image_src else ""),
             "current": current,
-            "unavailable": [listing for listing in unavailable if listing not in lotteries],
+            # Amazon's price by invitation is in sight with the prices, under its own label, as the price box says
+            # it is. A test of the site, 15 Dec 2026: "Product page says Amazon price is in list below, Amazon not in
+            # list": it was folded away with the shops that have no current price.
+            "unavailable": [listing for listing in unavailable if listing not in lotteries and listing is not invited],
+            "invited": invited,
             "lotteries": sorted(lotteries, key=lambda listing: listing.delivered_price),
             "promise": promise_points(request),
             # A shop on the page carries the owner's label (Shop checked, Caution): the price list says what they mean.
@@ -3500,13 +3517,24 @@ def watchlist_page(request, alert_form=None, status=200, manage_form=None):
                   if product.slug not in mine]
     if found.products and not insights.is_bot(request) and request.method == "GET":
         insights.bump_many(DailyPageView, DailyPageView.Kind.WATCHED, [product.slug for product in found.products])
+    # Just removed (list_remove): the one product is offered back with how many there were and the price it was saved
+    # at. Anything else in the address is ignored, and a price or number that is not one is dropped.
+    undo = None
+    if request.GET.get("removed") == "1" and len(shared) == 1:
+        undo = {"quantity": shopping.quantity(request.GET.get("qty")), "was": ""}
+        try:
+            was = Decimal(request.GET.get("was", "")).quantize(Decimal("0.01"))
+            if Decimal("0") < was < Decimal("100000"):
+                undo["was"] = str(was)
+        except InvalidOperation:
+            pass
     # By each product's address now, for the link to share and for watch.js, whatever address it was saved by.
     current = [product.slug for product in found.products]
     context = {
         "plan": found, "orders": found.fewest.orders if fewest else found.orders,
         "way": "fewest" if fewest else "cheapest",
         "max_items": shopping.MAX_ITEMS, "max_quantity": shopping.MAX_QUANTITY,
-        "shared": shared, "full": shopping.is_full([slug for slug, _count in items], dict(items), saved),
+        "shared": shared, "undo": undo, "full": shopping.is_full([slug for slug, _count in items], dict(items), saved),
         "share_url": request.build_absolute_uri(reverse("web:watchlist") + "?p=" + ",".join(current)) if current else "",
         "list_slugs": ",".join(current),
         "meta_title": text(request, "meta.watchlist.title"),
@@ -3639,6 +3667,8 @@ def watchlist_save_all(request):
     moved = dict(ProductAlias.objects.filter(slug__in=[slug for slug, _price in wanted if slug not in real],
                                              product__slug__in=real).values_list("slug", "product__slug"))
     slugs, counts, saved = list_state(request)
+    # Put it back, after Remove: the one product goes back with as many as there were (qty).
+    again = shopping.quantity(request.POST.get("qty")) if len(wanted) == 1 and request.POST.get("qty") else None
     for slug, price in wanted:
         slug = slug if slug in real else moved.get(slug)
         if slug is not None and slug not in slugs:
@@ -3646,9 +3676,12 @@ def watchlist_save_all(request):
                 price = now[slug].shown_price
             if price is not None:
                 saved[slug] = price
+            if again:
+                counts[slug] = again
             slugs = shopping.added(slugs, slug, counts, saved)
             if slug not in slugs:
                 saved.pop(slug, None)
+                counts.pop(slug, None)
     return watch_answer(request, slugs, counts, saved, reverse("web:watchlist"))
 
 
@@ -4409,9 +4442,20 @@ def back_to_list(request):
 
 @require_POST
 def list_remove(request, slug):
-    """Remove, on the Watchlist: back to the list without it."""
+    """Remove, on the Watchlist: back to the list without it, and with the way to put it back. The address names what
+    was removed, how many and the price it was saved at, so the list shows it once more above the rest with Put it
+    back (watchlist_page ``undo``): the fix list, 15 Dec 2026, "Watchlist remove no undo". Nothing is kept anywhere
+    for it: opened again later, the address only offers the product as any shared link does."""
     slugs, counts, saved = list_state(request)
-    return shopping.write(back_to_list(request), shopping.removed(slugs, slug),
+    response = back_to_list(request)
+    if slug in slugs and shopping.SLUG.match(slug):
+        undo = {"p": slug, "removed": "1", "qty": counts.get(slug, 1)}
+        if saved.get(slug) is not None:
+            undo["was"] = saved[slug].quantize(Decimal("0.01"))
+        if request.POST.get("way") == "fewest":
+            undo["way"] = "fewest"
+        response["Location"] = f"{reverse('web:watchlist')}?{urlencode(undo)}"
+    return shopping.write(response, shopping.removed(slugs, slug),
                           secure=request.is_secure(), counts=counts, saved=saved)
 
 

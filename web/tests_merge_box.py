@@ -231,7 +231,7 @@ class SwitchedOffTests(TestCase):
         self.assertEqual(self.client.get("/products/prismatic-evolutions-etb/").status_code, 410)
         # No record of it and no game in its words: the Games page, for good (web/old_addresses.py).
         never = self.client.get("/products/never-existed/")
-        self.assertEqual((never.status_code, never["Location"]), (301, "/games/"))
+        self.assertEqual((never.status_code, never["Location"]), (301, "/games/#moved"))
 
     def test_a_page_whose_game_is_switched_off_is_not_gone(self):
         from catalogue.models import Game

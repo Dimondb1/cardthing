@@ -56,6 +56,8 @@
   {# The page and, on a wide screen, Ask Rip beside it (site.css, Desktop browsing; ask_sheet.html is Ask Rip's popup on a phone). #}
   <div class="frame{% if find_link %} frame--rip{% endif %}">
   <main id="main" class="page {% block page_class %}{% endblock %}">
+    {# Shown only to someone sent here from a product address that no longer exists (old_addresses.MOVED, :target). #}
+    <p id="moved" class="section-note moved-note">{% copy "errors.moved.note" %}</p>
     {% block content %}{% endblock %}
   </main>
   {% if find_link %}{% include "web/includes/ask_sheet.html" %}{% endif %}

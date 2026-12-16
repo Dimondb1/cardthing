@@ -386,6 +386,26 @@ class BestMatchTests(TestCase):
         # The product named exactly leads, in stock or not.
         self.assertEqual(self.names(q="Booster Box Of Delta Reign")[0], self.sold_out.name)
 
+    def test_a_shops_stock_leads_one_only_ebay_has_and_one_box_leads_several(self):
+        # Part 2 of the site test, 15 Dec 2026: "Search order: OP-09 £318 eBay first, £67.95 lower, bulk x2/x6 mixed."
+        from catalogue.models import Retailer
+
+        game = make_game("One Piece", slug="one-piece")
+        product_set = make_set(game, name="Emperors in the New World", slug="op-09", code="OP-09")
+        ebay = make_retailer("eBay", source_type=Retailer.Source.EBAY)
+        shop = make_retailer("Quay Cards")
+
+        def box(name, seller, price):
+            product = make_product(product_set, name=name, slug=name.lower().replace(" ", "-"),
+                                   product_type="booster_box")
+            make_listing(product, seller, price=price)
+            return product
+
+        only_ebay = box("OP-09 Booster Box Anniversary", ebay, "318.00")
+        several = box("OP-09 Booster Box x6", shop, "400.00")
+        single = box("OP-09 Emperors Booster Box", shop, "67.95")
+        self.assertEqual(self.names(q="op-09 booster box"), [single.name, several.name, only_ebay.name])
+
     def test_a_boxs_clear_case_is_an_accessory(self):
         from catalogue import classify
 

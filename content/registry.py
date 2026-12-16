@@ -689,7 +689,7 @@ ENTRIES = [
     # (Admin, Site look; web/look.py).
     Entry("feed.title", H, "New home page headline", "Today's best prices",
           "The new home page's heading. A game's page uses the game's name instead."),
-    Entry("feed.subtitle", T, "New home page line under the headline", "Compare prices from {shops} UK shops, delivery included, checked every hour.",
+    Entry("feed.subtitle", T, "New home page line under the headline", "Compare prices from {shops} UK shops, with delivery, checked through the day.",
           "Under the heading on the new home page and a game's page.", placeholders=("shops",)),
     Entry("feed.tiles.label", T, "New home page tiles label", "Browse by product",
           "Read out for the row of product type tiles on the new home page; not shown."),
@@ -1291,6 +1291,11 @@ ENTRIES = [
         "All products",
         "Heading on the search page when nothing has been typed.",
     ),
+    Entry(
+        "browse.all.nothing_typed", T, "All products: nothing was typed",
+        "Nothing was typed, so this is every product we list. Type a name, a set or a barcode to find one.",
+        "Under the All products heading when a search box is sent empty.",
+    ),
     Entry("browse.card.per_card", T, "Card: price per card", "{each} a card",
           "On a product card beside the price, and on the home page's Cheapest per card row: the cheapest delivered "
           "price shared over every card inside, from the pack counts the shops give. {each} is written as people say "
@@ -1890,8 +1895,8 @@ ENTRIES = [
     Entry("browse.hub.faq.checked.q", T, "Game question: how often", "How often are {game} prices checked?",
           "A question on a game's page.", placeholders=("game",)),
     Entry("browse.hub.faq.checked.a", T, "Game answer: how often",
-          "Most shops are checked every hour. A price that has not been checked recently is left out of the "
-          "comparison, and each price on a product page shows when it was last checked.",
+          "Shops are checked through the day, the busiest most often. A price that has not been checked recently is "
+          "left out of the comparison, and each price on a product page shows when it was last checked.",
           "Answers how often prices are checked. The latest check follows it."),
     Entry("browse.hub.faq.checked.a_latest", T, "Game answer: latest check",
           "The latest check of a {game} price was on {checked}.",
@@ -2875,7 +2880,7 @@ ENTRIES = [
     ),
     Entry(
         "product.marketplaces.note_sold_out", T, "Marketplaces note when sold out",
-        "Sold out at the shops we check. Amazon and eBay sellers often still have it. The links open a search on each, so check the seller and price before you buy.",
+        "Sold out at the shops we check. We do not check prices on Amazon or eBay: each link opens a search there, so compare what you find with the last price above and check the seller before you buy.",
         "Product page price box when no shop has stock, under the Amazon and eBay buttons.",
         legal=True,
     ),
@@ -3521,7 +3526,8 @@ ENTRIES = [
     ),
     Entry(
         "about.scale", T, "How many shops line",
-        "Today that means {shops} UK shops, with delivery included in every price and each shop checked every hour.",
+        "Today that means {shops} UK shops, checked through the day. A price includes delivery wherever the shop's "
+        "delivery charge is known, and says plus delivery where it is not.",
         "Under the introduction on the how it works page, with the live count of shops compared.",
         placeholders=("shops",),
     ),
@@ -3554,8 +3560,8 @@ ENTRIES = [
           "A point's text in the RipRaptor promise. True while the eBay settings hold a least feedback and a least "
           "number of ratings.", legal=True),
     Entry("about.figure.intro.alt", T, "How it works picture: what it shows",
-          "UK shops are checked every hour for price, delivery and stock, and every list shows the cheapest delivered "
-          "price first.",
+          "UK shops are checked through the day for price, delivery and stock, and every list shows the cheapest "
+          "delivered price first.",
           "Read out in place of the picture under the opening lines of the how it works page, for people using a "
           "screen reader. Say what the picture shows."),
     Entry("about.figure.price.alt", T, "Delivered price picture: what it shows",
@@ -4451,7 +4457,7 @@ ENTRIES = [
           "Browser tab and search result title of /reports/."),
     Entry("reports.intro", T, "Reports: introduction",
           "Monthly reports on sealed trading card prices in the UK, worked out from the prices and stock we check at "
-          "UK shops every hour. Each month keeps its own page, with its figures to download.",
+          "UK shops through the day. Each month keeps its own page, with its figures to download.",
           "Under the heading of /reports/, and its search engine description."),
     Entry("reports.latest", T, "Reports: the latest month", "Latest: {month}",
           "Before the latest report's one-line summary on /reports/.", placeholders=("month",)),
@@ -4800,6 +4806,13 @@ ENTRIES = [
           "Under one product from a link."),
     Entry("watchlist.shared.save.other", B, "Watchlist: save a link's products", "Save all {count} to your watchlist",
           "Under several products from a link.", placeholders=("count",)),
+    Entry("watchlist.undo.title", H, "Watchlist: just removed", "Removed from your watchlist",
+          "Above a product straight after Remove is pressed, with the button that puts it back."),
+    Entry("watchlist.undo.note", T, "Watchlist: just removed, note",
+          "Removed by mistake? Put it back with the price it was saved at.",
+          "Under the Removed from your watchlist heading."),
+    Entry("watchlist.undo.button", B, "Watchlist: put a removed product back", "Put it back",
+          "Under the product just removed from the watchlist."),
     Entry("watchlist.full", T, "Watchlist full", "Your watchlist is full. Remove something to save more.",
           "Where a link's products cannot be saved because the list holds as many as it can."),
     Entry("watchlist.saved", B, "Saved state", "Saved", "The Save button once the product is on the watchlist."),
@@ -5313,7 +5326,7 @@ ENTRIES = [
     ),
     Entry(
         "deals.empty", T, "Deals page empty",
-        "No deals to show yet. Prices are checked every hour, so try again soon.",
+        "No deals to show yet. Prices are checked through the day, so try again soon.",
         "Shown when there is nothing on the deals page.",
     ),
     Entry("meta.gate.title", T, "Shop link check page title", "Leaving RipRaptor",
@@ -5331,7 +5344,7 @@ ENTRIES = [
     Entry(
         "meta.deals.description", T, "Deals page description",
         "Today's biggest savings on sealed Pokemon, Magic, One Piece and Yu-Gi-Oh products across UK shops, "
-        "with delivered prices checked every hour.",
+        "with delivered prices checked through the day.",
         "Search engine description for the deals page.",
     ),
 
@@ -5490,8 +5503,8 @@ ENTRIES = [
     Entry("blackfriday.sort.lowest", B, "Black Friday switch: lowest recorded", "Lowest recorded only",
           "A switch above the list: on, only the products at the lowest price we have recorded for them."),
     Entry("blackfriday.empty", T, "Black Friday: none now",
-          "No product is clearly under its 30-day average right now. Shops are read at least every hour, so this "
-          "changes through the day.",
+          "No product is clearly under its 30-day average right now. Shops are read through the day, so this "
+          "changes.",
           "Shown when there is no genuine price drop."),
     Entry("blackfriday.empty_filtered", T, "Black Friday: none for the filters",
           "Nothing matches these filters right now.", "Shown when the filters leave nothing."),
@@ -6117,6 +6130,12 @@ ENTRIES = [
     Entry("errors.offline.button", B, "No connection button", "Try again",
           "The button on the page shown when the site could not be reached: it loads the page again."),
     Entry(
+        "errors.moved.note", T, "Product page gone, closest page shown",
+        "That product's page is no longer here. This is the closest page we have.",
+        "One line at the top of a page, shown only to someone sent there from the address of a product page that no "
+        "longer exists.",
+    ),
+    Entry(
         "errors.410.title", H, "Product removed heading",
         "{product} is no longer listed",
         "Heading on the page shown at the address of a product we no longer list (it answers 410 Gone, so "
@@ -6386,8 +6405,8 @@ ENTRIES = [
     ),
     Entry(
         "meta.game.description_stock", T, "Game page description",
-        "{products} in stock at {shops}, from {price} delivered. Best price first, with most shops checked "
-        "every hour.",
+        "{products} in stock at {shops}, from {price} delivered. Best price first, with shops checked through "
+        "the day.",
         "Search engine description for game pages while a shop has something in stock. {price} is the cheapest "
         "delivered price in stock now. Cut to 160 characters at a whole sentence or word.",
         placeholders=("game", "products", "shops", "price", "count"),
@@ -6412,7 +6431,7 @@ ENTRIES = [
     Entry(
         "meta.all.description_stock", T, "A game's every product description",
         "Every sealed {game} product we compare: {count} in stock at {shops}, from {price} delivered. In stock "
-        "first, with most shops checked every hour.",
+        "first, with shops checked through the day.",
         "Search engine description for a game's page of every product while a shop has one in stock. Cut to 160 "
         "characters at a whole sentence or word.",
         placeholders=("game", "count", "shops", "price"),
@@ -6453,8 +6472,8 @@ ENTRIES = [
     ),
     Entry(
         "meta.setkind.description_stock", T, "Set and kind page description",
-        "{count} {set} {types} in stock at {shops}, from {price} delivered. Best price first, with most shops "
-        "checked every hour.",
+        "{count} {set} {types} in stock at {shops}, from {price} delivered. Best price first, with shops "
+        "checked through the day.",
         "Search engine description for a set's page of one kind while a shop has one in stock. {price} is the "
         "cheapest delivered price in stock now. Cut to 160 characters at a whole sentence or word.",
         placeholders=("set", "types", "count", "shops", "price"),
@@ -6488,8 +6507,8 @@ ENTRIES = [
     ),
     Entry(
         "meta.type.description_stock", T, "Game and kind page description",
-        "{count} {game} {types} in stock at {shops}, from {price} delivered. Best price first, with most shops "
-        "checked every hour.",
+        "{count} {game} {types} in stock at {shops}, from {price} delivered. Best price first, with shops "
+        "checked through the day.",
         "Search engine description for a game's page of one kind while a shop has one in stock. {price} is the "
         "cheapest delivered price in stock now. Cut to 160 characters at a whole sentence or word.",
         placeholders=("game", "types", "count", "shops", "price"),
@@ -6562,8 +6581,8 @@ ENTRIES = [
     ),
     Entry(
         "meta.set.description_stock", T, "Set page description",
-        "{set}: {products} in stock at {shops}, from {price} delivered. Best price first, with most shops "
-        "checked every hour.",
+        "{set}: {products} in stock at {shops}, from {price} delivered. Best price first, with shops "
+        "checked through the day.",
         "Search engine description for set pages while a shop has something in stock. {price} is the cheapest "
         "delivered price in stock now. Cut to 160 characters at a whole sentence or word.",
         placeholders=("set", "game", "products", "shops", "price", "count"),
@@ -6571,7 +6590,7 @@ ENTRIES = [
     Entry(
         "meta.set.description_upcoming", T, "Set page description before release",
         "{game} {set} is due out on {date}, on pre-order at {shops}. Compare pre-order prices and delivery for "
-        "its sealed products, with most shops checked every hour.",
+        "its sealed products, with shops checked through the day.",
         "Search engine description for a set still to come, with a release date, that a shop takes pre-orders "
         "for and none has in stock yet. {shops} counts the shops taking pre-orders.",
         placeholders=("set", "game", "date", "shops"),
@@ -7643,14 +7662,17 @@ ENTRIES = [
           "Under a product type's explainer in a guide: a link to the game's page of that kind, such as Pokémon "
           "booster boxes.", placeholders=("kinds",)),
     Entry("guides.cards", H, "Price cards heading", "Live prices", "Over a guide's price cards."),
-    Entry("guides.card.cheapest", T, "Price card cheapest", "Cheapest delivered today",
-          "Over the price on a guide's price card."),
-    Entry("guides.card.preorder", T, "Price card cheapest pre-order", "Cheapest pre-order, delivered",
+    Entry("guides.card.cheapest", T, "Price card cheapest", "Cheapest delivered today at a UK shop",
+          "Over the price on a guide's price card. A shop's price: eBay and Amazon are not counted on a guide's "
+          "card, so it can differ from the product page, which compares them too."),
+    Entry("guides.card.preorder", T, "Price card cheapest pre-order", "Cheapest pre-order at a UK shop, delivered",
           "Over the price on a guide's price card when no UK shop has it in stock but one takes pre-orders."),
-    Entry("guides.card.stock.one", T, "Price card in stock (one)", "In stock at 1 UK shop we track",
+    Entry("guides.card.stock.one", T, "Price card in stock (one)", "In stock at 1 UK shop, not counting eBay or Amazon",
           "Under the price on a guide's price card.", placeholders=("count",)),
-    Entry("guides.card.stock.other", T, "Price card in stock", "In stock at {count} UK shops we track",
-          "Under the price on a guide's price card.", placeholders=("count",)),
+    Entry("guides.card.stock.other", T, "Price card in stock",
+          "In stock at {count} UK shops, not counting eBay or Amazon",
+          "Under the price on a guide's price card. A test of the site, 15 Dec 2026, read a card's 17 shops beside "
+          "its product page's 18, which counts eBay: the card says what it leaves out.", placeholders=("count",)),
     Entry("guides.card.sold_out", T, "Price card sold out", "Sold out at every UK shop we track",
           "On a guide's price card when no UK shop we track has it."),
     Entry("guides.card.checked", T, "Price card checked", "Checked {clock}", "On a guide's price card.",

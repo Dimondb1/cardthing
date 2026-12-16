@@ -365,6 +365,22 @@ class FactTests(AskRipCase):
         self.assertIn("marketplace", offer)
         self.assertIn(Decimal("120.00"), amounts)
 
+    def test_the_cheapest_uk_shop_is_said_outright_when_ebay_is_cheaper(self):
+        # The fix list, 15 Dec 2026: asked for the cheapest shop that is not eBay, Rip could not say, with the answer in
+        # the price table beside him.
+        ebay = make_retailer("eBay", source_type=Retailer.Source.EBAY)
+        make_listing(self.box, ebay, price="120.00", delivery="0.00")
+        found, amounts, _checked = askrip.facts(self.box)
+        self.assertEqual(found["offers"][0]["shop"], "eBay")
+        cheapest = found["cheapest_uk_shop_not_ebay"]
+        self.assertEqual((cheapest["shop"], cheapest["total"], cheapest["stock"]), ("Harbour Games", "£140.00", "in stock"))
+        self.assertIn(Decimal("140.00"), amounts)
+        self.assertIn('("cheapest_uk_shop_not_ebay")', askrip.SYSTEM_PROMPT)
+
+    def test_no_uk_shop_with_a_delivered_price_leaves_the_fact_out(self):
+        Listing.objects.filter(product=self.box).update(delivery_known=False)
+        self.assertNotIn("cheapest_uk_shop_not_ebay", askrip.facts(self.box)[0])
+
     def test_a_shop_without_it_now_is_named_apart(self):
         moor = make_retailer("Moor Toys")
         make_listing(self.box, moor, price="130.00", availability=Listing.Availability.OUT_OF_STOCK)

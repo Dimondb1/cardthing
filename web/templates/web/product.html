@@ -65,10 +65,10 @@
       <p class="buybox__none">{% copy "product.no_listings" %}</p>
     {% endif %}
     {% if not cheapest and amazon_box or not cheapest and ebay_search or not cheapest and amazon_offer %}
-      {# Sold out everywhere we check: Amazon and eBay are the obvious next step, so they lead. #}
+      {# Sold out everywhere we check: Amazon and eBay are the next step. Only an Amazon offer we hold a price for is a filled button; a search of either is a quiet one, so an old price above is not read as theirs (15 Dec 2026). #}
       <div class="buybox__amazon buybox__amazon--lead">
-        {% if amazon_offer %}<a class="button button--big buybox__amazon-button" {% go_link amazon_offer "amazon_box" product %} target="_blank" rel="sponsored nofollow noopener">{% if amazon_offer.closed_why == "invite" %}{% copy "product.compare.amazon_invite" %}{% else %}{% copy "product.compare.amazon_buy" %}{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% elif amazon_box %}<a class="button button--big buybox__amazon-button" href="{{ amazon_box }}" data-click="amazon" data-click-shop="Amazon" data-click-product="{{ product.name }}" data-click-game="{{ product.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "product.amazon.button" %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
-        {% if ebay_search %}<a class="button {% if amazon_box or amazon_offer %}button--quiet{% else %}button--big{% endif %} buybox__amazon-button" href="{{ ebay_search }}" data-click="ebay" data-click-shop="eBay" data-click-product="{{ product.name }}" data-click-game="{{ product.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "product.ebay.button" %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
+        {% if amazon_offer %}<a class="button button--big buybox__amazon-button" {% go_link amazon_offer "amazon_box" product %} target="_blank" rel="sponsored nofollow noopener">{% if amazon_offer.closed_why == "invite" %}{% copy "product.compare.amazon_invite" %}{% else %}{% copy "product.compare.amazon_buy" %}{% endif %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% elif amazon_box %}<a class="button button--quiet buybox__amazon-button" href="{{ amazon_box }}" data-click="amazon" data-click-shop="Amazon" data-click-product="{{ product.name }}" data-click-game="{{ product.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "product.amazon.button" %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
+        {% if ebay_search %}<a class="button button--quiet buybox__amazon-button" href="{{ ebay_search }}" data-click="ebay" data-click-shop="eBay" data-click-product="{{ product.name }}" data-click-game="{{ product.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "product.ebay.button" %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
         <p class="buybox__summary">{% copy "product.marketplaces.note_sold_out" %}{% if amazon_box or amazon_offer %} {% copy "terms.amazon" %}{% endif %}</p>
       </div>
     {% endif %}
@@ -147,6 +147,7 @@
       {% include "web/includes/offer_row.html" with cheapest_row=forloop.first muted=False %}
     {% endfor %}
     {% for listing in lotteries %}{% include "web/includes/offer_row.html" with cheapest_row=False muted=False lottery=True %}{% endfor %}
+    {% if invited %}{% include "web/includes/offer_row.html" with listing=invited cheapest_row=False muted=True %}{% endif %}
     {% if amazon_search %}{% include "web/includes/offer_amazon.html" %}{% endif %}
   </ul>
     {% if unavailable %}
@@ -163,6 +164,7 @@
   <ul class="offers">
     {% include "web/includes/offers_head.html" %}
     {% for listing in lotteries %}{% include "web/includes/offer_row.html" with cheapest_row=False muted=False lottery=True %}{% endfor %}
+    {% if invited %}{% include "web/includes/offer_row.html" with listing=invited cheapest_row=False muted=True %}{% endif %}
     {% for listing in unavailable %}
       {% include "web/includes/offer_row.html" with cheapest_row=False muted=True %}
     {% endfor %}

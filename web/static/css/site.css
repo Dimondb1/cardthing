@@ -91,6 +91,13 @@ ul, ol { margin: 0; padding: 0; }
 .page-jump a { color: var(--color-brand-text); }
 .section-title { font-size: var(--text-section); }
 .section-note { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--color-ink-subtle); }
+/* The line for someone sent on from a product address that no longer exists: there only when the address asks for it
+   (old_addresses.MOVED), so it costs every other visit nothing. */
+.moved-note { display: none; margin-bottom: var(--space-3); }
+/* A heading or section a link jumps to clears the sticky header (the fix list, 15 Dec 2026: "Anchor headings clipped
+   under sticky header, about promise and terms data"). */
+:target { scroll-margin-top: calc(var(--sticky-top) + var(--space-3)); }
+.moved-note:target { display: block; scroll-margin-top: 100vh; }   /* the page stays at its top, the header in sight */
 .block { margin-top: var(--rhythm-section); }
 .small-print { margin-top: var(--space-4); max-width: 44rem; font-size: var(--text-sm); color: var(--color-ink-subtle); }
 .small-print p + p, .small-print + .small-print { margin-top: var(--space-2); }   /* closing lines group together */
@@ -1781,7 +1788,7 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 
 /* The price list heading: where Compare prices lands, clear of anything stuck to the top of the screen. */
 /* The parts of a product page the jump chips lead to (page_jumps.html) stop clear of anything stuck to the top. */
-#offers-title, #history-title, #details-title, #promise-title, #related-title { scroll-margin-top: calc(var(--sticky-top, 0px) + var(--space-3)); }
+#offers-title, #history-title, #details-title, #promise-title, #related-title { scroll-margin-top: calc(var(--sticky-top) + var(--space-3)); }
 #offers-title:focus { outline: none; }
 #offers-title:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; border-radius: var(--radius-sm); }
 

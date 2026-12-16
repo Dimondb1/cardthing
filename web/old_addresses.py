@@ -25,6 +25,8 @@ So an unknown product address goes, for good, to the first of:
 4. the game's page;
 5. the Games page.
 
+Where it is only the closest page (3 to 5), the address ends "#moved" and the page says so in one line (MOVED).
+
 A product taken down (410 Gone) whose twin is live goes to the twin the same way (views.product_detail): the owner's
 same note, of delta-reign-booster-box, gone while Mega Evolution Delta Reign Booster Box is listed.
 
@@ -39,6 +41,11 @@ from django.core.cache import cache
 from django.urls import reverse
 
 KEPT = 24 * 60 * 60
+# Ends the address of a page that is only the closest we have, not the product: base.html holds a line with this id,
+# shown only when the address carries it (:target, no script), so nobody lands on a category wondering where the
+# product went (the fix list, 15 Dec 2026: "bad product URL silently redirects category with no notice"). A crawler
+# never sees a fragment, so the redirect is still one hop to the clean address.
+MOVED = "#moved"
 # Read with the address's words to tell what kind of product it is, not to name one (twin).
 KIND_WORDS = {"box", "boxes", "display", "displays", "pack", "packs", "booster", "boosters", "bundle", "bundles",
               "tin", "tins", "deck", "decks", "case", "cases", "set", "sets"}
@@ -48,7 +55,7 @@ NOISE = {"uk", "new", "sealed", "official", "english", "eng", "en", "tcg", "the"
 
 def target(slug, game_slug="", kind_slug=""):
     """The address an unknown product address goes to (see above). Kept for KEPT seconds."""
-    key = "old-address:v2:" + hashlib.sha256(f"{game_slug}/{kind_slug}/{slug}".encode()).hexdigest()[:32]
+    key = "old-address:v3:" + hashlib.sha256(f"{game_slug}/{kind_slug}/{slug}".encode()).hexdigest()[:32]
     found = cache.get(key)
     if found is None:
         found = work_out(slug, game_slug, kind_slug)
@@ -87,11 +94,11 @@ def work_out(slug, game_slug="", kind_slug=""):
     if game is None:
         game = game_of_words(query)
     if game is None:
-        return reverse("web:games")
+        return reverse("web:games") + MOVED
     url = type_pages.url_for(game, kind) if kind else ""
     if url and Product.objects.active().filter(game=game, product_type=kind).exists():
-        return url
-    return game.get_absolute_url()
+        return url + MOVED
+    return game.get_absolute_url() + MOVED
 
 
 def gone_twin(slug, gone):

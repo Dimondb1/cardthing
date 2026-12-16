@@ -263,6 +263,33 @@ class PageTests(ListCase):
         self.assertEqual(response.cookies[shopping.COOKIE].value, "")
         self.assertContains(self.client.get(reverse("web:watchlist")), "Nothing saved yet")
 
+    def test_remove_offers_to_put_it_back_as_it_was(self):
+        # The fix list, 15 Dec 2026: "Watchlist remove no undo". Three boxes saved at £139.00 come back as three at
+        # £139.00, without script.
+        self.client.cookies[shopping.COOKIE] = f"{self.box.slug}~3@13900.{self.etb.slug}"
+        response = self.client.post(reverse("web:list_remove", args=[self.box.slug]))
+        self.assertEqual(response.status_code, 303)
+        self.assertEqual(response["Location"], f"/watchlist/?p={self.box.slug}&removed=1&qty=3&was=139.00")
+        self.assertEqual(response.cookies[shopping.COOKIE].value, self.etb.slug)
+        page = self.client.get(response["Location"]).content.decode()
+        self.assertIn("Removed from your watchlist", page)
+        self.assertNotIn("Not on your watchlist yet", page)
+        self.assertIn(f'name="p" value="{self.box.slug}@139.00"><input type="hidden" name="qty" value="3">'
+                      '<button class="button" type="submit">Put it back</button>', page)
+        back = self.client.post(reverse("web:watchlist_save_all"), {"p": f"{self.box.slug}@139.00", "qty": "3"},
+                                **self.SAME_SITE)
+        self.assertEqual(back.cookies[shopping.COOKIE].value, f"{self.etb.slug}.{self.box.slug}~3@13900")
+
+    def test_a_link_that_only_says_removed_is_an_ordinary_shared_link(self):
+        # Nothing but the address says a product was removed: a number or a price that is not one is dropped, and with
+        # the product still on the list there is nothing to put back.
+        self.on_list(self.etb)
+        page = self.client.get(f"/watchlist/?p={self.box.slug}&removed=1&qty=abc&was=%3Cb%3E").content.decode()
+        self.assertIn(f'name="p" value="{self.box.slug}"><input type="hidden" name="qty" value="1">', page)
+        self.assertNotIn("<b>", page)
+        self.on_list(self.etb, self.box)
+        self.assertNotContains(self.client.get(f"/watchlist/?p={self.box.slug}&removed=1"), "Removed from your watchlist")
+
     def test_an_empty_list_says_how_to_fill_it(self):
         self.assertContains(self.client.get(reverse("web:watchlist")), "Press Save on any product")
 

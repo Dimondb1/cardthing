@@ -536,7 +536,7 @@ class RemovedProductTests(TestCase):
     def test_an_unknown_address_goes_to_the_games_page(self):
         # No record of it and no game in its words: the Games page, for good (web/old_addresses.py).
         never = self.client.get("/products/never-existed/")
-        self.assertEqual((never.status_code, never["Location"]), (301, "/games/"))
+        self.assertEqual((never.status_code, never["Location"]), (301, "/games/#moved"))
 
     def test_a_product_address_still_answers_only_get(self):
         RemovedProduct.objects.create(slug="gone", name="Gone Booster Box", game=self.game)

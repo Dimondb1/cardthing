@@ -6,7 +6,7 @@ swipe deck use the same ones so a choice means the same thing everywhere.
 from datetime import timedelta
 
 from django.db.models import (
-    Case, DecimalField, ExpressionWrapper, F, FloatField, IntegerField, Min, OuterRef, Q, Subquery, Value, When,
+    Case, DecimalField, Exists, ExpressionWrapper, F, FloatField, IntegerField, Min, OuterRef, Q, Subquery, Value, When,
 )
 from django.db.models.functions import Cast, Coalesce
 from django.db.models.lookups import GreaterThan, GreaterThanOrEqual
@@ -85,18 +85,32 @@ def apply_languages(products, codes):
     return products.filter(q)
 
 
+# A name that is several of a product sold as one: "x2", "6x", a case, a lot or set of some number.
+SEVERAL = r"(\bx ?\d+\b|\b\d+ ?x\b|\bcase\b|\b(lot|set|bundle|pack) of \d+\b)"
+
+
 def best_match_lead(products, any_language=False):
     """``products`` (a search's, with apply_search's ``name_rank``) and the keys a Best match order leads with, for
-    order_products' ``first``: a product named exactly what was typed, then what a shop has in stock now, then
-    English unless the search or a filter names a language (``any_language``), then how well the words sit in the
+    order_products' ``first``: a product named exactly what was typed, then what is in stock now, a UK shop's stock
+    before a product only marketplace sellers have, then English unless the search or a filter names a language
+    (``any_language``), then one of a product before several of it sold as one, then how well the words sit in the
     name. A test of the site, 15 Dec 2026: a search for "booster box" led with an accessory nobody had in stock, and
-    "Japanese and Chinese mixed into English search". Nothing is hidden: the rest follow."""
+    "Japanese and Chinese mixed into English search"; and of "OP-09", "£318 eBay first, £67.95 lower, bulk x2/x6
+    mixed". Nothing is hidden: the rest follow."""
+    from .pricing import MARKETPLACES
+
+    at_a_shop = Exists(Listing.objects.filter(
+        fresh(), product=OuterRef("pk"), is_active=True, retailer__is_active=True,
+        availability=Listing.Availability.IN_STOCK, sanity__in=Listing.COUNTED,
+    ).exclude(retailer__source_type__in=MARKETPLACES))
     products = products.annotate(
         best_exact=Case(When(name_rank__lt=0, then=Value(0)), default=Value(1), output_field=IntegerField()),
         best_out=Case(When(in_stock_count__gt=0, then=Value(0)), default=Value(1), output_field=IntegerField()),
+        best_market=Case(When(at_a_shop, then=Value(0)), default=Value(1), output_field=IntegerField()),
         best_foreign=Value(0) if any_language else Case(When(language="", then=Value(0)), default=Value(1),
-                                                         output_field=IntegerField()))
-    return products, ["best_exact", "best_out", "best_foreign", "name_rank"]
+                                                         output_field=IntegerField()),
+        best_several=Case(When(name__iregex=SEVERAL, then=Value(1)), default=Value(0), output_field=IntegerField()))
+    return products, ["best_exact", "best_out", "best_market", "best_foreign", "best_several", "name_rank"]
 
 
 def order_products(products, sort, first=None):

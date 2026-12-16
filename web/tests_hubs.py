@@ -56,8 +56,8 @@ class GameHubTests(PageTestCase):
         description = description_of(self.client.get(self.game.get_absolute_url()).content.decode())
         self.assertEqual(
             description,
-            "1 sealed Pokémon product in stock at 2 UK shops, from £54.99 delivered. Best price first, with most "
-            "shops checked every hour.",
+            "1 sealed Pokémon product in stock at 2 UK shops, from £54.99 delivered. Best price first, with shops "
+            "checked through the day.",
         )
         self.assertGreaterEqual(len(description), 110)
         self.assertLessEqual(len(description), 160)

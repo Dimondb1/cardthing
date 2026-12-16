@@ -79,7 +79,7 @@ class JumpTests(Base):
 
     def test_the_parts_stop_clear_of_what_is_stuck_to_the_top(self):
         self.assertIn("#offers-title, #history-title, #details-title, #promise-title, #related-title "
-                      "{ scroll-margin-top: calc(var(--sticky-top, 0px) + var(--space-3)); }", CSS)
+                      "{ scroll-margin-top: calc(var(--sticky-top) + var(--space-3)); }", CSS)
 
 
 class DesktopLayoutTests(Base):

@@ -9276,6 +9276,52 @@ asks, set it to Do not email: the page then shows no drafts and Mark as
 sent records nothing. Rows cannot be deleted, so that answer is kept.
 Only a business address is stored, typed by you or found on the shop's own site (Update and badge emails, below), and only to write to them.
 
+## The site test of 15 Dec 2026: what each answer rests on now
+
+The tester's list of wrong or unexplained answers, and where each is settled
+(tests in `web/tests_money_right.py`, `web/tests_search_console.py`,
+`web/tests_shopping.py`, `web/tests_askrip.py`, `catalogue/tests_amazon.py`).
+
+- **"Checked every hour" is not claimed.** Shops are read on a timetable
+  (Crawler settings), a busy one hourly and a quiet one less often, so public
+  wording says "checked through the day" and every price still carries its own
+  time. The About picture `web/static/about/hiw-5-checked-every-hour.svg`
+  says the same (its file name is kept: it is an address).
+- **A guide's price card and the product's page.** The card leaves eBay and
+  Amazon out and now says so ("Cheapest delivered today at a UK shop", "In
+  stock at 2 UK shops, not counting eBay or Amazon"), where the product's page
+  counts them. The two figures differ on purpose.
+- **Amazon by invitation** is a row in the price list in sight
+  (`product_detail` `invited`), not folded under "Show N retailers without a
+  current price", so "in the list below" is true.
+- **Ask Rip and "the cheapest shop that is not eBay".** `askrip.facts` gives
+  `cheapest_uk_shop_not_ebay` (shop, delivered total, stock, when checked)
+  outright, and his instructions say to answer from it.
+- **Sold out everywhere.** The time shown is the latest good read of a shop
+  that lists the product (`Retailer.last_ok_at`): a listing a shop dropped
+  keeps the day it went, and the page said "Last checked 23 Nov" of shops read
+  that morning. A search of Amazon or eBay is a quiet button with a note that
+  we do not check their prices; only an Amazon offer we hold a price for is a
+  filled one.
+- **A product address that no longer exists** still goes for good to the
+  closest page (Search engines, below), and where that is only a kind's, a
+  game's or the Games page the address ends `#moved` (`old_addresses.MOVED`).
+  `base.html` holds one line, "That product's page is no longer here. This is
+  the closest page we have.", shown by the address alone (`:target`): no
+  script, no cookie, and a crawler never sees a fragment.
+- **A search sent empty** lists every product as before and says why
+  (`browse.all.nothing_typed`).
+- **Remove on the Watchlist can be undone.** `list_remove` goes back to
+  `/watchlist/?p=<product>&removed=1&qty=<n>&was=<price>`, which shows the
+  product once more with **Put it back**: the quantity and the price it was
+  saved at return with it. Nothing is stored for it.
+- **Best match** (`ordering.best_match_lead`): an exact name, then in stock,
+  then **a UK shop's stock before a product only marketplace sellers have**,
+  then English, then **one of a product before several sold as one** ("x6", a
+  case), then how well the words fit.
+- **A link's heading clears whatever is stuck to the top** (`:target` scroll
+  margin, with `--sticky-top` from `tokens.css`).
+
 ## Watchlist
 
 The Watchlist and the shopping list are one list since 9 December 2026

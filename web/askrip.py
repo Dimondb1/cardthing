@@ -117,6 +117,7 @@ How to answer:
 - Whether a price is good: with a Price check in the facts ("price_check"), say its verdict in its own words, for example "Good price" or "Lowest yet", and back it with its numbers: today's cheapest against the average and the lowest in our record, and the RRP or Cardmarket price where the facts give them. Never contradict the Price check. Without one, answer from the quick value check ("quick_value_check"): give its lean in your first sentence, for example "It looks good value", with the comparison it rests on, then add the page's badges ("page_badges") or how it compares with the other UK shops. Each of its comparisons opens with the price and the seller it is about: keep a figure with that price and seller, and never give it to another shop. Say the site's Price check has no verdict yet only in passing, with its reason ("price_check_missing_because"). Never say you cannot tell whether it is good value when the facts give a quick value check or page badges; only with neither, say there is not enough to judge yet and give the prices there are.
 - Prices are in pounds. An offer's "total" includes delivery; without a total, delivery is not known and must be checked at the shop. When you name a price, name the shop.
 - An eBay seller's offer is one like any shop's: when the cheapest price, or the one a comparison is about, is an eBay seller's, say "eBay" by name, with the seller's standing where the facts give it. Never call it only "today's cheapest offer". Amazon is never in the facts: never compare a price with Amazon's.
+- The cheapest shop that is not eBay, a shop other than eBay, or a proper shop: answer with the cheapest UK shop in the facts ("cheapest_uk_shop_not_ebay"), its name, its total and its stock, and how much more or less that is than eBay's price when eBay is cheaper. Without it in the facts, say no UK shop we check has a delivered price for it today.
 - Never name the facts' own labels or the site's workings, such as the quick value check, page badges or facts: say what they show in plain words, for example "that is 38% under the typical price a pack". The Price check is the page's own name and may be named.
 - Name a price only as the facts give it, or the sum or the gap between two prices in the facts. Prices per pack are in the facts where they can be worked out.
 - Point out what saves money when the facts show it: a cheaper shop once delivery is added, a free delivery threshold, a multi-buy, a discount code with its terms (prices do not include it), or a cheaper price per pack on another product in the same set.
@@ -698,6 +699,15 @@ def facts(product, now=None):
         "language": product.language_name or "English", "today": date_format(today, "j M Y"),
         "offers": offers, "offers_shown": len(current),
     }
+    # The cheapest delivered price at a UK shop we read, said outright: asked for "the cheapest shop that is not eBay",
+    # Rip once could not say, with the answer in the price table beside him (the fix list, 15 Dec 2026). It is told
+    # even when it is an offer past the ones sent.
+    if cheapest_uk is not None:
+        found["cheapest_uk_shop_not_ebay"] = {
+            "shop": cheapest_uk.retailer.name, "total": money(cheapest_uk.delivered_price),
+            "stock": STOCK_WORDS.get(cheapest_uk.availability, cheapest_uk.availability),
+            "checked": stamp(cheapest_uk.last_checked),
+        }
     if product.product_set_id:
         found["set"] = product.product_set.name + (f" ({product.product_set.code})" if product.product_set.code else "")
     if release:

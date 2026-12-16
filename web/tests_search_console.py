@@ -116,10 +116,11 @@ class OldAddressTests(CompactCase):
         self.assertEqual(self.gets("/products/surging-sparks-booster-pack-uk/"), self.sparks.get_absolute_url())
 
     def test_else_the_kind_it_names_then_the_game_then_the_games_page(self):
-        self.assertEqual(self.gets("/products/pokemon-shrouded-fable-booster-pack/"), "/games/pokemon/booster-packs/")
-        self.assertEqual(self.gets("/games/pokemon/booster-pack/no-such-pack/"), "/games/pokemon/booster-packs/")
-        self.assertEqual(self.gets("/products/pokemon-something-old/"), HUB)
-        self.assertEqual(self.gets("/products/cg-masters-sealed-display/"), "/games/")
+        # Each ends "#moved": the page then says, in one line, that it is only the closest page (old_addresses.MOVED).
+        self.assertEqual(self.gets("/products/pokemon-shrouded-fable-booster-pack/"), "/games/pokemon/booster-packs/#moved")
+        self.assertEqual(self.gets("/games/pokemon/booster-pack/no-such-pack/"), "/games/pokemon/booster-packs/#moved")
+        self.assertEqual(self.gets("/products/pokemon-something-old/"), HUB + "#moved")
+        self.assertEqual(self.gets("/products/cg-masters-sealed-display/"), "/games/#moved")
         # Never a page of another kind: a box address with no box of that name is not sent to the pack.
         self.assertNotEqual(self.gets("/products/pokemon-surging-sparks-booster-box/"), self.sparks.get_absolute_url())
 
@@ -202,9 +203,23 @@ class OldAddressTwinTests(CompactCase):
     def test_the_closest_kind_where_the_product_is_gone(self):
         # Prismatic Evolutions never had a booster box: Pokémon's booster boxes, not its bundle.
         self.assertEqual(self.gets("/games/pokemon/booster-boxes/prismatic-evolutions-booster-box/"),
-                         "/games/pokemon/booster-boxes/")
+                         "/games/pokemon/booster-boxes/#moved")
         # Dragon Ball's CG Masters boxes, none of them named: their kind's page, not the Games page or Magic's.
-        self.assertEqual(self.gets("/products/cg-masters-sealed-display/"), "/games/dragon-ball/booster-boxes/")
+        self.assertEqual(self.gets("/products/cg-masters-sealed-display/"), "/games/dragon-ball/booster-boxes/#moved")
+
+    def test_the_closest_page_says_so_in_one_line_only_when_asked(self):
+        # The fix list, 15 Dec 2026: "bad product URL silently redirects category with no notice". The line is on
+        # every page and shown by its address alone (:target), so it needs no script and no page built for it.
+        html = self.client.get("/games/pokemon/booster-boxes/").content.decode()
+        self.assertEqual(html.count('<p id="moved" class="section-note moved-note">That product&#x27;s page is no '
+                                    'longer here. This is the closest page we have.</p>'), 1)
+        self.assertLess(html.index('id="moved"'), html.index("<h1"))
+        from pathlib import Path
+
+        from django.conf import settings
+        css = (Path(settings.BASE_DIR) / "web/static/css/site.css").read_text()
+        self.assertIn(".moved-note { display: none;", css)
+        self.assertIn(".moved-note:target { display: block; scroll-margin-top: 100vh; }", css)
 
     def test_a_removed_box_goes_to_the_one_still_listed(self):
         from catalogue.models import RemovedProduct

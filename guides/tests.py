@@ -290,15 +290,18 @@ class GuidePageTests(PageCase):
     def test_live_price_cards_name_no_shop_and_leave_out_marketplaces(self):
         html = self.page()
         card = html[html.index('class="card guide-card"'):html.index("</li>", html.index('class="card guide-card"'))]
-        self.assertIn("Cheapest delivered today", card)
+        self.assertIn("Cheapest delivered today at a UK shop", card)
         self.assertIn("53.98", card)       # Quay Cards, delivered; not eBay's £40
         self.assertNotIn("40.00", card)
-        self.assertIn("In stock at 2 UK shops we track", card)
+        self.assertIn("In stock at 2 UK shops, not counting eBay or Amazon", card)
         self.assertIn(f'href="{self.etb.get_absolute_url()}"', card)
         # Watch the price: the price alert, so a parent reading early hears when it drops.
         self.assertIn(f'href="{self.etb.get_absolute_url()}#track" data-compare="guide_card">Watch the price', card)
-        for name in ("Harbour Games", "Quay Cards", "eBay"):
+        # No shop is named as the seller. eBay and Amazon are named once, only to say they are left out of the count:
+        # the product's own page counts them, and the two figures looked like a mistake (the fix list, 15 Dec 2026).
+        for name in ("Harbour Games", "Quay Cards"):
             self.assertNotIn(name, card)
+        self.assertEqual(card.count("eBay"), 1)
         self.assertNotIn('href="/go/', html)
 
     def test_sources_commission_share_and_feedback_close_the_guide(self):

@@ -105,14 +105,17 @@ class SwitchTests(CompactCase):
 class HomeTests(CompactCase):
     def test_the_home_page_leads_with_the_numbers_then_the_sets_people_want(self):
         html = self.page("/")
-        # The heading stays in the page for search engines and screen readers, out of sight on every screen, which
-        # shows the small line every compact page has (the owner, 2 Dec 2026: the big headline "makes it look like
-        # every other Claude produced comparison site"; "Let's stick it somewhere that Google search can find it";
-        # of the desktop's: "I think it cheapens it").
-        self.assertIn('<h1 id="home-title" class="cx-hero__title visually-hidden">4 sealed prices in stock at 2 UK '
-                      'shops.</h1>', html)
-        self.assertIn('<p class="cx-hero__lead visually-hidden">Delivery included in every price, cheapest first.</p>',
+        # The heading is in sight since 16 Dec 2026, small, under the line of figures every compact page opens on,
+        # with one short line under it (a test of the site: "Homepage cold visitor: no plain headline"; the owner
+        # chose to add one). It was out of sight from 2 Dec 2026, when he took a big one off ("makes it look like every
+        # other Claude produced comparison site"; of the desktop's: "I think it cheapens it"), so it wears the classes
+        # of a search's heading, never a size of its own.
+        self.assertIn('<h1 id="home-title" class="browse-head__title">Compare UK TCG prices including delivery</h1>',
                       html)
+        self.assertIn('<p class="browse-head__intro">Sealed boxes, packs and tins from 2 UK shops, cheapest first.</p>',
+                      html)
+        self.assertLess(html.index('<p class="cx-status">'), html.index('id="home-title"'))
+        self.assertNotIn("visually-hidden", html[html.index('id="home-title"'):html.index("</h1>", html.index('id="home-title"'))])
         # One heading on the page, whatever the screen (the owner, 9 Nov 2026: the home page had two).
         self.assertEqual(html.count("<h1"), 1)
         self.assertIn('class="hunt-mark"', html)   # the hunting raptor on Today's best deals

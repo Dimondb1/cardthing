@@ -4227,7 +4227,9 @@ a.hub-answer__kind { color: var(--color-brand); }
   html:not(.view-list) .compact-look .crow { position: relative; }
   html:not(.view-list) .compact-look .crow__link { display: flex; flex-direction: column; align-items: stretch; gap: 0; height: 100%; padding: 0; overflow: hidden; transition: border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard); }
   html:not(.view-list) .compact-look .crow__link:hover { box-shadow: var(--shadow-hover); }
-  html:not(.view-list) .compact-look .crow__pic { display: block; height: var(--desk-deal-well); background: var(--color-well); color-scheme: light; }
+  html:not(.view-list) .compact-look .crow__pic { display: block; height: var(--desk-row-well); background: var(--color-well); color-scheme: light; }
+  /* A list that sells on its pictures (crows--tiles, the Black Friday page) keeps the taller well it had. */
+  html:not(.view-list) .compact-look .crows--tiles .crow__pic { height: var(--desk-deal-well); }
   html:not(.view-list) .compact-look .crow .product-image { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
   html:not(.view-list) .compact-look .crow__body { gap: var(--space-2); padding: var(--space-4) var(--space-4) 0; }
   html:not(.view-list) .compact-look .crow__name { min-height: calc(2em * var(--leading-snug)); font-size: var(--text-base); }

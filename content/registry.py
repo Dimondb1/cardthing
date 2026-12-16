@@ -1030,12 +1030,14 @@ ENTRIES = [
           "On the visitor check when the browser keeps no cookies, so the pass it earns could not be kept."),
     # The compact layout (web/compact.py), while the owner's Compact layout switch is on.
     Entry("compact.home.title", H, "Compact layout: home page headline",
-          "{offers} sealed prices in stock at {shops} UK shops.",
-          "The home page's headline in the compact layout, kept in the page for search engines and screen readers but "
-          "out of sight on every screen, which show the line every compact page has instead. {offers} is how "
-          "many shop prices are in stock now, {shops} how many shops we compare.", placeholders=("offers", "shops")),
-    Entry("compact.home.lead", T, "Compact layout: home page line", "Delivery included in every price, cheapest first.",
-          "Under the compact home page's headline, out of sight with it: for search engines and screen readers."),
+          "Compare UK TCG prices including delivery",
+          "The home page's headline in the compact layout: one plain line saying what the site is, under the small "
+          "line of figures, at the size a search's heading has. {offers} is how many shop prices are in stock now "
+          "and {shops} how many shops we compare, if you want either in it.", placeholders=("offers", "shops")),
+    Entry("compact.home.lead", T, "Compact layout: home page line",
+          "Sealed boxes, packs and tins from {shops} UK shops, cheapest first.",
+          "The one short line under the compact home page's headline. {shops} is how many shops we compare.",
+          placeholders=("shops",)),
     Entry("compact.checked", T, "Compact layout: when prices were checked", "Latest check {ago}",
           "At the end of the status line under the header: the latest check of any shop, as 14 minutes ago. Each "
           "price carries its own time on its product's page.",
@@ -6041,6 +6043,15 @@ ENTRIES = [
         "without a code, to check the request is yours. Your enquiry is deleted a year after we have dealt with "
         "it, or two years after you sent it if we never do.",
         "Data section of the terms page, after the main explanation: what the List your shop form keeps.",
+        legal=True,
+    ),
+    Entry(
+        "terms.data.badges", P, "Directory badges in the footer",
+        "The footer shows badges from directories that list RipRaptor. Each badge is a picture loaded from that "
+        "directory's own site, because the directory checks that its badge is shown. So when the footer comes into "
+        "view, that site sees your internet address and the kind of browser you use, as any site does when a "
+        "picture is loaded from it, and that you were on RipRaptor. We do not tell it which page you were on.",
+        "Data section of the terms page, after the shop cookies: what the footer's directory badges pass on.",
         legal=True,
     ),
     Entry(

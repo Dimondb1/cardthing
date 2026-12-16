@@ -563,7 +563,10 @@
   --desk-search-height: 3rem;
   --desk-menu: 26rem;              /* the Games menu under the header */
   --desk-control: 2.75rem;         /* a desktop control: a game's button in the row of games, and the set tabs */
-  --desk-deal-well: 10rem;         /* a deal card's and a product card's picture well */
+  --desk-deal-well: 10rem;         /* a deal card's picture well */
+  --desk-row-well: 6rem;           /* a product card's picture well in a desktop list: short, so the first row's price
+                                      and shop are on the first screen (a test of the site, 15 Dec 2026: "first screen
+                                      giant images no prices"; the owner: "Keep the grid, shorten the cards") */
   --desk-set-well: 10rem;          /* a set card's picture well */
   --desk-icon: 1.25rem;            /* an icon beside a header link */
   --desk-rule: 2px;                /* the line under the place in view, in the row under the header */

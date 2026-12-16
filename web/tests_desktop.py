@@ -359,6 +359,12 @@ class RefinementTests(DesktopCase):
         self.assertIn("--desk-deal-well: 10rem;", tokens)
         css = self.css()
         self.assertIn(".masthead__search { justify-self: center; width: 100%; max-width: var(--desk-search); }", css)
-        self.assertIn("html:not(.view-list) .compact-look .crow__pic { display: block; height: var(--desk-deal-well);", css)
+        # A list's cards are shorter again since 16 Dec 2026, so the first row's price and shop are on the first screen
+        # of a laptop (a test of the site: "first screen giant images no prices"; the owner: "Keep the grid, shorten
+        # the cards"). A deal card and a Black Friday tile keep the taller well.
+        self.assertIn("--desk-row-well: 6rem;", tokens)
+        self.assertIn("html:not(.view-list) .compact-look .crow__pic { display: block; height: var(--desk-row-well);", css)
+        self.assertIn("html:not(.view-list) .compact-look .crows--tiles .crow__pic { height: var(--desk-deal-well); }", css)
+        self.assertIn(".cx-deal__pic { display: block; height: var(--desk-deal-well);", css)
         self.assertIn("html:not(.view-list) .compact-look .crow__body { gap: var(--space-2); padding: var(--space-4) "
                       "var(--space-4) 0; }", css)

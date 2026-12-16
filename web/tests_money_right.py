@@ -486,6 +486,17 @@ class WhoRunsItTests(TestCase):
         for name in ("Anthropic", "Claude", "DigitalOcean", "Cloudflare", "Mailgun", "Brevo", "Postmark", "SendGrid"):
             self.assertNotIn(name, data, name)
 
+    def test_the_data_section_says_what_the_footers_badges_pass_on(self):
+        # A test of the site, 15 Dec 2026: the footer's directory badges load from other sites, "not mentioned in
+        # Your data". They stay on those sites, since each directory checks for its own picture (web/listed_on.py),
+        # so the Terms say so. The site passes on its own name alone, never the page (Referrer-Policy).
+        data = self.section("terms-data")
+        self.assertIn("Each badge is a picture loaded from that directory&#x27;s own site", data)
+        self.assertIn("We do not tell it which page you were on.", data)
+        self.assertLess(data.index("affiliate network"), data.index("The footer shows badges"))
+        with open("ripraptor/settings.py", encoding="utf-8") as source:
+            self.assertIn('SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"', source.read())
+
     def test_the_terms_end_with_the_law_and_the_date_they_took_effect(self):
         law = self.section("terms-law")
         self.assertIn("law of England and Wales", law)

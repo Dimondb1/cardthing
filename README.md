@@ -6688,6 +6688,29 @@ The tester sent four pages as examples. What each showed:
 - **The category copy** of 14 Dec 2026 (eight pages) is in
   `content/data/category_copy.json`, and `python manage.py
   load_category_copy` adds it: see "Category text".
+- **The home page's headline is in sight** in the compact look: "Compare UK
+  TCG prices including delivery" with one short line under it, below the
+  line of figures (`compact.home.title`, `compact.home.lead`, in Site
+  wording). A test of the site as a new visitor found no plain statement of
+  what the site is. The owner took a big headline off on 2 Dec 2026 ("makes
+  it look like every other Claude produced comparison site"), so this one
+  wears the classes of a search's heading and is that size on every screen.
+  Ask Rip stays open beside the page, as he chose.
+- **A list's cards are shorter on a desktop screen** (`--desk-row-well`, 6rem
+  where it was 10): the owner's "Keep the grid, shorten the cards". On a
+  screen 900 pixels high the first row now shows its price, shop and shop
+  count. On a shorter laptop screen (720 to 800 high) the price is still
+  just below: 580 pixels of header, steps and filters stand above the grid,
+  and a card's own lines put the price 235 pixels down it. Bringing it onto
+  those screens needs the card laid out again, the price straight under the
+  name, which is the owner's to see first. A deal card and a Black Friday
+  tile keep the taller picture.
+- **The footer's directory badges stay on the directories' own sites.** The
+  owner first chose to host the pictures here, then, reminded of his brief
+  of 5 Dec 2026 (each directory checks for its own picture and can pull
+  the listing, `web/listed_on.py`), chose to keep them and say so: the
+  Terms page's Your data section has `terms.data.badges`. The site's
+  Referrer-Policy already passes on its own name alone, never the page.
 
 ## Layout rules
 

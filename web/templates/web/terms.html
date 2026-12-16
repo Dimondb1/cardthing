@@ -51,6 +51,7 @@
     <div class="prose">{% copy "terms.data.list" %}</div>
     <div class="prose">{% copy "terms.data.listshop" %}</div>
     <div class="prose">{% copy "terms.data.shops" %}</div>
+    {% if listed_on %}<div class="prose">{% copy "terms.data.badges" %}</div>{% endif %}
     {% if refer_terms %}<div class="prose">{% copy "terms.data.refer" %}</div>{% endif %}
     {% if ga_id %}<div class="prose">{% copy "terms.analytics" %}</div>{% endif %}
     <div class="prose">{% copy "terms.data.rights" %}</div>

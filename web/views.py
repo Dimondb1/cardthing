@@ -4655,11 +4655,18 @@ def alert_ask(request, slug):
     email = request.POST.get("email", "").strip()
     try:
         validate_email(email)
-        state = alerts.ask(product, email, max_price=max_price, days=days)
     except ValidationError:
         state = "invalid"
-    except mail.MailError:
-        state = "failed"
+    else:
+        # One connection asks only so often, whoever's address it types (alerts.address_allowed). Past that it is
+        # told what it is told when the email could not be sent: try again later.
+        if not alerts.address_allowed(insights.client_ip(request)):
+            state = "failed"
+        else:
+            try:
+                state = alerts.ask(product, email, max_price=max_price, days=days)
+            except mail.MailError:
+                state = "failed"
     return HttpResponseRedirect(f"{back}?{form}={state}#{form}")
 
 

@@ -9,7 +9,7 @@
   <input id="refer-link" class="contact-form__input refer-share__link" type="text" value="{{ share_url }}" readonly data-refer-link>
   <ul class="refer-share__list">
     <li hidden data-refer-native><button class="button" type="button">{% copy "refer.share.native" %}</button></li>
-    <li><a class="button button--quiet" href="{{ whatsapp_url }}" target="_blank" rel="noopener">{% copy "refer.share.whatsapp" %}</a></li>
+    <li><a class="button button--quiet" href="{{ whatsapp_url }}" target="_blank" rel="noopener noreferrer">{% copy "refer.share.whatsapp" %}</a></li>
     <li><a class="button button--quiet" href="{{ sms_url }}">{% copy "refer.share.sms" %}</a></li>
     <li><a class="button button--quiet" href="{{ email_url }}">{% copy "refer.share.email" %}</a></li>
     <li hidden data-refer-copy><button class="button button--quiet" type="button">{% copy "refer.share.copy" %}</button></li>

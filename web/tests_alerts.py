@@ -57,6 +57,24 @@ class StockAlertTests(TestCase):
         with self.settings(RIPRAPTOR_ZEPTOMAIL_TOKEN=""):
             self.assertNotContains(self.client.get(self.product.get_absolute_url()), "Email me when it is back in stock")
 
+    def test_one_connection_asks_only_so_often_whoever_it_names(self):
+        # The fix list, 15 Dec 2026: "Alert and referral abuse rate limiting unverified, confirm double opt-in and
+        # rate limits server side". Twenty different strangers named from one connection in an hour, and no more.
+        from catalogue import alerts
+
+        for n in range(alerts.ASKS_PER_ADDRESS_HOUR):
+            self.assertIn("alert=sent", self.ask(f"stranger{n}@example.com")["Location"])
+        refused = self.ask("one.more@example.com")
+        self.assertIn("alert=failed", refused["Location"])
+        self.assertEqual(len(self.outbox.sent), alerts.ASKS_PER_ADDRESS_HOUR)
+        self.assertFalse(StockAlert.objects.filter(email="one.more@example.com").exists())
+        # Another connection is not held back by the first.
+        other = self.client.post(reverse("web:alert_ask", args=[self.product.slug]), {"email": "someone@example.com"},
+                                 REMOTE_ADDR="203.0.113.99")
+        self.assertIn("alert=sent", other["Location"])
+        # Nothing is on the list until the link in the email is followed: every one of these is unconfirmed.
+        self.assertFalse(StockAlert.objects.filter(confirmed_at__isnull=False).exists())
+
     def test_asking_stores_the_address_and_sends_a_confirmation_only(self):
         response = self.ask()
         self.assertRedirects(response, f"{self.product.get_absolute_url()}?alert=sent#alert", fetch_redirect_response=False)

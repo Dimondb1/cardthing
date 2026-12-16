@@ -58,7 +58,7 @@ class ShareTests(TestCase):
         panel = html[html.index('<ul class="share-box__list"'):]
         first = panel[panel.index("<li"):panel.index("</li>")]
         self.assertRegex(first, r'<a class="share-box__item" href="https://wa\.me/\?text=[^"]+" target="_blank" '
-                                r'rel="noopener" aria-label="Send on WhatsApp \(opens in a new tab\)" data-share-whatsapp>'
+                                r'rel="noopener noreferrer" aria-label="Send on WhatsApp \(opens in a new tab\)" data-share-whatsapp>'
                                 r'<span class="share-box__logo share-box__logo--whatsapp"><svg class="share-box__mark"')
         self.assertIn('<span class="share-box__name" aria-hidden="true">WhatsApp</span>', first)
         self.assertNotIn("hidden>", first.split(">")[0])     # there without script

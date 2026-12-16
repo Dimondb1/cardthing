@@ -31,6 +31,9 @@ MARKETPLACES = (Retailer.Source.AMAZON, Retailer.Source.EBAY)
 NOT_PRICE_ALERTED = (Retailer.Source.AMAZON,)
 MAX_PER_EMAIL = 30            # confirmed alerts one address can wait on
 CONFIRMS_PER_EMAIL_DAY = 10   # confirmation emails one address can be sent in a day, across every product
+# Sign-ups one internet address may make in an hour: twice what the drop and search alerts allow, as one person may
+# well want an alert on a dozen products in a sitting (each address is still held to its own ten confirmations a day).
+ASKS_PER_ADDRESS_HOUR = 20
 UNCONFIRMED_DAYS = 7
 CONFIRMED_DAYS = 183
 
@@ -138,6 +141,17 @@ def render_mail(template, context, store=None):
         render_to_string(f"web/email/{template}.txt", context).strip(),
         render_to_string(f"web/email/{template}.html", context),
     )
+
+
+def address_allowed(ip):
+    """False once this internet address has asked ASKS_PER_ADDRESS_HOUR times in the hour. The product page's alert
+    form had the limits on each email address and none on who was asking, so one connection could have a
+    confirmation sent to any number of strangers (the fix list, 15 Dec 2026: "Alert and referral abuse rate
+    limiting unverified, confirm double opt-in and rate limits server side"). The drop and search alerts and the
+    referral form already had theirs."""
+    from .drop_alerts import counted
+
+    return counted("stock_ask", ip, 3600) <= ASKS_PER_ADDRESS_HOUR
 
 
 def confirmation_allowed(email):

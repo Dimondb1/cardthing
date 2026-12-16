@@ -308,6 +308,15 @@ def price_a_card(price, product):
     return (Decimal(price) / total).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
 
 
+def delivered_card_price(listing, product):
+    """``listing``'s delivered price shared over the product's cards (price_a_card), or None when its delivery charge
+    is not known: a list ranked by price per card ranks delivered prices, as its words say, and a price before
+    delivery is never set beside them."""
+    if listing is None or not listing.delivery_known:
+        return None
+    return price_a_card(listing.shown_price, product)
+
+
 def names_several_packs(name, packs):
     """Whether a booster pack's own name counts ``packs`` packs: "Surging Sparks 3 Booster Packs" or "Booster Pack x3".
     A name with no count ("30th Celebration Booster Pack") is one pack, whatever its shops' descriptions say."""

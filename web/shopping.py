@@ -237,6 +237,16 @@ def candidates(listings):
     return usable_offers(listings)[:CANDIDATES]
 
 
+def shared_sellers(every):
+    """The sellers with an offer for two or more of the list's products (``every``: each product's usable offers):
+    one order from such a seller pays delivery once, so its offers are worth trying whatever each costs alone."""
+    seen = {}
+    for listed in every:
+        for key in {seller_key(listing) for listing in listed}:
+            seen[key] = seen.get(key, 0) + 1
+    return {key for key, products in seen.items() if products > 1}
+
+
 def search(options):
     """The cheapest choice of one listing from each list in ``options``."""
     size = 1
@@ -420,7 +430,18 @@ def plan(slugs, counts=None):
             result.missing.append(product)
     if not options:
         return result
+    # The cheapest plan is never dearer than the plan with the fewest sellers. Its search looks among each product's
+    # cheapest offers on their own (CANDIDATES), so a shop that is no product's cheapest but has several of them, and
+    # charges delivery once, was missed: the owner's list, 15 Dec 2026, said Cheapest £106.92 beside Fewest shops
+    # £101.46, "£-5.46 more". Now each product's offers at a shop with two or more of the list are candidates too,
+    # and the search also starts from the fewest sellers' plan, which it can only make cheaper.
+    several = shared_sellers(every)
+    options = [listed[:CANDIDATES] + [listing for listing in listed[CANDIDATES:] if seller_key(listing) in several]
+               for listed in every]
+    few = fewest(every) if len(options) > 1 else None
     choice = search(options)
+    if few is not None:
+        choice = min(choice, improve(few, options), key=plan_cost)
     result.orders = orders_for(choice)
     result.unknown = sum(1 for order in result.orders if order.delivery is None)
     result.total = sum((order.subtotal + (order.delivery or 0) for order in result.orders), Decimal("0"))
@@ -433,11 +454,12 @@ def plan(slugs, counts=None):
                 result.saving = result.separately - result.total
     checked = [listing.last_checked for listing in choice]
     result.oldest, result.newest = min(checked), max(checked)
-    if result.shops > 1:
-        other = orders_for(fewest(every))
+    if result.shops > 1 and few is not None:
+        other = orders_for(few)
         if len(other) < result.shops:
             unknown = sum(1 for order in other if order.delivery is None)
             total = sum((order.subtotal + (order.delivery or 0) for order in other), Decimal("0"))
-            result.fewest = Way(other, total, unknown,
-                                extra=total - result.total if not unknown and not result.unknown else None)
+            extra = total - result.total if not unknown and not result.unknown else None
+            # Never "less than the cheapest": the cheapest plan was started from this one.
+            result.fewest = Way(other, total, unknown, extra=extra if extra is None or extra > 0 else None)
     return result

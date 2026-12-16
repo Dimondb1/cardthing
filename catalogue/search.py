@@ -35,7 +35,9 @@ TYPE_ALIASES = {
 
 # Every word of a search is read up to this many. It was 8 until 7 Dec 2026: a shop's title pasted in lost its last
 # words, the ones that say which product ("... CBB7C Featuring Misty & Psyduck" was searched without Misty or Psyduck).
-MAX_TERMS = 12
+# And 12 until 15 Dec 2026: a product's whole title is often longer, and its last words ("... Booster Bundle") say
+# which of a set's products it is. As many as the closest products weigh (CLOSEST_TERMS).
+MAX_TERMS = 20
 
 # Bulk lots: a display of bundles, tins or ETBs, a case, ten of something. A broad search ("151") puts them after
 # the everyday products a visitor is most likely after; one that names them ("151 bundle display", "etb case")
@@ -97,13 +99,16 @@ def bulk_name():
     return test
 
 
-def apply_search(queryset, query):
+def apply_search(queryset, query, named=""):
     """Filter to products matching every term. Returns (queryset, terms).
 
-    Annotates ``name_rank`` (the words as typed lead the product's text, are in it, or are only scattered, then
-    how few of them are whole words) and ``bulk`` (1 for a bulk lot when the search does not ask for one), for the
-    Best match order."""
+    Annotates ``name_rank`` (the product named exactly, then the words as typed lead the product's text, are in it,
+    or are only scattered, then how few of them are whole words) and ``bulk`` (1 for a bulk lot when the search does
+    not ask for one), for the Best match order. ``named``: the words as they were typed, where ``query`` is what was
+    read from them; a product whose name is exactly either leads every other (a test of the site, 15 Dec 2026: "Exact
+    title first"), before one whose longer name only starts with the same words."""
     terms = terms_for(query)
+    exact = [text for text in dict.fromkeys(" ".join((text or "").split()) for text in (named, query)) if text]
     for term in terms:
         # A plural matches its product too: "packs" finds a Booster Pack, "boxes" a Booster Box (the owner, 14 Nov
         # 2026: "delta reign booster packs" found nothing).
@@ -117,6 +122,7 @@ def apply_search(queryset, query):
         # Where the words sit (as typed and whole, as typed, or scattered), then how many are whole words, so
         # "pokemon set 3 etb" leads with Set 3 and not Set 30, whose words only start with a 3.
         place = Case(
+            *[When(name__iexact=text, then=Value(-1)) for text in exact],
             When(search_text__startswith=phrase + " ", then=Value(0)),
             When(search_text__contains=phrase + " ", then=Value(1)),
             When(search_text__startswith=phrase, then=Value(2)),

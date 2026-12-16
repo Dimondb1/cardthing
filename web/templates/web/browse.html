@@ -138,7 +138,7 @@
   {% endif %}
   {% if game and not product_set and not type_page %}<div class="browse-head__title-row">{% if feed %}<h2 class="browse-head__title">{{ heading }}</h2>{% else %}<h1 class="browse-head__title">{{ heading }}</h1>{% endif %}{% info "game" game.slug game.display_short %}</div>{% else %}<h1 class="browse-head__title">{{ heading }}</h1>{% endif %}
   {# The words searched for in place of what was typed, which found nothing (catalogue.search.corrected), and a way back to exactly what was typed. #}
-  {% if said %}<p class="browse-head__fix">{% copy "browse.voice.said" said=said %}</p>{% elif asked %}<p class="browse-head__fix">{% copy "browse.rip.asked" asked=asked %}</p>{% endif %}
+  {% if said %}<p class="browse-head__fix">{% copy "browse.voice.said" said=said %}</p>{% elif asked %}<p class="browse-head__fix">{% if asked_missed %}{% copy "browse.rip.missed" asked=asked %}{% else %}{% copy "browse.rip.asked" asked=asked %}{% endif %}</p>{% endif %}
   {% if understood %}<p class="browse-head__fix">{{ understood|join:" " }}</p>{% endif %}
   {% if game_choice %}
   {# A list Rip opened without a game that holds several (views.game_choice): which game, each with how many, and All games, the list in view below. Plain links. #}

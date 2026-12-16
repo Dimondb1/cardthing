@@ -265,6 +265,16 @@ def per_card(price, product):
 
 
 @register.filter
+def card_price(listing, product):
+    """A shop's price shared over every card the product holds, as it is said ("12p"), only where that price has
+    delivery in it: the lists call a price per card delivered, so one whose delivery is not known gives "" (a test of
+    the site, 15 Dec 2026: "plus delivery item claimed delivered")."""
+    from catalogue.contents import delivered_card_price
+
+    return pence(delivered_card_price(listing, product))
+
+
+@register.filter
 def compact_count(value):
     """A count short enough for a small tile: 950, 1.2k, 12k. Rounded down, so it never claims more than there is."""
     try:
@@ -582,6 +592,15 @@ def black_friday_banner(game=None):
     from web import black_friday
 
     return black_friday.banner(game or None)
+
+
+@register.simple_tag(takes_context=True)
+def rip_in_view(context):
+    """The list in view, as the Ask popup's box sends it with what is typed (web/rip_side.py in_view), so a request
+    that names nothing of its own ("show me the best value") narrows this list."""
+    from web import rip_side as side
+
+    return side.in_view(context)
 
 
 @register.simple_tag(takes_context=True)

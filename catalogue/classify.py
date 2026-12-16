@@ -148,8 +148,10 @@ NOT_SEALED = re.compile(
     r"\b(?:common|uncommon|rare)\s*:|\bpromo\s*:|\bfoil\s*:|"
     r"\b\d{1,3}\s*/\s*\d{1,3}\b|\bsingle\b(?!\s+(?:booster\s+)?pack\s+blister)|holofoil|holo rare|reverse holo|\bfoil\b(?!.*booster)|"
     # Pokemon promo card numbers ("Iron Bundle SVP 066 - Holo"): set codes have one or two digits, promos three.
-    r"\b(?:svp|swshp?|smp?|xyp?|bwp?)[ -]?\d{3}\b|\bholo\b(?!\s*(?:collection|box|tin|booster|pack))|\bplaymat\b|\bsleeves?\b|\bbinder\b|"
-    r"\bdeck box\b|\bportfolio\b|\btop[- ]?loader|\bevent\b|\bpre[\s-]?release event\b|\bticket\b|\bcase\b(?! of)|\bcarton\b|"
+    r"\b(?:svp|swshp?|smp?|xyp?|bwp?)[ -]?\d{3}\b|\bholo\b(?!\s*(?:collection|box|tin|booster|pack))|\bplaymat\b|\bsleeves?\b|\bbinders?\b|"
+    # A folio is a portfolio: "Tournament Folios 3 Pack" (three binders) was a booster pack on the English Pokémon
+    # booster packs page (a test of the site, 15 Dec 2026).
+    r"\bdeck box\b|\bportfolios?\b|\bfolios?\b|\btop[- ]?loader|\bevent\b|\bpre[\s-]?release event\b|\bticket\b|\bcase\b(?! of)|\bcarton\b|"
     # A plush packed in a tin with booster packs is the tin ("Electric Plush Blind Box Tin", Solent Cards), also
     # in an address that glues the tin to the next word ("...-blind-box-tinsimplified-chinese"). Not "tiny".
     r"\bdamaged\b|\bopened\b|\bripped seals?\b|\bcut seals?\b|\bbroken seals?\b|\bseals? (?:ripped|cut|broken)\b|\bempty\b|\bdice\b|\b(?:life|damage|spin ?down|loyalty|token)[ -]?counters?\b|\bstorage\b|\bfigure\b(?! (?:box|collection)\b)|\bplush\b(?!.*\btins?(?![a-rt-z]))|\bkeyring\b|\bposter\b(?! (?:box|collection)\b)|"
@@ -288,6 +290,29 @@ PACK_COUNT = re.compile(r"\b(\d{1,3})\s?[x×]?\s*(?:sealed\s+)?(?:booster\s*)?(?
 OTHER_AMOUNT = re.compile(r"\b(?:case|cases|half|quarter|carton|bundle of|set of|lot of)\b|\bx\s?\d|\d\s?x\b", re.I)
 
 
+# A variant that is a price for buying several: "Buy 3+", "3+", "6+ boxes", "Buy 2", "2 or more". Each costs that only
+# when that many are bought, so it never prices one (the owner's test, 15 Dec 2026: "Buy 3+/6+ variants" among the
+# elite trainer boxes under £50, and "never rank multi-buy as single"). "Buy 1" and "1+" are the price of one.
+MULTI_BUY = re.compile(r"(?:\bbuy\s+)?(\d{1,2})\s*\+(?=\s*(?:$|[)\],/]|units?\b|items?\b|boxes\b|box\b|packs?\b|or\s+more\b))"
+                       r"|\bbuy\s+(\d{1,2})\b|\b(\d{1,2})\s+or\s+more\b", re.I)
+MULTI_BUY_VARIANT = "a multi-buy price, not the price of one"
+
+
+# The variant beside them that is the price of one: "Buy 1", "1", "1+", "Single". It is the page's own product, so its
+# label is not part of the product's name (one_label): left on, "... Elite Trainer Box (Buy 1)" made a page of its own.
+ONE_OF = re.compile(r"(?:buy\s+)?(?:1|one)\s*\+?(?:\s*(?:unit|item|only))?|single(?:\s+(?:unit|item))?", re.I)
+
+
+def one_label(label):
+    """Whether a variant label only says "one of it" (ONE_OF)."""
+    return bool(ONE_OF.fullmatch((label or "").strip()))
+
+
+def multi_buy_label(label):
+    """Whether a variant label names a price for buying two or more (MULTI_BUY)."""
+    return any(int(next(n for n in found if n)) > 1 for found in MULTI_BUY.findall(label or ""))
+
+
 def variant_differs(page_title, label, shop_type=""):
     """Why a variant on a product page is not the page's product ("" when it is).
 
@@ -298,6 +323,8 @@ def variant_differs(page_title, label, shop_type=""):
     """
     if not label:
         return ""
+    if multi_buy_label(label):
+        return MULTI_BUY_VARIANT
     if OTHER_AMOUNT.search(label):
         return "a variant of another amount"
     kind, page_kind = label_kind(label), find_type(page_title, shop_type)

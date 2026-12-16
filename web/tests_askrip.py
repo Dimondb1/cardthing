@@ -877,8 +877,10 @@ class AlertOfferTests(AskRipCase):
         self.assertIn(f'href="{self.box.get_absolute_url()}?track=133#track"', html)
         # Without script the link opens the page with Track price filled in.
         page = self.client.get(f"{self.box.get_absolute_url()}?track=133")
+        # The box takes only a price the server takes (web.tests_money_right.TrackPriceFieldTests), filled in here.
         self.assertContains(page, 'name="price" data-panel-focus required inputmode="decimal" autocomplete="off" '
-                                  'maxlength="9" value="133"')
+                                  'maxlength="7" pattern=')
+        self.assertRegex(page.content.decode(), r'id="track-price"[^>]* value="133"')
 
     def test_at_the_good_price_of_our_record_when_there_is_one(self):
         from datetime import timedelta

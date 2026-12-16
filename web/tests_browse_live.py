@@ -53,8 +53,18 @@ class ScriptTests(TestCase):
         self.assertIn('matchMedia("(prefers-reduced-motion: reduce)")', script)
         self.assertIn('typeof document.startViewTransition === "function" && !reduce.matches', script)
         # A fetch that fails loads the page the form or link named, with the panel open on it.
-        self.assertIn("location.assign(url);", script)
-        self.assertLess(script.index("remember();"), script.index("location.assign(url);"))
+        failed = script[script.index(".catch((error) => {"):]
+        self.assertIn("location.assign(url);", failed)
+        self.assertLess(failed.index("remember();"), failed.index("location.assign(url);"))
+        # The newest choice wins (a test of the site, 15 Dec 2026: "second change before landing is lost, dropdown,
+        # header, URL and results disagree"): an older answer never lands, the address changes with the list and
+        # not before, and once a full page load is on its way a later choice loads its own page in its place.
+        self.assertIn("if (turn !== newest) return;", script)
+        swap = script[script.index("const apply = () => {"):script.index("root.replaceWith(fresh);")]
+        self.assertIn('if (landed) history.pushState({ browse: true }, "", landed);', swap)
+        self.assertEqual(script.count("history.pushState("), 1)
+        self.assertIn("if (leaving) {", script)
+        self.assertIn('if (error.name === "AbortError" || turn !== newest) return;', script)
         # A page of results is a page load, so its top comes into view; other pages' links are theirs.
         self.assertIn('link.closest(".pagination")', script)
         self.assertIn("url.pathname !== location.pathname", script)

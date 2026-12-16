@@ -38,10 +38,12 @@ CARDS_KNOWN = ((Q(cards_per_pack__isnull=False) | Q(cards_found__isnull=False))
 
 def with_card_price(products):
     """Annotate ``cards_total`` (packs times cards a pack, the owner's figures over the shops') and ``price_per_card``
-    (the cheapest price shared over them), each None where a count is not known. As a float: the database keeps
-    whole-pound prices as whole numbers, which would divide to nothing. ``price_per_card`` is None too where the price
-    a pack it rests on is under the single packs' band (catalogue/contents.py believable, PACK_FLOOR), as
-    contents.price_a_card says, so no such product heads Cheapest per card."""
+    (the cheapest delivered price shared over them), each None where a count is not known. As a float: the database
+    keeps whole-pound prices as whole numbers, which would divide to nothing. ``price_per_card`` is None too where the
+    price a pack it rests on is under the single packs' band (catalogue/contents.py believable, PACK_FLOOR), as
+    contents.price_a_card says, so no such product heads Cheapest per card. It rests on ``lowest_known``, the price
+    with delivery in it: a price whose delivery is not known is not ranked against delivered ones (a test of the
+    site, 15 Dec 2026: "plus delivery item claimed delivered"), so such a product comes after those that can be."""
     from .contents import PACK_FLOOR
 
     if "pack_band_low" not in products.query.annotations:
@@ -49,7 +51,7 @@ def with_card_price(products):
     one_pack = Case(When(product_type__in=PACK_TYPES, then=Value(1)), default=Value(None), output_field=IntegerField())
     packs = Coalesce("packs", "packs_found", one_pack, output_field=IntegerField())
     cards = Coalesce("cards_per_pack", "cards_found", output_field=IntegerField())
-    price = Cast("lowest_price", FloatField())
+    price = Cast("lowest_known", FloatField())
     each = ExpressionWrapper(price / packs, output_field=FloatField())
     floor = ExpressionWrapper(Cast("pack_band_low", FloatField()) * Value(float(PACK_FLOOR)), output_field=FloatField())
     per_card = ExpressionWrapper(price / F("cards_total"), output_field=FloatField())

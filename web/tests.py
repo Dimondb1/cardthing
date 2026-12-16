@@ -457,7 +457,7 @@ class DeckTests(PageTestCase):
         self.assertEqual(card["name"], self.etb.name)
         self.assertEqual(card["price"], "£54.99")
         self.assertEqual(card["retailer"], "Harbour Games")
-        self.assertEqual(card["second"], {"retailer": "Northgate Cards", "price": "£58.00"})
+        self.assertEqual(card["second"], {"retailer": "Northgate Cards", "price": "£58.00", "more": True, "state": ""})
         self.assertEqual(card["saving"], "£3.01")
         self.assertEqual(card["badge"], "best_week")
         self.assertIsNone(data["next"])

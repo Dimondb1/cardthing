@@ -207,8 +207,12 @@ JAPANESE_SETS = re.compile(
     r"super-?burst impact|gx ultra shiny|tag bolt|night unison|full metal (?:wall|force)|double blaze|gg end|"
     r"sky legend|alter genesis|tag all stars)\b")
 # Names English uses for other things, which count only as a sealed product's name.
+# The kind may follow after punctuation or a few words: "Battle Partners - Booster Pack" and "Battle Partners Pokemon
+# Card Game Booster Pack" were read as English, and a Japanese pack sat under English booster packs (a test of the
+# site, 15 Dec 2026).
 JAPANESE_SETS_WITH_KIND = re.compile(
-    r"\b(?:wild forces?|battle partners|infinity zone|inferno x)\s+(?:\w+\s+){0,2}?(?:booster|pack|box|bundle)\b"
+    r"\b(?:wild forces?|battle partners|infinity zone|inferno x)\b[^a-z0-9]*(?:[a-z0-9&']+[^a-z0-9]+){0,4}?"
+    r"(?:booster|pack|box|bundle)s?\b"
     r"|\binferno x\b.*\bm2\b")
 # Kinds of Pokémon product made only for mainland China, so Simplified Chinese when the title names no
 # language: Solent Cards' "2026 Pokémon Mid-Autumn Festival Gift Box" is the Simplified Chinese box the

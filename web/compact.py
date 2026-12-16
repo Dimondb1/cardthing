@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.urls import reverse
 
 from catalogue import fair_price, offers, pictures, pricing, popularity
-from catalogue.contents import cards_total, pack_price, price_a_card, product_pack_price, verified_packs
+from catalogue.contents import cards_total, delivered_card_price, pack_price, product_pack_price, verified_packs
 from catalogue.models import Listing, Product, ProductSet
 from catalogue.types import type_choices
 from content import category_text
@@ -403,8 +403,7 @@ def for_ripping(rows):
     has first and among them the cheapest a card first: the Best for ripping switch."""
     def each(row):
         product, summary = row
-        best = summary.best
-        return price_a_card(best.shown_price, product) if best is not None else None
+        return delivered_card_price(summary.best, product)
 
     rows = [row for row in rows if cards_total(row[0])]
     return sorted(rows, key=lambda row: (row[1].best is None, each(row) is None, each(row) or 0, row[0].name))

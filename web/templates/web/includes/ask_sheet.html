@@ -50,6 +50,8 @@ Hidden until the script opens it; without script the Ask button opens the Find p
       <p class="ask-sheet__reply" role="status" hidden data-ask-reply></p>
       <form class="ask-sheet__form" action="{{ voice_url }}" method="get" role="search" data-ask-sheet-form>
         <input type="hidden" name="via" value="typed">
+        {# The list in view (rip_side.in_view): a request that names nothing of its own keeps its game, kind and price. #}
+        {% rip_in_view as on_list %}{% for name, value in on_list %}<input type="hidden" name="on_{{ name }}" value="{{ value }}">{% endfor %}
         <label class="visually-hidden" for="ask-sheet-q">{% copy "askrip.sheet.label" %}</label>
         <div class="ask-sheet__box">
           <span class="ask-sheet__icon icon icon--search" aria-hidden="true"></span>

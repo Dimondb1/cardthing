@@ -35,10 +35,20 @@
     return url;
   };
 
-  function show(fresh, title, page) {
+  // The newest choice wins (a test of the site, 15 Dec 2026: "second change before landing is lost, dropdown,
+  // header, URL and results disagree"). Each request has a number; only the newest may land, and its address goes
+  // into the bar at the moment its list goes onto the page, never before. Once a request has fallen back to a full
+  // page load, a later choice loads its own page in full too, taking that load's place.
+  let newest = 0;
+  let leaving = false;
+  window.addEventListener("pageshow", () => { leaving = false; });
+
+  function show(fresh, title, page, landed, turn) {
     const open = !!(panel() && panel().open);
     const focused = document.activeElement && document.activeElement.id;
     const apply = () => {
+      if (turn !== newest) return;   // a newer choice was made while this one was being put on the page
+      if (landed) history.pushState({ browse: true }, "", landed);
       const details = fresh.querySelector("[data-filter-panel]");
       if (details) details.open = open;
       root.replaceWith(fresh);
@@ -60,6 +70,13 @@
 
   function load(url, push, source) {
     if (controller) controller.abort();
+    newest += 1;
+    const turn = newest;
+    if (leaving) {
+      // A full page load is already on its way for an earlier choice: this one's page takes its place.
+      location.assign(url);
+      return;
+    }
     controller = new AbortController();
     const { signal } = controller;
     root.setAttribute("aria-busy", "true");
@@ -71,19 +88,20 @@
         return response.text().then((html) => [html, response.url || url]);
       })
       .then(([html, landed]) => {
+        if (turn !== newest) return;
         const page = new DOMParser().parseFromString(html, "text/html");
         const fresh = page.querySelector("[data-browse]");
         if (!fresh) throw new Error("no list");
-        if (push) history.pushState({ browse: true }, "", landed);
-        show(fresh, page.title, page);
+        show(fresh, page.title, page, push ? landed : "", turn);
       })
       .catch((error) => {
-        if (error.name === "AbortError") return;
+        if (error.name === "AbortError" || turn !== newest) return;
         // Not fetched: the page the form or link named, loaded in full as it would have been.
         remember();
+        leaving = true;
         location.assign(url);
       })
-      .finally(() => { if (!signal.aborted) root.removeAttribute("aria-busy"); });
+      .finally(() => { if (turn === newest && !signal.aborted) root.removeAttribute("aria-busy"); });
   }
 
   // A change in the filter form (site.js submits it) fetches the page it names instead.

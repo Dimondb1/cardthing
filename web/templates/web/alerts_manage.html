@@ -56,7 +56,7 @@
             <div class="search-alert__fields">
               <div class="search-alert__field{% if refused == pk %} is-wrong{% endif %}">
                 <label class="search-alert__label" for="change-price-{{ row.pk }}">{% copy "alerts.track.price_label" %}</label>
-                <span class="track-box__money"><span aria-hidden="true">£</span><input id="change-price-{{ row.pk }}" class="alert-box__input search-alert__input" type="text" name="price" value="{{ row.change.price }}" required inputmode="decimal" autocomplete="off" maxlength="9"></span>
+                <span class="track-box__money"><span aria-hidden="true">£</span><input id="change-price-{{ row.pk }}" class="alert-box__input search-alert__input" type="text" name="price" value="{{ row.change.price }}" required inputmode="decimal" autocomplete="off" maxlength="7" pattern="0?[.][5-9][0-9]?|[1-9][0-9]{0,2}([.][0-9]{1,2})?|[1-4][0-9]{3}([.][0-9]{1,2})?|5000([.]0{1,2})?" title="{% copy 'alerts.track.price_invalid' %}"></span>
               </div>
               <div class="search-alert__field">
                 <label class="search-alert__label" for="change-for-{{ row.pk }}">{% copy "alerts.track.for_label" %}</label>

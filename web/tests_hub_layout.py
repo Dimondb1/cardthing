@@ -222,7 +222,9 @@ class FilterTests(HubLayoutTestCase):
         self.fill(FILTERS_FROM)
         html = self.get(self.url)
         self.assertIn('<details class="filter-panel" data-filter-panel>', html)
-        self.assertIn('<summary class="filter-panel__toggle"><span>Sort and filter</span></summary>', html)
+        # With nothing chosen the button still names the order the list is in.
+        self.assertIn('<summary class="filter-panel__toggle"><span>Sort and filter</span>'
+                      '<span class="filter-panel__chosen">Newest first</span></summary>', html)
         start = html.index('<details class="filter-panel"')
         panel = html[start:html.index("</details>", start)]   # the header's refresh dots are a details element too
         self.assertIn('<form class="filters"', panel)
@@ -246,7 +248,8 @@ class FilterTests(HubLayoutTestCase):
         self.fill(2)
         # The type is the set's page of that kind now, an address of its own, not a filter (the owner, 12 Dec 2026).
         self.assertEqual(self.client.get(self.url + "?type=booster_box")["Location"], self.url + "booster-boxes/")
-        for query, named in (("?sort=price", "Lowest price"), ("?compared=on", "2+ shops"), ("?lang=en", "English")):
+        for query, named in (("?sort=price", "Lowest price"), ("?compared=on", "Newest first · 2+ shops"),
+                             ("?lang=en", "Newest first · English")):
             with self.subTest(query=query):
                 html = self.get(self.url + query)
                 # Closed, so a page reached with filters chosen opens on its list; the button says what is chosen.
@@ -373,7 +376,7 @@ class GameSetRowTests(HubLayoutTestCase):
         # The set page it opens holds what was looked for, its panel closed and naming it.
         html = self.get(self.korean.get_absolute_url() + "booster-boxes/?lang=ko")
         self.assertIn("Korean Pack Set Box", html)
-        self.assertIn('<span class="filter-panel__chosen">Korean</span>', html)
+        self.assertIn('<span class="filter-panel__chosen">Newest first · Korean</span>', html)
         self.assertNotIn("data-filter-panel open", html)
 
     def test_a_filter_change_carries_the_tab_only_when_the_address_named_it(self):

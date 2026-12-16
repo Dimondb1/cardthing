@@ -116,7 +116,7 @@
     rank.append(first);
     if (c.second) {
       const second = el("li", "rank__item");
-      second.append(el("span", "rank__pos rank__pos--2", "#2"), el("span", "rank__name", c.second.retailer), el("span", "rank__price rank__price--more", c.second.price + (c.saving ? " ↑" : "")));
+      second.append(el("span", "rank__pos rank__pos--2", "#2"), el("span", "rank__name", c.second.retailer), el("span", "rank__price" + (c.second.more ? " rank__price--more" : ""), (c.second.state ? c.second.state + " " : "") + c.second.price + (c.saving ? " ↑" : "")));
       rank.append(second);
     }
     bottom.append(rank);
@@ -330,7 +330,7 @@
       prices.append(best);
       if (c.second) {
         const second = el("span", "saving__offer saving__offer--second");
-        second.append(el("span", "saving__retailer", c.second.retailer), el("span", "saving__second", c.second.price));
+        second.append(el("span", "saving__retailer", c.second.retailer), el("span", "saving__second", (c.second.state ? c.second.state + " " : "") + c.second.price));
         prices.append(second);
       }
       body.append(prices);

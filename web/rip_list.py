@@ -68,8 +68,8 @@ Some ask for a kind of product rather than a named one: "booster packs at a low 
 - "game": the game's code as above, else "".
 - "set": a set's name exactly as listed below when they named one, else "".
 - "sort": "price" for cheapest or a low price, "card" for cheapest per card, "fair" for best value or a fair price, "saving" for the biggest saving or deals, "low" for lowest in 90 days, "newest" for new or the latest, else "".
-- "price": the band that holds the most they want to pay: "0-10" (under £10), "10-25", "25-50", "50-100" or "100-" (£100 and up), else "".
-- "max_price": the most they want to pay in pounds when they said a figure (under £5 is 5), else 0.
+- "price": a band only when they named a range with a lowest price as well, such as "between £25 and £50" or "over £100": "10-25", "25-50", "50-100" or "100-" (£100 and up), else "". "Under £100", "up to £50" and "cheapest under £20" are never a band: they are "max_price".
+- "max_price": the most they want to pay in pounds when they said a figure (under £5 is 5, under £100 is 100), else 0. With a "max_price", "price" is "".
 - "language": the language of the cards when they name one: "ko" for Korean, "ja" for Japanese, "zh" for Chinese, "en" when they ask for English, "other" for any other language (German, French, Thai), else "". "Cheap Korean booster boxes" is the kind "booster_box", "sort" "price" and "language" "ko": never leave a language out.
 - "rip": true when they want products to open: opening packs, ripping, cracking, "to open" or "to rip", best for ripping or opening; else false. The list then holds only products to open, the cheapest a card first unless they asked for another order ("cheapest packs to rip" keeps "sort" "price").
 - "in_stock": true, unless they ask for pre-orders or for things not in stock.
@@ -247,6 +247,10 @@ def read_browse(found, found_games):
             if entry["name"].casefold() == named:
                 browse["set"], browse["set_url"], browse["set_name"] = entry["slug"], entry["url"], entry["name"]
                 break
+    if browse["max_price"]:
+        # A limit holds everything under it. A band beside it ("50-100" for "under £100") cut off the cheapest: the
+        # owner's test, 15 Dec 2026, "cheapest booster box under £100" showed £50.44 while one at £37.99 existed.
+        browse["price"] = ""
     if not any(browse[key] for key in ("type", "game", "set", "sort", "price", "max_price", "language", "rip")):
         return None
     return browse
@@ -276,10 +280,43 @@ def filters_of(browse):
     return query
 
 
-def browse_url(browse, **words):
+# The choices of the list a request was typed on (the Ask popup sends them as on_<name>, web/rip_side.py in_view) that
+# a request naming nothing of its own carries on.
+ON_PREFIX = "on_"
+ON_NAMES = ("q", "game", "type", "lang", "max", "price", "in_stock")
+
+
+def on_list(given):
+    """The list a request was asked on, from a request's parameters (``given``, a QueryDict or dict): {"q", "game",
+    "type", "lang", "max", "price", "in_stock"}, each only when it is one of the site's own choices."""
+    from catalogue.models import Product
+
+    found = {}
+    for name in ON_NAMES:
+        value = " ".join(str(given.get(ON_PREFIX + name) or "").split())[:100]
+        if not value:
+            continue
+        if ((name == "type" and value not in Product.Type.values) or (name == "game" and value not in games())
+                or (name == "lang" and value not in BROWSE_LANGUAGES) or (name == "price" and value not in BROWSE_PRICES)
+                or (name == "max" and not limit(value))):
+            continue
+        found[name] = str(limit(value)) if name == "max" else "1" if name == "in_stock" else value
+    return found
+
+
+def names_nothing(browse):
+    """Whether a general request names no product, game, kind or set of its own: only an order, a limit, a language or
+    stock ("show me the best value", "cheapest first", "only in stock")."""
+    return not any(browse.get(key) for key in ("type", "game", "set", "set_name"))
+
+
+def browse_url(browse, on=None, **words):
     """The site's own list for a general request: the search page, for the set named (its name as the words) or
     else everything, with the kind, game, order, price and stock chosen, and ``words`` (asked= or said=) for the page
-    to show what was asked, so the shopper sees their request understood."""
+    to show what was asked, so the shopper sees their request understood. ``on``: the list it was asked on (on_list).
+    A request that names nothing of its own narrows or orders that list, keeping its words, game, kind, language and
+    price limit, and never starts again from every product: a test of the site, 15 Dec 2026, "ETBs under £50 then
+    Show me the best value gave 878 all products including £153 and pre-orders"."""
     from urllib.parse import urlencode
 
     from django.urls import reverse
@@ -289,7 +326,13 @@ def browse_url(browse, **words):
         query["type"] = browse["type"]
     if browse.get("game") and not browse.get("set_name"):
         query["game"] = browse["game"]
-    query.update(filters_of(browse))
+    chosen = filters_of(browse)
+    if on and names_nothing(browse):
+        kept = {name: on[name] for name in ("q", "game", "type", "lang", "in_stock") if on.get(name)}
+        if "max" not in chosen and "price" not in chosen:
+            kept.update({name: on[name] for name in ("max", "price") if on.get(name)})
+        query.update(kept)
+    query.update(chosen)
     query.update({key: value for key, value in words.items() if value})
     return f"{reverse('web:search')}?{urlencode(query)}"
 
@@ -547,10 +590,12 @@ def kept(token):
     return found["wants"], bool(found.get("photo")), wanted
 
 
-def found_target(made, otherwise, said="", asked=""):
+def found_target(made, otherwise, said="", asked="", search_box=False, on=None):
     """Where a photo or a voice search goes once Rip has read it (a Made): one product is a search for it, as if typed,
     with its game (and ``said``, what the phone heard, for the page to show); several are the list builder's
-    choices; nothing, or a problem, ``otherwise``."""
+    choices; nothing, or a problem, ``otherwise``. From a search box (``search_box``) words Rip found no product in
+    go to ``otherwise``, the search's own no results page, never to the list builder with small talk: the owner's
+    test, 15 Dec 2026, "No-match search Enter goes to Build a shopping list, not no results"."""
     from urllib.parse import urlencode
 
     from django.urls import reverse
@@ -560,7 +605,7 @@ def found_target(made, otherwise, said="", asked=""):
     browse = found.get("browse") if isinstance(found, dict) else None
     words = {"said": said} if said else {"asked": asked} if asked else {}
     if made.state == "made" and not items and browse:
-        return browse_url(browse, **words)
+        return browse_url(browse, on=on, **words)
     if made.state == "made" and watch_target(found):
         return watch_target(found)
     if made.state == "made" and character_target(found):
@@ -575,7 +620,7 @@ def found_target(made, otherwise, said="", asked=""):
         return f"{reverse('web:search')}?{urlencode(query)}"
     if made.state == "made" and items:
         return f"{reverse('web:find_list')}?{urlencode({'made': made.token})}"
-    if made.token and isinstance(found, dict) and found.get("chat") and not items and not browse:
+    if made.token and isinstance(found, dict) and found.get("chat") and not items and not browse and not search_box:
         # Small talk: Rip's reply on the Find page, with the box to ask him for something (kept_chat).
         return f"{reverse('web:find_list')}?{urlencode({'made': made.token})}"
     return otherwise

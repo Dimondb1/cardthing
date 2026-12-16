@@ -131,8 +131,9 @@ class ClosestTests(TestCase):
         self.assertContains(response, "Did you mean")
 
     def test_words_past_the_eighth_are_read(self):
-        self.assertEqual(search.MAX_TERMS, 12)
-        self.assertEqual(len(search.terms_for("a1 b2 c3 d4 e5 f6 g7 h8 i9 j10 k11 l12 m13")), 12)
+        self.assertEqual(search.MAX_TERMS, 20)
+        self.assertEqual(len(search.terms_for("a1 b2 c3 d4 e5 f6 g7 h8 i9 j10 k11 l12 m13")), 13)
+        self.assertEqual(len(search.terms_for(" ".join(f"w{n}" for n in range(30)))), 20)
         long_name = "surging sparks booster bundle scarlet violet pokemon tcg english bundle"
         self.assertEqual(self.listed(self.page(long_name)), [self.bundle.name])
         # The ninth and tenth words count: a word the bundle lacks no longer slips through.

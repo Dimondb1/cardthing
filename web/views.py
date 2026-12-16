@@ -29,7 +29,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from catalogue import (alerts, clicks, codes, fair_price, images, insights, languages, mail, offers, picks, popularity,
                        pricing, referrals, sports, traffic)
-from catalogue.contents import cards_total, price_a_card
+from catalogue.contents import cards_total, delivered_card_price, price_a_card
 from catalogue.ordering import CARDS_KNOWN, LANGUAGES, SORTS, apply_languages, order_products, order_products_default
 from catalogue.models import (
     CrawlerSettings, DailyPageView, DropSpotlight, FeaturedSettings, Game, Listing, OutboundClick, Product, ProductAlias, ProductSet, Referral, ReferralSettings, Referrer, RemovedProduct,
@@ -71,6 +71,22 @@ PRICE_BANDS = [
     ("50-100", "£50 to £100"),
     ("100-", "£100 and up"),
 ]
+
+
+def page_of(products, page):
+    """The products of one page of an ordered list, with their offers, in one query: the page's products are picked
+    by their order alone (an inner query of ids, which reads only what the order needs), and only those few are then
+    read in full. Asked whole, the database worked out every figure of every product in the list, its pack band's two
+    lookups too, before keeping 24: a sort took 5 to 11 seconds on the live site (a test of it, 15 Dec 2026) and two
+    to four times as long as this on a copy of the catalogue."""
+    start = max(page.start_index() - 1, 0)
+    chosen = products.values("pk")[start:start + page.paginator.per_page]
+    return list(products.filter(pk__in=chosen).prefetch_related(offers.buyable_prefetch()))
+
+
+# Every order a list can be in, by name, for the folded Sort and filter button: the menu's, a search's Best match,
+# and the Pre-orders tab's own (the next out first), which no menu offers.
+SORT_NAMES = {**dict(SORTS), "best": "Best match", "soonest": "Soonest first"}
 
 
 class FilterForm(forms.Form):
@@ -388,7 +404,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     if coded:
         products, terms = in_order(products, coded), terms_for(query)
     elif words:
-        found, terms = apply_search(products, words)
+        found, terms = apply_search(products, words, named=query)
         if not found.exists():
             coded = codes.by_sku(query, products)
             if coded:
@@ -415,7 +431,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         pass
     over_limit = False
     if max_price is not None and 0 < max_price < 100000:
-        within = products.filter(lowest_price__lte=max_price)
+        # Delivered, and known to be: "£49.95 plus delivery" is not under £50 (the owner's test, 15 Dec 2026).
+        within = products.filter(lowest_known__lte=max_price)
         if within.exists() or not products.exists():
             products = within
         else:
@@ -512,12 +529,13 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     else:
         products = order_products(products, sort, first="name_rank" if sort == "best" else None)
 
-    paginator = Paginator(products.prefetch_related(offers.buyable_prefetch()), settings.RIPRAPTOR_PAGE_SIZE)
+    paginator = Paginator(products, settings.RIPRAPTOR_PAGE_SIZE)
     if tabs:
         paginator.count = tab_counts[tab]   # counted with the tabs already
     if page_number is not None and page_number > paginator.num_pages:
         raise Http404("No such page.")
     page = paginator.get_page(page_number or request.GET.get("page"))
+    page.object_list = page_of(products, page)
     # Not a page of more results, one the browser fetched ahead, or the Ask Rip popup's own suggestions (from=ask,
     # ask_sheet.html), which are our words and are rendered ahead as it opens: only what people searched for. Counted
     # once the page reports it was shown (insights.hold_search, note_search), so a script that only fetches the page
@@ -552,11 +570,14 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
             params["max"] = BAND_TOPS[band]
         alert_url = reverse("web:watchlist") + "?" + urlencode(params) + "#alert"
     # The choices in force, named on the folded Sort and filter button so the list says what it holds.
+    # The order always, the list's own too: a page of one kind in its usual order read as "unsorted £80.99, £157.95,
+    # £253.95" with nothing to say it was newest first (a test of the site, 15 Dec 2026: "lead cheapest or explain
+    # sort").
     chosen = []
     if rip:
         chosen.append(form.fields["rip"].label)
-    elif sort not in (form.default_sort, "soonest"):
-        chosen.append(dict(form.fields["sort"].choices).get(sort))
+    else:
+        chosen.append(SORT_NAMES.get(sort))
     for name, value in (("type", "" if type_row else product_type), ("price", band), ("lang", form.value("lang"))):
         if value:
             chosen.append(dict(form.fields[name].choices).get(value))
@@ -648,6 +669,9 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "single_list": tabs and len(shown_tabs) == 1,
         "soonest": sort == "soonest",
         "rip_on": rip,
+        # A list in Cheapest per card order shows each product's price a card, the figure it is ranked by (a test of
+        # the site, 15 Dec 2026: the rows showed only the price a pack, so "£2.83 ranked before £2.71").
+        "card_sort": sort == "card",
         # Best for ripping with another order chosen in the sort menu: the note under the switch says so.
         "rip_chosen_order": rip and sort != "card",
         "lang_chips": lang_chips,
@@ -689,8 +713,12 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         context["numbers"] = compact.numbers()
         # The types as small tiles above the rows, then the switches: Best for ripping on every list, In stock where
         # the stock tabs do not do that job.
-        context["compact_tiles"] = compact.list_tiles(request, fixed_game or game, product_type, any_type=any_type,
-                                                      kind_pages=bool(template_context.get("kind_pages")))
+        # The tile marked is the kind in view: the one chosen (?type=), or on a game's page of one kind the kind in
+        # its address (a test of the site, 15 Dec 2026: on /games/pokemon/booster-boxes/ "All highlighted not Booster
+        # boxes").
+        context["compact_tiles"] = compact.list_tiles(
+            request, fixed_game or game, product_type or template_context.get("desk_kind") or "", any_type=any_type,
+            kind_pages=bool(template_context.get("kind_pages")))
         if gift is not None and (gift.types or gift.by_name):
             # A gift list of some types offers those types alone, so no tile leads to an empty list; one kept by
             # its names, or to one type, has no row of types.
@@ -709,8 +737,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # On landing on a list nobody has narrowed yet (all products, or a game's), light labels under the types and
         # then the switches while they light up (feed.js). The owner, 17 Nov 2026, on All products: "highlight the
         # different types of products line, and then ... say use one of these switches to tailor your search".
-        context["list_hints"] = not (query or product_type or band or rip or asked or request.GET.get("set")
-                                     or request.GET.get("sort") or form.value("in_stock") or form.value("great")
+        context["list_hints"] = not (query or product_type or template_context.get("desk_kind") or band or rip
+                                     or asked or request.GET.get("set") or request.GET.get("sort") or form.value("in_stock") or form.value("great")
                                      or form.value("compared") or form.value("lang") or sport or maker or sold
                                      or gift is not None)
         # What the switches' form carries on: every other choice in force.
@@ -1429,7 +1457,7 @@ def home_per_card(fresh=False):
     for pk in ids:
         product = found.get(pk)
         summary = offers.summarise(product) if product is not None else None
-        if summary is not None and summary.best and price_a_card(summary.best.shown_price, product) is not None:
+        if summary is not None and delivered_card_price(summary.best, product) is not None:
             rows.append((product, summary))
     return rows
 
@@ -1559,6 +1587,9 @@ def search_page(request):
         request,
         {
             "heading": heading, "meta_title": heading, "noindex": True, "is_search": True, "said": said, "asked": asked,
+            # The words typed into a search box matched no product, and these are what Rip found instead
+            # (voice_search): the page says so, where it said only "Rip found these for" them.
+            "asked_missed": bool(asked) and request.GET.get("missed") == "1",
             "seen": seen,
             **({"intro": text(request, f"home.gifts.{gift.word}.holds")} if gift is not None else {}),
             # Where the products searched for live, game / set / type, as links (search_path).
@@ -3090,7 +3121,7 @@ def search_api(request):
                     if fixed:
                         products, terms = apply_search(pool, fixed)
         if asked.max_price is not None:
-            products = products.filter(lowest_price__lte=asked.max_price)
+            products = products.filter(lowest_known__lte=asked.max_price)
         if terms and asked.sort == "price":
             products = products.order_by(F("lowest_price").asc(nulls_last=True), "name_rank", "name")
         elif terms:
@@ -3145,6 +3176,22 @@ def shown_text(request, listing):
     return f"{gbp(listing.price)} {text(request, 'browse.price.plus')}"
 
 
+def runner_up(request, summary):
+    """The swipe card's second shop: its name, its price as shown, whether that is dearer than the first's (red is for
+    a dearer price only), and its stock state where that is why it is second though its figure is lower: the ranking
+    puts a shop that has it in stock before a pre-order (offers.lead_order). A test of the site, 15 Dec 2026:
+    "#1 £34.96, #2 £32.95, not cheapest first"."""
+    best, second = summary.best, summary.second
+    if second is None:
+        return None
+    return {
+        "retailer": second.retailer.name,
+        "price": shown_text(request, second),
+        "more": second.shown_price > best.shown_price,
+        "state": second.get_availability_display() if second.availability != best.availability else "",
+    }
+
+
 def card_data(request, product, summary):
     """One product as the swipe deck and search cards need it."""
     from .templatetags.ripraptor import ago, gbp
@@ -3168,7 +3215,7 @@ def card_data(request, product, summary):
         "game": product.game.display_short,
         "checked": ago(best.last_checked) if best else "",
         "badge": summary.badge or "",
-        "second": {"retailer": summary.second.retailer.name, "price": shown_text(request, summary.second)} if summary.second else None,
+        "second": runner_up(request, summary),
         "saving": gbp(summary.saving) if summary.saving else "",
         "percent": summary.percent or 0,
     }
@@ -3984,14 +4031,23 @@ def voice_search(request):
     made = None
     if not said:
         target = reverse("web:search")
-    elif via == "box" and not rip_list.reads_as_request(said) and plain_finds(said, request.GET.get("game", "")):
+    elif via == "box" and (named_exactly(said) or (not rip_list.reads_as_request(said)
+                                                   and plain_finds(said, request.GET.get("game", "")))):
         # A search bar's words that name products the plain search finds ("surging sparks etb"): straight to it,
         # instant and free. Rip reads only the rest (the owner, 15 Nov 2026: "the same ask rip technology in to the
-        # search bar").
+        # search bar"). A product's own name is never a request, whatever words it holds ("... Japanese Booster
+        # Box", "... Christmas Gift Set"): the search lists that product first.
         target = plain_url
     else:
         made = rip_list.hear(request, said, row_key="search" if via == "box" else "voice")
-        target = rip_list.found_target(made, plain_url, **({"asked": said} if typed else {"said": said}))
+        target = rip_list.found_target(made, plain_url, search_box=via == "box", on=rip_list.on_list(request.GET),
+                                       **({"asked": said} if typed else {"said": said}))
+        if (via == "box" and not rip_list.reads_as_request(said) and made.state == "made"
+                and target.startswith(reverse("web:search") + "?") and "asked=" in target):
+            # Words that named no product (the plain search found nothing, so Rip was asked): what he found is the
+            # closest, not the thing named, and the page says so (a test of the site, 15 Dec 2026: an exact title
+            # "returned Crown Zenith bundles" under "Rip found these for" it).
+            target += "&missed=1"
         if made.state in RIP_HELPED:
             askrip.mark_helped(request)
     if request.headers.get("X-Rip-Sheet") == "1":
@@ -4066,6 +4122,11 @@ def near_searches(request, words, narrowed):
             return copy.get("browse.no_results.wider", store), [link(" ".join(words.split()), count)]
     return (copy.get("browse.no_results.meant", store),
             [link(near, count) for near, count in suggestions(words, everything)])
+
+
+def named_exactly(words):
+    """Whether typed words are a product's name, whole and as written (any letter case). One query."""
+    return Product.objects.active().filter(name__iexact=" ".join(words.split())).exists()
 
 
 def plain_finds(words, game=""):

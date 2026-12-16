@@ -82,7 +82,7 @@
       <a class="trending__link" href="{{ product.get_absolute_url }}" data-compare="per_card">
         {% product_image product "deal" %}
         <span class="trending__name">{{ product.name }}</span>
-        <span class="trending__price"><span class="price">{% copy "browse.card.per_card" each=summary.best.shown_price|per_card:product %}</span></span>
+        <span class="trending__price"><span class="price">{% copy "browse.card.per_card" each=summary.best|card_price:product %}</span></span>
         <span class="trending__retailer">{{ summary.best.shown_price|gbp }} <span class="delivered">{% include "web/includes/price_basis.html" with listing=summary.best %}</span> · {{ summary.best.retailer.name }}</span>
         <span class="trending__move">{% copy_count "home.percard.cards" product|cards_count %}</span>
       </a>

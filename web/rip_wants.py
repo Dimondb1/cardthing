@@ -88,7 +88,7 @@ def in_stock_for(browse):
         if high:
             products = products.filter(lowest_price__lt=high)
     if browse.get("max_price"):
-        products = products.filter(lowest_price__lte=browse["max_price"])
+        products = products.filter(lowest_known__lte=browse["max_price"])
     if browse.get("rip"):
         products = products.filter(CARDS_KNOWN)
     return products.count()

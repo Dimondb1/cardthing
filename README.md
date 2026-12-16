@@ -1796,6 +1796,12 @@ Anything less certain goes to Shop products to review. Shops mark
 pre-orders in a pre-order collection, which the importer reads, so a
 pre-order never shows as in stock.
 
+A variant that is a multi-buy price ("Buy 3+", "Buy 6+", "3 or more":
+`classify.multi_buy_label`) is never the price of one: it is not listed, and
+a listing an earlier read made from one is removed. "Buy 1" is the product
+itself (`one_label`). The owner's test, 15 Dec 2026: "Buy 3+ £32.95" ranked
+as the price of a single box.
+
 Multi-buys look after themselves the same way. When a Shopify shop has a
 collection named like "2 for £50" or "Any 3 for £100", every read marks
 its products with that deal and clears it when the collection or the
@@ -3597,7 +3603,10 @@ tidy-up ("search words") rebuilds a game's products' search text whenever
 its words change (`refresh_search_words`, `Game.search_words_built`), as
 does saving the game.
 
-**Best match.** The words as typed first (a name that starts with them, then
+**Best match.** A product named exactly what was typed leads every other
+(`apply_search`'s `named`: the owner's test, 15 Dec 2026, "Exact title
+first"; before, a longer name that only started with the same words could
+lead when more shops listed it). Then the words as typed (a name that starts with them, then
 one that holds them), then the products with more of the words whole, so "set
 3" leads with Set 3 and not Set 30, then products with a price, then everyday products ahead
 of bulk lots, then the products more shops list, then the newest. A bulk lot
@@ -3627,8 +3636,8 @@ space ("cbb7c" finds "CBB7 C"), and a number only as a whole word. Two
 queries, and only on a search that found nothing: one counts the products
 with each word, one gathers those with the rarest words to score. The exact
 search (`?exact=1`) still means every word. Every search now reads its first
-12 words (`MAX_TERMS`; it was 8, which dropped the last words of a pasted
-title). When a title names two types as fully, what a number counts is left
+20 words (`MAX_TERMS`; it was 8, then 12, each of which dropped the last
+words of a long title, the ones that say which product). When a title names two types as fully, what a number counts is left
 out and the type read again (`contents`): "Booster Display Box (36 Packs)"
 is a booster box, where it had listed a bundle.
 
@@ -6371,7 +6380,13 @@ unchanged, pixel for pixel.
   the list with that switch on, so it costs no Claude call. Beside the page
   they take the place of the popup's own suggestions, so nothing is said twice;
   a page that is not a list shows the popup's. A product page keeps its own
-  questions.
+  questions. A question keeps the list's own choices (`KEPT`: its words, game,
+  kind, language, price limit or band, and in stock) and only adds its switch,
+  and the Ask box sends the same choices with what is typed (`in_view`, as
+  `on_<name>` fields), so a request that names nothing of its own ("show me
+  the best value") narrows the list it was asked on (`rip_list.browse_url`).
+  The owner's test, 15 Dec 2026: on "ETBs under £50", best value "gave 878 all
+  products including £153 and pre-orders".
 - **Quick insights** under the box (`ask_insights.html`): Today's top deal,
   the strongest saving after it, the lowest price a pack among today's deals,
   the set most wanted this week, and the shops with the most deals. Each says
@@ -6422,6 +6437,50 @@ unchanged, pixel for pixel.
   the box: there the words under the menu's icons hang as far as the dots,
   so the icons already line up. A tablet keeps the search box on its own
   row until 64rem (between 60rem and 64rem the menu left it a sliver).
+
+## The owner's deep test, 15 Dec 2026 ("P1 money or answer wrong")
+
+Each fault showed a shopper a wrong figure or a wrong answer. What was
+changed, with a test for each in `web/tests_money_right.py` unless another
+file is named:
+
+- **A price limit means delivered.** "Under £50" (`?max=`, Rip's limits, a
+  spoken "under £5") keeps only products whose cheapest price is known with
+  delivery in it and is at or under the limit (`lowest_known`): "£49.95 plus
+  delivery" is not under £50. With a limit, Rip's reading never also sets a
+  price band ("under £100" had become "£50 to £100" and hid a £37.99 box).
+- **Cheapest per card** ranks delivered prices only (`ordering.with_card_price`
+  on `lowest_known`; `contents.delivered_card_price`), and a list in that
+  order shows each product's price a card (`card_sort`), where it had shown
+  only the price a pack, which orders differently. A price before delivery
+  comes after those that can be ranked, with no price a card.
+- **The swipe card's second shop** (`views.runner_up`) is red only when it is
+  dearer, and says "Pre-order" when that is why a lower figure is second: the
+  ranking puts a shop that has it in stock first (`offers.lead_order`).
+- **A game's page of one kind** marks that kind's tile (it marked All), shows
+  no "Pick a type" hint, and its folded Sort and filter button always names
+  the order the list is in ("Newest first"), the usual one too
+  (`views.SORT_NAMES`, `web/tests_hub_layout.py`).
+- **Words in a search box that match no product** and that Rip then finds
+  something for land under "No product matches ‘…’ exactly. Rip found these
+  instead." (`browse.rip.missed`, `?missed=1`), where the page had said only
+  "Rip found these for". Small talk typed there opens the search's own no
+  results page, never the list builder. A product's own name, typed whole,
+  always goes to the plain search, whatever words it holds ("Japanese",
+  "Christmas"): `views.named_exactly` (`web/tests_ask_voice_photo.py`).
+- **Folios are binders** (`classify.NOT_SEALED`: folio, folios, binders,
+  portfolios): "Tournament Folios 3 Pack" was a booster pack. **A
+  Japanese-only set name is Japanese however its kind is joined on**
+  (`languages.JAPANESE_SETS_WITH_KIND`): "Battle Partners - Booster Pack" was
+  read as English.
+- **The Track price box** refuses in the browser what the server refuses
+  (a pattern for 0.50 to 5,000, with the server's own message).
+- **A page of a sorted list is one cheaper query** (`views.page_of`): the
+  page's products are picked by their order alone in an inner query of ids,
+  and only those are read in full. Asked whole, the database worked out every
+  figure of every product in the list before keeping 24. Measured on a copy of
+  half the catalogue: lowest price 0.58 s to 0.14 s, newest 0.58 to 0.25,
+  biggest saving 0.72 to 0.27, cheapest per card 0.77 to 0.41.
 
 ## Layout rules
 
@@ -7560,7 +7619,12 @@ but the share sheet) takes the place of the one on screen, under the
 browser's own short cross-fade where it has view transitions and motion is
 not reduced. Nothing scrolls away, the folded panel stays open, the select
 keeps its focus, the address follows (`pushState`) and Back and Forward go
-through the lists seen, fetched again. While the new list is on its way the
+through the lists seen, fetched again. The newest choice wins (the owner's
+test, 15 Dec 2026: "second change before landing is lost, dropdown, header,
+URL and results disagree"): each request has a number, only the newest may
+land, the address changes at the moment its list goes onto the page, and
+once a request has fallen back to a full page load a later choice loads its
+own page in its place. While the new list is on its way the
 old one dims a touch, only once the wait is long enough to notice. The
 scripts that enhance a list hear `ripraptor:content` (images, Save links,
 the filter form) and `ripraptor:page` (the stock tabs set up again) and
@@ -9053,7 +9117,12 @@ cached for everyone.
   one has everything (the cheapest such), otherwise shops are taken most
   products first and the cheapest plan among them is found. Both show as two
   cards with their totals and how much more the fewer shops cost;
-  `?way=fewest` lists that way's orders (plain links, no script).
+  `?way=fewest` lists that way's orders (plain links, no script). The cheapest
+  way is never dearer than the fewest shops way: the search is given every
+  shop that sells more than one of the products (`shared_sellers`), not only
+  each product's eight cheapest, and the fewest way itself is tried as a
+  starting point (the owner's test, 15 Dec 2026: "Cheapest £106.92, Fewest
+  shops £101.46 ... shows £-5.46 more").
 - Old product addresses resolve through `ProductAlias`, and Save and Remove
   treat a product saved by its old address as the same product.
 - Buy links go through `/go/` with the button "watchlist", so the Shop

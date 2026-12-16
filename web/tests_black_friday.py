@@ -775,7 +775,7 @@ class FastChoiceTests(PageCase):
         script = (Path(__file__).resolve().parent / "static/js/browse.js").read_text()
         self.assertIn('document.querySelectorAll("[data-browse-also][id]").forEach((part) => {', script)
         self.assertIn("const again = page && page.getElementById(part.id);", script)
-        self.assertIn("show(fresh, page.title, page);", script)
+        self.assertIn("show(fresh, page.title, page, ", script)
         css = (Path(__file__).resolve().parent / "static/css/site.css").read_text()
         self.assertIn('[data-browse][aria-busy="true"] > .crows,', css)
         self.assertIn("[data-browse] > .crows,", css)

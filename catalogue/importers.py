@@ -43,7 +43,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from . import codes, languages, pricing, sale_days, sports
-from .classify import GAMES, classify, find_game, game_word, variant_differs
+from .classify import GAMES, MULTI_BUY_VARIANT, classify, find_game, game_word, one_label, variant_differs
 from .matching import (
     AUTO_LINK, ONE_A_SET, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key,
     names_something, naming_words, one_box, own_name_off, same_product, score, set_codes, shop_title, sold_as_another_unit,
@@ -2305,6 +2305,7 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
     unmatched = []
     seen_products = set()
     not_sealed = set()   # links of pages that say they are no sealed product
+    multi_buy = set()    # links that select a multi-buy variant: a listing made on one before the rule goes
     images_by_product = {}
     # A page the owner said is not one of ours is never matched by name. A No to the stockist finder is
     # about one product only: the page can still be matched by name to any other.
@@ -2529,7 +2530,12 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
                 why = variant_differs(page_title, offer.variant, offer.shop_type)
                 if why:
                     unmatched.append(f"{offer.title} [{why}] {offer.url}")
+                    if why == MULTI_BUY_VARIANT and variant_of(offer.url):
+                        multi_buy.add(link_key(offer.url))
                     continue
+                if one_label(offer.variant):
+                    # "Buy 1" beside "Buy 3+": the page's own product at its own price, named as the page names it.
+                    offer.title = page_title
             if not offer.ean and held_barcodes:
                 offer.ean = held_barcodes.get(link_key(offer.url), "")
             product_pk = offer.product_pk
@@ -2685,6 +2691,11 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
     if not_sealed:
         remove_not_sealed(pk for pk, url in Listing.objects.filter(retailer=retailer).values_list("pk", "url")
                           if link_key(url) in not_sealed)
+    if multi_buy:
+        # A listing priced from a "Buy 3+" variant before the rule knew it: it was never the price of one, so it goes
+        # with the days it set, as a page that turned out not to be the product does.
+        remove_not_sealed(pk for pk, url in Listing.objects.filter(retailer=retailer).values_list("pk", "url")
+                          if link_key(url) in multi_buy)
 
     # Anything the retailer no longer lists is out of stock there, once every page of the shop was read. A read that
     # found nothing at all (a feed or a page that answered empty) is not taken as the shop having nothing: every listing

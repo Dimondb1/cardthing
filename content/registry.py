@@ -1245,6 +1245,10 @@ ENTRIES = [
     Entry("browse.rip.asked", T, "Search: what was asked of Rip", "Rip found these for ‘{asked}’.",
           "Under the heading when Rip's list builder opened the list for a general request (booster packs at a low "
           "price), so the shopper sees it is their request.", placeholders=("asked",)),
+    Entry("browse.rip.missed", T, "Search: no product has the words typed, Rip's closest",
+          "No product matches ‘{asked}’ exactly. Rip found these instead.",
+          "Above the results when words typed into a search box matched no product and Rip offered the closest he "
+          "could find. {asked} is what was typed.", placeholders=("asked",)),
     Entry("browse.rip.seen", T, "Search: a character no product is named after",
           "No product is named after ‘{seen}’ yet, so here is all of {game}.",
           "Under the heading of a game's list that Rip opened for a character alone, from a photo of it (a figure, "

@@ -179,6 +179,23 @@ class ClassifyLeakTests(TestCase):
             self.assertEqual(variant_differs(page, label), "", label)
         self.assertTrue(variant_differs("Magic Duskmourn Play Booster Box (36 Packs)", "Collector Booster Box"))
 
+    def test_a_multi_buy_variant_never_prices_one(self):
+        """The owner's test, 15 Dec 2026: "Buy 3+/6+ variants" among elite trainer boxes under £50, ranked as one."""
+        from .classify import MULTI_BUY_VARIANT, multi_buy_label, variant_differs
+
+        page = "Pokemon TCG - Destined Rivals - Elite Trainer Box"
+        for label in ["Buy 3+", "3+", "6+", "Buy 6+", "Buy 2", "2 or more", "3+ boxes", "Buy 3+ (each)", "Buy 2 Get 1 Free"]:
+            self.assertEqual(variant_differs(page, label), MULTI_BUY_VARIANT, label)
+        for label in ["Buy 1", "1", "1+", "English", "151 + Binder", "Ages 6 and up", "Series 2", "2025", ""]:
+            self.assertFalse(multi_buy_label(label), label)
+            self.assertNotEqual(variant_differs(page, label), MULTI_BUY_VARIANT, label)
+        from .classify import one_label
+
+        for label in ["Buy 1", "1", "1+", "Single", "buy one", "1 unit"]:
+            self.assertTrue(one_label(label), label)
+        for label in ["1 Pack", "English", "Buy 3+", "10", "Artwork 1", ""]:
+            self.assertFalse(one_label(label), label)
+
     def test_a_word_repeated_by_the_shop_appears_once(self):
         self.assertEqual(classify("Yu-Gi-Oh! Justice Hunters Booster Booster Pack", price=3).name, "Justice Hunters Booster Pack")
 

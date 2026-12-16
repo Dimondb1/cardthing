@@ -160,6 +160,36 @@ class AskRipBesideTests(DesktopCase):
         html = self.html(self.etb.get_absolute_url())
         self.assertNotIn("Ask about this list", html)          # a product's page has its own questions
 
+    def test_a_question_keeps_the_lists_kind_price_limit_and_stock(self):
+        # Rip's "ETBs under £50" then "best value" listed every product of every price, pre-orders too (a test of the
+        # site, 15 Dec 2026: "Keep game, type and price context").
+        import html as markup
+
+        html = self.html("/search/?type=elite_trainer_box&max=50&in_stock=1&asked=ETBs+under+%C2%A350")
+        side = markup.unescape(html[html.index('data-ask-side'):])
+        self.assertIn('href="/search/?type=elite_trainer_box&max=50&in_stock=1&great=on"', side)
+        self.assertIn('href="/search/?type=elite_trainer_box&max=50&in_stock=1&rip=on"', side)
+        self.assertIn('href="/search/?type=elite_trainer_box&max=50&in_stock=1&sort=low"', side)
+        # A kind's own page keeps a language or a price band chosen on it.
+        html = self.html(self.game.get_absolute_url() + "elite-trainer-boxes/?lang=ja&price=25-50")
+        side = markup.unescape(html[html.index('data-ask-side'):])
+        self.assertIn(f'href="{self.game.get_absolute_url()}elite-trainer-boxes/?lang=ja&price=25-50&great=on"', side)
+
+    def test_the_ask_box_sends_the_list_in_view(self):
+        # So what is typed there ("show me the best value") narrows this list (rip_list.browse_url).
+        html = self.html("/search/?type=elite_trainer_box&max=50&in_stock=1")
+        form = html[html.index("data-ask-sheet-form"):]
+        form = form[:form.index("</form>")]
+        for name, value in (("type", "elite_trainer_box"), ("max", "50"), ("in_stock", "1")):
+            self.assertIn(f'<input type="hidden" name="on_{name}" value="{value}">', form)
+        html = self.html(self.game.get_absolute_url() + "elite-trainer-boxes/")
+        form = html[html.index("data-ask-sheet-form"):]
+        form = form[:form.index("</form>")]
+        self.assertIn(f'<input type="hidden" name="on_game" value="{self.game.slug}">', form)
+        self.assertIn('<input type="hidden" name="on_type" value="elite_trainer_box">', form)
+        # A product's page is not a list: nothing is sent.
+        self.assertNotIn('name="on_', self.html(self.etb.get_absolute_url()))
+
     def test_quick_insights_come_from_the_caches_alone(self):
         from django.template import Context
 

@@ -155,6 +155,36 @@ class PlanTests(ListCase):
 
 
 class CookieTests(ListCase):
+    def test_the_cheapest_plan_is_never_dearer_than_the_fewest_shops_plan(self):
+        """The owner's list, 15 Dec 2026: "Cheapest £106.92, Fewest shops £101.46 ... shows £-5.46 more". One shop
+        had every product, a little dearer on each and with one delivery charge; ten shops each had one product
+        cheaper on its own, so the one shop was no product's candidate and the cheapest plan never tried it."""
+        everything = self.shop("Everything Games", delivery="3.99")
+        for product, price in ((self.box, "100.00"), (self.etb, "40.00"), (self.tin, "20.00")):
+            self.offer(product, everything, price)
+            for number in range(10):
+                single = self.shop(f"{product.slug} shop {number}", delivery="3.99")
+                self.offer(product, single, str(D(price) - 1 - D(number) / 100))
+        found = shopping.plan(["ss-box", "ss-etb", "ss-tin"])
+        # One order: 160.00 and one delivery. Three orders would be 157.00 and three deliveries.
+        self.assertEqual((found.total, found.shops), (D("163.99"), 1))
+        self.assertEqual([order.retailer.name for order in found.orders], ["Everything Games"])
+        self.assertIsNone(found.fewest)                       # the cheapest plan is the fewest shops too
+        self.assertEqual(found.separately, D("168.70"))       # each at its cheapest shop, three deliveries
+        self.assertEqual(found.saving, D("4.71"))
+
+    def test_the_fewest_shops_way_never_claims_to_cost_less_than_the_cheapest(self):
+        cheap_box = self.shop("Box Shop", delivery="1.00")
+        cheap_etb = self.shop("Etb Shop", delivery="1.00")
+        both = self.shop("Both Games", delivery="3.99")
+        self.offer(self.box, cheap_box, "100.00")
+        self.offer(self.etb, cheap_etb, "40.00")
+        self.offer(self.box, both, "101.00")
+        self.offer(self.etb, both, "41.00")
+        found = shopping.plan(["ss-box", "ss-etb"])
+        self.assertEqual((found.total, found.shops), (D("142.00"), 2))
+        self.assertEqual((found.fewest.total, found.fewest.shops, found.fewest.extra), (D("145.99"), 1, D("3.99")))
+
     def test_bad_and_repeated_slugs_are_ignored(self):
         request = type("R", (), {"COOKIES": {shopping.COOKIE: "a.a.B!.b..c"}})()
         self.assertEqual(shopping.read(request), ["a", "b", "c"])

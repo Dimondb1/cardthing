@@ -18,6 +18,7 @@ from PIL import Image
 
 from catalogue import judge
 from catalogue.models import AskRipSettings, ClaudeAsk, ClaudeJob, OutboundClick, SiteLook
+from catalogue.testing import make_listing, make_product, make_retailer
 from web import askrip, look, rip_list, views
 
 from .tests_rip_list import URL, ListCase, items
@@ -687,9 +688,59 @@ class SearchBarTests(ListCase):
         self.fake.answer = items(("Surging Sparks Booster Box", "pokemon", 1))
         location = self.search("surging sparkles bocks")["Location"]
         self.assertEqual(parse_qs(urlsplit(location).query), {
-            "q": ["Surging Sparks Booster Box"], "game": ["pokemon"], "asked": ["surging sparkles bocks"]})
+            "q": ["Surging Sparks Booster Box"], "game": ["pokemon"], "asked": ["surging sparkles bocks"],
+            "missed": ["1"]})
+        # The words named no product: what Rip found is the closest, and the page says so (a test of the site, 15 Dec
+        # 2026: an exact title "returned Crown Zenith bundles" under "Rip found these for" it).
         page = self.client.get(location)
-        self.assertContains(page, "Rip found these for ‘surging sparkles bocks’.")
+        self.assertContains(page, "No product matches ‘surging sparkles bocks’ exactly. Rip found these instead.")
+        self.assertNotContains(page, "Rip found these for")
+
+    def test_a_request_that_names_nothing_narrows_the_list_it_was_asked_on(self):
+        # "ETBs under £50 then Show me the best value gave 878 all products including £153 and pre-orders" (a test of
+        # the site, 15 Dec 2026): the Ask popup sends the list in view with what is typed.
+        on = {"on_type": "elite_trainer_box", "on_max": "50", "on_in_stock": "1", "on_game": "pokemon"}
+        self.fake.answer = general(sort="fair")
+        location = self.client.get(reverse("web:voice_search"), {"q": "show me the best value", "via": "typed", **on},
+                                   REMOTE_ADDR="203.0.113.7")["Location"]
+        self.assertEqual(parse_qs(urlsplit(location).query), {
+            "game": ["pokemon"], "type": ["elite_trainer_box"], "max": ["50"], "in_stock": ["1"], "sort": ["fair"],
+            "asked": ["show me the best value"]})
+        # A new limit said replaces the list's own.
+        cache.clear()
+        self.fake.answer = general(sort="price", max_price=30)
+        location = self.client.get(reverse("web:voice_search"), {"q": "cheapest under 30", "via": "typed", **on},
+                                   REMOTE_ADDR="203.0.113.7")["Location"]
+        self.assertEqual(parse_qs(urlsplit(location).query)["max"], ["30"])
+        self.assertEqual(parse_qs(urlsplit(location).query)["type"], ["elite_trainer_box"])
+        # A request that names its own kind or game starts again: the list's limit is not carried on to it.
+        cache.clear()
+        self.fake.answer = general(type="booster_box", sort="price")
+        location = self.client.get(reverse("web:voice_search"), {"q": "cheap booster boxes", "via": "typed", **on},
+                                   REMOTE_ADDR="203.0.113.7")["Location"]
+        self.assertEqual(parse_qs(urlsplit(location).query), {
+            "type": ["booster_box"], "sort": ["price"], "in_stock": ["1"], "asked": ["cheap booster boxes"]})
+        # Only the site's own choices are read from what the page sent.
+        self.assertEqual(rip_list.on_list({"on_type": "nonsense", "on_max": "lots", "on_game": "<script>",
+                                           "on_lang": "ja", "on_price": "25-50", "on_q": " delta   reign "}),
+                         {"q": "delta reign", "lang": "ja", "price": "25-50"})
+
+    def test_a_products_own_name_is_never_a_request(self):
+        # "Japanese" sends words to Rip; a product's whole name goes to the search, which lists it first.
+        named = make_product(self.box.product_set, name="Surging Sparks Japanese Booster Box",
+                             slug="sparks-japanese-box", product_type="booster_box")
+        longer = make_product(self.box.product_set, name="Surging Sparks Japanese Booster Box Case",
+                              slug="sparks-japanese-case", product_type="booster_box")
+        shop = make_retailer("Quay Cards")
+        for product in (named, longer):
+            make_listing(product, shop, price="80.00")
+        make_listing(longer, make_retailer("Tor Games"), price="81.00")   # more shops: it led the Best match before
+        self.assertTrue(rip_list.reads_as_request(named.name))
+        location = self.search("surging sparks japanese booster box")["Location"]
+        self.assertEqual(location, reverse("web:search") + "?q=surging+sparks+japanese+booster+box")
+        self.assertEqual(self.fake.sent, [])
+        html = self.client.get(location).content.decode()
+        self.assertLess(html.index(f">{named.name}<"), html.index(f">{longer.name}<"))
 
     def test_without_rip_the_plain_search_runs(self):
         ClaudeJob.objects.create(name="ask", on=False)
@@ -762,10 +813,19 @@ class SmallTalkTests(ListCase):
         self.assertContains(page, "thanks for asking. What can I find for you?")
         self.assertContains(page, "You can ask 4 more questions today.")
         self.fake.answer = chat("Hello to you too. Tell me what you are after and I will find it.")
+        # A search box stays a search: words Rip finds no product in open the search's own no results page, never the
+        # list builder (the owner's test, 15 Dec 2026: "No-match search Enter goes to Build a shopping list, not no
+        # results"). The Ask Rip popup's box (via=typed) still gets his reply.
         location = self.client.get(reverse("web:voice_search"), {"q": "hello there rip how are you today", "via": "box"},
                                    REMOTE_ADDR="203.0.113.7")["Location"]
-        self.assertContains(self.client.get(location, REMOTE_ADDR="203.0.113.7"), "Hello to you too.")
+        self.assertEqual(urlsplit(location).path, reverse("web:search"))
+        self.assertEqual(parse_qs(urlsplit(location).query), {"q": ["hello there rip how are you today"]})
+        self.assertEqual(self.client.get(location, REMOTE_ADDR="203.0.113.7").status_code, 200)
         self.assertEqual(ClaudeAsk.objects.filter(row_key="search").count(), 1)
+        cache.clear()
+        typed = self.client.get(reverse("web:voice_search"), {"q": "hello there rip how are you", "via": "typed"},
+                                REMOTE_ADDR="203.0.113.7")["Location"]
+        self.assertEqual(urlsplit(typed).path, URL)
 
     def test_a_reply_with_a_price_or_a_link_is_never_shown(self):
         for reply in ("Booster boxes start at £90, have a look.", "Try www.example.com for that.",

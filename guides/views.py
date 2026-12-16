@@ -459,8 +459,11 @@ def hub(request):
     open_or_404(request)
     shown = Guide.objects.all() if is_staff(request) else Guide.objects.filter(is_published=True)
     guides = list(shown.prefetch_related("sections"))
+    today = timezone.localdate()
     for item in guides:
         item.minutes = text.reading_minutes(item, list(item.sections.all()))
+        # The day its facts were last checked, as its own page gives it: a tile says how fresh the guide is.
+        item.checked_day = christmas.checked(item, today)
     return render(request, "guides/hub.html", {
         "guides": guides,
         "meta_title": words(request, "guides.title"),

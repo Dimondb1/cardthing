@@ -38,9 +38,13 @@ class AskRipTests(PageCase):
                 self.assertEqual(html.count('id="guide-ask-title"'), 1)
                 self.assertIn('<h2 id="guide-ask-title" class="checker-panel__title">Not sure? Ask Rip</h2>', html)
                 self.assertIn("Rip is RipRaptor&#x27;s shopping assistant.", html)
-                # After the list of questions, before the first of them.
-                self.assertLess(html.index('class="guide-jump"'), html.index('id="guide-ask-title"'))
-                self.assertLess(html.index('id="guide-ask-title"'), html.index('<section class="guide-section"'))
+                # After the first answer, before the second: the answer the reader came for is not held back by it
+                # (a test of the site, 15 Dec 2026: "article contents card delays answer"). Until then it sat
+                # between the list of questions and the first of them.
+                first = html.index('<section class="guide-section"')
+                self.assertLess(html.index('class="guide-jump"'), first)
+                self.assertLess(first, html.index('id="guide-ask-title"'))
+                self.assertLess(html.index('id="guide-ask-title"'), html.index('<section class="guide-section"', first + 1))
                 # The button opens him as the header's Ask does; with no script it is a link to the Find page.
                 self.assertIn(f'<a class="button" href="{reverse("web:find")}" data-ask-also>Ask Rip</a>', html)
                 self.assertIn(f'<a class="button button--quiet" href="{reverse("web:ask_rip_about")}">How Rip answers</a>',

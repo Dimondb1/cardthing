@@ -1546,6 +1546,15 @@ class DealsAndAliasTests(PageTestCase):
         self.assertContains(response, '"@type": "BreadcrumbList"')
         self.assertContains(self.client.get(reverse("web:home")), 'href="/deals/"')
         self.assertContains(self.client.get("/sitemap.xml"), "http://testserver/deals/")
+        # The commission line sits with the savings and their Buy buttons, as it does under a product's prices, not
+        # only at the foot of the page (a test of the site, 15 Dec 2026: "commission disclosure below decision
+        # point"), and not at the top, which the owner keeps to one line.
+        html = response.content.decode()
+        savings = html[html.index('aria-labelledby="savings-title"'):]
+        savings = savings[:savings.index("</section>")]
+        self.assertIn('<p class="small-print">Affiliate links. Prices can change before you pay. '
+                      '<a href="/terms/">', savings)
+        self.assertLess(savings.index("saving__buy"), savings.index('<p class="small-print">'))
 
     def test_deals_page_says_only_what_is_needed_at_its_top(self):
         # The owner, 15 Nov 2026: "Talk about waffle central. Minimise ai guff text to only the necessary", and of the

@@ -4,14 +4,17 @@ import json
 import re
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
+from django.contrib.staticfiles import finders
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from catalogue.models import DailyPageView, Listing, Product, Retailer
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
@@ -383,6 +386,32 @@ class GuidePageTests(PageCase):
         self.client.get(reverse("web:fair_price"), HTTP_USER_AGENT=BROWSER)
         self.assertEqual(set(DailyPageView.objects.filter(kind="guide").values_list("key", flat=True)),
                          {"parents", "checklist/parents", "", "fair-price"})
+
+
+class HubLayoutTests(PageCase):
+    """A test of the site (15 Dec 2026): "Guides index narrow empty column ... Article contents card delays answer,
+    sticky contents rail"."""
+
+    def test_a_tile_says_when_the_guide_was_last_checked(self):
+        html = self.client.get(reverse("web:guides")).content.decode()
+        day = date_format(timezone.localdate(), "j M Y")
+        self.assertIn(f'min read<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>Checked {day}</p>',
+                      html)
+
+    def test_the_tiles_fill_the_page_and_the_contents_give_way_to_the_answer(self):
+        css = Path(finders.find("css/site.css")).read_text(encoding="utf-8")
+        # As many columns of tiles as fit, never wider than a phone.
+        self.assertIn(".guide-list { list-style: none; display: grid; grid-template-columns: "
+                      "repeat(auto-fill, minmax(min(100%, var(--guide-tile)), 1fr));", css)
+        self.assertNotIn(".guide-list { list-style: none; display: grid; gap: var(--space-4); max-width", css)
+        # The contents: two columns from a tablet, a rail that stays in view where there is room beside the guide.
+        self.assertIn("@media (min-width: 48rem) { .guide-jump__list { grid-template-columns: repeat(2, minmax(0, 1fr));", css)
+        rail = css[css.index("html:not(.rip-side) .page--guide .guide > .guide-jump {"):]
+        rail = rail[:rail.index("}")]
+        self.assertIn("position: sticky;", rail)
+        self.assertIn("grid-column: 2;", rail)
+        # A question on two lines keeps its number beside its first line.
+        self.assertIn(".guide-jump__list a { display: block;", css)
 
 
 class DoorTests(PageCase):

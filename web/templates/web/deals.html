@@ -34,6 +34,8 @@
     </li>
     {% endfor %}
   </ol>
+  {# The commission line beside the buttons it is about, as under a product's prices, not only at the foot of the page (a test of the site, 15 Dec 2026: "commission disclosure below decision point"). #}
+  <p class="small-print">{% copy "product.small_print" %} <a href="{% url 'web:terms' %}">{% copy "site.nav.terms" %}</a></p>
 </section>
 {% endif %}
 

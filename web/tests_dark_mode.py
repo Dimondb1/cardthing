@@ -57,8 +57,33 @@ class TokenTests(TestCase):
                             ("--color-fair-bad-ink", "--color-fair-bad-bg"), ("--color-price-ink", "--color-price")):
             with self.subTest(ink=ink, ground=ground):
                 self.assertGreaterEqual(contrast(night[ink], night[ground]), 4.5)
-        # The picture wells stay light, a shade softer than by day.
-        self.assertGreater(luminance(night["--color-well"]), 0.75)
+        # The picture wells stay light, softer than by day: light enough that a shop's white-backed photo blends in
+        # clean, not so light that the product page's well glares on a dark page (a test of the site, 15 Dec 2026:
+        # "reduce white image slab glare in dark mode"; 0.81 until then).
+        self.assertGreater(luminance(night["--color-well"]), 0.65)
+        self.assertLess(luminance(night["--color-well"]), 0.72)
+
+    def test_by_day_every_word_colour_reads_on_every_ground_it_sits_on(self):
+        """A test of the site (15 Dec 2026): "contrast test white on orange and orange on navy, strengthen grey
+        meta and struck-through prices". Small words need 4.5:1. Measured then: orange words 4.4:1 on the graphite
+        panel and 4.3:1 on the soft orange, the meta grey 4.46:1 on the slate blue panel, Out of stock 3.9:1 on
+        white and Pre-order 4.3:1 on the panel. Each was darkened a shade; none changed its hue."""
+        text = (CSS / "tokens.css").read_text()
+        day = dict(re.findall(r"(--color-[a-z-]+):\s*(#[0-9a-fA-F]{6})\b", text[:text.index("@supports (color: light-dark(")]))
+        grounds = ("--color-paper", "--color-shelf", "--color-panel", "--color-panel-history", "--color-brand-soft",
+                   "--color-price-soft", "--color-rip-warm", "--color-raised-hover")
+        for ink in ("--color-ink", "--color-ink-muted", "--color-ink-subtle", "--color-brand-text", "--color-price",
+                    "--color-more", "--color-in-stock", "--color-preorder", "--color-out"):
+            for ground in grounds:
+                with self.subTest(ink=ink, ground=ground):
+                    self.assertGreaterEqual(contrast(day[ink], day[ground]), 4.5)
+        # What is chosen (the game's pill) is written in ink, never in orange: orange words on it are 4:1.
+        self.assertGreaterEqual(contrast(day["--color-ink"], day["--color-brand-pill"]), 7)
+        # A price struck through is in the stronger grey: the line through it thins the words.
+        site = (CSS / "site.css").read_text()
+        for rule in (".saving__next {", ".drop__was {"):
+            body = site[site.index(rule):]
+            self.assertIn("color: var(--color-ink-muted);", body[:body.index("}")])
 
     def test_the_choice_overrides_the_device_either_way_and_old_browsers_keep_the_light_look(self):
         text = (CSS / "tokens.css").read_text()

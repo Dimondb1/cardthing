@@ -27,7 +27,8 @@
     {% if guide.checklist_items %}<p class="guide-jump__checklist"><a class="button button--quiet button--small" href="{% url 'web:guide_checklist' guide.slug %}">{% copy "guides.checklist.link" %}</a></p>{% endif %}
   </nav>
   {% endif %}
-  {% include "guides/includes/ask_rip.html" %}
+  {# Ask Rip's card comes after the first answer, not before it (a test of the site, 15 Dec 2026: "article contents card delays answer"). #}
+  {% if not sections %}{% include "guides/includes/ask_rip.html" %}{% endif %}
 
   {% for section in sections %}
   <section class="guide-section" id="{{ section.anchor }}" aria-labelledby="{{ section.anchor }}-title">
@@ -69,6 +70,7 @@
     {% endif %}
     {% if section.source_list %}<p class="guide-source">{% copy "guides.source_note" %}: {% for source in section.source_list %}<a href="{{ source.url }}" rel="noopener">{{ source.title }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   </section>
+  {% if forloop.first %}{% include "guides/includes/ask_rip.html" %}{% endif %}
   {% endfor %}
 
   <footer class="guide-foot">

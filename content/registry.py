@@ -7697,6 +7697,9 @@ ENTRIES = [
     Entry("guides.minutes", T, "Reading time", "{minutes} min read", "Beside each guide.", placeholders=("minutes",)),
     Entry("guides.checked", T, "Guide checked line", "Checked by RipRaptor on {day}.",
           "Under a guide's title: the date of its last fact check.", placeholders=("day",)),
+    Entry("guides.tile.checked", T, "Guide tile checked date", "Checked {day}",
+          "On each guide's tile on the Guides page, after the reading time: the date of its last fact check.",
+          placeholders=("day",)),
     Entry("guides.jump", H, "Guide jump links heading", "In this guide", "Over the list of questions at the top of a guide."),
     # Christmas posting dates (guides/christmas.py), first on the guides for parents until 23 Dec 2026.
     Entry("guides.christmas.question", H, "Christmas posting dates: question", "When do I need to order by for Christmas?",

@@ -9509,6 +9509,38 @@ Security checks from the same test:
   network, 3 confirmation emails a day per address and 300 emails an hour
   in all.
 
+Design, from the same test:
+
+- **Contrast, measured.** Every colour words are written in was measured
+  against every ground it sits on (`web/tests_dark_mode.py` now holds the
+  light look to 4.5:1 as it held the dark). Five pairs fell short and each
+  colour was darkened a shade, hue unchanged: orange words (`#c2410c`, were
+  4.4:1 on the graphite panel and 4.3:1 on the soft orange), the meta grey
+  (`#626a79`, 4.46:1 on the slate blue panel), Out of stock (`#676e7b`,
+  3.9:1 on white) and Pre-order (`#a35600`, 4.3:1 on the panel). A price
+  struck through is in the stronger grey. Prices already used tabular
+  figures. Not changed: white words on the main Buy button's orange
+  (`--color-buy`, the owner's colour of 9 Dec) measure 2.8:1, under the 3:1
+  large words need; that one is the owner's to decide.
+- **The picture well by night** is a shade softer (`#d6d9e0`, was
+  `#e6e8ee`): the product page's well is the largest light thing on a dark
+  page ("reduce white image slab glare in dark mode").
+- **Guides.** The Guides page lays its tiles in as many columns as fit
+  (`--guide-tile`), each with its reading time and the day it was last
+  checked, where one narrow column left half a laptop empty. In a guide
+  the contents take two columns from a tablet up and Ask Rip's card comes
+  after the first answer, so the first answer starts on the first screen;
+  from 80rem with Ask Rip's column closed the contents are a rail beside
+  the guide that stays in view (`--guide-rail`).
+- **The commission line beside the buttons.** Deals carries "Affiliate
+  links. Prices can change before you pay." with the Terms link under its
+  savings, as a product's page does under its prices; it was only in the
+  footer there.
+- Left as they are, each the owner's design or decision: the three steps
+  on a desktop list (made more compact, above), the product page's price
+  box (9 Dec), the header's two rows, the footer, the partner card, Ask
+  Rip open beside the page, and one shape of card for every page.
+
 ## Watchlist
 
 The Watchlist and the shopping list are one list since 9 December 2026

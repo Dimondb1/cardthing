@@ -108,16 +108,42 @@ def preorder_sets():
         .order_by().values_list("product__product_set_id", flat=True).distinct())
 
 
+def sold_before(set_ids):
+    """Of ``set_ids``, the sets a UK shop has been seen selling from stock: a day's stock record with a shop in stock
+    (catalogue/stock_record.py), or a restock, for one of their products. A set with no date that a shop once sold is
+    out, whatever a later pre-order says: without this, an old set every shop had sold out of, taken on pre-order by
+    one, stood under Coming soon as "Date not announced yet" (a test of the site, 15 Dec 2026: "Drops stale Date not
+    announced old products"). Two queries, and none without sets to ask about."""
+    from .models import DailyStock, Restock
+
+    set_ids = list(set_ids)
+    if not set_ids:
+        return set()
+    stocked = DailyStock.objects.filter(in_stock_shops__gt=0, product__product_set_id__in=set_ids)
+    back = Restock.objects.filter(product__product_set_id__in=set_ids)
+    return {pk for rows in (stocked, back)
+            for pk in rows.order_by().values_list("product__product_set_id", flat=True).distinct()}
+
+
+def undated_preorders():
+    """The ids of the sets with no release day that a UK shop takes a pre-order for and none has been seen selling
+    from stock (preorder_sets, sold_before): the ones "Date not announced yet" may be said of."""
+    waiting = list(ProductSet.objects.filter(pk__in=preorder_sets(), release_date__isnull=True)
+                   .values_list("pk", flat=True))
+    return set(waiting) - sold_before(waiting)
+
+
 def drop_queryset(today):
     """Sets that drop from RECENT_DAYS ago onwards, whose announced month has not ended, or that have no date
-    at all while a shop takes pre-orders, with their products and offers prefetched."""
+    at all while a shop takes pre-orders and none was ever seen selling it, with their products and offers
+    prefetched."""
     products = Product.objects.active().prefetch_related(shop_offers()).order_by("name")
     return (
         with_month(ProductSet.objects.filter(game__is_active=True, not_in_shops=False).select_related("game"))
         .filter(
             Q(release_date__gte=today - timedelta(days=RECENT_DAYS))
             | Q(release_date__isnull=True, drop_month__gte=month_start(today))
-            | (Q(release_date__isnull=True, pk__in=preorder_sets())
+            | (Q(release_date__isnull=True, pk__in=undated_preorders())
                & (Q(drop_month__isnull=True) | Q(drop_month__lt=month_start(today))))
         )
         .prefetch_related(Prefetch("products", queryset=products, to_attr="drop_products"))

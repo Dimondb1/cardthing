@@ -145,8 +145,8 @@
   <nav class="game-pick" aria-labelledby="game-pick-ask">
     <p class="game-pick__ask" id="game-pick-ask">{% copy "browse.rip.which_game" %}</p>
     <ul class="game-pick__list">
-      <li><span class="chip" aria-current="true">{% copy "browse.rip.all_games" %}<span class="chip__count">{{ game_choice_total }}</span></span></li>
-      {% for item in game_choice %}<li><a class="chip" href="{{ item.url }}">{{ item.label }}<span class="chip__count">{{ item.count }}</span></a></li>{% endfor %}
+      <li><span class="chip" aria-current="true">{% copy "browse.rip.all_games" %}<span class="chip__count">{{ game_choice_total|counted }}</span></span></li>
+      {% for item in game_choice %}<li><a class="chip" href="{{ item.url }}">{{ item.label }}<span class="chip__count">{{ item.count|counted }}</span></a></li>{% endfor %}
     </ul>
   </nav>
   {% endif %}
@@ -207,7 +207,7 @@
 <nav class="stock-tabs{% if tab_row|length == 2 %} stock-tabs--two{% endif %}" aria-label="{% copy 'browse.tabs.label' %}">
   <ul>
     {% for item in tab_row %}
-    <li><a href="{{ item.url }}" data-tab="{{ item.key }}"{% if item.key == tab %} aria-current="page"{% endif %}><span class="stock-tabs__label">{{ item.label }}</span> <span class="stock-tabs__count">{{ item.count }}</span></a></li>
+    <li><a href="{{ item.url }}" data-tab="{{ item.key }}"{% if item.key == tab %} aria-current="page"{% endif %}><span class="stock-tabs__label">{{ item.label }}</span> <span class="stock-tabs__count">{{ item.count|counted }}</span></a></li>
     {% endfor %}
   </ul>
 </nav>
@@ -296,7 +296,7 @@
   {% include "web/includes/pagination.html" %}
 {% else %}
   <div class="empty">
-    <h2 class="empty__title">{% copy "browse.no_filtered_results" %}</h2>
+    <h2 class="empty__title">{% if narrowed_by %}{% copy "browse.no_filtered_results.named" filters=narrowed_by %}{% else %}{% copy "browse.no_filtered_results" %}{% endif %}</h2>
     {% include "web/includes/did_you_mean.html" %}
     {% if show_clear or not gift_list %}<p><a href="{{ clear_url }}">{% copy "browse.filters.clear" %}</a></p>{% endif %}
   </div>

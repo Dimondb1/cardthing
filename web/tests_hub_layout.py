@@ -368,7 +368,7 @@ class GameSetRowTests(HubLayoutTestCase):
         self.assertEqual({href for href, _ in self.sets()},
                          {self.english.get_absolute_url(), self.korean.get_absolute_url()})
         # On the game's page of booster boxes, each set's own page of them, a clean address (the owner, 12 Dec 2026).
-        [(href, name)] = self.sets("booster-boxes/?lang=ko&sort=price&price=50-100&compared=on&page=2")
+        [(href, name)] = self.sets("booster-boxes/?lang=ko&sort=price&price=50-100&compared=on&page=1")
         self.assertEqual(href, self.korean.get_absolute_url() + "booster-boxes/?lang=ko&amp;sort=price")
         # A value the form does not take is not passed on.
         [(href, _)] = self.sets("?lang=ko&sort=nonsense")

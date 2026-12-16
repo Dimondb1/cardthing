@@ -559,7 +559,7 @@ class GeneralRequestTests(ListCase):
         page = self.client.get(self.build("japanese booster boxes")["Location"])
         self.assertNotContains(page, self.box.name)
         self.assertContains(page, "Japanese only.")
-        self.assertContains(page, "Nothing matches these filters.")
+        self.assertContains(page, "Nothing matches these filters: ")   # each one named (web.views narrowed_by)
 
     def test_a_language_alone_is_a_request_and_one_rip_made_up_is_dropped(self):
         self.fake.answer = general(language="ko")

@@ -96,13 +96,19 @@ class RestockRecordTests(TestCase):
         gone = make_listing(make_product(self.product.product_set, name="Surging Sparks Elite Trainer Box", slug="ss-etb"), self.shop, availability="out_of_stock")
         now = timezone.now()
         # Days are named from each restock's own time: just after midnight, five minutes ago is yesterday.
-        recent, older = now - timedelta(minutes=5), now - timedelta(days=1, hours=1)
+        recent, older = now - timedelta(minutes=5), now - timedelta(hours=23)
         Restock.objects.create(product=live.product, retailer=self.shop, listing=live, at=recent, price="140.00")
         Restock.objects.create(product=gone.product, retailer=self.shop, listing=gone, at=older, price="50.00")
         Restock.objects.create(product=gone.product, retailer=self.shop, listing=gone, at=now - timedelta(days=9), price="50.00")
+        # Sold out again more than a day ago: dropped, where it once trailed down the Deals page for a week
+        # (pricing.SOLD_AGAIN_KEPT). One still in stock is kept the whole week.
+        Restock.objects.create(product=gone.product, retailer=self.shop, listing=gone, at=now - timedelta(days=3), price="51.00")
+        Restock.objects.create(product=live.product, retailer=self.shop, listing=live, at=now - timedelta(days=5), price="141.00")
         log = pricing.restock_log(days=7, now=now)
-        self.assertEqual([day for day, _ in log], [timezone.localdate(recent), timezone.localdate(older)])
-        self.assertEqual([[e.still_in_stock for e in events] for _, events in log], [[True], [False]])
+        events = [event for _day, found in log for event in found]
+        self.assertEqual([(str(e.price), e.still_in_stock) for e in events],
+                         [("140.00", True), ("50.00", False), ("141.00", True)])
+        self.assertEqual([day for day, _ in log], sorted({timezone.localdate(e.at) for e in events}, reverse=True))
 
     def test_backfill_turns_stamps_into_rows_once(self):
         listing = make_listing(self.product, self.shop, availability="in_stock")

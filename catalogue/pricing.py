@@ -299,11 +299,18 @@ def put_forward(rows):
     return rows.filter(verified("product__")).exclude(retailer__trust=Retailer.Trust.CAUTION)
 
 
-def restock_log(days=7, per_day=30, now=None):
+# A restock the shop has since sold out of is told for this long, as news that it restocks, and then dropped.
+SOLD_AGAIN_KEPT = timedelta(hours=24)
+
+
+def restock_log(days=7, per_day=15, now=None):
     """Restocks of the last ``days`` grouped by day, newest first: [(date, [Restock, ...]), ...], of verified
     products at shops not marked Caution (put_forward), and never one whose name the rules now refuse.
 
-    Each Restock carries ``still_in_stock`` so the page can say when a shop has sold out again.
+    Each Restock carries ``still_in_stock`` so the page can say when a shop has sold out again. One that sold out
+    again is kept for SOLD_AGAIN_KEPT and then left out: a week of them was a long tail of things nobody could buy
+    (a test of the site, 15 Dec 2026: "sold out again tail", and of the page's size, "back in stock 8 to 15 Dec in
+    one DOM").
     """
     now = now or timezone.now()
     rows = put_forward(
@@ -319,6 +326,8 @@ def restock_log(days=7, per_day=30, now=None):
             continue
         listing = restock.listing
         restock.still_in_stock = bool(listing and listing.availability == Listing.Availability.IN_STOCK and listing.is_active)
+        if not restock.still_in_stock and now - restock.at > SOLD_AGAIN_KEPT:
+            continue
         day = timezone.localtime(restock.at).date()
         bucket = grouped.setdefault(day, [])
         if len(bucket) < per_day:

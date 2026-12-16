@@ -321,7 +321,7 @@ class PageTests(PageTestCase):
     def test_game_set_and_product_pages_name_their_plain_address_as_canonical(self):
         # Why blocking the addresses with a "?" loses nothing in search: each points search engines at the page
         # without it.
-        for path in (self.game.get_absolute_url() + "?sport=football&sort=price&page=2",
+        for path in (self.game.get_absolute_url() + "?sport=football&sort=price&page=1",
                      self.pre.get_absolute_url() + "?in_stock=on", self.etb.get_absolute_url() + "?report=1"):
             with self.subTest(path=path):
                 plain = path.split("?", 1)[0]
@@ -574,6 +574,28 @@ class TermsAndRefreshTests(PageTestCase):
 
 
 class SeoAndEdgeCaseTests(PageTestCase):
+    def test_a_long_list_sends_a_page_past_its_end_to_its_last_page(self):
+        with self.settings(RIPRAPTOR_PAGE_SIZE=1):
+            pages = self.client.get(reverse("web:search")).context["page"].paginator.num_pages
+            self.assertGreater(pages, 1)
+            past = self.client.get(reverse("web:search"), {"page": "999"})
+            self.assertEqual((past.status_code, past["Location"]), (302, f"{reverse('web:search')}?page={pages}"))
+            self.assertEqual(self.client.get(past["Location"]).status_code, 200)
+
+    def test_counts_are_written_with_their_commas(self):
+        # A test of the site, 15 Dec 2026: "counts formatting inconsistent 16,845 vs 16845".
+        from web.templatetags.ripraptor import counted
+
+        self.assertEqual((counted(16845), counted(999), counted("12")), ("16,845", "999", "12"))
+
+    def test_an_empty_filtered_list_names_every_filter_in_force(self):
+        # A test of the site, 15 Dec 2026: "empty summary omits price and in-stock".
+        page = self.client.get(reverse("web:search"), {"game": self.game.slug, "type": "elite_trainer_box",
+                                                         "price": "0-10", "in_stock": "on"})
+        self.assertFalse(page.context["page"].object_list)
+        said = page.content.decode().split("Nothing matches these filters: ")[1].split(".</h2>")[0]
+        self.assertEqual(said, f"{self.game.display_short}, Elite Trainer Box, Under £10, In stock")
+
     def test_a_search_sent_empty_says_why_it_lists_everything(self):
         # The fix list, 15 Dec 2026: "empty search dumps 16,846 products". The list is the same; the page now says so.
         said = "Nothing was typed, so this is every product we list."
@@ -640,8 +662,14 @@ class SeoAndEdgeCaseTests(PageTestCase):
         self.assertEqual(self.client.get(product.get_absolute_url()).status_code, 200)
         self.assertEqual(self.client.get(reverse("web:search"), {"q": "pokémon ultra"}).status_code, 200)
         self.assertEqual(self.client.get(reverse("web:search"), {"q": "'; DROP TABLE--"}).status_code, 200)
-        self.assertEqual(self.client.get(reverse("web:search"), {"page": "999"}).status_code, 200)
-        self.assertEqual(self.client.get(reverse("web:search"), {"page": "x", "game": "nope", "sort": "bad"}).status_code, 200)
+        # A page past the end, or one that is no number, is sent on to the page that is shown, so the address never
+        # names a page the list is not on (a test of the site, 15 Dec 2026: "page=999 URL mismatch").
+        past = self.client.get(reverse("web:search"), {"page": "999", "sort": "price"})
+        self.assertEqual((past.status_code, past["Location"]), (302, reverse("web:search") + "?sort=price"))
+        odd = self.client.get(reverse("web:search"), {"page": "x", "game": "nope", "sort": "bad"})
+        self.assertEqual((odd.status_code, odd["Location"]), (302, reverse("web:search") + "?game=nope&sort=bad"))
+        self.assertEqual(self.client.get(odd["Location"]).status_code, 200)
+        self.assertEqual(self.client.get(reverse("web:search"), {"page": "1"}).status_code, 200)
         self.assertEqual(self.client.get(reverse("web:deck_api"), {"offset": "-5"}).status_code, 200)
 
     def test_only_stale_listings_means_no_cheapest_price(self):
@@ -1088,8 +1116,12 @@ class RestockRecordPageTests(PageTestCase):
         recent = now - timedelta(minutes=10)
         sold = Listing.objects.get(product=self.sold_out)
         Restock.objects.create(product=self.etb, retailer=self.harbour, listing=self.cheap, at=recent, price="54.99")
-        Restock.objects.create(product=self.sold_out, retailer=self.harbour, listing=sold, at=now - timedelta(days=1, hours=2), price="140.00")
+        Restock.objects.create(product=self.sold_out, retailer=self.harbour, listing=sold, at=now - timedelta(hours=5), price="140.00")
+        # One the shop sold out of again more than a day ago is news no longer (a test of the site, 15 Dec 2026: "sold
+        # out again tail"): it is left out, where a week of them once trailed down the page.
+        Restock.objects.create(product=self.sold_out, retailer=self.harbour, listing=sold, at=now - timedelta(days=3), price="141.00")
         body = self.client.get(reverse("web:deals")).content.decode()
+        self.assertNotIn("141.00", body)
         # The heading alone says what the list is (the owner, 15 Nov 2026: "only the necessary really needed").
         self.assertIn('<h2 id="restock-title" class="section-head__title">Back in stock</h2>', body)
         self.assertNotIn("Every time a shop we check", body)
@@ -1524,10 +1556,29 @@ class DealsAndAliasTests(PageTestCase):
         top = html[html.index('<div class="page-head">'):html.index("</div>", html.index('<div class="page-head">'))]
         self.assertIn('<p class="page-head__line">Delivered prices, checked ', top)
         self.assertIn(f'<a href="{reverse("web:per_card")}">Cheapest per card</a>', top)
-        # And Black Friday's deals all year (web/black_friday.py), the address kept for every year's.
-        self.assertIn(f'<a href="{reverse("web:black_friday")}">Black Friday deals</a></p>', top)
+        # Black Friday's deals are linked all year (web/black_friday.py, the address kept for every year's): at the top
+        # only in its season, and at the foot the rest of the year (a test of the site, 15 Dec 2026: "Black Friday
+        # link on 15 Dec").
+        from datetime import date
+        from unittest import mock
+
+        from web import black_friday
+
+        link = f'<a href="{reverse("web:black_friday")}">Black Friday deals</a>'
+        with mock.patch.object(black_friday, "local_today", return_value=date(2026, 12, 15)):
+            quiet = self.client.get(reverse("web:deals")).content.decode()
+        self.assertNotIn(link, quiet[quiet.index('<div class="page-head">'):quiet.index("</div>", quiet.index('<div class="page-head">'))])
+        self.assertEqual(quiet.count(link), 1)
+        self.assertGreater(quiet.index(link), quiet.index('class="small-print"'))
+        with mock.patch.object(black_friday, "local_today", return_value=date(2026, 11, 27)):
+            season = self.client.get(reverse("web:deals")).content.decode()
+        self.assertIn(link + "</p>", season[season.index('<div class="page-head">'):])
         self.assertNotIn("page-intro", top)
         self.assertNotIn("biggest gaps", html)
+        # What each saving is against, in a line; and each game's own list, where the filters are.
+        self.assertIn("Each saving is against the next cheapest UK shop&#x27;s delivered price now.", html)
+        self.assertIn(f'Biggest savings by game: <a href="{self.game.get_absolute_url()}?sort=saving">', html)
+        self.assertIn(f'<a href="{reverse("web:search")}?sort=saving&amp;in_stock=on" rel="nofollow">Every game, with filters</a>', html)
 
     def test_deals_page_copes_with_nothing_to_show(self):
         Listing.objects.all().delete()
@@ -2275,11 +2326,28 @@ class ComingSoonTests(PageTestCase):
         make_listing(make_product(out, name="Undated Out Booster Pack", slug="undated-out-pack"), self.north,
                      price="4.00")
         make_set(self.game, name="Undated Unsold", slug="undated-unsold", code="UU")
-        with self.assertNumQueries(4):
+        # An old set every shop sold out of, taken on pre-order again by one: a shop was seen selling it, so it is out
+        # (a test of the site, 15 Dec 2026: "Drops stale Date not announced old products").
+        from catalogue.models import DailyStock, Restock
+
+        old = make_set(self.game, name="Undated Old", slug="undated-old", code="UOLD")
+        self.add_preorder(old)
+        DailyStock.objects.create(product=old.products.first(), date=timezone.localdate() - timedelta(days=2),
+                                  in_stock_shops=1, samples=1)
+        back = make_set(self.game, name="Undated Restocked", slug="undated-restocked", code="URES")
+        self.add_preorder(back)
+        Restock.objects.create(product=back.products.first(), retailer=self.north, price="20.00")
+        # Four, and two for whether a shop was seen selling an undated one before (drops.sold_before).
+        with self.assertNumQueries(6):
             names = [row.name for row in coming_soon_rows()]
         self.assertIn("Undated Waiting", names)
         self.assertNotIn("Undated Out", names)        # a shop sells it from stock: it is out
         self.assertNotIn("Undated Unsold", names)     # no shop takes pre-orders
+        self.assertNotIn("Undated Old", names)
+        self.assertNotIn("Undated Restocked", names)
+        from catalogue import drops
+
+        self.assertEqual(drops.undated_preorders(), {waiting.pk, out.pk})   # the Drops page asks the same
         # Dated sets come first, soonest first, then the undated by name.
         dated = [row.release_date for row in coming_soon_rows() if row.release_date]
         self.assertEqual(dated, sorted(dated))

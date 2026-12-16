@@ -6,7 +6,8 @@
 {# The owner, 15 Nov 2026: "Talk about waffle central ... only the necessary really needed" and, of the headings, "Kill them": the heading is for search engines and screen readers only; one short line says when the prices were checked, which every price must. #}
 <div class="page-head">
   <h1 class="visually-hidden">{% copy "deals.title" %}</h1>
-  <p class="page-head__line">{% if last_checked %}{% copy "deals.intro" time=last_checked|ago %}<span aria-hidden="true"> · </span><span class="visually-hidden">. </span>{% endif %}<a href="{% url 'web:per_card' %}">{% copy "deals.percard" %}</a><span aria-hidden="true"> · </span><span class="visually-hidden">. </span><a href="{% url 'web:black_friday' %}">{% copy "blackfriday.deals_page_link" %}</a></p>
+  <p class="page-head__line">{% if last_checked %}{% copy "deals.intro" time=last_checked|ago %}<span aria-hidden="true"> · </span><span class="visually-hidden">. </span>{% endif %}<a href="{% url 'web:per_card' %}">{% copy "deals.percard" %}</a>{% if bf_showing %}<span aria-hidden="true"> · </span><span class="visually-hidden">. </span><a href="{% url 'web:black_friday' %}">{% copy "blackfriday.deals_page_link" %}</a>{% endif %}</p>
+  {% if deal_games %}<p class="game-links">{% copy "deals.by_game" %}{% for game in deal_games %} <a href="{{ game.url }}">{{ game.name }}</a>{% endfor %} <a href="{{ all_savings_url }}" rel="nofollow">{% copy "deals.by_game.all" %}</a></p>{% endif %}
 </div>
 {% include "web/includes/black_friday_banner.html" %}
 
@@ -15,6 +16,7 @@
   <div class="section-head">
     <h2 id="savings-title" class="section-head__title">{% copy "deals.savings.title" %}</h2>
   </div>
+  <p class="section-note">{% copy "deals.savings.note" %}</p>
   <ol class="savings">
     {% for product, summary in savings %}
     <li class="saving">
@@ -24,10 +26,11 @@
           <span class="saving__name">{{ product.name }}</span>
           <span class="saving__best-line"><span class="saving__best">{{ summary.best.delivered_price|gbp }}</span> <span class="delivered">{% copy "browse.price.label" %}</span> <span class="saving__retailer">{% copy "product.rank.at" retailer=summary.best.retailer.name %}</span></span>
           <span class="saving__next"><s>{% copy "home.savings.next" price=summary.second.delivered_price|gbp retailer=summary.second.retailer.name %}</s></span>
+          <span class="saving__next">{{ product.game.display_short }}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{{ product.type_name }}{% if product.language_name %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{{ product.language_name }}{% endif %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{% copy "product.compare.checked_ago" time=summary.best.last_checked|ago %}</span>
         </span>
         <span class="saving__pill"><strong>{% copy "home.savings.save" amount=summary.saving|gbp %}</strong><small>{% copy "home.savings.percent" percent=summary.percent %}</small></span>
       </a>
-      <a class="button button--small saving__buy" {% go_link summary.best "deal" product %} target="_blank" rel="sponsored nofollow noopener">{% include "web/includes/bag.html" %}{% copy "product.buy.button" %}<span class="visually-hidden"> {{ product.name }} at {{ summary.best.retailer.name }} (opens in a new tab)</span></a>
+      <a class="button button--small{% if forloop.counter > 3 %} button--quiet{% endif %} saving__buy" {% go_link summary.best "deal" product %} target="_blank" rel="sponsored nofollow noopener">{% include "web/includes/bag.html" %}{% copy "product.buy.button" %}<span class="visually-hidden"> {{ product.name }} at {{ summary.best.retailer.name }} (opens in a new tab)</span></a>
     </li>
     {% endfor %}
   </ol>
@@ -39,6 +42,7 @@
   <div class="section-head">
     <h2 id="lowest-title" class="section-head__title">{% copy "deals.lowest.title" %}</h2>
   </div>
+  <p class="section-note">{% copy "deals.lowest.note" %}</p>
   <ul class="drops">
     {% for product in lowest %}
     <li class="drop">
@@ -58,6 +62,7 @@
   <div class="section-head">
     <h2 id="drops-title" class="section-head__title">{% copy "deals.drops.title" %}</h2>
   </div>
+  <p class="section-note">{% copy_count "deals.drops.note" drop_days %}</p>
   <ul class="drops">
     {% for product in drops %}
     <li class="drop">
@@ -124,4 +129,5 @@
 {% endif %}
 <p class="small-print">{% copy "feeds.deals.link" %} <a href="{% url 'web:feed_deals' %}">{% url 'web:feed_deals' as feed_path %}{{ request.scheme }}://{{ request.get_host }}{{ feed_path }}</a></p>
 <p class="small-print">{% copy "product.small_print" %} <a href="{% url 'web:terms' %}">{% copy "site.nav.terms" %}</a></p>
+{% if not bf_showing %}<p class="small-print"><a href="{% url 'web:black_friday' %}">{% copy "blackfriday.deals_page_link" %}</a></p>{% endif %}
 {% endblock %}

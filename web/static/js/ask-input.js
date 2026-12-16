@@ -313,8 +313,21 @@
     var wide = window.matchMedia ? window.matchMedia("(min-width: 80rem)") : null;
     var beside = function () { return root.classList.contains("rip-side"); };
     var keep = function (state) { try { localStorage.setItem("ripraptor.rip", state); } catch (e) { /* this page only */ } };
+    // Beside the page the questions are shown over the box (site.css orders them so); they are moved over it in the
+    // page itself as well, so Tab and a screen reader reach them in the order they are seen (a test of the site, 15 Dec
+    // 2026: "tab order input before chips though chips shown above"). In the popup they go back under the box.
+    var moreBox = sheet.querySelector("[data-ask-more]");
+    var placeQuestions = function () {
+      if (!moreBox || !allView) return;
+      var parts = [sheet.querySelector("[data-ask-side]"), sheet.querySelector(".ask-sheet__chips:not(.ask-side__chips)")];
+      var home = beside() ? allView : moreBox;
+      for (var i = parts.length - 1; i >= 0; i -= 1) {
+        if (parts[i]) home.insertBefore(parts[i], home.firstChild);
+      }
+    };
     var openBeside = function (remember) {
       root.classList.add("rip-side");
+      placeQuestions();
       panel.setAttribute("role", "complementary");
       show(productView || allView);
       mood("idle");
@@ -328,6 +341,7 @@
       stopExamples();
       sheet.hidden = true;
       root.classList.remove("rip-side");
+      placeQuestions();
       panel.setAttribute("role", "dialog");
       opener.setAttribute("aria-expanded", "false");
       keep("closed");
@@ -361,6 +375,7 @@
       askButton.querySelector(".ask-open__label").textContent = started ? askButton.dataset.continue : askButton.dataset.start;
     };
     if (beside()) {
+      placeQuestions();
       opener.setAttribute("aria-expanded", "true");
       startExamples();
     }
@@ -379,6 +394,7 @@
           stopExamples();
           sheet.hidden = true;
           root.classList.remove("rip-side");
+          placeQuestions();
           panel.setAttribute("role", "dialog");
           opener.setAttribute("aria-expanded", "false");
         }

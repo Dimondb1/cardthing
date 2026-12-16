@@ -83,7 +83,7 @@ class AnswerTests(AskRipCase):
         facts = json.loads(sent["messages"][0]["content"].split("<facts>")[1].split("</facts>")[0])
         self.assertEqual([offer["shop"] for offer in facts["offers"]], ["Harbour Games", "Kestrel Cards"])
         self.assertEqual(facts["offers"][1]["total"], "£153.99")
-        self.assertEqual(facts["offers"][0]["free_delivery_over"], "£100.00")
+        self.assertEqual(facts["offers"][0]["free_delivery_on_orders_of_this_or_more"], "£100.00")
         self.assertEqual(facts["packs_inside"], 36)
         self.assertIn("checked", facts["offers"][0])
 

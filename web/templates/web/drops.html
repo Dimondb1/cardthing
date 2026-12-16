@@ -9,14 +9,14 @@
 </div>
 <nav class="stock-tabs stock-tabs--two drops-tabs" aria-label="{% copy 'drops.tabs.label' %}">
   <ul>
-    {% for item in tabs %}<li><a href="{{ item.url }}"{% if item.key == show %} aria-current="page"{% endif %}><span class="stock-tabs__label">{{ item.label }}</span> <span class="stock-tabs__count">{{ item.count }}</span></a></li>{% endfor %}
+    {% for item in tabs %}<li><a href="{{ item.url }}"{% if item.key == show %} aria-current="page"{% endif %}><span class="stock-tabs__label">{{ item.label }}</span> <span class="stock-tabs__count">{{ item.count|counted }}</span></a></li>{% endfor %}
   </ul>
 </nav>
 {% if chips|length > 1 or chosen %}
 <nav class="chips drops-chips" aria-label="{% copy 'drops.filter.label' %}">
   <ul class="chips__list">
     <li><a class="chip" href="{{ all_url }}"{% if not chosen %} aria-current="page"{% endif %}>{% copy "drops.filter.all" %}</a></li>
-    {% for chip in chips %}<li><a class="chip" href="{{ chip.url }}"{% if chosen == chip.game %} aria-current="page"{% endif %}>{{ chip.game.display_short }} <span class="chip__count">{{ chip.count }}</span></a></li>{% endfor %}
+    {% for chip in chips %}<li><a class="chip" href="{{ chip.url }}"{% if chosen == chip.game %} aria-current="page"{% endif %}>{{ chip.game.display_short }} <span class="chip__count">{{ chip.count|counted }}</span></a></li>{% endfor %}
   </ul>
 </nav>
 {% endif %}

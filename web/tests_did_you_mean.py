@@ -95,7 +95,7 @@ class DidYouMeanTests(TestCase):
         self.assertFalse(page.context["no_matches"])      # the game is a filter, so this is not the No luck card
         self.assertEqual(page.context["total"], 0)
         html = page.content.decode()
-        self.assertIn("Nothing matches these filters.", html)
+        self.assertIn("Nothing matches these filters: Pokémon.", html)   # the game is the filter, and is named
         self.assertIn('<span class="game-links__label">Across the whole site</span>'
                       '<a href="/search/?q=egg">egg (3 products)</a>', html)
         self.assertNotIn("Did you mean", html)

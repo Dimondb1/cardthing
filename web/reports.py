@@ -74,6 +74,16 @@ def change_words(request, change, before_month):
     return text(request, "reports.change.same", month=name)
 
 
+def sample_days(request, facts, start):
+    """"2 days", when the month's records began after its first day, else "": the days its figures rest on."""
+    if not facts.get("from") or not facts.get("to"):
+        return ""
+    first, last = (datetime.fromisoformat(facts[name]).date() for name in ("from", "to"))
+    if first <= start:
+        return ""
+    return days_words(request, facts.get("days") or (last - first).days + 1)
+
+
 def so_far(facts):
     """Whether the figures are a month's so far: worked out before it was over."""
     return not facts.get("complete", True)
@@ -271,6 +281,10 @@ def fair_price_report(request, month):
         "to_day": long_date(datetime.fromisoformat(facts["to"]).date()) if facts.get("to") else "",
         "checked": checked, "shops": facts.get("shops", 0), "rule": facts.get("rule", {}),
         "late_start": bool(stock_began and stock_began > start),
+        # The days the figures rest on, said at the top when they are not the whole month: a month whose records began
+        # on its 14th read as "December so far" with shares of two days (a test of the site, 15 Dec 2026: "Label
+        # sample days clearly"). A report kept before the days were counted is counted from its first and last day.
+        "sample_days": sample_days(request, facts, start),
         "stock_began": long_date(stock_began) if stock_began else "",
         "publish_day": long_date(end + timedelta(days=1)),
         "csv_url": reverse("web:fair_price_csv", args=[f"{start:%Y-%m}"]),

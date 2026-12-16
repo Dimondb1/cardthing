@@ -402,11 +402,11 @@ class ChristmasTests(TestCase):
 
     def test_royal_mails_next_last_posting_day_and_then_none(self):
         said = {
-            date(2026, 12, 1): "Royal Mail&#x27;s last posting day for 2nd Class is Fri\xa018\xa0Dec. Shops need time to pack, so order sooner.",
-            date(2026, 12, 18): "for 2nd Class is Fri\xa018\xa0Dec.",
-            date(2026, 12, 19): "for Tracked 48 is Sat\xa019\xa0Dec.",
-            date(2026, 12, 20): "for 1st Class and Tracked 24 is Mon\xa021\xa0Dec.",
-            date(2026, 12, 23): "for Special Delivery Guaranteed is Wed\xa023\xa0Dec.",
+            date(2026, 12, 1): "Royal Mail&#x27;s last posting day for 2nd Class is Fri 18 Dec. Shops need time to pack, so order sooner.",
+            date(2026, 12, 18): "for 2nd Class is Fri 18 Dec.",
+            date(2026, 12, 19): "for Tracked 48 is Sat 19 Dec.",
+            date(2026, 12, 20): "for 1st Class and Tracked 24 is Mon 21 Dec.",
+            date(2026, 12, 23): "for Special Delivery Guaranteed is Wed 23 Dec.",
         }
         for day, words in said.items():
             with self.subTest(day=day):

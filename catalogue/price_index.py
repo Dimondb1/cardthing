@@ -285,7 +285,7 @@ def gather(month, now=None):
     begun = started()
     return {
         "month": start.isoformat(), "from": dates[0].isoformat() if dates else None,
-        "to": dates[-1].isoformat() if dates else None, "checked": now.isoformat(),
+        "to": dates[-1].isoformat() if dates else None, "days": len(dates), "checked": now.isoformat(),
         "complete": today > end, "stock_from": begun.isoformat() if begun else None,
         "shops": shops_now(), "rule": {"least_shops": LEAST_SHOPS, "each_game": EACH_GAME, "game_least": GAME_LEAST},
         "headline": top, "games": games,

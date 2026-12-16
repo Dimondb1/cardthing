@@ -7,6 +7,7 @@
   <h1 class="page-title">{{ heading }}</h1>
   <p class="page-intro">{{ summary }}</p>
   {% if so_far %}<p class="page-head__line"><strong>{% copy "reports.month.so_far" to=so_far_to date=publish_day %}</strong></p>{% endif %}
+  {% if sample_days %}<p class="page-head__line"><strong>{% copy "reports.month.sample" days=sample_days from=from_day to=to_day %}</strong></p>{% endif %}
   <p class="page-head__line">{% copy "reports.month.checked" from=from_day to=to_day shops=shops when=checked|date:"j F Y, H:i" %}</p>
 
   {% copy "reports.month.measure" as measure_label %}{% copy "reports.month.this_month" as month_label %}{% copy "reports.month.change" as change_label %}
@@ -86,7 +87,7 @@
   {% copy "reports.month.price" as price_label %}{% copy "reports.month.rrp" as rrp_label %}{% copy "reports.month.of_rrp" as of_label %}
   <section class="home-section" aria-labelledby="cheapest-title">
     <div class="section-head"><h2 id="cheapest-title" class="section-head__title">{% copy "reports.month.cheapest" %}</h2></div>
-    <p class="section-note">{% copy "reports.month.cheapest_when" when=checked|date:"j F Y, H:i" %}</p>
+    <p class="section-note">{% copy "reports.month.cheapest_when" when=checked|date:"j F Y, H:i" %} {% copy "reports.month.cheapest_how" %}</p>
     <table class="price-table">
       <thead><tr><th scope="col">{% copy "reports.month.product" %}</th><th scope="col">{{ price_label }}</th><th scope="col">{{ rrp_label }}</th><th scope="col">{{ of_label }}</th></tr></thead>
       <tbody>{% for item in cheapest %}

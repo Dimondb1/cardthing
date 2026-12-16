@@ -11,7 +11,7 @@
   {% for item in items %}
   <li class="guide-tile">
     <h2 class="guide-tile__title"><a href="{{ item.wrap.get_absolute_url }}">{% copy "weekly.wrap.title" date=item.date %}</a></h2>
-    <p class="guide-tile__answer">{{ item.summary }}</p>
+    <p class="guide-tile__answer">{{ item.summary }}{% if item.day_note %} {{ item.day_note }}{% endif %}</p>
   </li>
   {% endfor %}
 </ul>

@@ -168,7 +168,9 @@ class SpotlightTests(TestCase):
             make_listing(product, self.shop, price="19.99", availability=Listing.Availability.PREORDER)
         self.assertEqual(count(), before)
         DropSpotlight.objects.update(product_set=None)
-        self.assertLessEqual(before - count(), 4)
+        # Five since 17 Dec 2026: the drop it shows asks once more, for the undated sets a shop takes pre-orders for
+        # (drops.undated_preorders).
+        self.assertLessEqual(before - count(), 5)
 
 
 @override_settings(**MAIL_ON)

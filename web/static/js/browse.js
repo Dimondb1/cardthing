@@ -43,6 +43,45 @@
   let leaving = false;
   window.addEventListener("pageshow", () => { leaving = false; });
 
+  // The search box and games at the foot of a phone (the row under the header on a wide screen) sit outside the part
+  // that is swapped, so the box keeps what is being typed in it. What they say of the list follows it: the game
+  // marked, the game the box searches in and its hint (a test of the site, 15 Dec 2026: "Clear filters leaves
+  // Pokemon chip selected beside All").
+  function dock(page) {
+    const mine = document.querySelector(".feed-dock");
+    const theirs = page && page.querySelector(".feed-dock");
+    if (!mine || !theirs) return;
+    const games = Array.from(mine.querySelectorAll(".feed-games a.feed-game[href]"));
+    const marked = Array.from(theirs.querySelectorAll(".feed-games a.feed-game[href]"));
+    if (games.length === marked.length) {
+      games.forEach((link, i) => {
+        const now = marked[i].getAttribute("aria-current");
+        if (now) link.setAttribute("aria-current", now); else link.removeAttribute("aria-current");
+      });
+    }
+    const form = mine.querySelector("form.feed-search");
+    const other = theirs.querySelector("form.feed-search");
+    if (!form || !other) return;
+    const box = form.querySelector('input[name="q"]');
+    const hint = other.querySelector('input[name="q"]');
+    if (box && hint) {
+      box.placeholder = hint.placeholder;
+      const label = form.querySelector(`label[for="${box.id}"]`);
+      if (label) label.textContent = hint.placeholder;
+      const glide = form.querySelector(".hint-glide span");
+      if (glide) glide.textContent = hint.placeholder;
+    }
+    const game = other.querySelector('input[type="hidden"][name="game"]');
+    let held = form.querySelector('input[type="hidden"][name="game"]');
+    if (game && !held) {
+      held = document.createElement("input");
+      held.type = "hidden";
+      held.name = "game";
+      form.append(held);
+    }
+    if (game) held.value = game.value; else if (held) held.remove();
+  }
+
   function show(fresh, title, page, landed, turn) {
     const open = !!(panel() && panel().open);
     const focused = document.activeElement && document.activeElement.id;
@@ -57,6 +96,7 @@
         const again = page && page.getElementById(part.id);
         if (again) part.replaceWith(again);
       });
+      dock(page);
       if (title) document.title = title;
       // The select that was changed keeps the focus, so the next choice is a keypress away.
       const again = focused && document.getElementById(focused);

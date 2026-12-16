@@ -21,9 +21,23 @@ def long_date(day):
 
 
 def counted(request, key, count):
+    """A section's count in words. A count that reached as far as a wrap counts (weekly.COUNT_UP_TO) is "over 1,000",
+    never a round thousand that reads as made up (a test of the site, 15 Dec 2026: "1,000 products moved cap looks
+    fake"); any other is written with its comma."""
+    from .weekly import COUNT_UP_TO
+
     if not count:
         return text(request, f"{key}.none")
-    return text(request, f"{key}.{'one' if count == 1 else 'other'}", count=count)
+    shown = text(request, "weekly.count.over", count=f"{COUNT_UP_TO:,}") if count >= COUNT_UP_TO else f"{count:,}"
+    return text(request, f"{key}.{'one' if count == 1 else 'other'}", count=shown)
+
+
+def day_note(request, wrap):
+    """What to say of a wrap not published on a Monday (the first, published the day the wraps began; one an update
+    published late), or "": the page says every Monday, and a wrap dated a Tuesday looked like a mistake."""
+    if wrap.published_on.weekday() == 0:
+        return ""
+    return text(request, "weekly.wrap.other_day", day=date_format(wrap.published_on, "l"))
 
 
 def summary(request, wrap):
@@ -42,8 +56,8 @@ def weekly_index(request):
     page_url = request.build_absolute_uri(reverse("web:weekly"))
     title = text(request, "weekly.title")
     return render(request, "web/weekly.html", {
-        "items": [{"wrap": wrap, "date": long_date(wrap.published_on), "summary": summary(request, wrap)}
-                  for wrap in wraps],
+        "items": [{"wrap": wrap, "date": long_date(wrap.published_on), "summary": summary(request, wrap),
+                   "day_note": day_note(request, wrap)} for wrap in wraps],
         "meta_title": text(request, "weekly.meta.index_title"),
         "meta_description": text(request, "weekly.meta.index_description"),
         "canonical_url": page_url,

@@ -313,8 +313,32 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
     open(true);
   };
 
+  // A request for words since typed over is dropped, and what the menu still shows is held to the words now in the
+  // box while the newer one is fetched (a test of the site, 15 Dec 2026: the menu "showed Prismatic E while full
+  // query typed"). A line that no longer fits the words goes; the last line follows the words.
+  let pending = null;
+  const drop = () => {
+    if (pending) pending.abort();
+    pending = null;
+  };
+  const narrow = (query) => {
+    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    list.querySelectorAll(".live__item:not(.live__item--recent)").forEach((li) => {
+      const name = (li.querySelector(".live__name") || li).textContent.toLowerCase();
+      if (!terms.every((t) => name.includes(t))) li.remove();
+    });
+    list.querySelectorAll(".live__item--recent").forEach((li) => li.remove());
+    const all = list.querySelector(".live__all a");
+    if (all) {
+      all.href = `${plainSearch}?q=${encodeURIComponent(query)}`;
+      all.textContent = fill(wording.all, query);
+    }
+    select(-1);
+  };
+
   const run = async (query) => {
     const id = ++latest;
+    drop();
     if (!query) {
       showRecent();
       return;
@@ -323,13 +347,17 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
       show(query, filterLocally(query));
       return;
     }
+    narrow(query);
     status.textContent = wording.checking;
     open(true);
     try {
       const sep = endpoint.includes("?") ? "&" : "?";
-      const response = await fetch(`${endpoint}${sep}q=${encodeURIComponent(query)}`, { headers: { Accept: "application/json" } });
+      pending = "AbortController" in window ? new AbortController() : null;
+      const response = await fetch(`${endpoint}${sep}q=${encodeURIComponent(query)}`,
+        { headers: { Accept: "application/json" }, signal: pending ? pending.signal : undefined });
       const data = await response.json();
       if (id !== latest) return;
+      pending = null;
       if (data.all) {
         index = data.results;
         show(query, filterLocally(query));
@@ -341,12 +369,23 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
     }
   };
 
+  // Escape closes the menu and keeps what was typed; pressed again, with the menu shut, it clears the box as a search
+  // box does, and the emptied box does not open the recent searches (a test of the site, 15 Dec 2026: "Escape in
+  // search clears query and opens recent instead of closing suggestions").
+  let quiet = false;
   input.addEventListener("input", () => {
     clearTimeout(timer);
+    if (quiet) { quiet = false; return; }
     timer = setTimeout(() => run(input.value.trim()), 180);
   });
+  input.addEventListener("keyup", (event) => { if (event.key === "Escape") quiet = false; });
   input.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      clearTimeout(timer);
+      latest += 1;
+      drop();
+      if (panel.hidden) { quiet = true; return; }
+      event.preventDefault();
       open(false);
       return;
     }

@@ -229,6 +229,30 @@ class PageTests(WrapCase):
         self.assertLess(html.index(newer.get_absolute_url()), html.index(older.get_absolute_url()))
         self.assertContains(response, "fell in price")
 
+    def test_a_count_that_reached_the_most_a_wrap_counts_is_over_a_thousand(self):
+        # A test of the site, 15 Dec 2026: "Weekly wrap Every Monday includes Tuesday 1 Dec, 1,000 products moved cap
+        # looks fake, explain or fix."
+        from django.test import RequestFactory
+
+        from web import weekly_views
+
+        request = RequestFactory().get("/weekly/")
+        self.assertEqual(weekly_views.counted(request, "weekly.count.drops", 1000), "over 1,000 products fell in price")
+        self.assertEqual(weekly_views.counted(request, "weekly.count.drops", 999), "999 products fell in price")
+        self.assertEqual(weekly_views.counted(request, "weekly.count.lows", 1), "1 reached its lowest price in 90 days")
+        self.assertEqual(weekly_views.counted(request, "weekly.count.restocks", 0), "none came back in stock")
+
+    def test_a_wrap_not_published_on_a_monday_says_so_in_the_list(self):
+        from datetime import date
+
+        from catalogue.models import WeeklyWrap
+
+        WeeklyWrap.objects.create(published_on=date(2026, 12, 1), facts={"counts": {}})   # a Tuesday: the first wrap
+        WeeklyWrap.objects.create(published_on=date(2026, 12, 7), facts={"counts": {}})
+        html = self.client.get("/weekly/").content.decode()
+        self.assertEqual(html.count("Published on a Tuesday, not a Monday."), 1)
+        self.assertNotIn("Published on a Monday", html)
+
     def test_no_wraps_yet(self):
         response = self.client.get(reverse("web:weekly"))
         self.assertContains(response, "The first weekly wrap is published on Monday.")

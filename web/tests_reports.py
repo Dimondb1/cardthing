@@ -79,6 +79,27 @@ class ReportPageTests(base.MonthCase):
         self.assertEqual(dataset["temporalCoverage"], "2026-12-01/2026-12-31")
         self.assertEqual(dataset["distribution"][0]["contentUrl"], f"http://testserver{MONTH}data.csv")
 
+    def test_a_month_whose_records_began_late_says_how_many_days_it_rests_on(self):
+        # A test of the site, 15 Dec 2026: "December index based on 14 to 15 Dec presented as December so far with
+        # percent of days from two days. Label sample days clearly."
+        from django.test import RequestFactory
+
+        from web import reports
+
+        request = RequestFactory().get(MONTH)
+        late = {"from": "2026-12-14", "to": "2026-12-15", "days": 2}
+        self.assertEqual(reports.sample_days(request, late, DEC), "2 days")
+        # A report kept before the days were counted is counted from its first and last day.
+        self.assertEqual(reports.sample_days(request, {"from": "2026-12-14", "to": "2026-12-16"}, DEC), "3 days")
+        # Records from the month's first day are the whole month so far: nothing more to say.
+        self.assertEqual(reports.sample_days(request, {"from": "2026-12-01", "to": "2026-12-15", "days": 15}, DEC), "")
+        self.assertEqual(reports.sample_days(request, {}, DEC), "")
+        price_index.publish_so_far(at(date(2026, 12, 6), 7))
+        html = self.client.get(MONTH).content.decode()
+        self.assertNotIn("not the whole month", html)   # this month's records start on its first day
+        self.assertIn("Each is the lowest price of its kind, not the furthest under its RRP", html)
+
+    @override_settings(RIPRAPTOR_TWO_STEP_REQUIRED=False)
     def test_the_month_so_far_is_public_named_dated_and_cited_with_its_date(self):
         price_index.publish_so_far(at(date(2026, 12, 6), 7))
         response = self.client.get(MONTH)

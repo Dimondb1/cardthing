@@ -1519,6 +1519,21 @@ class Listing(models.Model):
             return Decimal("0.00")
         return self.retailer.delivery_for(self.deal_price)
 
+    # A free delivery line further off than this is no help to someone buying one product.
+    FREE_NUDGE_MOST = Decimal("10.00")
+
+    @property
+    def free_delivery_gap(self):
+        """How much more spent at the shop makes delivery free, when that is a small step: the shop charges delivery
+        on this price, delivers free once an order reaches an amount (Retailer.delivery_for: the amount itself
+        qualifies), and the price is within FREE_NUDGE_MOST of it. None otherwise. A test of the site, 15 Dec 2026:
+        "£29.99 plus £3.99, free over £30, no add £0.01 nudge"."""
+        line = self.retailer.free_delivery_over
+        if line is None or not self.delivery_known or not self.delivery_cost or self.price >= line:
+            return None
+        gap = line - self.price
+        return gap if gap <= self.FREE_NUDGE_MOST else None
+
     @property
     def deal_each(self):
         """One item's share of the multi-buy, delivery included when known, or None without a deal."""

@@ -541,6 +541,19 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         paginator.count = tab_counts[tab]   # counted with the tabs already
     if page_number is not None and page_number > paginator.num_pages:
         raise Http404("No such page.")
+    if page_number is None and request.GET.get("page") is not None:
+        # A page past the end (or one that is no number) showed the last page under an address naming another
+        # (a test of the site, 15 Dec 2026: "page=999 URL mismatch"). The address is sent on to the page shown.
+        try:
+            wanted = int(request.GET["page"])
+        except ValueError:
+            wanted = 0
+        if not 1 <= wanted <= paginator.num_pages:
+            params = request.GET.copy()
+            del params["page"]
+            if wanted > paginator.num_pages > 1:
+                params["page"] = str(paginator.num_pages)
+            return HttpResponseRedirect(request.path + ("?" + params.urlencode() if params else ""))
     page = paginator.get_page(page_number or request.GET.get("page"))
     page.object_list = page_of(products, page)
     # Not a page of more results, one the browser fetched ahead, or the Ask Rip popup's own suggestions (from=ask,
@@ -585,13 +598,22 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         chosen.append(form.fields["rip"].label)
     else:
         chosen.append(SORT_NAMES.get(sort))
+    # What narrows the list, by name, for the line under an empty one: every choice in force, the game and In stock
+    # among them (a test of the site, 15 Dec 2026: "empty summary omits price and in-stock").
+    narrowed_by = []
+    if game is not None and fixed_game is None:
+        narrowed_by.append(game.display_short)
     for name, value in (("type", "" if type_row else product_type), ("price", band), ("lang", form.value("lang"))):
         if value:
-            chosen.append(dict(form.fields[name].choices).get(value))
+            narrowed_by.append(dict(form.fields[name].choices).get(value))
+    if form.value("in_stock") and not tabs:
+        narrowed_by.append(form.fields["in_stock"].label)
     if form.value("compared"):
-        chosen.append(form.fields["compared"].label)
+        narrowed_by.append(form.fields["compared"].label)
     if form.value("great"):
-        chosen.append(form.fields["great"].label)
+        narrowed_by.append(form.fields["great"].label)
+    narrowed_by = [str(name) for name in narrowed_by if name]
+    chosen.extend(narrowed_by)
     # A set link on a game page keeps the language, type and sort: what the visitor was looking for. Not
     # the price or 2+ shops, which could leave the set's page empty (the sets shown follow language and type).
     kept = {"lang": form.value("lang"), "type": product_type,
@@ -630,6 +652,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "cards": cards,
         "total": sum(tab_counts.values()) if tabs else paginator.count,
         "filters_active": filters_active,
+        "narrowed_by": ", ".join(narrowed_by),
         "chosen_filters": [label for label in chosen if label],
         "set_query": "?" + urlencode(kept) if kept else "",
         "clear_url": clear_url,
@@ -1203,6 +1226,10 @@ def coming_soon_rows(game=None):
     undated = [row.pk for row in rows if row.release_date is None]
     sold = set(current.filter(availability=Listing.Availability.IN_STOCK, product__product_set_id__in=undated)
                .order_by().values_list("product__product_set_id", flat=True).distinct()) if undated else set()
+    # And the ones a shop was seen selling before, sold out since (drops.sold_before): an old set is not coming soon.
+    from catalogue.drops import sold_before
+
+    sold |= sold_before(pk for pk in undated if pk not in sold)
     rows = [row for row in rows if row.pk not in sold]
     best = {}
     offers_of = (
@@ -2426,6 +2453,10 @@ def switched_off(slug):
 RELATED_MOST = 12
 
 
+# The spans the price history chart can show (?history=): days back from today. "all" is every day on record.
+HISTORY_SPANS = {"30": 30, "90": 90, "all": 3650}
+
+
 @require_GET
 def product_detail(request, slug, game=None, kind=None):
     """A product's page, at /games/<game>/<kind>/<product>/ (catalogue/product_urls.py). The address it had until
@@ -2521,8 +2552,18 @@ def product_detail(request, slug, game=None, kind=None):
     )
 
     today = timezone.localdate()
-    days = settings.RIPRAPTOR_HISTORY_DAYS
+    # The chart's span: the usual 90 days, or 30 or everything on record when the address asks (?history=30, =all).
+    # The links under the chart are plain ones, so the choice works without script (a test of the site, 15 Dec 2026:
+    # "Price history no range controls, tooltip, axis dates, data table").
+    span = request.GET.get("history", "")
+    days = HISTORY_SPANS.get(span, settings.RIPRAPTOR_HISTORY_DAYS)
     chart = price_chart(pricing.history(product, days=days, today=today), days, today)
+    history_spans = [
+        {"key": key, "current": HISTORY_SPANS[key] == days,
+         "url": f"{request.path}{'' if HISTORY_SPANS[key] == settings.RIPRAPTOR_HISTORY_DAYS else '?history=' + key}"
+                "#history-title"}
+        for key in HISTORY_SPANS
+    ]
     month_ago = pricing.previous_price_map([product.pk], days=30, today=today).get(product.pk)
     last_known = None if cheapest else pricing.last_known_price(product)
     restocks = pricing.restock_summary(product) if listings else None
@@ -2731,6 +2772,8 @@ def product_detail(request, slug, game=None, kind=None):
             "fair": fair,
             "fair_word": text(request, f"product.fair.verdict_{fair.key}") if fair else "",
             "history_days": days,
+            "history_all": days == HISTORY_SPANS["all"],
+            "history_spans": history_spans,
             "month_ago": month_ago,
             "last_known": last_known,
             "restocks": restocks,
@@ -3176,7 +3219,7 @@ def search_api(request):
                 "url": entry["url"] + (f"?{urlencode({'type': kind})}" if kind else ""),
                 "meta": copy.get("browse.live.set", store, game=entry["game_short"]),
                 "price": "",
-                "stock": copy.get("browse.count." + ("one" if count == 1 else "other"), store, count=count),
+                "stock": copy.get("browse.count." + ("one" if count == 1 else "other"), store, count=f"{count:,}"),
                 "state": "set",
                 "type": "",
             })
@@ -3355,14 +3398,31 @@ def deals_lists(fresh=False, candidates=None):
 
 @require_GET
 def deals(request):
+    from . import black_friday
+
     candidates = shared_candidates()   # read only if a list has to be built, and then once for both
     lists = deals_lists(candidates=candidates)
     last_checked = Listing.objects.live().aggregate(latest=Max("last_checked"))["latest"]
+    # The games with a saving on the page, in the page's order: each leads to that game's own list, biggest saving
+    # first, where the game, the type, the price and the order can all be chosen (a test of the site, 15 Dec 2026:
+    # "Deals: no game/type/price/sort filters"). No query: the games are the products' own.
+    deal_games, seen = [], set()
+    for product, _summary in lists["savings"]:
+        if product.game_id not in seen:
+            seen.add(product.game_id)
+            deal_games.append({"name": product.game.display_short,
+                               "url": product.game.get_absolute_url() + "?sort=saving"})
     return render(
         request,
         "web/deals.html",
         {
             **lists,
+            "deal_games": deal_games,
+            "all_savings_url": reverse("web:search") + "?sort=saving&in_stock=on",
+            "drop_days": settings.RIPRAPTOR_TRENDING_DAYS,
+            # Black Friday's link leads the page only in its season; the rest of the year it is at the foot, where the
+            # address every year's deals use is still linked ("Black Friday link on 15 Dec").
+            "bf_showing": black_friday.season().showing,
             # Only what a shop has in stock: this page is for buying, and a click count alone is no deal. On the
             # Deals page it reads as one, so as the other lists here: never a price the Price check calls dear, nor
             # one a shop marked Caution leads (the owner's brief, 5 Dec 2026, of Team Mystic at £328.99).
@@ -4169,7 +4229,7 @@ def near_searches(request, words, narrowed):
         if named:
             count = apply_search(everything, near)[0].filter(product_type=named).count() or count
         return {"words": near, "url": f"{reverse('web:search')}?{urlencode({'q': near})}",
-                "count": copy.get("browse.count." + ("one" if count == 1 else "other"), store, count=count)}
+                "count": copy.get("browse.count." + ("one" if count == 1 else "other"), store, count=f"{count:,}")}
 
     if narrowed:
         count = apply_search(everything, words)[0].count()

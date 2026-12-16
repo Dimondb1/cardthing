@@ -1,5 +1,5 @@
 {% load sitecopy ripraptor %}{# The price history chart (views.price_chart): on the product page, and in its Price check sheet, which passes brief as it already names the lowest price. #}
-<figure class="chart">
+<figure class="chart"{% if not brief %} data-chart="{{ chart.steps_json }}" data-chart-start="{{ chart.start|date:'Y-m-d' }}" data-chart-days="{{ chart.span_days }}" data-chart-none="{% copy 'product.history.no_price' %}"{% endif %}>
   <div class="chart__plot">
     <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
       <line class="chart__guide" x1="0" x2="{{ chart.width }}" y1="{{ chart.high_y }}" y2="{{ chart.high_y }}"/>
@@ -9,7 +9,20 @@
     <span class="chart__label chart__label--high" style="--y: {{ chart.high_top_pct }}%" aria-hidden="true">{{ chart.high|gbp }}</span>
     <span class="chart__label chart__label--low" style="--y: {{ chart.low_top_pct }}%" aria-hidden="true">{{ chart.low|gbp }}</span>
     <span class="chart__marker" style="--x: {{ chart.low_left_pct }}%; --y: {{ chart.low_top_pct }}%" aria-hidden="true"></span>
+    {% if not brief %}<span class="chart__label chart__label--tip" hidden aria-hidden="true" data-chart-tip></span>{% endif %}
   </div>
-  <div class="chart__axis" aria-hidden="true"><span>{{ chart.start|short_date }}</span><span>{{ chart.end|short_date }}</span></div>
+  <div class="chart__axis" aria-hidden="true"><span>{{ chart.start|short_date }}</span>{% if chart.middle %}<span>{{ chart.middle|date:"j M" }}</span>{% endif %}<span>{{ chart.end|short_date }}</span></div>
   {% if not brief %}<figcaption class="chart__summary">{% copy "product.history.summary" low=chart.low|gbp low_date=chart.low_date|short_date high=chart.high|gbp high_date=chart.high_date|short_date %}{% if month_ago %} {% copy "product.history.month_ago" price=month_ago|gbp %}{% endif %}</figcaption>{% endif %}
+  {% if not brief %}
+  {# The spans, as plain links to the same page: the chart is drawn again by the server, so they work without script. #}
+  {% if history_spans %}<p class="chart__spans">{% for span in history_spans %}<a class="chip" href="{{ span.url }}" rel="nofollow"{% if span.current %} aria-current="true"{% endif %}>{% if span.key == "all" %}{% copy "product.history.span_all" %}{% else %}{% copy "product.history.span_days" days=span.key %}{% endif %}</a>{% endfor %}</p>{% endif %}
+  {# The same prices as a table: every day the price changed. For a keyboard, a screen reader and exact figures. #}
+  <details class="chart__table">
+    <summary>{% copy "product.history.table" %}</summary>
+    <table class="price-table">
+      <thead><tr><th scope="col">{% copy "product.history.table_day" %}</th><th scope="col">{% copy "product.history.table_price" %}</th></tr></thead>
+      <tbody>{% for day, price in chart.changes %}<tr><th scope="row">{{ day|date:"j M Y" }}</th><td data-label="{% copy 'product.history.table_price' %}">{% if price is None %}{% copy "product.history.no_price" %}{% else %}{{ price|gbp }}{% endif %}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+  {% endif %}
 </figure>

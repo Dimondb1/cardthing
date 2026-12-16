@@ -2129,6 +2129,12 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .chart__marker { position: absolute; left: var(--x); top: var(--y); width: 0.85rem; height: 0.85rem; border: 2.5px solid var(--color-paper); border-radius: 50%; background: var(--color-price); box-shadow: 0 0 0 2px var(--color-price); transform: translate(-50%, -50%); }
 .chart__axis { display: flex; justify-content: space-between; margin-top: var(--space-1); margin-right: 4.5rem; font-size: var(--text-xs); color: var(--color-ink-subtle); }
 .chart__summary { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-ink-muted); }
+/* What a pointer over the chart reads (product.js): the day under it and that day's price, above the line. */
+.chart__label--tip { left: var(--x); top: 0; transform: translate(-50%, -100%); padding: 0 var(--space-1); background: var(--color-paper); color: var(--color-ink); font-weight: var(--weight-strong); pointer-events: none; }
+.chart__spans { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.chart__table { margin-top: var(--space-3); font-size: var(--text-sm); }
+.chart__table summary { color: var(--color-brand-text); font-weight: var(--weight-strong); cursor: pointer; }
+.chart__table .price-table { margin-top: var(--space-2); max-width: var(--form-width); }
 .history__empty { margin-top: var(--space-4); color: var(--color-ink-muted); }
 .restock-note { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-ink-muted); }
 

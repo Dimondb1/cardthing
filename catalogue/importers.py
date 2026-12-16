@@ -2201,6 +2201,19 @@ STAMP_CHUNK = 500
 PROGRESS_EVERY = 250
 
 
+# A feed's own delivery charge under this is a placeholder (a penny, to get a feed past its checker), never what a
+# parcel costs: the shop's delivery rule is used in its place (a test of the site, 15 Dec 2026: "£0.01 delivery
+# placeholder seen").
+DELIVERY_LEAST = Decimal("0.50")
+
+
+def stated_delivery(offer):
+    """The delivery charge a feed gives for an offer, or None when it gives none or only a placeholder."""
+    if offer.delivery is None or Decimal("0") < offer.delivery < DELIVERY_LEAST:
+        return None
+    return offer.delivery
+
+
 def unchanged(listing, offer, delivery):
     """True when this offer says nothing the existing ``listing`` does not already hold, so the check
     only needs its time stamped. ``delivery`` is the charge worked out for the offer (None = unknown).
@@ -2477,8 +2490,9 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         image = web_image(offer.image)   # a picture is kept only as a web address, never a file or other kind
         if image and getattr(settings, "RIPRAPTOR_USE_FEED_IMAGES", True):
             images_by_product.setdefault(product_pk, []).append(image)
+        said = stated_delivery(offer)
         delivery = (None if offer.delivery_unknown
-                    else offer.delivery if offer.delivery is not None else retailer.delivery_for(offer.price))
+                    else said if said is not None else retailer.delivery_for(offer.price))
         if not created and unchanged(listing, offer, delivery):
             to_stamp.append(listing.pk)
             if newly_closed:

@@ -416,6 +416,65 @@ class BestMatchTests(TestCase):
         self.assertEqual(kept.product_type, "collection_box")
 
 
+class FreeDeliveryLineTests(TestCase):
+    """ "Delivery threshold nudge missing: £29.99 plus £3.99, free over £30, no add £0.01 nudge. £0.01 delivery
+    placeholder seen. Free over £100 plus add £10.01 wording implies £100 qualifies, check strict over logic." The
+    site's sums count an order of the amount itself as free, so every wording says "or more" and the gap is exact."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.product = make_product(make_set(make_game()), name="Glass Tide Booster Bundle", slug="glass-tide-bundle",
+                                    product_type="bundle")
+        self.shop = make_retailer("Harbour Games", delivery_cost=Decimal("3.99"), free_delivery_over=Decimal("30.00"))
+
+    def test_a_price_a_penny_short_of_free_delivery_says_so(self):
+        listing = make_listing(self.product, self.shop, price="29.99", delivery="3.99")
+        self.assertEqual(listing.free_delivery_gap, Decimal("0.01"))
+        page = self.client.get(self.product.get_absolute_url())
+        self.assertContains(page, "Spend £0.01 more at Harbour Games and delivery is free: it is free on orders of "
+                                  "£30.00 or more.")
+
+    def test_no_line_when_delivery_is_free_unknown_or_the_step_is_far(self):
+        from catalogue.models import Listing
+
+        at_line = make_listing(self.product, self.shop, price="30.00", delivery="0.00")
+        self.assertEqual(self.shop.delivery_for(Decimal("30.00")), Decimal("0.00"))   # the amount itself is free
+        self.assertIsNone(at_line.free_delivery_gap)
+        far = make_listing(self.product, make_retailer("Quay Cards", delivery_cost=Decimal("3.99"),
+                                                       free_delivery_over=Decimal("100.00")), price="29.99", delivery="3.99")
+        self.assertIsNone(far.free_delivery_gap)
+        unknown = make_listing(self.product, make_retailer("Moor Toys", free_delivery_over=Decimal("30.00")),
+                               price="29.99", delivery="0.00", delivery_known=False)
+        self.assertIsNone(Listing.objects.select_related("retailer").get(pk=unknown.pk).free_delivery_gap)
+        self.assertNotContains(self.client.get(self.product.get_absolute_url()), "and delivery is free")
+
+    def test_a_feeds_penny_of_delivery_is_a_placeholder(self):
+        from types import SimpleNamespace
+
+        from catalogue import importers
+
+        self.assertIsNone(importers.stated_delivery(SimpleNamespace(delivery=Decimal("0.01"))))
+        self.assertIsNone(importers.stated_delivery(SimpleNamespace(delivery=None)))
+        self.assertEqual(importers.stated_delivery(SimpleNamespace(delivery=Decimal("0.00"))), Decimal("0.00"))
+        self.assertEqual(importers.stated_delivery(SimpleNamespace(delivery=Decimal("2.95"))), Decimal("2.95"))
+
+    def test_rip_is_given_the_gap_and_told_the_amount_itself_is_free(self):
+        from web import askrip
+
+        make_listing(self.product, self.shop, price="29.99", delivery="3.99")
+        offer = askrip.facts(self.product)[0]["offers"][0]
+        self.assertEqual((offer["free_delivery_on_orders_of_this_or_more"], offer["more_to_spend_here_for_free_delivery"]),
+                         ("£30.00", "£0.01"))
+        self.assertIn("that amount itself qualifies", askrip.SYSTEM_PROMPT)
+
+    def test_the_watchlist_words_the_line_the_same_way(self):
+        from content import service
+
+        self.assertEqual(service.render("list.order.free_over", threshold="£30.00"),
+                         "Free delivery on orders of £30.00 or more.")
+
+
 class SecurityTests(TestCase):
     """The fix list's security section, 15 Dec 2026, with the owner's answers of 16 Dec."""
 

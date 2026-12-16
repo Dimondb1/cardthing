@@ -149,7 +149,7 @@ class SetTypesTests(Catalogue, TestCase):
     def test_a_type_chosen_is_marked_and_a_tap_shows_the_whole_set_again(self):
         url = self.reign.get_absolute_url()
         etbs = f"{url}elite-trainer-boxes/"   # the set's page of ETBs (the owner, 12 Dec 2026)
-        html = self.client.get(etbs, {"lang": "en", "tab": "pre-orders", "page": "2"}).content.decode()
+        html = self.client.get(etbs, {"lang": "en", "tab": "pre-orders", "page": "1"}).content.decode()
         row = self.row(html)
         self.assertIn(f'<a href="{url}?lang=en" aria-current="true">ETBs', row)
         self.assertIn(f'href="{url}booster-boxes/?lang=en"', row)

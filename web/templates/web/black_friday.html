@@ -34,7 +34,7 @@
 {# Each game's own Black Friday page, with how many drops it has: plain links a search engine follows. #}
 <nav class="chips quick drops-chips" aria-label="{% copy 'blackfriday.games.title' %}">
   <ul class="chips__list">
-    {% for each in games %}<li><a class="chip" href="{{ each.url }}">{% copy "blackfriday.game_link" game=each.label count=each.count %} <span class="chip__count">{{ each.count }}</span></a></li>{% endfor %}
+    {% for each in games %}<li><a class="chip" href="{{ each.url }}">{% copy "blackfriday.game_link" game=each.label count=each.count %} <span class="chip__count">{{ each.count|counted }}</span></a></li>{% endfor %}
   </ul>
 </nav>
 {% endif %}
@@ -52,7 +52,7 @@
 {# A budget: today's delivered price in a band, each with how many drops it holds. The chosen one leads back to every price. #}
 <nav class="chips quick drops-chips" aria-label="{% copy 'blackfriday.bands.title' %}">
   <ul class="chips__list">
-    {% for each in bands %}<li><a class="chip" href="{{ each.url }}"{% if each.current %} aria-current="true"{% endif %}>{{ each.label }} <span class="chip__count">{{ each.count }}</span></a></li>{% endfor %}
+    {% for each in bands %}<li><a class="chip" href="{{ each.url }}"{% if each.current %} aria-current="true"{% endif %}>{{ each.label }} <span class="chip__count">{{ each.count|counted }}</span></a></li>{% endfor %}
   </ul>
 </nav>
 {% endif %}

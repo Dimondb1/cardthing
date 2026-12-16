@@ -9388,6 +9388,55 @@ The tester's list of wrong or unexplained answers, and where each is settled
 - **A link's heading clears whatever is stuck to the top** (`:target` scroll
   margin, with `--sticky-top` from `tokens.css`).
 
+The smaller faults of the same test (17 Dec 2026):
+
+- **Escape in a search box** closes the suggestions and keeps what was typed;
+  pressed again it clears the box and opens nothing (`site.js`). A request for
+  words since typed over is dropped (`AbortController`) and the list still
+  showing is held to the words now in the box.
+- **The games bar follows the list.** The search box and games (the dock) sit
+  outside the part `browse.js` swaps when a filter changes, so the game marked,
+  the game the box searches in and its hint are set from the fetched page
+  (`dock()`): Clear filters no longer leaves a game marked beside All.
+- **An empty filtered list names its filters**: "Nothing matches these
+  filters: Pokémon, Elite Trainer Box, Under £10, In stock."
+- **Ask Rip beside the page**: his questions are moved over the box in the
+  page itself (`ask-input.js` `placeQuestions`), so Tab reaches them in the
+  order they are seen; in a phone's popup they go back under it.
+- **Free delivery lines.** An order of the amount itself is free
+  (`Retailer.delivery_for`), so wording says "on orders of £30.00 or more". A
+  price within £10 of that amount, with delivery charged, says how much more to
+  spend (`Listing.free_delivery_gap`, `product.compare.free_nudge`), and Rip is
+  given the gap rather than working it out. A feed's delivery charge under 50p
+  is a placeholder and the shop's own rule is used (`importers.stated_delivery`).
+- **Counts carry their commas** everywhere (`ripraptor.counted`, a filter and
+  inside `copy_count`). **A page number past the end** is sent on to the last
+  page, so the address names the page shown. **The last posting day** is
+  written with ordinary spaces.
+- **Fair-Price Index.** A month whose daily records began after its first day
+  says at the top how many days its figures rest on (`reports.sample_days`,
+  `facts["days"]`), and the cheapest-by-kind table says it is the lowest price
+  of each kind, not the furthest under its RRP.
+- **Drops and Coming soon.** A set with no date is "Date not announced yet"
+  only while a shop takes pre-orders and none was ever seen selling it: a day's
+  stock record with a shop in stock, or a restock, means it is out
+  (`drops.sold_before`, `drops.undated_preorders`).
+- **Weekly wrap.** A count that reached the most a wrap counts reads "over
+  1,000", and a wrap not published on a Monday (the first, on a Tuesday) says
+  so in the list.
+- **Price history.** Links under the chart show 30 days, 90 days or everything
+  on record (`?history=30`, `=all`; the server draws it, so they work without
+  script). The axis has a middle date, a pointer over the chart reads the day
+  and its price (`product.js`), and "Show these prices as a table" lists every
+  day the price changed, for a keyboard, a screen reader and exact figures.
+- **Deals.** Each list says what its saving is against. "Biggest savings by
+  game" links to each game's own list, biggest saving first, where the type,
+  price and order can be chosen, and to every game with the filters. Each
+  saving row gives its game, type, language and when it was checked; only the
+  first three have a filled Buy now. Black Friday's link is at the top only in
+  its season and at the foot otherwise. A restock the shop has sold out of
+  again is kept for a day (`pricing.SOLD_AGAIN_KEPT`), 15 a day at most.
+
 ## Watchlist
 
 The Watchlist and the shopping list are one list since 9 December 2026

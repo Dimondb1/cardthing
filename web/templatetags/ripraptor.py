@@ -148,8 +148,15 @@ def copy_count(context, key, count, shown=None, **values):
     """Pick ``key.one`` or ``key.other`` and fill in {count}, written as ``shown`` when given (compact_count)."""
     suffix = "one" if count == 1 else "other"
     return service.render(
-        f"{key}.{suffix}", store=context.get("site_content"), count=count if shown is None else shown, **values
+        f"{key}.{suffix}", store=context.get("site_content"), count=counted(count) if shown is None else shown, **values
     )
+
+
+@register.filter(name="counted")
+def counted(count):
+    """A count as the site writes one: 16,845, never 16845 (a test of the site, 15 Dec 2026: "counts formatting
+    inconsistent 16,845 vs 16845")."""
+    return f"{count:,}" if isinstance(count, int) and not isinstance(count, bool) else count
 
 
 @register.simple_tag(takes_context=True)
@@ -184,7 +191,9 @@ def season_gifts(context):
                             for gift in listed]}
                  for tab, listed in seasons.gift_tabs(game)],
         # The day is written here, its words held together so "Fri 18 Dec" is never broken over two lines.
-        "post": {"service": post[0], "day": date_format(post[1], "D j M").replace(" ", "\u00a0")} if post else None,
+        # Ordinary spaces: with ones that never break, a reader that drops them gave "Fri18Dec" (a test of the site,
+        # 15 Dec 2026).
+        "post": {"service": post[0], "day": date_format(post[1], "D j M")} if post else None,
         "game": game,
     }
 

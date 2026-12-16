@@ -152,3 +152,39 @@
     if (event.target === sheet || event.target.closest("[data-fair-close]")) sheet.close();
   });
 })();
+
+// The price history chart: a pointer over it reads the day under it and that day's cheapest price (a test of the site,
+// 15 Dec 2026: "Price history no ... tooltip"). The chart, its dates and the table of the same prices under it are the
+// page's own, so without this file nothing is missing but the readout.
+(() => {
+  document.querySelectorAll("[data-chart]").forEach((figure) => {
+    const plot = figure.querySelector(".chart__plot");
+    const tip = figure.querySelector("[data-chart-tip]");
+    let steps = [];
+    try { steps = JSON.parse(figure.dataset.chart); } catch (e) { return; }
+    const days = Number(figure.dataset.chartDays);
+    const start = new Date(`${figure.dataset.chartStart}T12:00:00`);
+    if (!plot || !tip || !steps.length || !days || Number.isNaN(start.getTime())) return;
+    let box = null;
+    const read = (clientX) => {
+      box = box || plot.getBoundingClientRect();
+      const share = Math.max(0, Math.min(1, (clientX - box.left) / box.width));
+      const day = Math.round(share * days);
+      let price = null;
+      for (const [from, shown] of steps) {
+        if (from > day) break;
+        price = shown;
+      }
+      const when = new Date(start);
+      when.setDate(when.getDate() + day);
+      const date = when.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+      tip.textContent = `${date}: ${price || figure.dataset.chartNone}`;
+      tip.style.setProperty("--x", `${(share * 100).toFixed(1)}%`);
+      tip.hidden = false;
+    };
+    plot.addEventListener("pointerenter", () => { box = plot.getBoundingClientRect(); });
+    plot.addEventListener("pointermove", (event) => read(event.clientX));
+    plot.addEventListener("pointerdown", (event) => read(event.clientX));
+    plot.addEventListener("pointerleave", () => { tip.hidden = true; box = null; });
+  });
+})();

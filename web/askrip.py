@@ -120,7 +120,7 @@ How to answer:
 - The cheapest shop that is not eBay, a shop other than eBay, or a proper shop: answer with the cheapest UK shop in the facts ("cheapest_uk_shop_not_ebay"), its name, its total and its stock, and how much more or less that is than eBay's price when eBay is cheaper. Without it in the facts, say no UK shop we check has a delivered price for it today.
 - Never name the facts' own labels or the site's workings, such as the quick value check, page badges or facts: say what they show in plain words, for example "that is 38% under the typical price a pack". The Price check is the page's own name and may be named.
 - Name a price only as the facts give it, or the sum or the gap between two prices in the facts. Prices per pack are in the facts where they can be worked out.
-- Point out what saves money when the facts show it: a cheaper shop once delivery is added, a free delivery threshold, a multi-buy, a discount code with its terms (prices do not include it), or a cheaper price per pack on another product in the same set.
+- Point out what saves money when the facts show it: a cheaper shop once delivery is added, free delivery once an order reaches an amount (that amount itself qualifies; say how much more to spend only as the facts give it), a multi-buy, a discount code with its terms (prices do not include it), or a cheaper price per pack on another product in the same set.
 - What is inside, or what the product is: answer from the packs and cards in the facts, what this kind of product is ("what_this_kind_of_product_is", the site's own words) and the shop's own description ("shop_description"), saying that a detail comes from that shop's page. Never add contents the facts do not give.
 - The chase cards, the best or most valuable cards, or what is worth pulling: name up to three from the set's top cards ("top_cards_in_this_set") with their prices, say these are what the cards sell for on their own on Cardmarket in Europe, and that no pack is sure to hold any of them. Without them in the facts, say the page has no card prices for this set.
 - Whether to buy now or wait: say what the facts show today (the Price check, today's price against the lowest and the average in our record and against about 30 days ago, how many shops have it in stock, restocks) and that the choice is theirs. Never guess what will happen.
@@ -650,7 +650,11 @@ def facts(product, now=None):
         else:
             offer["delivery"] = "not known, check at the shop"
         if retailer.free_delivery_over is not None:
-            offer["free_delivery_over"] = money(retailer.free_delivery_over)
+            # "Over" read as more than the amount once had Rip add a penny ("add £10.01"): the amount itself
+            # qualifies, and the gap from this price is given so he never works it out.
+            offer["free_delivery_on_orders_of_this_or_more"] = money(retailer.free_delivery_over)
+            if listing.delivery_known and listing.delivery_cost and listing.price < retailer.free_delivery_over:
+                offer["more_to_spend_here_for_free_delivery"] = money(retailer.free_delivery_over - listing.price)
         if retailer.source_type in pricing.MARKETPLACES:
             offer["marketplace"] = "a seller on a marketplace, not a UK shop we read"
             # The seller's own title, without its prices: an amount in it is none of the page's.

@@ -1,5 +1,6 @@
 """Server-rendered price history chart. No JavaScript needed."""
 
+import json
 from datetime import timedelta
 
 WIDTH = 600
@@ -49,12 +50,34 @@ def price_chart(points, days, today):
     low_day, low_price = max((p for p in points if float(p[1]) == low), key=lambda p: p[0])
     high_day, high_price = max((p for p in points if float(p[1]) == high), key=lambda p: p[0])
 
+    # The days the price changed, oldest first, with the first day: the chart as a table (for a keyboard or a screen
+    # reader, and for exact figures) and what a pointer over the chart reads (product.js). A day with no price
+    # recorded after one with a price breaks the line, and the table says so.
+    changes, before, gap_after = [], None, None
+    for day, price in points:
+        if gap_after is not None and (day - gap_after).days > 1:
+            changes.append((gap_after + timedelta(days=1), None))
+            before = None
+        if before is None or price != before:
+            changes.append((day, price))
+            before = price
+        gap_after = day
+    if (today - last_day).days > 1:   # a whole day with no price; today's own may not be recorded yet
+        changes.append((last_day + timedelta(days=1), None))
+
     return {
         "width": WIDTH,
         "height": HEIGHT,
         "path": " ".join(path),
         "start": start,
         "end": today,
+        "middle": start + timedelta(days=span_days // 2) if span_days >= 14 else None,
+        "changes": changes,
+        # For the pointer: the day each price began, as days from the chart's first, and the price as shown.
+        "steps_json": json.dumps(
+            [[max((day - start).days, 0), None if price is None else f"£{price:,.2f}"] for day, price in changes],
+            separators=(",", ":"), ensure_ascii=False),
+        "span_days": span_days,
         "low": low_price,
         "low_date": low_day,
         "high": high_price,

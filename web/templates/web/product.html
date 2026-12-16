@@ -190,7 +190,7 @@
   {% if chart or has_listings %}
   <section class="history" aria-labelledby="history-title">
     <h2 id="history-title" class="section-title" tabindex="-1">{% copy "product.history.title" %}</h2>
-    <p class="section-note">{% copy "product.history.caption" days=history_days %}</p>
+    <p class="section-note">{% if history_all %}{% copy "product.history.caption_all" %}{% else %}{% copy "product.history.caption" days=history_days %}{% endif %}</p>
     {% if fair %}{% include "web/includes/fair_facts.html" %}{% endif %}
     {% if chart %}
     {% include "web/includes/price_chart.html" %}

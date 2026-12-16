@@ -164,3 +164,42 @@ class SearchCostTests(TestCase):
         page = self.client.get("/search/", {"q": "zzzzqqq"})
         self.assertEqual(page.status_code, 200)
         self.assertEqual(page.context["page"].paginator.count, 0)
+
+
+@override_settings(**KEPT)
+class HeadTests(TestCase):
+    """A live check (16 Dec 2026): "HEAD security.txt returned 405, GET works in browser, check method handling."
+    A HEAD asks for a page's headers without its body, as link checkers and uptime monitors do: every public page
+    answers it as it answers a GET, while a link that does something (a confirm or stop link in an email) still
+    takes a GET only."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.game = make_game()
+        base = make_set(self.game)
+        self.product = make_product(base, name="Surging Sparks Booster Box", product_type="booster_box")
+        make_listing(self.product, make_retailer("Harbour Games"), price="100.00")
+
+    def head(self, url):
+        return self.client.head(url, HTTP_HOST="ripraptor.com", secure=True)
+
+    def test_every_public_page_answers_a_head(self):
+        for url in ("/", "/deals/", "/games/", "/drops/", "/terms/", "/about/",
+                    "/robots.txt", "/.well-known/security.txt", "/weekly/", self.game.get_absolute_url(),
+                    self.product.get_absolute_url()):
+            with self.subTest(url=url):
+                page = self.head(url)
+                self.assertEqual(page.status_code, 200)
+                self.assertEqual(page.content, b"")
+
+    def test_a_head_is_served_the_kept_copy(self):
+        self.client.get("/deals/", HTTP_HOST="ripraptor.com", secure=True)
+        page = self.head("/deals/")
+        self.assertEqual(page[pagecache.HEADER], "cached")
+        self.assertEqual(page["Cache-Control"], MINUTE)
+
+    def test_a_link_that_does_something_still_takes_a_get_only(self):
+        for url in ("/alerts/confirm/x/", "/alerts/stop/x/", "/alerts/stop/drop/x/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.head(url).status_code, 405)

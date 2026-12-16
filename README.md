@@ -9573,6 +9573,50 @@ matched and each became a page of its own.
   check with Undo (`tidy_catalogue.meant`). One with no sure match is renamed
   and left to the duplicates list.
 
+The live check of 16 Dec 2026 (evening). What each failed or partial item
+rests on now:
+
+- **A price far above its kind's band.** A booster box, ETB, bundle, deck,
+  tin or pack priced more than six times what that kind usually costs (the
+  band's 90th percentile) is several sold as one, such as a case, and is
+  kept out of the comparison (`sanity.BAND_EXCLUDE_HIGH`), its row saying
+  "Not counted: priced like several of these, not one." A dear collection
+  box is only ever marked doubtful: there is no one usual price for those.
+- **The cheapest in a category's answer** must be believable per pack as
+  well (a box's delivered price over its packs, against the game's booster
+  pack band) and filed under a set when one is (`hubs.believable_cheapest`).
+- **Ask Rip asked to leave eBay out** cannot narrow a list by shop, so the
+  list says so: it includes eBay and Amazon sellers, and each product's page
+  names its cheapest UK shop that is not eBay.
+- **HEAD requests.** Every public page (home, lists, products, guides,
+  terms, `/.well-known/security.txt`, `robots.txt` and the rest) answers a
+  HEAD as it answers a GET, and a kept page serves its copy to either
+  (`@require_safe`, `web.pagecache`). Links that do something (an email's
+  confirm or stop link) still take a GET only. The `no-store` a tester saw
+  is the visitor check's own page, sent to a first visit from abroad.
+- **Deals: Back in stock** shows its newest two days open and folds the rest
+  of the week behind one button, with the week's total under the heading.
+- **Black Friday out of season.** The addresses stay all year, but outside
+  the season (two weeks before Black Friday to Cyber Monday) they list no
+  deals, say when the next one is and lead to the Deals page. A game's
+  Black Friday page then asks not to be indexed and leaves the sitemap; the
+  hub stays indexed.
+- **Drops: Date not announced** leaves out sports cards' sets (named by
+  season, never announced with a day), a set a shop's listing has been sold
+  from before (it sold out or came back), one a shop published more than a
+  year ago, and one whose products' names give only past years
+  (`drops.long_out`). The Coming soon rows follow the same rules.
+- **A price limit Rip set** (`?max=`) stays when a switch is flicked.
+- **A thin price history** (under 14 days, or a quarter of its days with
+  no price) says under the chart how many days it rests on.
+- **Small orange words** use the readable orange: the answer cards' type
+  link was the bright brand orange at 3.1:1 on white. Every orange text on
+  the home, Deals, Drops, game, product, Black Friday and Terms pages was
+  measured in a browser, light and dark, at 409px and 1280px: the rest pass
+  (the navy Christmas header's links are 6.1:1).
+- Checked, no change: the Deals heading is hidden on purpose (the owner's
+  design) and the first line clears the header at every width.
+
 ## Watchlist
 
 The Watchlist and the shopping list are one list since 9 December 2026

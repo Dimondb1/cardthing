@@ -727,6 +727,27 @@ class LoneShopBandTests(Boxes, TestCase):
         self.check(self.lone, 590)
         self.assertEqual(self.verdicts(self.lone), [OK])
 
+    def test_a_box_priced_like_a_case_is_kept_out(self):
+        # A test of the site, 16 Dec 2026: "Lorcana Fabled Booster Box £1,259.99 ... likely case mapped single box".
+        self.check(self.lone, 950)                                   # over six times the dearest tenth, £150
+        lone = Listing.objects.get(pk=self.lone.pk)
+        self.assertEqual((lone.sanity, lone.sanity_ratio), (EXCLUDED, Decimal("6.33")))
+        self.assertTrue(lone.sanity_reason.startswith("far above every booster box in Pokémon, usually up to £150.00"))
+        self.assertTrue(lone.kept_out_above_band)
+        self.assertFalse(lone.kept_out_by_band)
+        self.assertIsNone(Product.objects.for_lists().get(pk=self.product.pk).lowest_price)
+        # The shop puts the box's own price up: judged again, and back.
+        self.check(self.lone, 120)
+        self.assertEqual(self.verdicts(self.lone), [OK])
+
+    def test_a_dear_collection_box_is_only_ever_doubtful(self):
+        self.product.product_type = "collection_box"
+        self.product.save(update_fields=["product_type"])
+        self.boxes(EIGHT, product_type="collection_box")
+        sanity.rebuild_bands()
+        self.check(self.lone, 950)
+        self.assertEqual(Listing.objects.get(pk=self.lone.pk).sanity, DOUBTFUL)
+
     def test_a_price_the_band_kept_out_comes_back_when_it_is_right_again(self):
         self.check(self.lone, 12)
         self.check(self.lone, 105)

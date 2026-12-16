@@ -63,7 +63,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 
 from catalogue import fair_price, offers
 from catalogue.sale_days import SEASON_FROM, black_friday, cyber_monday
@@ -444,7 +444,10 @@ def by_game(rows):
 
 
 def published_games(today=None):
-    """{game slug: genuine deals} for every active game whose page is published. One query."""
+    """{game slug: genuine deals} for every active game whose page is published, while the season shows (out of it
+    a game's page lists no deals and asks not to be indexed). One query, none out of season."""
+    if not season(today).showing:
+        return {}
     counts = {}
     for slug in deal_rows(today=today).values_list("game__slug", flat=True):
         counts[slug] = counts.get(slug, 0) + 1
@@ -693,7 +696,10 @@ def page(request, game=None):
     band = band_of(price)
     price = price if band is not None else ""
     held = shared(game)
-    every = held["every"]                           # the page's deals before its own filters, biggest % first
+    # The page's deals before its own filters, biggest % first: only while the season shows. The rest of the year
+    # the address still answers, saying when the next one is, but today's drops are the Deals page's, never called
+    # Black Friday's (a live check, 16 Dec 2026: "530 live deals under a 2026 heading beside Back 26 November 2027").
+    every = held["every"] if when.showing else []
     kinds = kinds_in(every, game.slug if game else "")
     kind = kind if kind in dict(kinds) else ""
     chosen = chosen_rows(every, kind=kind, sort=sort, lowest=lowest, band=band)
@@ -719,7 +725,7 @@ def page(request, game=None):
         lead = next((row for row in every if row.game_id == asked.pk), None)
         if lead is not None:
             ready([lead])
-        questions = faq(words, when, asked, lead, held["shops"], held["boxes"])
+        questions = faq(words, when, asked, lead, held["shops"] if when.showing else [], held["boxes"])
     least = min((row.lowest_known for row in every), default=None)
     if game is None:
         path = reverse("web:black_friday")
@@ -777,6 +783,7 @@ def page(request, game=None):
         "sale_rows": sale_rows(words, held["sales"]), "sale_count": held["sales"]["count"],
         "sale_real": held["sales"]["real"],
         "questions": questions, "season_line": season_line(words, when), "heading": heading, "intro": intro,
+        "in_season": when.showing,
         "cyber": when.cyber,
         "path": path, "crumbs": crumbs,
         "meta_title": title, "meta_description": hubs.fit_description(description),
@@ -785,13 +792,13 @@ def page(request, game=None):
     })
 
 
-@require_GET
+@require_safe
 @cached_page
 def hub(request):
     return page(request)
 
 
-@require_GET
+@require_safe
 @cached_page
 def game_page(request, game_slug):
     game = Game.objects.filter(slug=game_slug, is_active=True).first()

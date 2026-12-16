@@ -121,6 +121,13 @@ class WellTests(TestCase):
         text = (CSS / "site.css").read_text()
         self.assertEqual(re.findall(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(", text), [])
 
+    def test_small_orange_words_use_the_readable_orange(self):
+        """A live check (16 Dec 2026): "Small orange links low contrast sampled". The bright brand orange is 3.1:1
+        on white, so a small label in orange takes --color-brand-text (5.2:1), as the answer cards' type link now
+        does."""
+        text = (CSS / "site.css").read_text()
+        self.assertIn("a.hub-answer__kind { color: var(--color-brand-text); }", text)
+
 
 class PageTests(TestCase):
     def test_the_choice_is_applied_before_the_first_paint_and_offered_in_the_footer(self):

@@ -124,12 +124,21 @@ def believable_cheapest(offers):
     from catalogue import classify
     from catalogue.models import TypeBand
 
+    from catalogue import contents
+
     weighed = list(offers.filter(sanity=Listing.Sanity.OK)[:CHEAPEST_WEIGHED])
     if not weighed:
         return None, None
-    bands = {(game_id, kind): low for game_id, kind, low in
-             TypeBand.objects.filter(game_id__in={offer.product.game_id for offer in weighed}, product_set__isnull=True)
-             .order_by().values_list("game_id", "product_type", "p10")}
+    bands, pack_bands = {}, {}
+    for game_id, kind, set_id, low in (TypeBand.objects.filter(game_id__in={offer.product.game_id for offer in weighed})
+                                       .order_by().values_list("game_id", "product_type", "product_set_id", "p10")):
+        if set_id is None:
+            bands[(game_id, kind)] = low
+        if kind == "booster_pack":
+            pack_bands[(game_id, set_id)] = low
+
+    def pack_low(product):
+        return pack_bands.get((product.game_id, product.product_set_id)) or pack_bands.get((product.game_id, None))
 
     def believable(offer):
         product = offer.product
@@ -140,11 +149,25 @@ def believable_cheapest(offers):
         if (settled and settled != kind) or classify.plain_type(product.name, kind):
             return False
         low = bands.get((product.game_id, kind))
-        return not (low and offer.delivered_price < low * CHEAPEST_FLOOR)
+        if low and offer.delivered_price < low * CHEAPEST_FLOOR:
+            return False
+        # A box whose price shared over the packs it holds is under CHEAPEST_FLOOR of the cheapest tenth of single
+        # packs is another product, or another language's: "Great Age Flow Pack Display" at £41.48 named One Piece's
+        # cheapest booster box, £1.73 a pack, while its packs sell from £3.16 (a test of the site, 16 Dec 2026).
+        packs, each_low = product.packs_inside, pack_low(product)
+        if packs and kind != "booster_pack" and each_low:
+            each = contents.each_pack(offer.delivered_price, kind, packs)
+            if each is not None and each < each_low * CHEAPEST_FLOOR:
+                return False
+        return True
 
     kept = [offer for offer in weighed if believable(offer)]
     english = [offer for offer in kept if not offer.product.language]
-    return (english or kept or [None])[0], kept[0].delivered_price if kept else None
+    # And one filed under a set the site knows before one filed under none: a shop's own translation of another
+    # language's set ("Great Age Flow", a Simplified Chinese One Piece set under an English name) names no set we know
+    # and says no language, so it read as the cheapest English box.
+    filed = [offer for offer in english if offer.product.product_set_id]
+    return (filed or english or kept or [None])[0], kept[0].delivered_price if kept else None
 
 
 def join_words(words, joiner):

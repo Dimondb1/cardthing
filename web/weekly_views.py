@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 
 from catalogue.models import WeeklyWrap
 
@@ -50,7 +50,7 @@ def summary(request, wrap):
                 restocks=counted(request, "weekly.count.restocks", counts.get("restocks", 0)))
 
 
-@require_GET
+@require_safe
 @cached_page
 def weekly_index(request):
     """Every wrap, newest first: one query."""
@@ -67,7 +67,7 @@ def weekly_index(request):
     })
 
 
-@require_GET
+@require_safe
 @cached_page
 def weekly_wrap(request, day):
     """One week's wrap as published. Four queries: the wrap, the dates of the others, its products and its sets."""

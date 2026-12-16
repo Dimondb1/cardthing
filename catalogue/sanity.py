@@ -75,6 +75,16 @@ BAND_MIN_PRODUCTS = 8
 BAND_EXCLUDE_LOW = Decimal("0.25")
 BAND_DOUBT_LOW = Decimal("0.5")
 BAND_DOUBT_HIGH = Decimal("4")
+# Except a kind that is never honestly that dear: a booster box, a pack, an Elite Trainer Box, a bundle, a deck or a
+# tin over BAND_EXCLUDE_HIGH times the dearest tenth of its kind is several sold as one (a test of the site, 16 Dec
+# 2026: "Lorcana Fabled Booster Box £1,259.99 ... likely case mapped single box, beside Fabled Booster Box English
+# £114.95"). It is kept out, as a price far below every one is. A collection box or a gift set can honestly be dear,
+# so it is only ever doubtful.
+BAND_EXCLUDE_HIGH = Decimal("6")
+BAND_FIXED_KINDS = {
+    Product.Type.BOOSTER_BOX, Product.Type.BOOSTER_PACK, Product.Type.ELITE_TRAINER_BOX, Product.Type.BUNDLE,
+    Product.Type.DECK, Product.Type.TIN, Product.Type.COLLECTOR_BOOSTER_BOX, Product.Type.COLLECTOR_BOOSTER_PACK,
+}
 
 # Marketplaces are many sellers, so they are judged against the shops but never judge anyone.
 MARKETPLACES = (Retailer.Source.AMAZON, Retailer.Source.EBAY)
@@ -91,6 +101,7 @@ FIELDS = (
 # Every reason the band gives for keeping a price out starts with this. Such an exclusion is judged
 # again on every change, unlike one the other shops made.
 BAND_KEPT_OUT = Listing.BAND_KEPT_OUT
+BAND_KEPT_OUT_HIGH = Listing.BAND_KEPT_OUT_HIGH
 
 
 def figure(row):
@@ -264,6 +275,10 @@ def own_verdict(row, evidence):
         elif r < BAND_DOUBT_LOW:
             reason = f"under half the usual low of {money(p10)} for its type ({evidence.kind()})"
             verdict = worse(verdict, (DOUBTFUL, noted(reason, row, []), ratio_of(r)))
+        elif (p90 > 0 and figure(row) > BAND_EXCLUDE_HIGH * p90
+              and evidence.facts.get("product_type") in BAND_FIXED_KINDS):
+            reason = f"{BAND_KEPT_OUT_HIGH}{evidence.kind()}, usually up to {money(p90)}: several sold as one"
+            verdict = worse(verdict, (EXCLUDED, noted(reason, row, []), ratio_of(figure(row) / p90)))
         elif p90 > 0 and figure(row) > BAND_DOUBT_HIGH * p90:
             reason = f"over four times the usual high of {money(p90)} for its type ({evidence.kind()})"
             verdict = worse(verdict, (DOUBTFUL, noted(reason, row, []), ratio_of(figure(row) / p90)))
@@ -309,7 +324,8 @@ def verdicts(rows, now, evidence=None, repriced=()):
             if row["pk"] in trusted:
                 continue
             others = [p for p in peers if p["pk"] != row["pk"] and p["pk"] not in left_out]
-            if (row["sanity"] == EXCLUDED and len(others) < 2 and not row["sanity_reason"].startswith(BAND_KEPT_OUT)
+            if (row["sanity"] == EXCLUDED and len(others) < 2
+                    and not row["sanity_reason"].startswith((BAND_KEPT_OUT, BAND_KEPT_OUT_HIGH))
                     and not (row["pk"] in repriced and comes_back(row, others, evidence))):
                 # Only two or more shops can keep a price out, so only two or more, or the owner, let it back
                 # in, unless the shop changed the price and the new one has its own evidence.

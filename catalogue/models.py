@@ -1329,6 +1329,8 @@ class Listing(models.Model):
     # Every reason the band of products of the same kind gives for keeping a price out starts with this
     # (catalogue/sanity.py), so the product page can say why without claiming other shops were compared.
     BAND_KEPT_OUT = "far below every "
+    # And for being far above them, in a kind that is never honestly that dear: a case of boxes priced as one box.
+    BAND_KEPT_OUT_HIGH = "far above every "
 
     class SellerNote(models.TextChoices):
         """What eBay itself says of an eBay listing's item or seller, the strongest first (ebay.seller_note). The
@@ -1564,6 +1566,11 @@ class Listing(models.Model):
     def kept_out_by_band(self):
         """Kept out for being far below products of the same kind, not for being far from other shops."""
         return self.sanity == self.Sanity.EXCLUDED and self.sanity_reason.startswith(self.BAND_KEPT_OUT)
+
+    @property
+    def kept_out_above_band(self):
+        """Kept out for being far above products of the same kind: several sold as one (catalogue/sanity.py)."""
+        return self.sanity == self.Sanity.EXCLUDED and self.sanity_reason.startswith(self.BAND_KEPT_OUT_HIGH)
 
     def get_outbound_url(self):
         return reverse("web:go", args=[self.pk])

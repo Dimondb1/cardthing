@@ -407,6 +407,38 @@ class SitemapAndLinkTests(PageCase):
                           "November 2027.", html)
 
 
+class OutOfSeasonTests(PageCase):
+    """A live check (16 Dec 2026): "Black Friday stale in December: 530 live deals and a 2026 heading beside Back 26
+    November 2027 ... hide, redirect or noindex out of season." The addresses stay all year, but outside the season
+    they list no deals: they say when the next one is and lead to the Deals page, and a game's page is left out of
+    the sitemap and asks not to be indexed."""
+
+    def test_after_cyber_monday_the_hub_lists_no_deals_and_leads_to_the_deals_page(self):
+        with mock.patch("web.black_friday.local_today", return_value=date(2026, 12, 16)):
+            cache.clear()
+            html = self.html("/black-friday/")
+        self.assertNotIn(self.box.name, html)
+        self.assertNotIn("browse-head__count", html)
+        self.assertNotIn("bf-banner__figures", html)
+        self.assertIn("Back on Friday 26 November 2027", html)
+        self.assertIn("This list comes back for Black Friday. Until then, price drops are on the Deals page. "
+                      '<a href="/deals/">See today&#x27;s price drops</a>', html)
+        self.assertIn("Black Friday 2026 is over. The next is on Friday 26 November 2027", html)
+
+    def test_before_the_season_a_game_page_lists_none_and_is_not_indexed_or_in_the_sitemap(self):
+        with mock.patch("web.black_friday.local_today", return_value=OUT_OF_SEASON):
+            cache.clear()
+            html = self.html("/black-friday/pokemon/")
+            self.assertEqual(black_friday.sitemap_paths(), ["/black-friday/"])
+        self.assertNotIn(self.box.name, html)
+        self.assertIn('<meta name="robots" content="noindex, follow">', html)
+
+    def test_in_season_the_deals_are_back(self):
+        html = self.html("/black-friday/")
+        self.assertIn(self.box.name, html)
+        self.assertNotIn("This list comes back for Black Friday.", html)
+
+
 class LookTests(PageCase):
     """The page is a list page like a game's: the look the site is in, and its products as that look's own rows or
     cards, never a design of its own (web/design.py)."""

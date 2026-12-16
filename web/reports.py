@@ -23,7 +23,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.formats import date_format
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_safe
 
 from catalogue import price_index
 from catalogue.models import FairPriceReport, Product
@@ -140,7 +140,7 @@ def series_crumbs(request):
             (text(request, "reports.index.title"), reverse("web:fair_price_index"))]
 
 
-@require_GET
+@require_safe
 def reports(request):
     """Every series of reports: the Fair-Price Index, with its latest month. Not found before the first report."""
     found = published()
@@ -159,7 +159,7 @@ def reports(request):
     })
 
 
-@require_GET
+@require_safe
 def fair_price_index(request):
     """The index: its latest month, every month in a table, and what it is. Not found before the first report."""
     found = published()
@@ -211,7 +211,7 @@ def with_links(rows):
     return [{**row, "link": found.get(row.get("pk"), row.get("url", ""))} for row in rows]
 
 
-@require_GET
+@require_safe
 def fair_price_report(request, month):
     """One month of the index, as published or so far (or, for staff, a month with no report yet as a draft)."""
     facts, report = facts_for(request, month)

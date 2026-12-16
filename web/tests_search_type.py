@@ -63,6 +63,14 @@ class SearchNamesATypeTests(TestCase):
         self.assertEqual(parse_qs(urlsplit(self.tile(page, "booster_box").url).query)["type"], ["all"])
         self.assertIn("browse.understood.type", REGISTRY)
 
+    def test_a_price_limit_rip_set_stays_when_a_switch_is_flicked(self):
+        """A live check (16 Dec 2026): "Unticking Great value dropped max=50 from the URL"."""
+        page = self.search(q="Delta reign booster box", max="150", great="on")
+        self.assertIn(("max", "150"), page.context["compact_keep"])
+        self.assertContains(page, '<input type="hidden" name="max" value="150">', count=3)
+        # A limit that is no number is not carried on.
+        self.assertIn(("max", ""), self.search(q="Delta reign booster box", max="lots").context["compact_keep"])
+
     def test_all_shows_everything_again_and_stays_all(self):
         page = self.search(q="Delta reign booster box", type="all")
         self.assertEqual(self.names(page), sorted([BOX, BUNDLE_OF_IT]))

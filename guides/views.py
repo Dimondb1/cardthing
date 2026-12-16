@@ -16,7 +16,7 @@ from django.shortcuts import render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_safe
 
 from catalogue import insights
 from catalogue.models import Game, Listing, Product, ProductAlias
@@ -419,7 +419,7 @@ def compare_sections(request, found):
     }
 
 
-@require_GET
+@require_safe
 def compare_guide(request):
     """How to compare sealed TCG prices in the UK (guides/compare.py): open while the Guides pages are."""
     from web import feed
@@ -452,7 +452,7 @@ def compare_guide(request):
     })
 
 
-@require_GET
+@require_safe
 def hub(request):
     from web.views import breadcrumbs_json, ld_json
 
@@ -473,7 +473,7 @@ def hub(request):
     })
 
 
-@require_GET
+@require_safe
 def guide(request, slug):
     from web.views import ld_json
 

@@ -107,15 +107,15 @@ def for_browser(response):
 
 def cached_page(view=None, *, period=None):
     """Keep the view's answer to a GET in the shared cache for RIPRAPTOR_PAGE_CACHE_SECONDS (or ``period``, when
-    that is shorter), by its full address, and serve the copy to the next visitor. Only a 200 is kept, and never
-    with cookies to set."""
+    that is shorter), by its full address, and serve the copy to the next visitor. A HEAD is the same page without
+    its body, so it is served and kept the same way. Only a 200 is kept, and never with cookies to set."""
     if view is None:
         return lambda inner: cached_page(inner, period=period)
 
     def wrapper(request, *args, **kwargs):
         # A staff preview of a seasonal theme (?theme=, web.seasons) or a look (?look=, web.look) is never kept or
         # served from the cache.
-        if (request.method != "GET" or not on() or seasons.PREVIEW in request.GET or look.PREVIEW in request.GET
+        if (request.method not in ("GET", "HEAD") or not on() or seasons.PREVIEW in request.GET or look.PREVIEW in request.GET
                 or not keepable(request)):
             return view(request, *args, **kwargs)
         key = page_key(request.get_full_path(), request.get_host().lower(), request.scheme)

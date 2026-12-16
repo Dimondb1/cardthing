@@ -236,6 +236,34 @@ class GameHubTests(PageTestCase):
         japanese.listings.update(availability="out_of_stock")
         self.assertIsNone(hubs.hub_stats(game=self.game, product_type=BOX).cheapest)
 
+    def test_the_cheapest_box_is_believable_a_pack_and_filed_under_a_set(self):
+        """A test of the site, 16 Dec 2026: "One Piece cheapest booster box wrong type. £41.48 Great Age Flow Pack
+        Display named cheapest booster box, English sets from £3.16 a pack"."""
+        from catalogue.models import TypeBand
+
+        BOX, PACK = Product.Type.BOOSTER_BOX, Product.Type.BOOSTER_PACK
+        shop = make_retailer("Quay Cards")
+        TypeBand.objects.create(game=self.game, product_type=BOX, n=20, p10="60.00", median="90.00", p90="130.00",
+                                computed_at=timezone.now())
+        TypeBand.objects.create(game=self.game, product_type=PACK, n=20, p10="3.16", median="4.50", p90="6.00",
+                                computed_at=timezone.now())
+        real = make_product(self.pre, name="Prismatic Evolutions Booster Box", slug="pre-bb", product_type=BOX, packs=36)
+        make_listing(real, shop, price="129.00")
+        # Over 60% of the boxes' cheapest tenth, but £1.15 a pack where packs sell from £3.16.
+        cheap = make_product(self.pre, name="Prismatic Evolutions Pack Display", slug="pre-pd", product_type=BOX, packs=36)
+        make_listing(cheap, shop, price="41.48")
+        self.assertEqual(hubs.hub_stats(game=self.game, product_type=BOX).cheapest.product, real)
+        # A box filed under no set the site knows, with no count of packs, is passed over for one that is.
+        cheap.delete()
+        unfiled = make_product(self.pre, name="Great Age Flow Booster Box", slug="gaf-bb", product_type=BOX)
+        unfiled.product_set = None
+        unfiled.save(update_fields=["product_set"])
+        make_listing(unfiled, shop, price="80.00")
+        self.assertEqual(hubs.hub_stats(game=self.game, product_type=BOX).cheapest.product, real)
+        # When it is the only box, it is still named: something believable is said rather than nothing.
+        real.listings.update(availability="out_of_stock")
+        self.assertEqual(hubs.hub_stats(game=self.game, product_type=BOX).cheapest.product, unfiled)
+
     def test_a_tab_fetched_by_script_skips_the_hub_numbers(self):
         with CaptureQueriesContext(connection) as full:
             self.client.get(self.game.get_absolute_url())

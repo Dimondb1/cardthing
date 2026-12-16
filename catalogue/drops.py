@@ -28,6 +28,7 @@ The page costs three queries however many drops there are: the sets, their produ
 offers.
 """
 
+import re
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
@@ -35,6 +36,7 @@ from django.db.models import OuterRef, Prefetch, Q, Subquery
 from django.utils import timezone
 
 from .models import Listing, Product, ProductSet, Release, Retailer
+from .sports import GAME as SPORTS_GAME
 
 MARKETPLACES = (Retailer.Source.AMAZON, Retailer.Source.EBAY)
 RECENT_DAYS = 14          # a drop stays under Just dropped this long after its day
@@ -121,16 +123,57 @@ def sold_before(set_ids):
         return set()
     stocked = DailyStock.objects.filter(in_stock_shops__gt=0, product__product_set_id__in=set_ids)
     back = Restock.objects.filter(product__product_set_id__in=set_ids)
-    return {pk for rows in (stocked, back)
+    # A shop's listing that went from in stock to sold out, or came back in stock: sold before, whatever the stock
+    # record began after.
+    once = (Listing.objects.filter(product__product_set_id__in=set_ids)
+            .filter(Q(sold_out_at__isnull=False) | Q(back_in_stock_at__isnull=False))
+            .exclude(retailer__source_type__in=MARKETPLACES))
+    return {pk for rows in (stocked, back, once)
             for pk in rows.order_by().values_list("product__product_set_id", flat=True).distinct()}
+
+
+OLD_LISTED_DAYS = 365     # a shop published it this long ago: an old product, not one still to come
+YEAR_NAMED = re.compile(r"\b20(\d\d)(\d\d)?\b")
+
+
+def named_years(name):
+    """The years a product's name gives: "Topps Stadium Club Baseball 2025 Hobby Box" gives 2025, and a season such
+    as "Match Attax 202526" its later year, 2026."""
+    return [2000 + int(second or first) for first, second in YEAR_NAMED.findall(name)]
+
+
+def long_out(set_ids, today=None):
+    """Of ``set_ids``, the sets that are plainly not still to come: one a UK shop published more than OLD_LISTED_DAYS
+    ago, or one whose products' names give only years before this one. A live check (16 Dec 2026): "Date not
+    announced section: 4 sports, pre-orders on undated, old starter pack under Coming soon". One query."""
+    today = today or timezone.localdate()
+    set_ids = list(set_ids)
+    if not set_ids:
+        return set()
+    published_by = timezone.now() - timedelta(days=OLD_LISTED_DAYS)
+    newest, old = {}, set()
+    rows = (Listing.objects.filter(product__product_set_id__in=set_ids, product__is_active=True)
+            .exclude(retailer__source_type__in=MARKETPLACES)
+            .values_list("product__product_set_id", "product__name", "shop_published_at"))
+    for set_id, name, published in rows:
+        if published is not None and published < published_by:
+            old.add(set_id)
+        years = named_years(name)
+        if years:
+            newest[set_id] = max(newest.get(set_id, 0), *years)
+    return old | {set_id for set_id, year in newest.items() if year < today.year}
 
 
 def undated_preorders():
     """The ids of the sets with no release day that a UK shop takes a pre-order for and none has been seen selling
-    from stock (preorder_sets, sold_before): the ones "Date not announced yet" may be said of."""
+    from stock (preorder_sets, sold_before), nor is plainly old (long_out): the ones "Date not announced yet" may
+    be said of. Sports cards are never among them: their makers' sets are named by season, not announced with a
+    day, and shops' pre-order labels on them run for years."""
     waiting = list(ProductSet.objects.filter(pk__in=preorder_sets(), release_date__isnull=True)
-                   .values_list("pk", flat=True))
-    return set(waiting) - sold_before(waiting)
+                   .exclude(game__slug=SPORTS_GAME).values_list("pk", flat=True))
+    sold = sold_before(waiting)
+    left = [pk for pk in waiting if pk not in sold]
+    return set(left) - long_out(left)
 
 
 def drop_queryset(today):

@@ -5,6 +5,10 @@ from datetime import timedelta
 
 WIDTH = 600
 HEIGHT = 160
+# A chart with fewer days recorded than this, or with more than a quarter of its days missing, says how many days it
+# rests on (a live check, 16 Dec 2026: "Price history sparse sample, chart gap. Data sparsity label if few points").
+SPARSE_LEAST = 14
+SPARSE_SHARE = 0.75
 
 
 def price_chart(points, days, today):
@@ -64,6 +68,9 @@ def price_chart(points, days, today):
         gap_after = day
     if (today - last_day).days > 1:   # a whole day with no price; today's own may not be recorded yet
         changes.append((last_day + timedelta(days=1), None))
+    # The days a price could have been recorded on: to today when today's is in, else to yesterday.
+    counted_to = today if last_day == today else today - timedelta(days=1)
+    shown_days = max((counted_to - start).days + 1, len(points))
 
     return {
         "width": WIDTH,
@@ -78,6 +85,9 @@ def price_chart(points, days, today):
             [[max((day - start).days, 0), None if price is None else f"£{price:,.2f}"] for day, price in changes],
             separators=(",", ":"), ensure_ascii=False),
         "span_days": span_days,
+        "recorded_days": len(points),
+        "shown_days": shown_days,
+        "sparse": len(points) < SPARSE_LEAST or len(points) < SPARSE_SHARE * shown_days,
         "low": low_price,
         "low_date": low_day,
         "high": high_price,

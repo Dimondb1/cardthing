@@ -1,10 +1,11 @@
 """What search engines are told: the sitemap's pages and dates, and the answers at a removed product's address."""
 
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from io import StringIO
 from types import SimpleNamespace
+from unittest import mock
 
 from django.core.cache import cache
 from django.core.management import call_command
@@ -36,6 +37,9 @@ def sitemap_entries(client):
 
 def day(moment):
     return timezone.localtime(moment).date().isoformat()
+
+
+IN_SEASON, OUT_OF_SEASON = date(2026, 11, 25), date(2026, 6, 1)   # Black Friday's season (web/black_friday.py)
 
 
 class SitemapTests(TestCase):
@@ -171,14 +175,18 @@ class SitemapTests(TestCase):
         # (offers.without_caution_lead), and which games have enough genuine price drops (web/black_friday.py).
         # The weekly wraps' one (web/weekly.py), and the reports' one (web/reports.py). The last change of each game's
         # kinds, once for the games' and kinds' sections, which date their pages by it (web/sitemaps.py kind_changes).
-        with self.assertNumQueries(15):   # two a section, the sets' pages of one kind among them
+        # Out of Black Friday's season its section asks nothing: no game's page is published then.
+        with mock.patch("web.black_friday.local_today", return_value=IN_SEASON), self.assertNumQueries(15):
+            self.client.get("/sitemap.xml")
+        cache.clear()
+        with mock.patch("web.black_friday.local_today", return_value=OUT_OF_SEASON), self.assertNumQueries(13):
             self.client.get("/sitemap.xml")
         for n in range(15):
             product = make_product(self.set, name=f"Extra Box {n}", slug=f"extra-{n}")
             make_listing(product, self.shop)
             make_listing(product, self.other_shop, availability=OUT)
         cache.delete("sitemap:kind-changes:v1")
-        with self.assertNumQueries(15):   # two a section, the sets' pages of one kind among them
+        with mock.patch("web.black_friday.local_today", return_value=IN_SEASON), self.assertNumQueries(15):
             response = self.client.get("/sitemap.xml")
         self.assertContains(response, "/games/pokemon/elite-trainer-boxes/extra-14/</loc>")
 
@@ -337,7 +345,7 @@ class PageEditTests(TestCase):
         # The Black Friday section's two: the shops marked Caution, and which games have enough genuine price drops
         # (web/black_friday.py). The weekly wraps' one (web/weekly.py), the reports' one (web/reports.py). The games'
         # kinds' last changes (kind_changes).
-        with self.assertNumQueries(15):   # two a section, the sets' pages of one kind among them
+        with mock.patch("web.black_friday.local_today", return_value=IN_SEASON), self.assertNumQueries(15):
             self.client.get("/sitemap.xml")
 
 

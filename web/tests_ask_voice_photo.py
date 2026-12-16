@@ -554,6 +554,19 @@ class GeneralRequestTests(ListCase):
                                REMOTE_ADDR="203.0.113.7")["Location"]
         self.assertEqual(parse_qs(urlsplit(said).query)["lang"], ["ko"])
 
+    def test_asked_to_leave_ebay_out_the_list_says_it_cannot(self):
+        """A test of the site, 16 Dec 2026: "Ask Rip excluding eBay partial ... eBay listings remain, no exclusion in
+        URL. User asked excluding, exclude or state cannot"."""
+        line = "This list includes eBay and Amazon sellers. Each product&#x27;s page names its cheapest UK shop"
+        self.fake.answer = general(type="booster_box", sort="price")
+        page = self.client.get(self.build("cheapest booster box excluding ebay")["Location"])
+        self.assertContains(page, line)
+        for asked in ("cheapest booster box not on ebay", "booster boxes without amazon", "non-ebay booster boxes"):
+            self.fake.answer = general(type="booster_box", sort="price")
+            self.assertContains(self.client.get(self.build(asked)["Location"]), line, msg_prefix=asked)
+        self.fake.answer = general(type="booster_box", sort="price")
+        self.assertNotContains(self.client.get(self.build("cheapest booster box on ebay")["Location"]), line)
+
     def test_a_language_with_nothing_in_it_says_so_and_never_shows_everything(self):
         self.fake.answer = general(type="booster_box", language="ja")
         page = self.client.get(self.build("japanese booster boxes")["Location"])

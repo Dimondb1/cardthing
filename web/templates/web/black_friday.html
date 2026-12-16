@@ -70,7 +70,7 @@
   </form>
 </div>
 {% endif %}
-<p class="browse-head__count" role="status">{% if count == 1 %}{% copy "blackfriday.count.one" count=count %}{% else %}{% copy "blackfriday.count.other" count=count %}{% endif %}{% if rows %}<span aria-hidden="true"> · </span><span class="visually-hidden">. </span>{% if pounds_on %}{% copy "blackfriday.sort.pounds_on" %}{% else %}{% copy "blackfriday.sort.percent" %}{% endif %}{% endif %}</p>
+{% if in_season %}<p class="browse-head__count" role="status">{% if count == 1 %}{% copy "blackfriday.count.one" count=count %}{% else %}{% copy "blackfriday.count.other" count=count %}{% endif %}{% if rows %}<span aria-hidden="true"> · </span><span class="visually-hidden">. </span>{% if pounds_on %}{% copy "blackfriday.sort.pounds_on" %}{% else %}{% copy "blackfriday.sort.percent" %}{% endif %}{% endif %}</p>{% endif %}
 
 {% if rows %}
 <h2 id="bf-list-title" class="visually-hidden">{{ heading }}</h2>
@@ -80,8 +80,10 @@
 {% if count > shown_limit %}<p class="section-head__note">{% copy "blackfriday.shown" shown=shown_limit count=count %}</p>{% endif %}
 {% elif every %}
 <p class="cx-empty">{% copy "blackfriday.empty_filtered" %} <a href="{{ path }}">{% copy "blackfriday.all" %}</a></p>
-{% else %}
+{% elif in_season %}
 <p class="cx-empty">{% copy "blackfriday.empty" %}</p>
+{% else %}
+<p class="cx-empty">{% copy "blackfriday.out_of_season" %} <a href="{% url 'web:deals' %}">{% copy "blackfriday.out_of_season.deals" %}</a></p>
 {% endif %}
 </div>
 

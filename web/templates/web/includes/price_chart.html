@@ -12,7 +12,7 @@
     {% if not brief %}<span class="chart__label chart__label--tip" hidden aria-hidden="true" data-chart-tip></span>{% endif %}
   </div>
   <div class="chart__axis" aria-hidden="true"><span>{{ chart.start|short_date }}</span>{% if chart.middle %}<span>{{ chart.middle|date:"j M" }}</span>{% endif %}<span>{{ chart.end|short_date }}</span></div>
-  {% if not brief %}<figcaption class="chart__summary">{% copy "product.history.summary" low=chart.low|gbp low_date=chart.low_date|short_date high=chart.high|gbp high_date=chart.high_date|short_date %}{% if month_ago %} {% copy "product.history.month_ago" price=month_ago|gbp %}{% endif %}</figcaption>{% endif %}
+  {% if not brief %}<figcaption class="chart__summary">{% copy "product.history.summary" low=chart.low|gbp low_date=chart.low_date|short_date high=chart.high|gbp high_date=chart.high_date|short_date %}{% if month_ago %} {% copy "product.history.month_ago" price=month_ago|gbp %}{% endif %}{% if chart.sparse %} {% copy "product.history.sparse" count=chart.recorded_days days=chart.shown_days %}{% endif %}</figcaption>{% endif %}
   {% if not brief %}
   {# The spans, as plain links to the same page: the chart is drawn again by the server, so they work without script. #}
   {% if history_spans %}<p class="chart__spans">{% for span in history_spans %}<a class="chip" href="{{ span.url }}" rel="nofollow"{% if span.current %} aria-current="true"{% endif %}>{% if span.key == "all" %}{% copy "product.history.span_all" %}{% else %}{% copy "product.history.span_days" days=span.key %}{% endif %}</a>{% endfor %}</p>{% endif %}

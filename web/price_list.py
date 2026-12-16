@@ -26,7 +26,7 @@ from django.http import Http404, HttpResponsePermanentRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 
 from catalogue import fair_price
 from catalogue.models import DailyLowestPrice, Game, Listing, Product, fresh
@@ -105,7 +105,7 @@ def finished(row):
     return row
 
 
-@require_GET
+@require_safe
 @cached_page
 def prices_index(request):
     """The games with a UK price list, each with how many products it has. One query."""
@@ -121,7 +121,7 @@ def prices_index(request):
     })
 
 
-@require_GET
+@require_safe
 @cached_page
 def prices_for_game(request, game_slug, kind_slug=None):
     """A game's UK price list, or with ``kind_slug`` its list of one kind (kind_url): only a kind the game's list holds,

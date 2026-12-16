@@ -109,20 +109,14 @@
   <div class="section-head">
     <h2 id="restock-title" class="section-head__title">{% copy "deals.restock.title" %}</h2>
   </div>
-  {% for day, events in restock_log %}
-  <h3 class="log__day">{{ day|date:"l j F" }}</h3>
-  <ul class="drops">
-    {% for event in events %}
-    <li class="drop">
-      <a class="drop__link" href="{{ event.product.get_absolute_url }}">
-        {% product_image event.product "thumb" %}
-        <span class="drop__body"><span class="drop__name">{{ event.product.name }}</span><span class="drop__meta">{{ event.retailer.name }} · {{ event.at|date:"H:i" }}{% if not event.still_in_stock %} · {% copy "deals.restock.again" %}{% endif %}</span></span>
-        <span class="drop__prices">{% price event.price size="md" %}{% if not event.delivery_known %} <span class="delivered">{% copy "browse.price.plus" %}</span>{% endif %}</span>
-      </a>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endfor %}
+  <p class="section-head__note section-head__note--after">{% copy_count "deals.restock.total" restock_total days=restock_week %}</p>
+  {% for day, events in restock_recent %}{% include "web/includes/restock_day.html" %}{% endfor %}
+  {% if restock_earlier %}
+  <details class="filter-panel">
+    <summary class="filter-panel__toggle">{% copy_count "deals.restock.earlier" restock_earlier_count %}</summary>
+    {% for day, events in restock_earlier %}{% include "web/includes/restock_day.html" %}{% endfor %}
+  </details>
+  {% endif %}
 </section>
 {% endif %}
 

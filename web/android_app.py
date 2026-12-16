@@ -37,7 +37,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_safe
 
 from content import service as copy
 from guides.access import not_for_editors
@@ -81,7 +81,7 @@ def statements(fingerprints):
     }]
 
 
-@require_GET
+@require_safe
 def assetlinks(request):
     """/.well-known/assetlinks.json: public, never behind the visitor check (botcheck.OPEN_PREFIXES), always 200
     with JSON, as Google's checker asks."""
@@ -96,7 +96,7 @@ SECURITY_CONTACT = "info@ripraptor.com"
 SECURITY_DAYS = 365
 
 
-@require_GET
+@require_safe
 def security_txt(request):
     """/.well-known/security.txt: who to tell about a security fault. Its Expires date is a year from the day it is
     read, as the standard asks for one and the contact does not change. Public, never behind the visitor check."""
@@ -131,7 +131,7 @@ def service_worker(request):
     return response
 
 
-@require_GET
+@require_safe
 def offline(request):
     """The page the service worker keeps and shows when the network fails or the server answers with an error. It
     is the same for everyone, so it is safe to keep."""

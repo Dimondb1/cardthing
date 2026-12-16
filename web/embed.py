@@ -20,7 +20,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.html import escape
 from django.views.decorators.clickjacking import xframe_options_exempt
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 
 from catalogue.models import Listing, Product
 from catalogue.offers import buyable_prefetch
@@ -63,7 +63,7 @@ def site():
     return settings.RIPRAPTOR_SITE_URL.rstrip("/")
 
 
-@require_GET
+@require_safe
 @xframe_options_exempt
 def box(request, pk):
     """The box, for a frame on any site: kept whole for BOX_SECONDS, and for as long in the visitor's browser."""
@@ -95,7 +95,7 @@ def code_for(request, product):
             f'{escape(credit)}</p>')
 
 
-@require_GET
+@require_safe
 def page(request, pk):
     """A product's box as it shows on another site, and the code to paste. Never indexed: it says nothing the
     product's own page does not."""

@@ -1234,6 +1234,10 @@ ENTRIES = [
     Entry("browse.understood.over", T, "Search: nothing within the limit said", "Nothing under {price} right now, so "
           "these are the cheapest.", "Under the results heading when no product is within the price said, so the "
           "cheapest are shown instead of no results.", placeholders=("price",)),
+    Entry("browse.understood.no_marketplace", T, "Search: asked to leave out eBay or Amazon",
+          "This list includes eBay and Amazon sellers. Each product's page names its cheapest UK shop that is not eBay.",
+          "Under the results heading of a list Rip opened when the request asked to leave eBay or Amazon out, which a "
+          "list cannot do."),
     Entry("browse.understood.lang", T, "Search: a language was asked for", "{language} only.",
           "Under the results heading when Rip or the search box read a language from what was said or typed (cheap "
           "Korean booster boxes, Korean black bolt), so the shopper sees it understood. {language} is the filter's own name: Korean, Japanese, Chinese, "
@@ -2811,6 +2815,12 @@ ENTRIES = [
         "of the same kind, when there are too few other shops to compare it with.",
     ),
     Entry(
+        "product.price.kept_out_band_high", T, "Price kept out: far above its kind",
+        "Not counted: priced like several of these, not one.",
+        "Shown on a row whose price is left out of the comparison because it is over six times the dearest usual "
+        "price of its kind (a case of boxes priced as one box), when there are too few other shops to compare it with.",
+    ),
+    Entry(
         "product.compare.stale", T, "Not checked recently",
         "Not checked since {date}",
         "Shown on a row when we have not been able to check that retailer recently.",
@@ -3236,6 +3246,13 @@ ENTRIES = [
         "A month ago the cheapest price was {price}.",
         "Shown under the price history chart once a product has been tracked for 30 days.",
         placeholders=("price",),
+    ),
+    Entry(
+        "product.history.sparse", T, "Price history: how many days it rests on",
+        "Prices recorded on {count} of these {days} days.",
+        "Under the price history chart when it has fewer than 14 days of prices, or more than a quarter of its days "
+        "have none. The gaps in the line are the days with none.",
+        placeholders=("count", "days"),
     ),
     Entry(
         "product.history.summary", T, "Price history summary",
@@ -4783,6 +4800,16 @@ ENTRIES = [
           "Above the price on each Lowest in 90 days row: the product's average cheapest price over those days.",
           placeholders=("price",)),
     Entry("deals.restock.title", H, "Deals restock heading", "Back in stock", "Deals page section heading."),
+    Entry("deals.restock.total.one", T, "Restocks this week, one", "1 restock in the last {days} days.",
+          "Under the Back in stock heading on the Deals page.", placeholders=("count", "days")),
+    Entry("deals.restock.total.other", T, "Restocks this week", "{count} restocks in the last {days} days.",
+          "Under the Back in stock heading on the Deals page.", placeholders=("count", "days")),
+    Entry("deals.restock.earlier.one", B, "Show the earlier restock", "Show 1 earlier restock",
+          "Opens the older days of the Deals page's Back in stock log; the newest two days show open.",
+          placeholders=("count",)),
+    Entry("deals.restock.earlier.other", B, "Show earlier restocks", "Show {count} earlier restocks",
+          "Opens the older days of the Deals page's Back in stock log; the newest two days show open.",
+          placeholders=("count",)),
     Entry(
         "deals.restock.again", T, "Sold out again marker",
         "sold out again",
@@ -5675,6 +5702,12 @@ ENTRIES = [
           "At the foot of a game's Black Friday page.", placeholders=("year",)),
     Entry("blackfriday.deals_link", B, "Black Friday: deals link", "Today's deals",
           "At the foot of the Black Friday pages."),
+    Entry("blackfriday.out_of_season", T, "Black Friday: out of season",
+          "This list comes back for Black Friday. Until then, price drops are on the Deals page.",
+          "Where the list of deals would be, outside the Black Friday season. The Deals link follows it."),
+    Entry("blackfriday.out_of_season.deals", B, "Black Friday: out of season, deals link", "See today's price drops",
+          "After the dates line where the list of deals would be, outside the Black Friday season. Leads to the "
+          "Deals page."),
     Entry("blackfriday.banner.eyebrow", T, "Black Friday banner: label", "Black Friday {year}",
           "Above the banner's heading on the home, Deals and game pages, from two weeks before Black Friday to "
           "Cyber Monday.", placeholders=("year",)),

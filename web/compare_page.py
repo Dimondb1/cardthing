@@ -17,7 +17,7 @@ guide to comparing prices (guides/compare.py), which shows how with today's exam
 
 from django.shortcuts import render
 from django.urls import reverse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 
 from catalogue import pricing
 from content import service as copy
@@ -75,7 +75,7 @@ def structured(request, page_url, title, description, questions):
     return [*site, page, faq_json(page_url, questions)]
 
 
-@require_GET
+@require_safe
 def compare(request):
     from .views import ld_json
 

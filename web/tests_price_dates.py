@@ -69,6 +69,31 @@ class ChartReadingTests(TestCase):
         # Yesterday's price with today's not recorded yet is not a day without one.
         self.assertEqual(len(price_chart(points[:-1], 90, today)["changes"]), 4)
 
+    def test_a_thin_record_says_how_many_days_it_rests_on(self):
+        """A live check (16 Dec 2026): "Price history sparse sample, chart gap. Data sparsity label if few
+        points"."""
+        today = date(2026, 12, 16)
+        # Five days, today's not in yet: five of five days.
+        short = price_chart([(today - timedelta(days=back), Decimal("99.99")) for back in range(5, 0, -1)], 90, today)
+        self.assertTrue(short["sparse"])
+        self.assertEqual((short["recorded_days"], short["shown_days"]), (5, 5))
+        # Forty days with twenty missing: a gap that big is said too.
+        gappy = [(today - timedelta(days=back), Decimal("99.99")) for back in range(40, 0, -2)]
+        chart = price_chart(gappy, 90, today)
+        self.assertTrue(chart["sparse"])
+        self.assertEqual((chart["recorded_days"], chart["shown_days"]), (20, 40))
+        # Thirty days with one missing is not.
+        full = [(today - timedelta(days=back), Decimal("99.99")) for back in range(30, -1, -1) if back != 12]
+        self.assertFalse(price_chart(full, 90, today)["sparse"])
+
+    def test_a_thin_record_is_labelled_on_the_page(self):
+        today = timezone.localdate()
+        box = make_product(make_set(make_game()), name="Surging Sparks Booster Box", slug="surging-box")
+        make_listing(box, make_retailer("Harbour Games"), price="99.99", delivery="0.00")
+        for back in (1, 2, 3, 6):
+            DailyLowestPrice.objects.create(product=box, date=today - timedelta(days=back), price=Decimal("99.99"))
+        self.assertContains(self.client.get(box.get_absolute_url()), "Prices recorded on 4 of these 6 days.")
+
     def test_the_page_offers_three_spans_a_table_and_the_readout_without_script(self):
         today = timezone.localdate()
         box = make_product(make_set(make_game()), name="Surging Sparks Booster Box", slug="surging-box")

@@ -21,7 +21,7 @@ from django.db.models import Min
 from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_safe
 
 from catalogue.models import ImportRun, Retailer, ShopEvidence
 
@@ -43,7 +43,7 @@ def scorecard(retailer):
     return {"evidence": groups, "since": first.date() if first else None, "reviewed": max(dates) if dates else None}
 
 
-@require_GET
+@require_safe
 def shop_scorecard(request, slug):
     retailer = Retailer.objects.filter(slug=slug, is_active=True).exclude(
         source_type__in=[Retailer.Source.EBAY, Retailer.Source.AMAZON]).first()

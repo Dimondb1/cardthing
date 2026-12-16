@@ -1129,6 +1129,25 @@ class RestockRecordPageTests(PageTestCase):
         self.assertIn("sold out again", body)
         self.assertLess(body.index(self.etb.name + "</span>"), body.index(self.sold_out.name + "</span>"))
 
+    def test_deals_page_folds_the_older_restocks_and_gives_the_weeks_total(self):
+        """A live check (16 Dec 2026): "about 120 restock entries, no total, paginate or collapse". The newest two
+        days show open; the rest of the week is one button away, and the week's count is said once."""
+        from catalogue.models import Restock
+
+        now = timezone.now().replace(hour=12)
+        for days_ago in range(5):
+            Restock.objects.create(product=self.etb, retailer=self.harbour, listing=self.cheap,
+                                   at=now - timedelta(days=days_ago), price=f"5{days_ago}.99")
+        body = self.client.get(reverse("web:deals")).content.decode()
+        section = body[body.index('id="restock-title"'):]
+        section = section[:section.index("</section>")]
+        self.assertIn("5 restocks in the last 7 days.", section)
+        folded = section[section.index('<details class="filter-panel">'):]
+        self.assertIn("Show 3 earlier restocks", folded)
+        opened = section[:section.index('<details class="filter-panel">')]
+        self.assertEqual(opened.count('<li class="drop">'), 2)
+        self.assertEqual(folded.count('<li class="drop">'), 3)
+
 
 class WatchlistTests(PageTestCase):
     HUMAN = {"HTTP_USER_AGENT": "Mozilla/5.0 (iPhone) Safari/605.1"}
@@ -2346,17 +2365,40 @@ class ComingSoonTests(PageTestCase):
         back = make_set(self.game, name="Undated Restocked", slug="undated-restocked", code="URES")
         self.add_preorder(back)
         Restock.objects.create(product=back.products.first(), retailer=self.north, price="20.00")
-        # Four, and two for whether a shop was seen selling an undated one before (drops.sold_before).
-        with self.assertNumQueries(6):
+        # A live check (16 Dec 2026): "Date not announced section: 4 sports, pre-orders on undated, old starter pack
+        # under Coming soon". A shop's listing that sold out once, one a shop published years ago, one whose name
+        # gives only a past year, and sports cards' sets are not coming soon either.
+        sold_once = make_set(self.game, name="Undated Sold Once", slug="undated-sold-once", code="USO")
+        self.add_preorder(sold_once, sold_out_at=timezone.now() - timedelta(days=40))
+        long_ago = make_set(self.game, name="Undated Starter", slug="undated-starter", code="UST")
+        self.add_preorder(long_ago, shop_published_at=timezone.now() - timedelta(days=900))
+        dated_name = make_set(self.game, name="Undated Named", slug="undated-named", code="UNM")
+        named = self.add_preorder(dated_name)
+        Product.objects.filter(pk=named.pk).update(name=f"Undated Named {timezone.localdate().year - 1} Hobby Box")
+        season = make_set(self.game, name="Undated Season", slug="undated-season", code="USE")
+        next_season = self.add_preorder(season)
+        this, after = timezone.localdate().year % 100, (timezone.localdate().year + 1) % 100
+        Product.objects.filter(pk=next_season.pk).update(name=f"Undated Season 20{this:02d}{after:02d} Tin")
+        sports = make_game(name="Sports Cards", slug="sports-cards")
+        topps = make_set(sports, name="Topps Stadium Club", slug="topps-stadium-club")
+        self.add_preorder(topps)
+        # Four, three for whether a shop was seen selling an undated one before (drops.sold_before), and one for
+        # whether it is plainly old (drops.long_out).
+        with self.assertNumQueries(8):
             names = [row.name for row in coming_soon_rows()]
         self.assertIn("Undated Waiting", names)
         self.assertNotIn("Undated Out", names)        # a shop sells it from stock: it is out
         self.assertNotIn("Undated Unsold", names)     # no shop takes pre-orders
         self.assertNotIn("Undated Old", names)
         self.assertNotIn("Undated Restocked", names)
+        self.assertNotIn("Undated Sold Once", names)
+        self.assertNotIn("Undated Starter", names)
+        self.assertNotIn("Undated Named", names)
+        self.assertIn("Undated Season", names)        # a season ending next year is still to come
+        self.assertNotIn("Topps Stadium Club", names)
         from catalogue import drops
 
-        self.assertEqual(drops.undated_preorders(), {waiting.pk, out.pk})   # the Drops page asks the same
+        self.assertEqual(drops.undated_preorders(), {waiting.pk, out.pk, season.pk})   # the Drops page asks the same
         # Dated sets come first, soonest first, then the undated by name.
         dated = [row.release_date for row in coming_soon_rows() if row.release_date]
         self.assertEqual(dated, sorted(dated))

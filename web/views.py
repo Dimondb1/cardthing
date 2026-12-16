@@ -25,7 +25,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_post_parameters
-from django.views.decorators.http import require_GET, require_http_methods, require_POST, require_safe
+from django.views.decorators.http import require_GET, require_POST, require_http_methods, require_safe
 
 from catalogue import (alerts, clicks, codes, fair_price, images, insights, languages, mail, offers, picks, popularity,
                        pricing, referrals, sports, traffic)
@@ -83,6 +83,12 @@ def bare(products):
 
 def any_of(products):
     return bare(products).exists()
+
+
+# Words asking for eBay or Amazon to be left out: "not on eBay", "excluding eBay", "without Amazon", "non-eBay".
+MARKETPLACE_LEFT_OUT = re.compile(
+    r"\b(?:not|no|without|excluding|exclude|except|minus|ignore|ignoring|apart\s+from|other\s+than|but\s+not|non[\s-]?)"
+    r"\s*(?:on\s+|from\s+|at\s+)?(?:ebay|amazon)\b|\b(?:ebay|amazon)\s+(?:excluded|left\s+out|out)\b", re.I)
 
 
 def page_of(products, page):
@@ -702,6 +708,11 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
             text(request, "browse.understood.under", price=gbp_text(max_price)) if max_price is not None else "",
             text(request, "browse.understood.in_stock") if spoken is not None and spoken.in_stock else "",
             text(request, "browse.understood.type", type=type_heading(named_type)) if read_type else "",
+            # Asked to leave eBay or Amazon out, which a list cannot: it says so, and where to look instead (a test of
+            # the site, 16 Dec 2026: "User asked excluding [eBay], exclude or state cannot").
+            text(request, "browse.understood.no_marketplace")
+            if from_rip and MARKETPLACE_LEFT_OUT.search(f"{template_context.get('said', '')} "
+                                                       f"{template_context.get('asked', '')}") else "",
         ) if line],
         "exact_url": "?" + urlencode({**{key: value for key, value in request.GET.items() if key != "page"},
                                       "exact": "1"}) if searched_for else "",
@@ -798,6 +809,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
             ("lang", form.value("lang") or ""), ("compared", "on" if form.value("compared") else ""),
             ("set", request.GET.get("set", "")), ("tab", asked), ("sport", sport or ""),
             ("maker", maker or ""), ("sold", sold or ""), (gifts.PARAM, gift.key if gift is not None else ""),
+            # A price limit Rip set (?max=): a live check (16 Dec 2026): "Unticking Great value dropped max=50".
+            ("max", request.GET.get("max", "") if max_price is not None else ""),
         ]
     context.update(template_context)
     if not (page.object_list or context.get("set_upcoming")):
@@ -1212,8 +1225,8 @@ def coming_soon_rows(game=None):
     and never eBay or Amazon, whose pre-orders are resellers' guesses. The cheapest is a confirmed delivered
     price when any shop has one, else an item price shown as plus delivery, the order every list uses.
 
-    Four queries, each read once through: the pre-orders by set, the sets, which undated ones a shop sells from
-    stock, and the offers of the sets left. Until 16 Dec 2026 it was one query that asked eleven questions of every
+    Five queries, each read once through: the pre-orders by set, the sets, which undated ones a shop sells from
+    stock, which are plainly old, and the offers of the sets left. Until 16 Dec 2026 it was one query that asked eleven questions of every
     listing for every set, 54 seconds on a copy of half the catalogue, and it ran once for the site and once for
     each game whenever the page lists were built: the owner's server spent 47% of its processors on scheduled
     jobs and the reader was held ("scheduled work is starving reader").
@@ -1245,10 +1258,15 @@ def coming_soon_rows(game=None):
     undated = [row.pk for row in rows if row.release_date is None]
     sold = set(current.filter(availability=Listing.Availability.IN_STOCK, product__product_set_id__in=undated)
                .order_by().values_list("product__product_set_id", flat=True).distinct()) if undated else set()
-    # And the ones a shop was seen selling before, sold out since (drops.sold_before): an old set is not coming soon.
-    from catalogue.drops import sold_before
+    # And the ones a shop was seen selling before, sold out since (drops.sold_before), or plainly old (drops.long_out),
+    # and sports cards' (named by season, never announced with a day): an old set is not coming soon, as on the
+    # Drops page.
+    from catalogue.drops import long_out, sold_before
+    from catalogue.sports import GAME as SPORTS_GAME
 
     sold |= sold_before(pk for pk in undated if pk not in sold)
+    sold |= {row.pk for row in rows if row.release_date is None and row.game.slug == SPORTS_GAME}
+    sold |= long_out(pk for pk in undated if pk not in sold)
     rows = [row for row in rows if row.pk not in sold]
     best = {}
     offers_of = (
@@ -1333,7 +1351,7 @@ def date_source_label(product_set):
 NEW_PAGE_PARAMS = ("game", "type", "price", "lang", "sort", "compared", "in_stock", "page")
 
 
-@require_GET
+@require_safe
 def latest_drops(request):
     """/new/ was the Latest drops page. It is now Out now on the drops page: a permanent redirect, so search
     engines move the old address's standing over. A bare /new/ goes to /drops/ itself; one with filters to Out
@@ -1417,7 +1435,7 @@ def game_covers(games):
     return games
 
 
-@require_GET
+@require_safe
 @cached_page(period=MONEY_SECONDS)
 def home(request):
     """The money page kept short: search, the games, the visitor's own picks, deals worth having and new
@@ -1610,7 +1628,7 @@ def search_path(query):
     return path if len(path) > 1 else []
 
 
-@require_GET
+@require_safe
 def search(request):
     """The list page: words searched, a type on its own, or a Christmas gift list. A gift list is the same for
     everyone, so it is served whole from the page cache like a game's page, and the reader builds the home page's
@@ -1692,7 +1710,7 @@ def type_heading(kind):
     return word[:1].upper() + word[1:]
 
 
-@require_GET
+@require_safe
 def cheapest_per_card(request):
     """Cheapest per card: every sealed product in stock whose cards can be counted, ranked by its cheapest delivered
     price shared over them (the owner, 2 Nov 2026: "for those who just like ripping packs"), with the usual filters.
@@ -1714,7 +1732,7 @@ def cheapest_per_card(request):
 GAMES_PAGE_SETS = 8
 
 
-@require_GET
+@require_safe
 @cached_page
 def games(request):
     game_list = (
@@ -1821,7 +1839,7 @@ def game_sets(game, lang):
     return shared_for_game(f"sets/{game.pk}/{lang}", build)
 
 
-@require_GET
+@require_safe
 @cached_page
 def game_detail(request, game_slug):
     if sports.moved_from(game_slug):
@@ -2047,7 +2065,7 @@ def game_page(request, game, type_code=None, page_number=None):
 ALL_ORDER = ["stock_rank", "has_price", F("release").desc(nulls_last=True), "name"]
 
 
-@require_GET
+@require_safe
 @cached_page
 def all_products_page(request, game_slug, page):
     """Page ``page`` of a game's list of every product, from 2 on, at /games/<game>/all-products/<page>/
@@ -2100,7 +2118,7 @@ def type_moved_to(request, product_set, asked):
     return target + (f"?{params.urlencode()}" if params else "")
 
 
-@require_GET
+@require_safe
 @cached_page
 def set_detail(request, game_slug, set_slug, type_code=None):
     """A set's page, or with ``type_code`` its page of one kind of product (set_kind_page): the same list with the kind
@@ -2478,7 +2496,7 @@ RELATED_MOST = 12
 HISTORY_SPANS = {"30": 30, "90": 90, "all": 3650}
 
 
-@require_GET
+@require_safe
 def product_detail(request, slug, game=None, kind=None):
     """A product's page, at /games/<game>/<kind>/<product>/ (catalogue/product_urls.py). The address it had until
     4 Dec 2026, /products/<product>/, and one whose game or kind is no longer the product's (a product retyped) are
@@ -2968,7 +2986,7 @@ def go_search(request, slug, market):
     return response
 
 
-@require_GET
+@require_safe
 def terms(request):
     return render(
         request,
@@ -3020,7 +3038,7 @@ def price_note(request, listing):
     return text(request, "product.breakdown.free", price=gbp(listing.price))
 
 
-@require_GET
+@require_safe
 def about(request):
     page_url = request.build_absolute_uri(request.path)
     faq = about_faq(request)
@@ -3139,7 +3157,7 @@ def about_faq(request):
             for key in said_now(ABOUT_FAQ)]
 
 
-@require_GET
+@require_safe
 def shops(request):
     """The Shops we compare page was taken down (the owner, 14 Nov 2026: a public list of every shop "means people
     could do the same"). Its address forwards for good to the home page, which still says how many UK shops are
@@ -3399,6 +3417,9 @@ AI_CRAWLERS = ("GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-S
                "PerplexityBot", "Google-Extended", "Applebot-Extended", "Bingbot", "CCBot", "Amazonbot")
 
 
+RESTOCK_WEEK = 7
+
+
 def deals_lists(fresh=False, candidates=None):
     """Biggest savings, lowest in 90 days, price drops and the restock log for the deals page, cached like the
     home lists.
@@ -3411,13 +3432,16 @@ def deals_lists(fresh=False, candidates=None):
             "savings": savings,
             "drops": list(pricing.price_drops(limit=12, worth=True)),
             "lowest": fair_price.at_lowest(limit=12, worth=True),
-            "restock_log": pricing.restock_log(days=7),
+            "restock_log": pricing.restock_log(days=RESTOCK_WEEK),
         }
 
     return listcache.get_or_build(DEALS_CACHE_KEY, build, fresh=fresh, since=read_since(candidates))
 
 
-@require_GET
+RESTOCK_DAYS_OPEN = 2
+
+
+@require_safe
 @cached_page(period=MONEY_SECONDS)
 def deals(request):
     from . import black_friday
@@ -3440,6 +3464,13 @@ def deals(request):
         {
             **lists,
             "deal_games": deal_games,
+            # The newest days of restocks open, the rest of the week folded under one button, with the week's total
+            # (a live check, 16 Dec 2026: "about 120 restock entries, no total, paginate or collapse").
+            "restock_recent": lists["restock_log"][:RESTOCK_DAYS_OPEN],
+            "restock_earlier": lists["restock_log"][RESTOCK_DAYS_OPEN:],
+            "restock_total": sum(len(events) for _day, events in lists["restock_log"]),
+            "restock_earlier_count": sum(len(events) for _day, events in lists["restock_log"][RESTOCK_DAYS_OPEN:]),
+            "restock_week": RESTOCK_WEEK,
             "all_savings_url": reverse("web:search") + "?sort=saving&in_stock=on",
             "drop_days": settings.RIPRAPTOR_TRENDING_DAYS,
             # Black Friday's link leads the page only in its season; the rest of the year it is at the foot, where the
@@ -4206,7 +4237,7 @@ def voice_search(request):
 RIP_HELPED = ("made", "chat")
 
 
-@require_GET
+@require_safe
 def search_help(request):
     """Rip on a search that found nothing (web/rip_help.py), asked by the search page's script once the page is shown
     (site.js, rip_help.HEADER): his line and the closest products the site has, as JSON for the page to put in, or
@@ -4799,7 +4830,7 @@ def drops_url(show="soon", game=None):
     return reverse("web:drops") + (f"?{urlencode(params)}" if params else "")
 
 
-@require_GET
+@require_safe
 @cached_page
 def drops(request):
     """The drops page, one place for new sets: Coming soon (every set still to come, soonest first, each with
@@ -5182,7 +5213,7 @@ APP_SHORTCUTS = (("site.nav.deals", "deals", "deals"), ("site.nav.drops", "drops
                  ("site.nav.watchlist", "watchlist", "watchlist"), ("site.nav.swipe", "deck", "swipe"))
 
 
-@require_GET
+@require_safe
 def manifest(request):
     """The web app manifest, so a phone can pin RipRaptor to its home screen, with the places a long press on its
     icon offers (APP_SHORTCUTS, the Play app's too: android/twa-manifest.json). No push. The service worker
@@ -5270,7 +5301,7 @@ NOT_PAGES = ["Disallow: /products/*/post", "Disallow: /products/*/story.png", "D
              "Disallow: /products/*/ask/", "Disallow: /products/*/report/"]
 
 
-@require_GET
+@require_safe
 def robots_txt(request):
     private = ["Disallow: /admin/", "Disallow: /go/", "Disallow: /search/", "Disallow: /api/", "Disallow: /swipe/", "Disallow: /watchlist/",
                "Disallow: /shopping-list/", "Disallow: /alerts/", "Disallow: /contact/c/", "Disallow: /refer/", "Disallow: /r/",
@@ -5338,7 +5369,7 @@ LLMS_QUOTE_RULES = ("meta.llms.quote.checked", "meta.llms.quote.link", "meta.llm
                     "meta.llms.quote.shop", "meta.llms.quote.unknown")
 
 
-@require_GET
+@require_safe
 def llms_txt(request):
     """A plain description of the site for AI crawlers, with the pages worth reading."""
     games = (

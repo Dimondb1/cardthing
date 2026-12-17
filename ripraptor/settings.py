@@ -233,7 +233,12 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {"plain": {"format": "%(asctime)s %(levelname)s %(message)s", "datefmt": "%H:%M:%S"}},
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
-    "loggers": {"catalogue": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+    "loggers": {
+        "catalogue": {"handlers": ["console"], "level": "INFO", "propagate": False},
+        # A page that fails (a 500) is written to the site's log with its traceback (journalctl -u ripraptor), as
+        # Django only emails it otherwise. 17 Dec 2026: pages failed after an update and nothing said why.
+        "django.request": {"handlers": ["console"], "level": "ERROR", "propagate": False},
+    },
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

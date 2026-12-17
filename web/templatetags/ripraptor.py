@@ -376,10 +376,12 @@ def product_image(product, size="thumb"):
 
 @register.simple_tag
 def set_picture(product_set, cover, size="tile"):
-    """A set's picture for the slot ``size``: the owner's own upload for it (ProductSet.picture) when there is one,
-    else its cover product's (product_image), else nothing."""
-    if product_set is not None and getattr(product_set, "picture", None):
-        return render_to_string("web/includes/set_picture.html", {"product_set": product_set, "size": size})
+    """A set's picture for the slot ``size``: the owner's own upload for it, else its logo kept from an approved
+    source (ProductSet.shown_logo), else its cover product's (product_image), else nothing."""
+    logo = product_set.shown_logo() if product_set is not None and hasattr(product_set, "shown_logo") else None
+    if logo:
+        return render_to_string("web/includes/set_picture.html",
+                                {"product_set": product_set, "size": size, "logo": logo})
     return product_image(cover, size) if cover is not None else ""
 
 

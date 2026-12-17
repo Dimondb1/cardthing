@@ -115,7 +115,9 @@ class SetPictureTests(BannerCase):
                r'alt="Mega Evolution—Delta Reign" loading="lazy" decoding="async" width="640" height="480"></span>')
         # The top of the set's page, and its tile in the row of sets on a desktop screen.
         html = self.page(self.reign.get_absolute_url())
-        self.assertRegex(self.head(), r'<span class="cx-sethead__pic">' + own.format(size="tile"))
+        # Since 17 Dec 2026 (the owner's brief) the set's own artwork opens its banner like a logo, with no well.
+        self.assertRegex(self.head(), r'<img class="cx-sethead__logo" src="/media/sets/delta-reign[^"]*\.webp" '
+                                      r'alt="Mega Evolution—Delta Reign" width="640" height="480"')
         row = html[html.index('class="cx-setrow'):]
         self.assertRegex(row, own.format(size="tile"))
         # The game's page: its list of sets, and its banner, which shows the newest set's picture.

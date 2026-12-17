@@ -14,6 +14,7 @@ from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
     PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
     ProductBarcode, FairPriceReport, IndexProduct, ShopNote, Helper, HelperRead, ShopEvidence, ScheduledRelease,
+    LogoCandidate, LogoSource,
 )
 
 # A listing field the product page shows. Changing one here stamps the listing's changed_at, the sitemap's
@@ -46,13 +47,65 @@ class GameAdmin(admin.ModelAdmin):
 
 @admin.register(ProductSet)
 class ProductSetAdmin(admin.ModelAdmin):
-    list_display = ("name", "game", "code", "release_date", "release_date_source", "not_in_shops")
+    list_display = ("name", "game", "code", "release_date", "release_date_source", "not_in_shops", "logo_state")
     list_editable = ("not_in_shops",)
-    list_filter = ("game", "not_in_shops")
+    list_filter = ("game", "not_in_shops", "logo_status", "logo_locked")
     search_fields = ("name", "code")
     prepopulated_fields = {"slug": ("name",)}
     date_hierarchy = "release_date"
-    readonly_fields = ("release_date_source", "colours_found")
+    readonly_fields = ("release_date_source", "colours_found", "logo_preview", "logo_status", "logo_source",
+                       "logo_downloaded_at", "logo_checked_at", "logo_error")
+    actions = ["refresh_logos"]
+
+    @admin.display(description="logo")
+    def logo_state(self, obj):
+        """What its banner shows: your own picture, a kept logo, or a product's photo, with a failed download said."""
+        if obj.picture:
+            return "Your picture"
+        if obj.logo:
+            return "Logo" + (" (last download failed)" if obj.logo_status == ProductSet.LogoStatus.FAILED else "")
+        if obj.logo_url:
+            return obj.get_logo_status_display() or "Waiting to download"
+        return "-"
+
+    @admin.display(description="shown now")
+    def logo_preview(self, obj):
+        """The artwork its banner and tiles show now, and where it came from (ProductSet.shown_logo)."""
+        logo = obj.shown_logo() if obj.pk else None
+        if not logo:
+            return "No logo or picture of its own: a product's photo stands in."
+        whose = "Your own picture (always shown first)." if logo["own"] else f"Logo from {obj.logo_source or 'a source'}."
+        return format_html('<img src="{}" alt="" style="max-width:300px;max-height:140px;display:block;'
+                           'background:repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0/16px 16px;padding:8px">'
+                           '<span>{}</span>', logo["url"], whose)
+
+    @admin.action(description="Download their logos now (from their logo address)")
+    def refresh_logos(self, request, queryset):
+        from . import set_logos
+
+        set_logos.ensure_sources()
+        done, later = [], 0
+        for product_set in queryset.select_related("game"):
+            if product_set.logo_locked or not product_set.logo_url:
+                continue
+            if len(done) >= 5:
+                # The rest wait for the night's run, one source's pause apart.
+                ProductSet.objects.filter(pk=product_set.pk).update(
+                    logo_status=ProductSet.LogoStatus.WAITING, logo_next_try_at=None)
+                later += 1
+                continue
+            outcome = set_logos.refresh(product_set)
+            if outcome == "later":
+                # Its source's pause has not passed since the one before: it downloads tonight.
+                ProductSet.objects.filter(pk=product_set.pk).update(
+                    logo_status=ProductSet.LogoStatus.WAITING, logo_next_try_at=None)
+                later += 1
+                continue
+            done.append(f"{product_set.name}: {OUTCOME_WORDS.get(outcome, outcome)}")
+        message = "; ".join(done) or "Nothing to download now: no logo address, or the logo is kept as it is."
+        if later:
+            message += f". {later} more download tonight."
+        self.message_user(request, message, messages.INFO)
 
     def save_model(self, request, obj, form, change):
         if "release_date" in form.changed_data:
@@ -60,7 +113,108 @@ class ProductSetAdmin(admin.ModelAdmin):
             from .releases import OWNER
 
             obj.release_date_source = OWNER if obj.release_date else ""
+        if "logo_url" in form.changed_data and obj.logo_url and not obj.logo_locked:
+            # A new address is downloaded tonight (refresh_set_logos), or now with the action above.
+            obj.logo_status, obj.logo_next_try_at, obj.logo_failures = ProductSet.LogoStatus.WAITING, None, 0
         super().save_model(request, obj, form, change)
+
+
+OUTCOME_WORDS = {"kept": "logo downloaded and kept", "same": "logo unchanged", "failed": "download failed",
+                 "refused": "address not on an approved logo source", "locked": "kept as it is"}
+
+
+@admin.register(LogoSource)
+class LogoSourceAdmin(admin.ModelAdmin):
+    """The sources set logos may come from, and who allowed it (catalogue/set_logos.py)."""
+
+    list_display = ("name", "game", "domains", "enabled", "pause_seconds")
+    list_filter = ("enabled", "game")
+
+
+class LogoPackForm(forms.Form):
+    game = forms.ModelChoiceField(queryset=Game.objects.order_by("name"))
+    pack = forms.FileField(label="Logo pack (.zip)", help_text="A zip of logos, as a press site's download basket "
+                                                               "gives them. Each file is matched to a set by its name.")
+    source = forms.CharField(max_length=80, initial="Logo pack upload", help_text="Where the logos came from.")
+    permission = forms.CharField(max_length=300, required=False,
+                                 help_text="Who allowed their use on RipRaptor, and on what terms.")
+
+
+@admin.register(LogoCandidate)
+class LogoCandidateAdmin(admin.ModelAdmin):
+    """Logos the site could not place by itself: choose each one's set, save, then Use it; or Turn it away."""
+
+    list_display = ("thumbnail", "file_name", "game", "product_set", "suggestions", "reason", "status", "added_at")
+    list_filter = ("status", "game")
+    search_fields = ("file_name", "suggestions")
+    autocomplete_fields = ("product_set",)
+    readonly_fields = ("thumbnail", "file_name", "game", "source", "permission", "reason", "suggestions", "status",
+                       "added_at", "decided_at")
+    fields = ("thumbnail", "file_name", "game", "product_set", "suggestions", "reason", "source", "permission",
+              "status", "added_at", "decided_at")
+    actions = ["use", "turn_away"]
+    change_list_template = "admin/logo_candidates.html"
+
+    def has_add_permission(self, request):
+        return False
+
+    @admin.display(description="logo")
+    def thumbnail(self, obj):
+        if not obj.file:
+            return "-"
+        return format_html('<img src="{}" alt="" style="max-width:160px;max-height:70px;'
+                           'background:repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0/12px 12px">', obj.file.url)
+
+    @admin.action(description="Use each as its chosen set's logo")
+    def use(self, request, queryset):
+        from . import set_logos
+
+        outcomes = {"kept": 0, "locked": 0, "no set": 0, "not a logo": 0}
+        for candidate in queryset.filter(status=LogoCandidate.Status.WAITING).select_related("product_set__game"):
+            try:
+                outcomes[set_logos.apply_candidate(candidate)] += 1
+            except set_logos.NotALogo:
+                outcomes["not a logo"] += 1
+        self.message_user(request, f"{outcomes['kept']} used. {outcomes['no set']} have no set chosen yet; "
+                                   f"{outcomes['locked']} sets keep their logo as it is (Keep this logo).",
+                          messages.SUCCESS if outcomes["kept"] else messages.INFO)
+
+    @admin.action(description="Turn away")
+    def turn_away(self, request, queryset):
+        count = queryset.filter(status=LogoCandidate.Status.WAITING).update(
+            status=LogoCandidate.Status.REJECTED, decided_at=timezone.now())
+        self.message_user(request, f"{count} turned away.", messages.SUCCESS)
+
+    def get_urls(self):
+        from django.urls import path
+
+        return [path("upload/", self.admin_site.admin_view(self.upload), name="catalogue_logocandidate_upload"),
+                *super().get_urls()]
+
+    def upload(self, request):
+        """Upload a logo pack: each file whose name surely names a set becomes its logo; the rest wait here."""
+        from django.shortcuts import redirect
+        from django.template.response import TemplateResponse
+
+        from . import set_logos
+
+        form = LogoPackForm(request.POST or None, request.FILES or None)
+        if request.method == "POST" and form.is_valid():
+            try:
+                result = set_logos.import_pack(form.cleaned_data["pack"], form.cleaned_data["game"],
+                                               source_name=form.cleaned_data["source"],
+                                               permission=form.cleaned_data["permission"])
+            except set_logos.NotALogo as error:
+                form.add_error("pack", f"That file could not be read: {error}.")
+            else:
+                self.message_user(request, (
+                    f"{result['kept']} logos placed on their sets; {result['check']} wait here for you to check; "
+                    f"{result['skipped']} files were not pictures; {result['locked']} sets keep their logo as it is."
+                    + (" Problems: " + "; ".join(result["problems"][:10]) if result["problems"] else "")),
+                    messages.SUCCESS)
+                return redirect("admin:catalogue_logocandidate_changelist")
+        return TemplateResponse(request, "admin/logo_pack.html", {
+            **self.admin_site.each_context(request), "form": form, "title": "Upload a logo pack"})
 
 
 @admin.register(Release)

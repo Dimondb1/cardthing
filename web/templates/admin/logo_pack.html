@@ -1,0 +1,12 @@
+{% extends "admin/base_site.html" %}
+{# Upload a logo pack (catalogue/admin.py LogoCandidateAdmin.upload, catalogue/set_logos.py import_pack). #}
+{% block title %}Upload a logo pack | {{ site_title }}{% endblock %}
+{% block extrahead %}{{ block.super }}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{% url 'admin:catalogue_logocandidate_changelist' %}">Logos to check</a> &rsaquo; Upload a logo pack</div>{% endblock %}
+{% block content %}
+<p>Download the set logos you want from the publisher's press site (for Pokémon, the logos tab of the Pokémon Trading Card Game page, added to its download basket as a zip), then upload the zip here. Each picture whose file name surely names one set becomes that set's logo, made a small see-through WebP, with the original kept. Any it is unsure of, Japanese and English kept apart, waits in Logos to check for you to choose its set. A set with Keep this logo ticked, or with your own picture, is never changed.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+  <table>{{ form.as_table }}</table>
+  <p><button type="submit" class="button default">Upload and match</button></p>
+</form>
+{% endblock %}

@@ -133,6 +133,8 @@ def source(product_set, cover, fetch=fetch):
 
     if product_set.picture:
         return product_set.picture.name, lambda: uploads.read(product_set.picture)
+    if getattr(product_set, "logo", None):
+        return product_set.logo.name, lambda: uploads.read(product_set.logo)
     if cover is not None and cover.image:
         return cover.image.name, lambda: uploads.read(cover.image)
     if cover is not None and cover.image_url:

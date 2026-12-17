@@ -525,6 +525,16 @@
                                        2026, of a game's logo over its name on a phone: "in front and massive") */
   --set-banner-art-wide: 6.5rem;    /* from a tablet */
   --set-banner-art-most: 10rem;     /* the widest it may be, so a wide picture leaves the name its room */
+  /* A set's official logo at the banner's start, with no box round it (the owner's brief, 17 Dec 2026), and the fine
+     diagonal lines over every set banner. */
+  --set-logo-column: 8.5rem;        /* the logo's column on a phone: the name keeps the rest */
+  --set-logo-share: 34%;            /* and never more than this of a narrow phone's banner, so a long word fits */
+  --set-logo-column-wide: 15rem;    /* from a tablet */
+  --set-logo-height: 5.5rem;        /* the tallest a logo is drawn on a phone */
+  --set-logo-height-wide: 8rem;     /* from a tablet */
+  --set-banner-stripe: rgb(0 0 0 / 0.035);
+  --set-banner-stripe-gap: 1.25rem; /* between two lines */
+  --set-banner-stripe-angle: 135deg;
   --cx-deal: 15rem;                /* a card in the deals strip */
   --cx-deal-pic: 3rem;             /* its picture */
   --botcheck-logo: 10rem;          /* the logo on the visitor check page */
@@ -704,6 +714,7 @@
     --set-banner-purple: light-dark(#e7d5fc, #5b2a92);
     --set-banner-pink: light-dark(#fbcbe5, #7b2452);
     --set-banner-black: light-dark(#d2d4da, #08090c);
+    --set-banner-stripe: light-dark(rgb(0 0 0 / 0.035), rgb(255 255 255 / 0.045));
 
     --color-price: light-dark(#107a32, #3fd07a);         /* 8.8:1 on the dark page */
     --color-price-soft: light-dark(#e7f7ec, #12311f);

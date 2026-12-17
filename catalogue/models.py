@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from urllib.parse import quote, urlparse
@@ -107,9 +108,26 @@ BANNER_COLOURS_HELP = ("The colours the banner at the top of its page runs to. L
                        "(found within the hour). Or type one or two of red, orange, gold, green, teal, blue, purple, "
                        "pink and black, the main one first: \"pink black\". \"orange\" keeps the site's own.")
 
-SET_PICTURE_HELP = ("Your own picture for this set, shown in place of a shop's product photo wherever the set is shown: "
-                    "its tile in the game's sets, the row of sets, and the top of its page and its game's page. Made "
-                    "smaller when saved. Under 2 MB. Only use a picture you have the right to use.")
+# "30Th Celebration": a name put in title case somewhere (Python's own title() does it) gives the letters after a number
+# a capital. The owner, 17 Dec 2026: "Sort out the big Th on 30th looks crap". Each name is saved as "30th".
+ORDINAL_CAPITALS = re.compile(r"(?<=\d)(St|Nd|Rd|Th|ST|ND|RD|TH)\b")
+
+
+def small_ordinals(name):
+    """``name`` with the letters after a number small: "30Th Celebration" -> "30th Celebration"."""
+    return ORDINAL_CAPITALS.sub(lambda found: found.group(1).lower(), name or "")
+
+
+SET_PICTURE_HELP = ("Your own picture or logo for this set, shown in place of a shop's product photo wherever the set "
+                    "is shown: its tile in the game's sets, the row of sets, and the top of its page and its game's "
+                    "page. It always wins over a downloaded logo. Made smaller when saved. Under 2 MB. Only use a "
+                    "picture you have the right to use.")
+SET_LOGO_URL_HELP = ("The address of the set's official logo on an approved source (Admin, Logo sources), such as the "
+                     "image address copied from a publisher's press site. It is downloaded at night, made a small "
+                     "see-through WebP and kept here, and checked again weekly; if the address stops working the last "
+                     "good copy stays.")
+SET_LOGO_LOCK_HELP = ("Ticked, nothing automatic changes or removes this set's logo: no download, logo pack or review. "
+                      "Your own picture above always shows first either way.")
 
 
 class Game(models.Model):
@@ -257,6 +275,37 @@ class ProductSet(models.Model):
     colours_found = models.CharField("colours from its picture", max_length=30, blank=True, editable=False)
     colours_from = models.CharField(max_length=1000, blank=True, editable=False)
 
+    # Its official logo (catalogue/set_logos.py; the owner, 17 Dec 2026: "Redesign RipRaptor's set banners and set
+    # thumbnails into a consistent, automatically generated system"): the original as it came and a small see-through
+    # WebP made from it, from an approved source only, shown after the owner's own picture.
+    class LogoStatus(models.TextChoices):
+        NONE = "", "No logo"
+        WAITING = "waiting", "Waiting to download"
+        READY = "ready", "Logo ready"
+        FAILED = "failed", "Last download failed"
+        REFUSED = "refused", "Address not on an approved source"
+
+    logo = models.ImageField("logo", upload_to="set_logos/", blank=True, editable=False, width_field="logo_width",
+                             height_field="logo_height")
+    logo_width = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    logo_height = models.PositiveIntegerField(null=True, blank=True, editable=False)
+    logo_original = models.FileField("logo as it came", upload_to="set_logos/original/", blank=True, editable=False)
+    logo_url = models.URLField("logo address", max_length=1000, blank=True, help_text=SET_LOGO_URL_HELP)
+    logo_source = models.CharField("logo source", max_length=80, blank=True, editable=False)
+    logo_permission = models.CharField(
+        "logo usage permission", max_length=300, blank=True,
+        help_text="Who allowed this logo's use on RipRaptor, and on what terms. Filled from its source when empty.")
+    logo_status = models.CharField(max_length=10, choices=LogoStatus.choices, blank=True, editable=False)
+    logo_error = models.CharField("logo problem", max_length=300, blank=True, editable=False)
+    logo_downloaded_at = models.DateTimeField("logo last downloaded", null=True, blank=True, editable=False)
+    logo_checked_at = models.DateTimeField("logo last checked", null=True, blank=True, editable=False)
+    logo_next_try_at = models.DateTimeField(null=True, blank=True, editable=False)
+    logo_failures = models.PositiveSmallIntegerField(default=0, editable=False)
+    logo_etag = models.CharField(max_length=200, blank=True, editable=False)
+    logo_modified = models.CharField(max_length=100, blank=True, editable=False)
+    logo_sha256 = models.CharField(max_length=64, blank=True, editable=False)
+    logo_locked = models.BooleanField("keep this logo", default=False, help_text=SET_LOGO_LOCK_HELP)
+
     class Meta:
         ordering = ["game", F("release_date").desc(nulls_last=True), "name"]
         unique_together = [("game", "slug")]
@@ -274,6 +323,7 @@ class ProductSet(models.Model):
 
         from . import uploads
 
+        self.name = small_ordinals(self.name)
         fresh_picture = bool(self.picture) and not getattr(self.picture, "_committed", True)
         if fresh_picture:
             data = uploads.smaller(uploads.read(self.picture))
@@ -298,6 +348,16 @@ class ProductSet(models.Model):
         """Its banner's colours (set_colours.PALETTE), the main one first, at most two: the owner's, else those read
         from its picture, else [] (the site's orange)."""
         return set_colours.parse(self.banner_colours) or set_colours.parse(self.colours_found)
+
+    def shown_logo(self):
+        """The set's own artwork for its banner and tiles, in the owner's order (the brief, 17 Dec 2026): the owner's
+        own upload, else the logo kept from an approved source; {"url", "width", "height", "own"} or None, when a
+        product's photo stands in."""
+        if self.picture:
+            return {"url": self.picture.url, "width": self.picture_width, "height": self.picture_height, "own": True}
+        if self.logo:
+            return {"url": self.logo.url, "width": self.logo_width, "height": self.logo_height, "own": False}
+        return None
 
     def banner(self):
         """The picture at the end of its page's banner: {"url", "width", "height"} from its own picture, else its
@@ -566,6 +626,7 @@ class Product(models.Model):
     PAGE_FIELDS = {"name", "game", "product_set", "product_type", "image", "image_url", "ean", "release_date"}
 
     def save(self, *args, **kwargs):
+        self.name = small_ordinals(self.name)
         if not self.slug:
             self.slug = slugify(self.name)[:220]
         self.language = product_language(self)
@@ -4543,3 +4604,62 @@ class PricingMistake(models.Model):
     def took(self):
         """How long it stood, from spotted to ended, or None while it stands."""
         return self.ended_at - self.spotted_at if self.ended_at else None
+
+
+class LogoSource(models.Model):
+    """A source set logos may be downloaded from (catalogue/set_logos.py): the hosts of its pictures, who allowed
+    their use, and how often it may be asked. Only an address on an enabled source is downloaded."""
+
+    name = models.CharField(max_length=80, unique=True)
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, null=True, blank=True, related_name="logo_sources",
+                             help_text="Its game, or empty for a source that may serve any game.")
+    domains = models.CharField(
+        max_length=500, help_text="The hosts its logos are downloaded from, separated by commas or spaces: "
+                                  "imgeucdn.gamespress.com. An address on any other host is never downloaded.")
+    permission = models.TextField(help_text="Who confirmed RipRaptor may use its logos, when, and on what terms.")
+    enabled = models.BooleanField(default=True)
+    pause_seconds = models.PositiveIntegerField(
+        default=10, help_text="The least time between two requests to it, in seconds: its own crawl delay or more.")
+    next_request_at = models.DateTimeField(null=True, blank=True, editable=False)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def hosts(self):
+        return {host.strip().lower() for host in re.split(r"[\s,]+", self.domains or "") if host.strip()}
+
+
+class LogoCandidate(models.Model):
+    """A logo the site could not place on a set by itself (a logo pack's file whose name fits no set, or several):
+    kept for the owner to choose its set or turn it away (Admin, Logos to check)."""
+
+    class Status(models.TextChoices):
+        WAITING = "waiting", "Waiting for you"
+        APPLIED = "applied", "Used"
+        REJECTED = "rejected", "Turned away"
+
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="logo_candidates")
+    product_set = models.ForeignKey(ProductSet, on_delete=models.SET_NULL, null=True, blank=True,
+                                    related_name="logo_candidates", verbose_name="set",
+                                    help_text="The set it is the logo of: choose one, save, then use it.")
+    file = models.FileField(upload_to="set_logos/review/")
+    file_name = models.CharField(max_length=300)
+    source = models.CharField(max_length=80, blank=True)
+    permission = models.CharField(max_length=300, blank=True)
+    reason = models.CharField(max_length=200)
+    suggestions = models.CharField("possible sets", max_length=300, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.WAITING)
+    added_at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["status", "-added_at"]
+        verbose_name = "logo to check"
+        verbose_name_plural = "logos to check"
+
+    def __str__(self):
+        return self.file_name

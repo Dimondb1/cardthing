@@ -6389,6 +6389,67 @@ from it; a set already on the site stays until the set is changed under Sets.
 Taking a line off removes its waiting note from Announced sets to check and
 never removes a set.
 
+## Set logos and the set banner (17 Dec 2026)
+
+The owner's brief: "Redesign RipRaptor's set banners and set thumbnails into a
+consistent, automatically generated system across all supported trading card
+games." One banner for every game (`compact/set.html`): the set's logo on the
+left with no box round it, a fine line, then its game, its name, its price a
+pack (or its cheapest pre-order) and its day, all written by the page, never
+drawn into a picture; on the set's colours (`set_colours`) with fine diagonal
+lines, in light and dark. Long names wrap. The game's picture at the end only
+shows where the set has no artwork of its own. Tiles in the lists of sets use
+the same picture.
+
+**Which picture shows** (`ProductSet.shown_logo`, the `set_picture` tag):
+
+1. The owner's own upload (the set's **own picture** in Admin). Nothing
+   automatic ever changes it.
+2. The logo kept from an approved source (`ProductSet.logo`, a WebP made from
+   the original, which is kept too in `media/set_logos/original/`).
+3. A product's photo, as before.
+4. The game's placeholder outline.
+
+**Where logos come from** (`catalogue/set_logos.py`):
+
+- **Logo sources** (Admin): the hosts a logo may be downloaded from, who
+  allowed their use, and the pause between requests. Only an `https` address on
+  an enabled source is ever asked for. The Pokémon press site's
+  (`imgeucdn.gamespress.com`, ten seconds apart as its robots.txt asks) is
+  added by itself, with the owner's note that its use was confirmed.
+- **Logo address** on a set: an image address on an approved source, such as one
+  copied from a press site. Downloaded at night by `refresh_set_logos` (cron,
+  05:45, its own lock), checked again weekly with the last copy's ETag and date
+  so an unchanged logo is not sent again. A reply that is not a picture, over
+  8 MB or under 64 pixels is turned away. A failed download keeps the last good
+  logo and waits longer each time (1 hour, 6 hours, a day, 3 days, a week).
+  **Download their logos now** in the set list does up to five at once.
+- **Upload a logo pack** (Admin, Logos to check): a zip of logos as a press
+  site's download basket gives them. Each file whose name surely names one set
+  becomes its logo (`set_logos.match`: the set's own words; or its words after
+  a series the game's other sets name, "Mega Evolution Ascended Heroes"; or two
+  or more words ending one set's name, "Delta Reign"; or a set's code alone).
+  Japanese and English never match each other. Anything less certain waits in
+  **Logos to check** with the sets it might be: choose its set, save, then
+  **Use each as its chosen set's logo**, or **Turn away**. The zip is read in
+  memory, never unpacked to disk: at most 400 files and 200 MB.
+- **Keep this logo** on a set stops every automatic change to it.
+
+Each kept logo is trimmed of empty edges, made at most 600 pixels wide, and
+saved as a see-through WebP at the best quality under 50 KB (lower steps only
+when needed). No background, price, date or name is drawn into it.
+
+**Not automatic, on purpose.** The Pokémon press site fills its logos tab with
+its own script, from addresses its robots.txt asks robots to stay out of
+(`/Files/AjaxThumbnailFetch`, `/Files/Download`), and it has no page per set.
+So no robot looks for logos there: they come as a pack the owner downloads, or
+as one logo's image address. No source for the other games is approved yet; one
+is added in Logo sources once its terms are confirmed, and the same pack upload
+and logo address work for every game.
+
+**Backups.** Logos live in the site's media folder on the server, which updates
+keep. The nightly backup (`backup_db`) copies the database only, not media.
+
 ## Drops
 
 `/drops/` is the one page for new sets (Drops in the header and every

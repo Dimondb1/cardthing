@@ -1,0 +1,3 @@
+{% extends "admin/change_list.html" %}
+{# Logos to check (catalogue/admin.py LogoCandidateAdmin): the list, with Upload a logo pack beside Add. #}
+{% block object-tools-items %}<li><a href="{% url 'admin:catalogue_logocandidate_upload' %}" class="addlink">Upload a logo pack</a></li>{{ block.super }}{% endblock %}

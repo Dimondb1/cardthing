@@ -338,6 +338,8 @@ systemctl reload caddy
 # at 4 past, on their own lock) never depend on the reader, the Claude judge looks every 5 minutes on its own lock and does nothing
 # until the owner saves a key and switches it on in Things to check, check_worker logs whether the reader is alive (and tells the owner,
 # at most once a day, when it has stopped or never starts), and backup_db keeps five nightly copies.
+# refresh_set_logos runs at 05:45 on its own lock: it downloads set logos waiting or due a weekly check, from
+# approved logo sources only, ten seconds apart (catalogue/set_logos.py).
 # indexnow runs hourly at 25 past on its own lock: it sends the product pages that changed to Bing and the other
 # IndexNow search engines (catalogue/indexnow.py).
 # read_barcodes runs hourly at 35 past on its own lock: for a few minutes it reads Shopify shops' barcodes from each
@@ -389,6 +391,7 @@ RIPRAPTOR_NICE=10
 45 4 5 * * cd $DIR && set -a && . ./.env && set +a && timeout -k 60 1800 .venv/bin/python manage.py fetch_geoip >> /var/log/ripraptor-import.log 2>&1
 55 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-refer.lock .venv/bin/python manage.py tidy_referrals >> /var/log/ripraptor-import.log 2>&1
 25 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 300 flock -n /tmp/ripraptor-indexnow.lock .venv/bin/python manage.py indexnow >> /var/log/ripraptor-import.log 2>&1
+45 5 * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 900 flock -n /tmp/ripraptor-logos.lock .venv/bin/python manage.py refresh_set_logos >> /var/log/ripraptor-import.log 2>&1
 35 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 600 flock -n /tmp/ripraptor-barcodes.lock .venv/bin/python manage.py read_barcodes >> /var/log/ripraptor-import.log 2>&1
 1-59/5 * * * * cd $DIR && set -a && . ./.env && set +a && timeout -k 30 240 flock -n /tmp/ripraptor-warm.lock .venv/bin/python manage.py warm_pages --due >> /var/log/ripraptor-import.log 2>&1
 14 7 * * 1 cd $DIR && set -a && . ./.env && set +a && timeout -k 30 900 .venv/bin/python manage.py publish_weekly_wrap >> /var/log/ripraptor-import.log 2>&1

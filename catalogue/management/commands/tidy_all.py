@@ -279,6 +279,18 @@ class Command(BaseCommand):
             # A product still to come is on pre-order until its day, whatever a shop calls it: reads write it so
             # (drops.unreleased_products), and this catches a listing written before its set had its day, without
             # waiting for that shop's next read. On the day, the next read finds it in stock.
+            # A name put in title case somewhere reads "30Th Celebration": saved again, it reads "30th" (models
+            # small_ordinals). Its address stays as it is.
+            self.section("names")
+            from catalogue.models import ORDINAL_CAPITALS, Product, ProductSet
+
+            renamed = 0
+            for model in (ProductSet, Product):
+                for row in model.objects.filter(name__regex=r"[0-9](St|Nd|Rd|Th|ST|ND|RD|TH)([^A-Za-z]|$)"):
+                    if ORDINAL_CAPITALS.search(row.name):
+                        row.save(update_fields=["name"])
+                        renamed += 1
+            self.stdout.write(f"{renamed} names given small letters after a number (30th, not 30Th).")
             self.section("pre-orders until drop day")
             held = drops.hold_until_drop_day()
             self.stdout.write(f"{held} listings of products still to come moved from in stock to pre-order.")

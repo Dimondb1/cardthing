@@ -532,10 +532,14 @@ def set_page(request, product_set, extra, answer, chosen=""):
     rows = product_rows(products)
     for product, _summary in rows:
         product.compact_name = short_name(product)
-    totals = {"products": 0, "in_stock": 0, "pack": None}
+    totals = {"products": 0, "in_stock": 0, "pack": None, "preorder": None}
     for product, row_summary in rows:
         totals["products"] += 1
         best = row_summary.best
+        if best is not None and best.availability == Listing.Availability.PREORDER:
+            # The banner's price for a set nothing is in stock of yet: its cheapest pre-order, as its rows show it.
+            if totals["preorder"] is None or best.shown_price < totals["preorder"]:
+                totals["preorder"] = best.shown_price
         if best is not None and best.availability == Listing.Availability.IN_STOCK:
             totals["in_stock"] += 1
             each = product_pack_price(best.shown_price, product)
@@ -570,7 +574,10 @@ def set_page(request, product_set, extra, answer, chosen=""):
         "rows": rows,
         "totals": totals,
         "cover": cover,
-        "banner": product_set.banner(),
+        # The game's picture at the banner's end only stands in where the set has no artwork of its own: beside a
+        # set's logo it is the game's twice (the owner's brief, 17 Dec 2026: "Remove the redundant game icon").
+        "banner": product_set.banner() if product_set.banner_picture or not product_set.shown_logo() else None,
+        "logo": product_set.shown_logo(),
         "tiles": type_tiles(request, in_game_order(product_set.game, feed.set_tile_rows(product_set)), chosen,
                             copy.get("compact.types.all", store=store), base=product_set.get_absolute_url(),
                             clean=lambda kind: (type_pages.set_kind_url(product_set, kind) if kind

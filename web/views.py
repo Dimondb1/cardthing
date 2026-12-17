@@ -2608,9 +2608,12 @@ def product_detail(request, slug, game=None, kind=None):
     restocks = pricing.restock_summary(product) if listings else None
     fair = price_check(product, listings, cheapest, today)
 
+    # Not out yet and nobody has it: dropping soon, not sold out (the owner, 17 Dec 2026: "Should be in a dropping
+    # soon state where it still lists the products and then when drop day happens it changes to live").
+    drops_on = product.drops_on(today) if not cheapest else None
     # Nothing to buy here: the closest products shops have in stock, so a visitor hunting a sold-out product
-    # has somewhere to go.
-    instead = [] if cheapest else picks.instead([product])
+    # has somewhere to go. Not for one that is not out yet.
+    instead = [] if cheapest or drops_on else picks.instead([product])
 
     related = []
     if product.product_set_id:
@@ -2803,6 +2806,7 @@ def product_detail(request, slug, game=None, kind=None):
             "preorder_count": preorder_count,
             "last_checked": last_checked,
             "has_listings": bool(listings),
+            "drops_on": drops_on,
             # The guides linked from here (guides.state, from the cache): the Guides page beside a price, the
             # scams guide on a sold-out page (the Guides page when there is none) and in a High price check.
             "guide_door": guides_line(request, cheapest) if listings else None,

@@ -4,8 +4,9 @@ each. Staff only, never for editors.
 
 The owner, 16 Dec 2026: "add these drops to our calendar so we ensure the shop is ready to sync and display them. It
 needs to be able to do this dynamically as we add to the schedule". So the page takes the schedule as a file, as often
-as it grows, shows every line by its day with what the site has for it, and lets a line be made public, admin only
-again, or taken off. The calendar downloads as the same kind of file, to add to and upload again.
+as it grows, shows every line by its day with what the site has for it, and lets a line be kept off the site, let on
+again, or taken off. Each line goes on the site by itself VISIBLE_DAYS before its day, with its products (the owner,
+17 Dec 2026). The calendar downloads as the same kind of file, to add to and upload again.
 """
 
 from django.contrib import admin, messages
@@ -16,6 +17,7 @@ from django.views.decorators.http import require_http_methods
 
 from catalogue import schedule
 from catalogue.models import ScheduledRelease
+from catalogue.schedule import today_of
 from guides.access import not_for_editors
 
 SOON_DAYS = 14
@@ -28,12 +30,16 @@ def counted(counts):
 
 
 def radar_words(counts):
-    """What the release radar did with an upload, in plain words, or ""."""
+    """What an upload put on the site, by the release radar and by the lines whose window is open (schedule.bring_on),
+    in plain words, or ""."""
     said = []
-    for key, words in (("radar: sets linked", "set{s} added to the site"), ("radar: dates written", "release day{s} written"),
-                       ("radar: products filed", "product{s} filed under their set"),
-                       ("radar: dates to confirm", "day{s} that differ from the site's, under Things to check")):
-        number = counts.get(key)
+    for keys, words in ((("radar: sets linked", "on the site: sets added"), "set{s} added to the site"),
+                        (("radar: dates written", "on the site: sets dated"), "release day{s} written"),
+                        (("on the site: products added",), "product{s} added"),
+                        (("radar: products filed", "on the site: products filed", "on the site: products moved to their set"),
+                         "product{s} filed under their set"),
+                        (("radar: dates to confirm",), "day{s} that differ from the site's, under Things to check")):
+        number = sum(counts.get(key, 0) for key in keys)
         if number:
             said.append(f"{number} " + words.format(s="" if number == 1 else "s"))
     return ", ".join(said)
@@ -52,7 +58,7 @@ def schedule_page(request):
         action = request.POST.get("action", "")
         if action == "upload":
             upload(request)
-        elif action in ("public", "admin", "remove"):
+        elif action in ("hide", "show", "remove"):
             row = ScheduledRelease.objects.filter(pk=request.POST.get("pk") or 0).select_related("game").first()
             if row is None:
                 messages.warning(request, "That line is no longer on the schedule.")
@@ -60,11 +66,15 @@ def schedule_page(request):
                 name = row.name
                 schedule.remove(row)
                 messages.success(request, f"{name} was taken off the schedule. A set already on the site stays.")
+            elif action == "hide":
+                schedule.set_visibility(row, ScheduledRelease.Visibility.HIDDEN)
+                messages.success(request, f"{row.name} is kept off the site. What is on the site already stays until "
+                                          "you change the set.")
             else:
-                schedule.set_visibility(row, public=action == "public")
-                messages.success(request, f"{row.name} is public: its set and day go on the site." if action == "public"
-                                 else f"{row.name} is admin only again. What is on the site already stays until you "
-                                      "change the set.")
+                schedule.set_visibility(row, ScheduledRelease.Visibility.ADMIN)
+                opens = schedule.on_site_from(row)
+                messages.success(request, f"{row.name} goes on the site by itself on {opens:%-d %b %Y}."
+                                 if opens and opens > today_of() else f"{row.name} is on the site.")
         return redirect("release_schedule")
     today = schedule.today_of()
     rows = schedule.describe(list(ScheduledRelease.objects.select_related("game")), today)
@@ -80,6 +90,8 @@ def schedule_page(request):
         "groups": [(title, found) for title, found in groups if found], "total": len(rows),
         "ready": sum(1 for row in rows if row.ready == "ready"),
         "public": sum(1 for row in rows if row.visibility == ScheduledRelease.Visibility.PUBLIC),
+        "hidden": sum(1 for row in rows if row.visibility == ScheduledRelease.Visibility.HIDDEN),
+        "visible_days": schedule.VISIBLE_DAYS,
         "columns": ", ".join(schedule.COLUMNS), "before": schedule.heat.DROP_BEFORE, "after": schedule.heat.DROP_AFTER,
     })
     response["Cache-Control"] = "private, no-store"

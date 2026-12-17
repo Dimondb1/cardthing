@@ -6270,59 +6270,89 @@ schedule** (`/admin/schedule/`, `web/schedule_admin.py`), tests in
 **The file.** A spreadsheet saved as CSV with the columns `game, set_name,
 set_code, release_type, language, region_basis, release_date,
 prerelease_start, prerelease_end, date_status, source_name, source_url,
-source_checked, public_visibility, notes`. Days are written `2027-01-29` (or
-`29/01/2027`); `date_status` is `official`, `reported`, `TBA month`, `TBA
-quarter` or `TBA`; `public_visibility` is `admin only` or `public`. Upload it
-on the page as often as it grows, or load it on the server:
+source_checked, public_visibility, notes`, and, for its products, `product_name,
+barcode_ean_upc, barcode_status, image_url, image_page_url, image_status`: one
+product a row, the line's columns repeated on each (the owner's file, 17 Dec
+2026). Days are written `2027-01-29` (or `29/01/2027`); `date_status` is
+`official`, `reported`, `TBA month`, `TBA quarter` or `TBA`;
+`public_visibility` is `admin only`, `public` or `hidden`. Upload it on the page
+as often as it grows, or load it on the server:
 
 ```bash
 python manage.py load_release_schedule /path/to/schedule.csv
 ```
 
 A line already on the calendar is updated (the same set code, else the same
-name, in the same game and language), a new one is added, and a line the file
-leaves out stays. A line whose game the site does not have is left out and
-named. A file can make a line public and never makes one admin only again:
-taking something back is a tap on the page. **Download the schedule as it is
-now** gives the same kind of file back, to add to. One line can also be added
-or corrected by hand under Admin, Scheduled releases.
+name, in the same game and language), a new one is added, and a line or product
+the file leaves out stays. A line whose game the site does not have is left out
+and named. **Download the schedule as it is now** gives the same kind of file
+back, to add to. One line can also be added or corrected by hand under Admin,
+Scheduled releases.
 
-**The schedule is not kept in the code.** It is the owner's research, each
-line marked admin only, and the code is public. Nothing loads it at an update.
+**The schedule is not kept in the code.** It is the owner's research and the
+code is public. Nothing loads it at an update.
 
-**What a line does.**
+**On the site by itself, 60 days ahead** (the owner, 17 Dec 2026: "I add the
+release schedule then the set gets added with the products all by itself.
+Should be in a dropping soon state where it still lists the products and then
+when drop day happens it changes to live ... Sets should only be visible 60 days
+in advance to allow for Google to find the new urls"). `schedule.bring_on`
+runs after each upload and every hour in `tidy_all`. A line whose day (or the
+first of its announced month) is 60 days away or nearer, and not more than 30
+days past, goes on:
 
-- It is kept with everything the file said. Only Admin sees the calendar.
-- A line that is a **set in English** is told to the release radar (above) as
-  one more source, `owner_schedule`, under the radar's own rules. Marked
-  **public**, its set is added and its day written, as a publisher's would be.
-  Marked **admin only**, it publishes nothing by itself: it waits under
-  Announced sets to check for a tap, for Claude to find it on the publisher's
-  own pages, or for a second source to give the same day. The schedule's day
-  never replaces the owner's own date or a publisher's, a publisher's replaces
-  it later, and no public page says a date came from the schedule. A month
-  ("Feb 2027, day TBA" in the notes) is kept as a month and never written as a
-  day. A line the owner marked Not a set stays so at every later upload.
-- **Its products are checked like a drop's**, public or not, from
-  `heat.DROP_BEFORE` (14) days before its first day (its pre-release, where it
-  has one) to `heat.DROP_AFTER` (7) days after its last: every ten minutes at
-  every shop (`schedule.due_products`, read by `heat.heat_scores`; one query
-  a minute when no line is near its day).
-- A line in another language, a product (a collection, a tin) and an event (a
-  pre-release) stay on the calendar only. The radar speaks of English sets,
-  and no product is ever made from a schedule: a product's page appears when a
-  shop lists it.
+- **Its set** is found by its code, its name, or the site's set under a shorter
+  or longer form of it ("Flowing Fists" for "Mega Evolution Flowing Fists", with
+  no day or a day within 45 days of the line's; a series long out, such as
+  "Mega Evolution", is never taken), else added. It is dated with the file's
+  day where it has none of the owner's or a publisher's.
+- **Its products**, as the file lists them, named as the file names them with
+  the set's name in front ("Mega Evolution Flowing Fists Elite Trainer Box").
+  Each is looked for first among the products the site has (by its barcode,
+  then by the importer's own matching, `importers.already_listed`), so a product
+  shops list already is used, never made twice. One filed under a set whose name
+  is only part of this set's ("Mega Evolution") moves to this set, and the
+  shops' products with no set that name it are filed under it at once. A deck
+  or collection line the file lists no product for is one product of its own
+  name ("HERO Force Structure Deck", "Valentine's Box"). A set the file lists no
+  products for goes on alone; its products come as shops list them. A product
+  name the site cannot tell is a sealed product is named on the page, not made.
+- **Barcodes and pictures** from the file are used only where the file is sure
+  of them: a barcode whose status says conflict, another code, not found or
+  unverified is not used (a barcode is how a shop's page finds its product), nor
+  one another product carries; a picture whose status says replace, shared or
+  not found is not used.
+- **Dropping soon.** Until its day a product no shop has yet says "Dropping
+  soon" with its day in lists ("Out 6 Feb") and "Dropping soon: out 6 February
+  2027." in its price box, never sold out, with no "In stock instead". As shops
+  take pre-orders their prices show as usual; on the day it is live like any
+  other. The set leads its game's set list, newest first, and its pages go into
+  the sitemap.
+- A line marked **hidden** (in the file, or **Keep off the site** on the page)
+  never goes on by itself, nor one whose set the owner marked Not a set under
+  Announced sets to check. Events (pre-releases) stay on the calendar.
+
+**The release radar** still hears of every English set line as one more
+source, `owner_schedule`. Marked public, inside its window its day counts as a
+publisher's would. The schedule's day never replaces the owner's own date or a
+publisher's, a publisher's replaces it later, and no public page says a date
+came from the schedule.
+
+**Its products are checked like a drop's** from `heat.DROP_BEFORE` (14) days
+before its first day (its pre-release, where it has one) to `heat.DROP_AFTER`
+(7) days after its last: every ten minutes at every shop
+(`schedule.due_products`, read by `heat.heat_scores`).
 
 **The page** lists the lines by day (Next two weeks, Later, No day yet, Out
 already), each with a light and one sentence: ready (products on the site, on
-sale at N shops), waiting (the set or its products are on the site and no shop
-has it on sale), or nothing on the site yet. Under it: what the site shows for
-the set and its day, when the stock checks step up, the source and notes, and
-**Make public**, **Make admin only** and **Take off the schedule**. Making a
-line admin only again publishes nothing more from it; a set and day already
-on the site stay until the set is changed under Sets. Taking a line off
-removes its waiting note from Announced sets to check and never removes a
-set.
+sale at N shops), waiting, or nothing on the site yet; what the site shows for
+the set and its day, or the day it goes on by itself; the file's products, each
+linked once it is on the site or with why it is not; when the stock checks step
+up; the source and notes; and **Keep off the site** (or **Let it go on the
+site**) and **Take off the schedule**. Keeping a line off puts nothing more on
+from it; a set already on the site stays until the set is changed under Sets.
+Taking a line off removes its waiting note from Announced sets to check and
+never removes a set.
 
 ## Drops
 

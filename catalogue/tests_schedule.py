@@ -120,14 +120,18 @@ class LoadTests(ScheduleCase):
 
 
 class RadarTests(ScheduleCase):
-    """What reaches the site: nothing from an admin-only line by itself, a set and its day from a public one."""
+    """What reaches the site: a line's set goes on by itself VISIBLE_DAYS before its day (bring_on), and the radar
+    hears of every English set line as one more source."""
 
-    def test_an_admin_only_line_waits_and_publishes_nothing(self):
-        self.load("Pokemon,Glass Tide,,main set,English,UK,2027-02-06,,,official,,,,admin only,Verify first")
+    def test_an_admin_only_line_goes_on_by_itself_inside_its_window_and_not_before(self):
+        self.load("Pokemon,Glass Tide,,main set,English,UK,2027-04-06,,,official,,,,admin only,Verify first")
         note = Release.objects.get(source=schedule.SOURCE)
         self.assertEqual((note.name, note.status, note.official, note.precision, note.release_date),
-                         ("Glass Tide", Release.Status.PENDING, False, "day", date(2027, 2, 6)))
-        self.assertFalse(ProductSet.objects.filter(name="Glass Tide").exists())
+                         ("Glass Tide", Release.Status.PENDING, False, "day", date(2027, 4, 6)))
+        self.assertFalse(ProductSet.objects.filter(name="Glass Tide").exists())   # 111 days off: not yet
+        later = datetime(2027, 2, 5, 9, 0, tzinfo=dt_timezone.utc)                  # 60 days before
+        schedule.bring_on(now=later)
+        self.assertEqual(ProductSet.objects.get(name="Glass Tide").release_date, date(2027, 4, 6))
         # It is on Things to check under a name the owner can read.
         from .checks import name_sources
 
@@ -147,13 +151,14 @@ class RadarTests(ScheduleCase):
 
         self.assertEqual(date_source_label(made), "")
 
-    def test_the_owners_tap_makes_a_line_public_and_back(self):
-        self.load("Pokemon,Glass Tide,,main set,English,UK,2027-02-06,,,reported,,,,admin only,")
+    def test_the_owners_tap_keeps_a_line_off_and_lets_it_on(self):
+        self.load("Pokemon,Glass Tide,,main set,English,UK,2027-02-06,,,reported,,,,hidden,")
         row = self.line("Glass Tide")
-        schedule.set_visibility(row, public=True, now=NOW)
+        self.assertFalse(ProductSet.objects.exists())
+        schedule.set_visibility(row, ScheduledRelease.Visibility.ADMIN, now=NOW)
         made = ProductSet.objects.get(name="Glass Tide")
         self.assertEqual(made.release_date, date(2027, 2, 6))
-        schedule.set_visibility(row, public=False, now=NOW)
+        schedule.set_visibility(row, ScheduledRelease.Visibility.HIDDEN, now=NOW)
         made.refresh_from_db()
         self.assertEqual(made.release_date, date(2027, 2, 6))   # what is on the site stays until the set is changed
 
@@ -195,7 +200,7 @@ class RadarTests(ScheduleCase):
 
     def test_a_line_taken_off_takes_its_waiting_note_and_leaves_a_set(self):
         self.load("Pokemon,Glass Tide,,main set,English,UK,2027-02-06,,,reported,,,,admin only,",
-                  "Pokemon,Stone Tide,,main set,English,UK,2027-03-06,,,reported,,,,public,")
+                  "Pokemon,Stone Tide,,main set,English,UK,2027-02-10,,,reported,,,,public,")
         schedule.remove(self.line("Glass Tide"))
         schedule.remove(self.line("Stone Tide"))
         self.assertFalse(ScheduledRelease.objects.exists())
@@ -203,8 +208,9 @@ class RadarTests(ScheduleCase):
         self.assertTrue(ProductSet.objects.filter(name="Stone Tide").exists())
 
     def test_a_set_the_owner_dismissed_stays_dismissed_at_the_next_upload(self):
-        self.load("Pokemon,Glass Tide,,main set,English,UK,2027-02-06,,,reported,,,,admin only,")
+        self.load("Pokemon,Glass Tide,,main set,English,UK,2027-04-06,,,reported,,,,admin only,")
         Release.objects.filter(source=schedule.SOURCE).update(status=Release.Status.DISMISSED)
+        # Inside its window now, and public: still never on the site.
         self.load("Pokemon,Glass Tide,,main set,English,UK,2027-02-07,,,official,,,,public,")
         self.assertEqual(Release.objects.get(source=schedule.SOURCE).status, Release.Status.DISMISSED)
         self.assertFalse(ProductSet.objects.exists())
@@ -250,16 +256,23 @@ class ReadyTests(ScheduleCase):
         self.load("Pokemon,Glass Tide,,main set,English,UK,2027-02-06,,,reported,,,,admin only,",
                   "Pokemon,Stone Tide,,main set,English,UK,2027-03-06,,,reported,,,,admin only,",
                   "Pokemon,River Tide,,main set,English,UK,2027-04-06,,,reported,,,,public,",
+                  "Pokemon,Lake Tide,,main set,English,UK,2027-02-01,,,reported,,,,public,",
                   "Pokemon,Far Tide,,main set,English,UK,,,,TBA quarter,,,,admin only,Q2 2027")
         rows = {row.name: row for row in schedule.describe(list(ScheduledRelease.objects.select_related("game")), TODAY)}
+        # Inside its window: the set went on by itself, and the shop's product that names it went under it.
         self.assertEqual((rows["Glass Tide"].ready, rows["Glass Tide"].state),
                          ("ready", "Ready: 1 product on the site, on sale at 1 shop."))
-        self.assertEqual(rows["Glass Tide"].radar, "The set is not on the site. It waits under Announced sets to check.")
+        self.assertEqual(rows["Glass Tide"].radar, "The site shows 6 Feb 2027.")
         self.assertEqual((rows["Stone Tide"].ready, rows["Stone Tide"].state),
                          ("waiting", "1 product on the site, and no shop has it on sale yet."))
-        self.assertEqual((rows["River Tide"].ready, rows["River Tide"].state),
+        # Public, but 111 days off: it waits like any other line, its set not on the site sooner.
+        self.assertEqual(rows["River Tide"].radar, "The set goes on the site by itself on 5 Feb 2027, 60 days before "
+                                                   "its day, with the products the file lists.")
+        self.assertEqual(rows["Far Tide"].radar, "No day yet: the set goes on the site 60 days before its day, once the "
+                                                 "file gives one.")
+        self.assertEqual((rows["Lake Tide"].ready, rows["Lake Tide"].state),
                          ("waiting", "The set is on the site. No shop lists a product of it yet."))
-        self.assertEqual(rows["River Tide"].radar, "The site shows 6 Apr 2027.")
+        self.assertEqual(rows["Lake Tide"].radar, "The site shows 1 Feb 2027.")
         self.assertEqual((rows["Far Tide"].ready, rows["Far Tide"].window), ("nothing", None))
         self.assertEqual(rows["Glass Tide"].window, (date(2027, 2, 6) - timedelta(days=heat.DROP_BEFORE),
                                                      date(2027, 2, 6) + timedelta(days=heat.DROP_AFTER)))
@@ -310,9 +323,13 @@ class PageTests(ScheduleCase):
             "Pokemon,Far Tide,,main set,English,UK,,,,TBA quarter,,,,admin only,Q2 2099",
         ))
         self.assertContains(page, "Schedule read: 3 added, 1 left out.")
-        self.assertContains(page, "On the site: 1 set added to the site, 1 release day written.")
+        # The starter deck two days off goes on at once: its set, dated, and the deck itself. Glass Tide, public but
+        # in 2099, waits for its window.
+        self.assertContains(page, "On the site: 1 set added to the site, 1 release day written, 1 product added.")
         self.assertContains(page, "&quot;Gundam&quot; is not a game on the site")
-        self.assertContains(page, "3 lines on the schedule: 0 ready, 1 public.")
+        self.assertContains(page, "3 lines on the schedule: 0 ready.")
+        self.assertFalse(ProductSet.objects.filter(name="Glass Tide").exists())
+        self.assertTrue(Product.objects.filter(name="Harbour Raid Starter Deck", product_set__name="Harbour Raid").exists())
         html = page.content.decode()
         self.assertLess(html.index("Next two weeks (1)"), html.index("Later (1)"))
         self.assertLess(html.index("Later (1)"), html.index("No day yet (1)"))
@@ -328,15 +345,18 @@ class PageTests(ScheduleCase):
                             "Choose the schedule file first")
         self.assertFalse(ScheduledRelease.objects.exists())
 
-    def test_a_line_goes_public_comes_back_and_comes_off(self):
-        self.send(sheet("Pokemon,Glass Tide,,main set,English,UK,2099-02-06,,,reported,,,,admin only,"))
+    def test_a_line_is_kept_off_let_on_and_taken_off(self):
+        soon = timezone.localdate() + timedelta(days=20)
+        self.send(sheet(f"Pokemon,Glass Tide,,main set,English,UK,{soon},,,reported,,,,hidden,"))
         row = self.line("Glass Tide")
-        page = self.client.post(reverse(self.URL), {"action": "public", "pk": row.pk}, follow=True)
-        self.assertContains(page, "Glass Tide is public: its set and day go on the site.")
-        self.assertEqual(ProductSet.objects.get(name="Glass Tide").release_date, date(2099, 2, 6))
-        self.assertContains(page, "The site shows 6 Feb 2099.")
-        page = self.client.post(reverse(self.URL), {"action": "admin", "pk": row.pk}, follow=True)
-        self.assertContains(page, "Glass Tide is admin only again.")
+        self.assertEqual(row.visibility, ScheduledRelease.Visibility.HIDDEN)
+        self.assertFalse(ProductSet.objects.filter(name="Glass Tide").exists())
+        page = self.client.post(reverse(self.URL), {"action": "show", "pk": row.pk}, follow=True)
+        self.assertContains(page, "Glass Tide is on the site.")
+        self.assertEqual(ProductSet.objects.get(name="Glass Tide").release_date, soon)
+        self.assertContains(page, f"The site shows {soon:%-d %b %Y}.")
+        page = self.client.post(reverse(self.URL), {"action": "hide", "pk": row.pk}, follow=True)
+        self.assertContains(page, "Glass Tide is kept off the site.")
         page = self.client.post(reverse(self.URL), {"action": "remove", "pk": row.pk}, follow=True)
         self.assertContains(page, "Glass Tide was taken off the schedule.")
         self.assertContains(self.client.post(reverse(self.URL), {"action": "remove", "pk": row.pk}, follow=True),
@@ -363,3 +383,120 @@ class PageTests(ScheduleCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.line("Glass Tide").key, "glass-tide")
         self.assertTrue(Release.objects.filter(source=schedule.SOURCE, name="Glass Tide").exists())
+
+
+PRODUCT_HEAD = HEAD.rstrip("\n") + ",product_name,barcode_ean_upc,barcode_status,image_url,image_page_url,image_status\n"
+BOX_EAN, ETB_EAN = "4006381333931", "9780201379624"   # valid check digits, made-up products
+
+
+def product_sheet(*lines):
+    return PRODUCT_HEAD + "\n".join(lines) + "\n"
+
+
+class AutomaticTests(ScheduleCase):
+    """The owner, 17 Dec 2026: "I add the release schedule then the set gets added with the products all by itself.
+    Should be in a dropping soon state where it still lists the products and then when drop day happens it changes
+    to live ... Sets should only be visible 60 days in advance to allow for Google to find the new urls"."""
+
+    LINE = "Pokemon,Mega Tide Glass Fists,,main set,English,UK,{day},,,official,,,,admin only,"
+
+    def rows(self, day="2027-02-06"):
+        line = self.LINE.format(day=day)
+        return (
+            f"{line},Booster Box 36 packs,{BOX_EAN},UK EAN verify,https://img.example/box.jpg,,og:image verify",
+            f"{line},Elite Trainer Box,{ETB_EAN},UK EAN conflict: another code listed,https://img.example/etb.jpg,,"
+            "shared article image, replace before publish",
+        )
+
+    def load_products(self, *lines, now=NOW):
+        return schedule.load_text(product_sheet(*lines), now)
+
+    def test_a_lines_rows_are_one_line_with_its_products(self):
+        lines, problems = schedule.read(product_sheet(
+            *self.rows(), "Pokemon,Valentine Box,,collection,English,UK,2027-01-15,,,reported,,,,admin only,,,,,,,"))
+        self.assertEqual(problems, [])
+        self.assertEqual([line["name"] for line in lines], ["Mega Tide Glass Fists", "Valentine Box"])
+        tide, valentine = lines
+        self.assertEqual([product["name"] for product in tide["products"]], ["Booster Box 36 packs", "Elite Trainer Box"])
+        self.assertEqual(tide["products"][0]["barcode"], BOX_EAN)
+        self.assertEqual(valentine["products"], [])
+        self.assertEqual(schedule.barcode_of(" 0 196214 163744 "), "0196214163744")
+
+    def test_inside_its_window_the_set_and_its_products_go_on_dropping_soon(self):
+        counts, problems = self.load_products(*self.rows())
+        self.assertEqual(problems, [])
+        tide = ProductSet.objects.get(name="Mega Tide Glass Fists")
+        self.assertEqual((tide.release_date, tide.release_date_source), (date(2027, 2, 6), schedule.SOURCE))
+        box = Product.objects.get(name="Mega Tide Glass Fists Booster Box 36 packs")
+        etb = Product.objects.get(name="Mega Tide Glass Fists Elite Trainer Box")
+        self.assertEqual((box.product_set, box.product_type, etb.product_type), (tide, "booster_box", "elite_trainer_box"))
+        # The file's sure barcode and picture are used; a barcode it says conflicts and a picture it says to replace
+        # are not.
+        self.assertEqual((box.ean, box.image_url), (BOX_EAN, "https://img.example/box.jpg"))
+        self.assertEqual((etb.ean, etb.image_url), ("", ""))
+        self.assertEqual(counts["on the site: products added"], 2)
+        # Dropping soon until the day; then like any other.
+        self.assertEqual(box.drops_on(TODAY), date(2027, 2, 6))
+        self.assertIsNone(box.drops_on(date(2027, 2, 6)))
+        # A second upload makes nothing twice.
+        self.load_products(*self.rows())
+        self.assertEqual(Product.objects.count(), 2)
+        self.assertEqual(ProductSet.objects.count(), 1)
+
+    def test_before_its_window_nothing_shows_and_the_hour_brings_it_on(self):
+        self.load_products(*self.rows(day="2027-04-06"))
+        self.assertFalse(ProductSet.objects.exists())
+        self.assertFalse(Product.objects.exists())
+        schedule.bring_on(now=datetime(2027, 2, 4, 9, 0, tzinfo=dt_timezone.utc))   # 61 days before
+        self.assertFalse(Product.objects.exists())
+        schedule.bring_on(now=datetime(2027, 2, 5, 9, 0, tzinfo=dt_timezone.utc))   # 60 days before
+        self.assertEqual(Product.objects.filter(product_set__name="Mega Tide Glass Fists").count(), 2)
+
+    def test_a_product_shops_list_already_is_used_and_moved_from_a_broader_set(self):
+        series = make_set(self.pokemon, name="Mega Tide", slug="mega-tide", release_date=date(2025, 9, 26))
+        listed = Product.objects.create(game=self.pokemon, product_set=series, name="Mega Tide Glass Fists Elite Trainer Box",
+                                        slug="mega-tide-glass-fists-etb", product_type="elite_trainer_box")
+        make_listing(listed, make_retailer("Harbour Games"), availability="preorder")
+        self.load_products(*self.rows())
+        listed.refresh_from_db()
+        self.assertEqual(listed.product_set.name, "Mega Tide Glass Fists")
+        self.assertEqual(Product.objects.filter(product_type="elite_trainer_box").count(), 1)
+        series.refresh_from_db()
+        self.assertEqual(series.release_date, date(2025, 9, 26))   # the series is not taken for the new set
+
+    def test_a_set_the_site_has_under_a_shorter_name_is_not_added_twice(self):
+        fists = make_set(self.pokemon, name="Glass Fists", slug="glass-fists", release_date=None)
+        self.load_products(*self.rows())
+        self.assertEqual(ProductSet.objects.count(), 1)
+        fists.refresh_from_db()
+        self.assertEqual(fists.release_date, date(2027, 2, 6))
+        self.assertEqual(Product.objects.filter(product_set=fists).count(), 2)
+
+    def test_a_collection_line_is_one_product_of_its_own_name(self):
+        self.load_products("Pokemon,Valentine Box,,collection,English,UK,2027-01-15,,,reported,,,,admin only,,,,,,,",
+                           "Pokemon,Ember Path,,premium collection,English,UK,2027-01-20,,,reported,,,,admin only,,,,,,,")
+        valentine = Product.objects.get(name="Valentine Box")
+        self.assertEqual((valentine.product_set, valentine.release_date, valentine.product_type),
+                         (None, date(2027, 1, 15), "collection_box"))
+        self.assertTrue(Product.objects.filter(name="Ember Path Premium Collection").exists())
+
+    def test_a_product_the_site_cannot_tell_is_named_not_made(self):
+        line = self.LINE.format(day="2027-02-06")
+        _counts, problems = self.load_products(f"{line},Mystery Item,,,,,")
+        self.assertFalse(Product.objects.exists())
+        self.assertIn('"Mystery Item" was not recognised as a sealed product', problems[-1])
+        self.assertIn("not recognised", schedule.ScheduledProduct.objects.get().problem)
+
+    def test_dropping_soon_pages_until_the_day_then_live(self):
+        self.load_products(*self.rows())
+        box = Product.objects.get(product_type="booster_box")
+        with self.settings(RIPRAPTOR_PAGE_CACHE_SECONDS=0):
+            page = self.client.get(box.get_absolute_url()).content.decode()
+            self.assertIn("Dropping soon: out 6 February 2027.", page)
+            self.assertNotIn("Sold out at the shops we check", page)
+            self.assertNotIn("In stock instead", page)
+            listed = self.client.get(box.product_set.get_absolute_url()).content.decode()
+            self.assertIn("Dropping soon", listed)
+            ProductSet.objects.filter(pk=box.product_set_id).update(release_date=timezone.localdate())
+            page = self.client.get(box.get_absolute_url()).content.decode()
+            self.assertNotIn("Dropping soon", page)

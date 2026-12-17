@@ -687,6 +687,18 @@ class Product(models.Model):
             return self.release_date
         return self.product_set.release_date if self.product_set else None
 
+    def drops_on(self, today=None):
+        """Its day when that is still to come (dropping soon), else None. A list's product reads the day for_lists
+        worked out (``release``), with no query of its own."""
+        today = today or timezone.localdate()
+        day = self.release if hasattr(self, "release") else self.effective_release_date
+        return day if day and day > today else None
+
+    @property
+    def dropping_on(self):
+        """drops_on(today), for a template."""
+        return self.drops_on()
+
 
 class Retailer(models.Model):
     name = models.CharField(max_length=120, unique=True)
@@ -2525,9 +2537,10 @@ class ScheduledRelease(models.Model):
     calendar so we ensure the shop is ready to sync and display them. It needs to be able to do this dynamically as
     we add to the schedule".
 
-    A line is the owner's note and nothing the public sees. What goes on the site goes through the release
-    radar's own rules (catalogue/releases.py): a line marked public adds its set and date; one marked admin only
-    waits under Announced sets to check, and its products are checked like a drop's all the same.
+    A line goes on the site by itself VISIBLE_DAYS before its day (catalogue/schedule.py bring_on): its set, dated,
+    with the products the file lists, shown as dropping soon until the day. The owner, 17 Dec 2026: "I add the
+    release schedule then the set gets added with the products all by itself ... Sets should only be visible 60
+    days in advance to allow for Google to find the new urls". A line marked hidden never goes on the site.
     """
 
     class DateStatus(models.TextChoices):
@@ -2540,6 +2553,7 @@ class ScheduledRelease(models.Model):
     class Visibility(models.TextChoices):
         ADMIN = "admin", "Admin only"
         PUBLIC = "public", "Public"
+        HIDDEN = "hidden", "Never on the site"
 
     game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="scheduled")
     name = models.CharField(max_length=120)
@@ -2567,6 +2581,32 @@ class ScheduledRelease(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.game})"
+
+
+class ScheduledProduct(models.Model):
+    """A product the owner's release schedule lists for one of its lines (a product_name in the file), with the
+    barcode and picture the file gives and how sure it says they are. It becomes a product on the site when its
+    line does (catalogue/schedule.py bring_on), and keeps the product it became."""
+
+    release = models.ForeignKey(ScheduledRelease, on_delete=models.CASCADE, related_name="products")
+    name = models.CharField(max_length=200, help_text="As the file names it, such as Booster Box 36 packs.")
+    barcode = models.CharField(max_length=20, blank=True)
+    barcode_status = models.CharField(max_length=200, blank=True)
+    image_url = models.URLField(max_length=1000, blank=True)
+    image_page_url = models.URLField(max_length=500, blank=True)
+    image_status = models.CharField(max_length=200, blank=True)
+    product = models.ForeignKey(Product, on_delete=models.SET_NULL, null=True, blank=True, related_name="scheduled_as")
+    problem = models.CharField(max_length=200, blank=True, help_text="Why it is not on the site yet, if it is not.")
+    added_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["release", "name"]
+        unique_together = [("release", "name")]
+        verbose_name = "scheduled product"
+
+    def __str__(self):
+        return f"{self.name} ({self.release.name})"
 
 
 class ReleaseSourceState(models.Model):

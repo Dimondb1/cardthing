@@ -3119,6 +3119,24 @@ def set_box(sealed, refused=()):
     return min(found, key=lambda product: (-product.shops, product.pk)).pk if found else None
 
 
+def already_listed(sealed, title, catalogue, refused=()):
+    """The product the site has already for ``sealed`` (classify's reading of ``title``), or None: by its clean name,
+    by other shops' words for the same thing, or as its set's one booster box. Asked before any product is made,
+    by a shop's read (create_from_offer) and by the owner's release schedule (catalogue/schedule.py)."""
+    # The clean name may already exist under a slightly different shop title.
+    match, value = catalogue.best_match(sealed.name, game=sealed.game)
+    if match and value >= AUTO_LINK and score(sealed.name, match[1]) >= AUTO_LINK and match[0] not in refused:
+        return match[0]
+    # Or under other shops' words for the same thing ("Booster Display", a set code, a translation).
+    twin = catalogue.twin(sealed.name, title, game=sealed.game)
+    # Never a product the owner or Claude said this page is not, and never another kind of product.
+    if twin is not None and twin not in refused and Product.objects.filter(
+            pk=twin, product_type=sealed.product_type).exists():
+        return twin
+    # The set's one booster box of this size and edition, whatever else the shop calls it (matching.one_box).
+    return set_box(sealed, refused)
+
+
 def create_from_offer(offer, catalogue, sealed=None, refused=()):
     """Make a product for a sealed item no catalogue product matches. Returns its pk or None.
 
@@ -3128,20 +3146,9 @@ def create_from_offer(offer, catalogue, sealed=None, refused=()):
     sealed = sealed or classify(offer.title, offer.shop_type, offer.vendor, offer.tags, offer.price)
     if sealed is None:
         return None
-    # The clean name may already exist under a slightly different shop title.
-    match, value = catalogue.best_match(sealed.name, game=sealed.game)
-    if match and value >= AUTO_LINK and score(sealed.name, match[1]) >= AUTO_LINK and match[0] not in refused:
-        return match[0]
-    # Or under other shops' words for the same thing ("Booster Display", a set code, a translation).
-    twin = catalogue.twin(sealed.name, offer.title, game=sealed.game)
-    # Never a product the owner or Claude said this page is not, and never another kind of product.
-    if twin is not None and twin not in refused and Product.objects.filter(
-            pk=twin, product_type=sealed.product_type).exists():
-        return twin
-    # The set's one booster box of this size and edition, whatever else the shop calls it (matching.one_box).
-    boxed = set_box(sealed, refused)
-    if boxed is not None:
-        return boxed
+    found = already_listed(sealed, offer.title, catalogue, refused)
+    if found is not None:
+        return found
     game = Game.objects.filter(slug__in=sports.known_as(sealed.game)).first()
     if game is None:
         for slug, name, short, words in GAMES:

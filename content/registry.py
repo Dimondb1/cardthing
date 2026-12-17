@@ -1113,6 +1113,11 @@ ENTRIES = [
           "Before the shop's name on a product row when its cheapest price is a pre-order."),
     Entry("compact.row.none", T, "Compact layout: a row none has", "None in stock",
           "On a product row when no shop has it in stock or on pre-order."),
+    Entry("compact.row.dropping", T, "Compact layout: a row not out yet", "Dropping soon",
+          "On a product row when it is not out yet and no shop has it: in place of the shop's name."),
+    Entry("compact.row.out", T, "Compact layout: a row's day", "Out {date}",
+          "On a product row that is dropping soon, in place of the price: its day, such as 6 Feb.",
+          placeholders=("date",)),
     # The compact home page on a desktop screen (from 64rem wide): the deals as a grid and the sets in a tab for each
     # game. Its heading and status line are the phone's (compact.home above).
     Entry("compact.desk.cheapest_at", T, "Desktop home: the shop on a deal card", "Cheapest at {shop}",
@@ -1749,6 +1754,9 @@ ENTRIES = [
         "Stock line in search results when nobody has stock but pre-orders are open.",
         placeholders=("count",),
     ),
+    Entry("browse.availability.dropping", T, "Lists: not out yet", "Dropping soon: out {date}",
+          "On a product card when the product is not out yet and no shop has it in stock or on pre-order. {date} is "
+          "like 6 Feb: a set's page gives the year once, under its heading.", placeholders=("date",)),
     Entry(
         "browse.availability.none", T, "Out of stock everywhere",
         "Out of stock",
@@ -2420,6 +2428,18 @@ ENTRIES = [
         placeholders=("price", "date"),
     ),
     Entry(
+        "product.dropping.message", T, "Product not out yet",
+        "Dropping soon: out {date}.",
+        "In place of the main price on a product that is not out yet and that no shop has on pre-order or in stock. "
+        "{date} is like 6 February 2027.",
+        placeholders=("date",),
+    ),
+    Entry(
+        "product.dropping.note", T, "Product not out yet: what happens next",
+        "No UK shop we check lists it yet. Each shop's price shows here as soon as it takes pre-orders.",
+        "Under Dropping soon in the price box of a product that is not out yet.",
+    ),
+    Entry(
         "product.no_listings", T, "No prices yet",
         "We don't have prices for this product yet.",
         "Shown in place of the main price when no retailer is linked to the product.",
@@ -2900,6 +2920,14 @@ ENTRIES = [
         "product.amazon.note_sold_out", T, "Amazon note when sold out",
         "Sold out at the shops we check. Amazon often has it, with Prime delivery. The link opens an Amazon search for it.",
         "Not used since eBay joined the sold-out buttons; kept so edited wording is not lost.",
+        legal=True,
+    ),
+    Entry(
+        "product.marketplaces.note_dropping", T, "Marketplaces note when not out yet",
+        "It is not out yet, so no UK shop we check has it. We do not check prices on Amazon or eBay: each link opens "
+        "a search there, so check the seller before you buy.",
+        "Product page price box when the product is not out yet and no shop has it, under the Amazon and eBay "
+        "buttons.",
         legal=True,
     ),
     Entry(

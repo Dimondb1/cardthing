@@ -265,6 +265,18 @@ class Command(BaseCommand):
         from catalogue.releases import attach_sets, raise_name_candidates
         from catalogue.models import Game
 
+        # The owner's release schedule: each line whose day is close enough goes on the site by itself, its set and
+        # products, before the sets are filed (catalogue/schedule.py bring_on).
+        if not dry_run:
+            from catalogue import schedule
+
+            self.section("release schedule")
+            brought = schedule.bring_on()
+            self.stdout.write(f"{brought['sets added']} sets and {brought['products added']} products put on the "
+                              f"site from the release schedule; {brought['products found']} already there.")
+            for problem in brought.get("problems", [])[:10]:
+                self.stdout.write(f"  {problem}")
+
         self.section("sets")
         filed = 0
         codes = []

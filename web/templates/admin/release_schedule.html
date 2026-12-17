@@ -26,7 +26,7 @@
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Release schedule</div>{% endblock %}
 {% block content %}
 <div class="rs">
-  <p class="note">Your calendar of drops, and whether the shop is ready for each. Nothing here is shown to the public by itself. A line marked <b>public</b> adds its set and release day to the site. A line marked <b>admin only</b> changes nothing people see: its set waits under <a href="{% url 'checks' %}#announced-sets">Announced sets to check</a>, and is added when you tap it there, when Claude finds it on the publisher's own pages, or when a second source gives the same day. Either way, its products are checked for stock like a drop's from {{ before }} days before its first day to {{ after }} days after.</p>
+  <p class="note">Your calendar of drops, and whether the shop is ready for each. Each line goes on the site by itself {{ visible_days }} days before its day: its set, dated, with the products your file lists, shown as dropping soon until the day, then live like any other. Before that, nothing of it shows, so search engines meet the pages about two months ahead. A set your file lists no products for goes on alone, and its products come as shops list them. A line you keep off the site never goes on by itself, and a set you marked Not a set under <a href="{% url 'checks' %}#announced-sets">Announced sets to check</a> stays off. Its products are checked for stock like a drop's from {{ before }} days before its first day to {{ after }} days after.</p>
 
   <div class="box">
     <form method="post" enctype="multipart/form-data">{% csrf_token %}
@@ -35,11 +35,11 @@
       <input type="file" id="rs-file" name="file" accept=".csv,text/csv" required>
       <button type="submit" class="button default">Upload</button>
     </form>
-    <p class="some">A spreadsheet saved as CSV with these columns: {{ columns }}. Upload it as often as it grows: a line already here is updated, a new one is added, and a line the file leaves out stays. A file can make a line public and never takes one off the site. {% if total %}<a href="?download=1">Download the schedule as it is now</a> to add to it.{% endif %}</p>
+    <p class="some">A spreadsheet saved as CSV with these columns: {{ columns }}. Upload it as often as it grows: a line already here is updated, a new one is added, and a line the file leaves out stays. Your file may add product_name, barcode_ean_upc, barcode_status, image_url, image_page_url and image_status, one product a line: a barcode or picture the file is unsure of is not used. A line marked hidden in public_visibility never goes on the site. {% if total %}<a href="?download=1">Download the schedule as it is now</a> to add to it.{% endif %}</p>
   </div>
 
   {% if total %}
-  <p><b>{{ total }} line{{ total|pluralize }} on the schedule: {{ ready }} ready, {{ public }} public.</b></p>
+  <p><b>{{ total }} line{{ total|pluralize }} on the schedule: {{ ready }} ready{% if hidden %}, {{ hidden }} kept off the site{% endif %}.</b></p>
   {% for title, rows in groups %}
   <h2>{{ title }} ({{ rows|length }})</h2>
   <ul class="rows">
@@ -54,14 +54,15 @@
       </div>
       <p><span class="light light--{{ row.ready }}" aria-hidden="true"></span>{{ row.state }}</p>
       <p class="some">{{ row.radar }}{% if row.site_set %} <a href="{{ row.site_set.get_absolute_url }}">See the set</a>.{% endif %}</p>
+      {% if row.listed %}<p class="some">Products: {% for wanted, product in row.listed %}{% if product %}<a href="{{ product.get_absolute_url }}">{{ wanted.name }}</a>{% else %}{{ wanted.name }}{% if wanted.problem %} ({{ wanted.problem }}){% elif row.on_site_from %} (goes on {{ row.on_site_from|date:"j M" }}){% endif %}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
       {% if row.prerelease_start %}<p class="some">Pre-release {{ row.prerelease_start|date:"j M" }}{% if row.prerelease_end %} to {{ row.prerelease_end|date:"j M Y" }}{% endif %}.</p>{% endif %}
       {% if row.window %}<p class="some">{% if row.checking %}Stock checks are stepped up now, until {{ row.window.1|date:"j M" }}.{% elif row.days_to_go >= 0 %}Stock checks step up on {{ row.window.0|date:"j M Y" }}.{% endif %}</p>{% endif %}
       {% if row.source_name or row.source_url or row.notes %}<p class="some">{% if row.source_url %}<a href="{{ row.source_url }}" rel="noopener noreferrer nofollow" target="_blank">{{ row.source_name|default:"Source" }}</a>{% elif row.source_name %}{{ row.source_name }}{% endif %}{% if row.source_checked %} (checked {{ row.source_checked|date:"j M Y" }}){% endif %}{% if row.notes %}{% if row.source_name or row.source_url %} · {% endif %}{{ row.notes }}{% endif %}</p>{% endif %}
       <div class="acts">
-        {% if row.visibility == "public" %}
-        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" name="action" value="admin">Make admin only</button></form>
+        {% if row.hidden %}
+        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" name="action" value="show" class="default">Let it go on the site</button></form>
         {% else %}
-        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" name="action" value="public" class="default">Make public</button></form>
+        <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" name="action" value="hide">Keep off the site</button></form>
         {% endif %}
         <form method="post">{% csrf_token %}<input type="hidden" name="pk" value="{{ row.pk }}"><button type="submit" name="action" value="remove">Take off the schedule</button></form>
       </div>

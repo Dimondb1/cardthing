@@ -1,4 +1,5 @@
 import json
+from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
@@ -2728,3 +2729,96 @@ class ShopifyPageLostTests(TestCase):
         self.assertTrue(run.ok, run.error)
         self.assertEqual(Listing.objects.get(product=gone).availability, "out_of_stock")
         self.assertEqual(run.log, "")
+
+
+class PreorderSignTests(TestCase):
+    """The signs of a pre-order the owner picked out on four shops' pages, 17 Dec 2026: "PRE ORDER" in an eBay
+    title, "Expected Release: 06/02/2027", "Pre-order · out 6 Feb" and a Pre-order button. Every shop here is made
+    up."""
+
+    def setUp(self):
+        from datetime import date
+
+        self.today = date(2026, 12, 17)
+
+    def test_a_release_day_still_to_come_in_a_shops_words(self):
+        from datetime import date
+
+        from .importers import release_ahead
+
+        day = date(2027, 2, 6)
+        for words in ("Expected Release: 06/02/2027", "Pre-order · out Sat 6 Feb", "Release date: 6th February 2027",
+                      "Releases on Friday 6th February", "release-date:2027-02-06", "Street date 06.02.27",
+                      "Launches February 6th, 2027", "Out on 6/2/2027", "Release day 6 Feb"):
+            self.assertEqual(release_ahead(words, self.today), day, words)
+        self.assertEqual(release_ahead("Due out February 2027", self.today), date(2027, 2, 1))
+        # A day gone, a posting note, a shop's address, a sold-out note and no day at all are not one.
+        for words in ("Released 6th February 2026", "Last dispatch for Christmas: 20th December",
+                      "Dispatched the working day before release", "Sold out 6 Feb", "Release: TBC",
+                      "19 Whitefriargate, Hull HU1 2ER", "Release date 01/03/2025", ""):
+            self.assertIsNone(release_ahead(words, self.today), words)
+        # A day with no year that passed weeks ago is this year's, gone; not next year's.
+        self.assertIsNone(release_ahead("Pre-order · out 6 Feb", date(2027, 3, 10)))
+
+    def test_titles_say_pre_order_or_say_they_are_not(self):
+        from .importers import title_says_preorder
+
+        self.assertTrue(title_says_preorder("Pokemon Flowing Fists Elite Trainer Box Mega Evolution PRE ORDER"))
+        self.assertFalse(title_says_preorder("Flowing Fists ETB In Hand - NOT a pre order"))
+        self.assertFalse(title_says_preorder("Flowing Fists Prerelease Kit"))
+
+    def test_an_offer_that_shows_it_is_a_pre_order_is_one_from_any_source(self):
+        ahead = timezone.localdate() + timedelta(days=50)
+        gone = timezone.localdate() - timedelta(days=50)
+
+        def offer(**kwargs):
+            return Offer(**{"title": "Mega Evolution Flowing Fists Elite Trainer Box", "url": "https://shop.example/p",
+                            "price": Decimal("75"), **kwargs})
+
+        # eBay's answer is always available: the seller's title says it.
+        self.assertEqual(offer(title="Pokemon Flowing Fists Elite Trainer Box PRE ORDER").availability,
+                         Listing.Availability.PREORDER)
+        self.assertEqual(offer(description=f"Expected Release: {ahead:%d/%m/%Y} Max 1 per person").availability,
+                         Listing.Availability.PREORDER)
+        self.assertEqual(offer(tags=(f"release-date:{ahead:%Y-%m-%d}",)).availability, Listing.Availability.PREORDER)
+        self.assertEqual(offer(description=f"Released {gone:%d/%m/%Y}").availability, Listing.Availability.IN_STOCK)
+        self.assertEqual(offer().availability, Listing.Availability.IN_STOCK)
+        # Out of stock stays out of stock.
+        self.assertEqual(offer(title="ETB PRE ORDER", availability=Listing.Availability.OUT_OF_STOCK).availability,
+                         Listing.Availability.OUT_OF_STOCK)
+
+    def test_a_pages_own_pre_order_button_and_not_its_menu(self):
+        from .importers import page_offer
+
+        data = ('<script type="application/ld+json">{"@type":"Product","name":"Mega Evolution Flowing Fists Elite '
+                'Trainer Box","offers":{"@type":"Offer","price":"129.99","priceCurrency":"GBP",'
+                '"availability":"https://schema.org/InStock"}}</script>')
+        menu = '<nav><a href="/collections/pre-orders">Pre-orders</a></nav>'
+        button = '<form action="/cart/add"><button type="submit" name="add" class="btn">{}</button></form>'
+        url = "https://shop.example/products/flowing-fists-etb"
+        self.assertEqual(page_offer(url, data + menu + button.format("<span>Pre-order</span>")).availability,
+                         Listing.Availability.PREORDER)
+        self.assertEqual(page_offer(url, data + menu + button.format("<span>Add to cart</span>")).availability,
+                         Listing.Availability.IN_STOCK)
+        woo = ('<button type="submit" name="add-to-cart" value="12" class="single_add_to_cart_button button alt">'
+               'Pre-Order Now</button>')
+        self.assertEqual(page_offer(url, data + woo).availability, Listing.Availability.PREORDER)
+
+    def test_a_stock_check_reads_the_same_signs_and_a_pre_order_plan(self):
+        from .probe import ask
+
+        product = make_product(make_set(make_game()), name="Mega Evolution Flowing Fists Elite Trainer Box")
+        shop = make_retailer("Pre Shop", source_type=Retailer.Source.SHOPIFY, source_url="https://pre.example")
+        listing = make_listing(product, shop, url="https://pre.example/products/flowing-fists-etb")
+        ahead = timezone.localdate() + timedelta(days=50)
+
+        def answer(**extra):
+            data = {"title": "Pokemon: Mega Evolution Flowing Fists Elite Trainer Box", "tags": [],
+                    "variants": [{"id": 1, "price": 7500, "available": True}], **extra}
+            return lambda url, *a, **k: json.dumps(data).encode()
+
+        self.assertEqual(ask(listing, fetch=answer())[1], Listing.Availability.IN_STOCK)
+        self.assertEqual(ask(listing, fetch=answer(description=f"<p>Expected Release: {ahead:%d/%m/%Y}</p>"))[1],
+                         Listing.Availability.PREORDER)
+        plan = {"selling_plan_groups": [{"name": "Pre-order", "selling_plans": [{"name": "Pay now, ships on release"}]}]}
+        self.assertEqual(ask(listing, fetch=answer(**plan))[1], Listing.Availability.PREORDER)

@@ -104,7 +104,10 @@ def ask(listing, fetch=None, today=None):
             return price, Listing.Availability.LOTTERY
         # A product whose own title, tags or description say pre-order is a pre-order while available, so a
         # probe never turns a newly opened pre-order into stock and a restock.
-        if importers.says_preorder(data) or importers.description_says_preorder(description):
+        # Its words may give a release day still to come, and a pre-order app sells it on a pre-order plan
+        # (importers.shows_preorder, selling_plan_preorder).
+        if (importers.says_preorder(data) or importers.selling_plan_preorder(data)
+                or importers.shows_preorder(data.get("title", ""), description, data.get("tags") or (), today)):
             return price, Listing.Availability.PREORDER
         return price, settle_preorder(listing, Listing.Availability.IN_STOCK, today)
     if listing.retailer.session_url and fetch is importers.fetch:

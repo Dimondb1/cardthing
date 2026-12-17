@@ -35,7 +35,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
@@ -133,7 +133,10 @@ class Offer:
             self.closed = closed_reason(self.description, self.tags, self.title)
             if self.closed:
                 self.availability = Listing.Availability.OUT_OF_STOCK
-        if self.availability == Listing.Availability.IN_STOCK and description_says_preorder(self.description):
+        # A page that shows it is a pre-order (its title, its description's words or release day, its tags) is one,
+        # whatever its stock flag: eBay's answer is always available, and many shops' buttons are too.
+        if self.availability == Listing.Availability.IN_STOCK and shows_preorder(self.title, self.description,
+                                                                              self.tags):
             self.availability = Listing.Availability.PREORDER
         # A shop read from a feed (Shopify's products.json, a CSV or XML feed) is never read page by page, so its
         # description and tags are read here for what a product page's own text is read for (not_sealed_reason).
@@ -927,6 +930,123 @@ def description_says_preorder(description):
     return bool(description and PREORDER_TEXT.search(description))
 
 
+# The signs of a pre-order the owner picked out on four shops' pages, 17 Dec 2026 ("We need to pick out these
+# indicators of a pre order"): "PRE ORDER" in an eBay seller's title, "Expected Release: 06/02/2027" under a price,
+# "Pre-order · out 6 Feb" and a Pre-order button. Each is read wherever a read can see it (shows_preorder,
+# buy_button_preorder); a product whose day we know is held as a pre-order until then whatever its page shows
+# (drops.unreleased_products).
+MONTH_NUMBERS = {name: number for number, names in enumerate((
+    ("jan", "january"), ("feb", "february"), ("mar", "march"), ("apr", "april"), ("may",), ("jun", "june"),
+    ("jul", "july"), ("aug", "august"), ("sep", "sept", "september"), ("oct", "october"), ("nov", "november"),
+    ("dec", "december")), start=1) for name in names}
+_MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+# The words that put a release day before a date. Never dispatch, shipping or arrival words alone: a shop's
+# Christmas posting note ("last dispatch 20th December") is on every page in December, and an expected arrival is a
+# restock's.
+RELEASE_LEAD = (r"(?:expected\s+release|release[sd]?|releasing|release\s+day|launch(?:es|ing)?|street\s+date|"
+                r"due\s+(?:out|for\s+release)|out\s+on|pre[\s-]?order[\s:,.|\u00b7\u2022\u2013-]+(?:now\s+)?out)")
+RELEASE_AHEAD = re.compile(
+    rf"\b{RELEASE_LEAD}(?:[\s_-]*date)?[\s_:.,\u00b7\u2013-]*(?:(?:on|from|in)\s+)?"
+    r"(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?"
+    r"(?:(?P<d1>\d{1,2})[/.-](?P<m1>\d{1,2})[/.-](?P<y1>\d{4}|\d{2})(?!\d)"
+    r"|(?P<y2>\d{4})-(?P<m2>\d{1,2})-(?P<d2>\d{1,2})(?!\d)"
+    rf"|(?P<d3>\d{{1,2}})(?:st|nd|rd|th)?(?:\s+of)?\s+(?P<m3>{_MONTH})\b\.?,?(?:\s+(?P<y3>\d{{4}}))?"
+    rf"|(?P<m4>{_MONTH})\b\.?\s+(?P<d4>\d{{1,2}})(?:st|nd|rd|th)?\b,?(?:\s+(?P<y4>\d{{4}}))?"
+    rf"|(?P<m5>{_MONTH})\b\.?\s+(?P<y5>\d{{4}}))",
+    re.I,
+)
+
+
+def month_number(name):
+    name = name.lower()
+    return MONTH_NUMBERS.get(name) or MONTH_NUMBERS[name[:3]]
+
+
+# A date further ahead than this is a typing slip, not a release day.
+RELEASE_AHEAD_MOST = timedelta(days=730)
+
+
+def release_ahead(text, today=None):
+    """The release day a shop's words give when it is still to come ("Expected Release: 06/02/2027", "Release date:
+    6th February", "Pre-order · out Sat 6 Feb"), else None. Dates are read the British way, day first. A date with no
+    year is the coming one unless it passed in the last half year; a month alone counts until it begins."""
+    if not text:
+        return None
+    today = today or timezone.localdate()
+    for found in RELEASE_AHEAD.finditer(text):
+        parts = found.groupdict()
+        try:
+            if parts["d1"]:
+                day, month, year = int(parts["d1"]), int(parts["m1"]), int(parts["y1"])
+                if month > 12 >= day:
+                    day, month = month, day   # written month first
+            elif parts["y2"]:
+                day, month, year = int(parts["d2"]), int(parts["m2"]), int(parts["y2"])
+            elif parts["d3"] or parts["d4"]:
+                day = int(parts["d3"] or parts["d4"])
+                month = month_number(parts["m3"] or parts["m4"])
+                year = int(parts["y3"] or parts["y4"] or 0)
+            else:
+                day, month, year = 1, month_number(parts["m5"]), int(parts["y5"])
+            if year and year < 100:
+                year += 2000
+            if not year:
+                found_day = date(today.year, month, day)
+                if found_day < today - timedelta(days=183):
+                    found_day = date(today.year + 1, month, day)
+            else:
+                found_day = date(year, month, day)
+        except (KeyError, ValueError):
+            continue
+        if today < found_day <= today + RELEASE_AHEAD_MOST:
+            return found_day
+    return None
+
+
+def title_says_preorder(title):
+    """True when a title calls the product a pre-order ("... Elite Trainer Box PRE ORDER"), and not one that says it
+    is not one ("not a pre-order", "no pre orders")."""
+    return bool(title and PREORDER_WORDS.search(title) and not NOT_PREORDER.search(title))
+
+
+def shows_preorder(title="", description="", tags=(), today=None):
+    """Whether a product's own words show it is a pre-order: its title says so, its description says it is one
+    (description_says_preorder), or its title, description or tags give a release day still to come."""
+    if title_says_preorder(title) or description_says_preorder(description):
+        return True
+    return any(release_ahead(text, today) for text in (title, description, " ".join(str(tag) for tag in tags or ())))
+
+
+# A shop page's buy button: Shopify's (name="add", product-form__submit), WooCommerce's (single_add_to_cart_button,
+# name="add-to-cart") and the add-to-cart classes most themes use. Only the button counts, never a link in the menu
+# ("Pre-orders") that every page of a shop carries.
+BUY_BUTTON = re.compile(
+    r"<button\b(?=[^>]*(?:name=[\"']add(?:-to-cart)?[\"']|product-form__submit|single_add_to_cart_button|"
+    r"add[-_]to[-_]cart|addtocart|btn-cart))[^>]*>(?P<words>.*?)</button>"
+    r"|<input\b(?=[^>]*type=[\"']submit[\"'])(?=[^>]*(?:name=[\"']add(?:-to-cart)?[\"']|add[-_]to[-_]cart|addtocart))"
+    r"[^>]*value=[\"'](?P<value>[^\"']*)[\"']",
+    re.I | re.S,
+)
+
+
+def buy_button_preorder(html):
+    """True when a shop page's own buy button says pre-order ("Pre-order", "Pre-order now")."""
+    for found in BUY_BUTTON.finditer(html or ""):
+        words = html_.unescape(re.sub(r"<[^>]+>", " ", found.group("words") or found.group("value") or ""))
+        if title_says_preorder(" ".join(words.split())):
+            return True
+    return False
+
+
+def selling_plan_preorder(data):
+    """True when a Shopify product's own data (its .js) sells it on a pre-order plan, as pre-order apps do."""
+    for group in data.get("selling_plan_groups") or ():
+        names = [str(group.get("name", ""))] + [str(plan.get("name", "")) for plan in group.get("selling_plans") or ()]
+        if any(title_says_preorder(name) for name in names):
+            return True
+    return False
+
+
 def says_preorder(product):
     """True when a Shopify product's own title or tags say pre-order."""
     return bool(PREORDER_WORDS.search(product.get("title", "") or "")) or any(
@@ -1712,6 +1832,14 @@ def _walk(node):
                 yield from _walk(node[key])
 
 
+def page_availability(availability, html):
+    """A page's stock as its data gives it, but a pre-order when its own buy button says so (buy_button_preorder):
+    many shops' data says in stock while the button reads Pre-order."""
+    if availability == Listing.Availability.IN_STOCK and buy_button_preorder(html):
+        return Listing.Availability.PREORDER
+    return availability
+
+
 def _availability(text):
     text = (text or "").lower()
     if "preorder" in text or "pre-order" in text:
@@ -1908,7 +2036,7 @@ def page_offer(url, html):
                 price=price,
                 ean=ean,
                 sku=clean_sku(scalar(node.get("sku")) or scalar(offers.get("sku")) or scalar(node.get("mpn"))),
-                availability=_availability(str(offers.get("availability", ""))),
+                availability=page_availability(_availability(str(offers.get("availability", ""))), html),
                 image=image,
                 description=description,
                 not_sealed=not_sealed_reason(html, title, description, every_node),
@@ -1924,7 +2052,8 @@ def page_offer(url, html):
             return Offer(
                 title=title, url=url, price=price,
                 ean=clean_ean(meta.get("product:gtin13") or meta.get("product:ean") or meta.get("product:gtin") or (upc.group(1) if upc else "")),
-                availability=_availability(meta.get("product:availability", "") or page_stock_hint(html)),
+                availability=page_availability(
+                    _availability(meta.get("product:availability", "") or page_stock_hint(html)), html),
                 image=meta.get("og:image", ""),
                 description=description,
                 not_sealed=not_sealed_reason(html, title, description, every_node),

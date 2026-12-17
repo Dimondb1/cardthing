@@ -3393,6 +3393,23 @@ day it did, every ten minutes after each hourly read took Eclipse's
 VIP-only Delta Reign ETB out. The owner, 6 Nov 2026: "VIP product is back
 messing up listings".
 
+**Pre-order signs** (the owner, 17 Dec 2026, with four shops' Flowing Fists
+pages: "We need to pick out these indicators of a pre order"). An "in stock"
+offer from any source, eBay's included, is a pre-order when its own words
+show it (`importers.shows_preorder`): its title says pre-order ("... Elite
+Trainer Box PRE ORDER", but not "not a pre order"), or its title,
+description or tags give a release day still to come (`release_ahead`:
+"Expected Release: 06/02/2027", "Pre-order · out Sat 6 Feb", "Release date:
+6th February", "release-date:2027-02-06"; dates day first, a date with no
+year the coming one). Dispatch, posting and arrival dates never count: a
+shop's Christmas posting note is on every page in December. A page read
+also takes the shop's own buy button (`buy_button_preorder`: Shopify's and
+WooCommerce's add-to-cart button reading "Pre-order"; a "Pre-orders" link in
+the menu never counts), and the ten-minute probe a Shopify pre-order plan
+(`selling_plan_preorder`, from the product's `.js`). A page that shows none
+of these (Bad Wolf's "Add to cart" at £75) is still held as a pre-order
+while its product's day is to come (`drops.unreleased_products`).
+
 **Members and collection only** (`closed_reason` reads the description, then
 the shop's tags, then the title): a tag such as `tier1_only_pokemon`,
 `vip_only`, `members-only`, `collection only`, `instore_only` or `click &

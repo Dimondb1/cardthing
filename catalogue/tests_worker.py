@@ -1845,10 +1845,16 @@ class UpdateRestartsTheReaderTests(TestCase):
                              ["stop ripraptor-worker", "start ripraptor-worker"])
             # The console closed part way through: the shell is hung up on.
             (Path(folder) / "calls").unlink()
-            script = subprocess.Popen(["bash", "-c", f"set -euo pipefail; {line}; sleep 30"], env=env)
-            time.sleep(0.5)   # time for the trap to be set before hanging up
+            ready = Path(folder) / "ready"
+            script = subprocess.Popen(["bash", "-c", f"set -euo pipefail; {line}; touch {ready}; sleep 5"], env=env)
+            # Hang up only once the trap is set: a fixed pause was too short when the whole suite ran.
+            deadline = time.monotonic() + 20
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
             script.send_signal(signal.SIGHUP)
-            script.wait(timeout=10)
+            # A hang-up that lands as bash starts the step can wait for the step to end, so the step is short
+            # and the wait outlasts it (17 Dec 2026: timed out once under the full suite's load).
+            script.wait(timeout=20)
             self.assertEqual((Path(folder) / "calls").read_text().strip(), "start ripraptor-worker")
 
 

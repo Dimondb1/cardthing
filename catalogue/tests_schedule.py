@@ -1,6 +1,6 @@
 """The owner's release schedule (catalogue/schedule.py, web/schedule_admin.py): a file of drops kept as a calendar,
-told to the release radar by its own rules, and never shown to the public by itself. Every name and day here is made
-up for the tests."""
+told to the release radar by its own rules, and put on the site by itself 60 days before its day. Every name and day
+here is made up for the tests."""
 
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 
@@ -479,6 +479,26 @@ class AutomaticTests(ScheduleCase):
         self.assertEqual((valentine.product_set, valentine.release_date, valentine.product_type),
                          (None, date(2027, 1, 15), "collection_box"))
         self.assertTrue(Product.objects.filter(name="Ember Path Premium Collection").exists())
+
+    def test_a_stand_in_name_waits_for_the_real_one(self):
+        # The owner, 17 Dec 2026: lines like "Universes Beyond unnamed Aug 2027" stay off the site until they have a
+        # real name, so no page goes up at an address that would change.
+        self.load_products(
+            "Pokemon,Mega Tide unnamed Feb 2027,,main set,English,UK,2027-02-06,,,official,,,,public,,"
+            "Booster Box 36 packs,,,,,",
+            "Pokemon,Spring Collection TBA,,collection,English,UK,2027-01-15,,,reported,,,,admin only,,,,,,,")
+        self.assertFalse(ProductSet.objects.exists())
+        self.assertFalse(Product.objects.exists())
+        self.assertFalse(Release.objects.filter(source=schedule.SOURCE).exists())   # nor told to the radar
+        rows = {row.name: row for row in schedule.describe(list(ScheduledRelease.objects.select_related("game")), TODAY)}
+        self.assertIn("stand-in name", rows["Mega Tide unnamed Feb 2027"].radar)
+        self.assertIn("stand-in name", rows["Spring Collection TBA"].radar)
+        # Named in the next file, it goes on.
+        self.load_products(*self.rows())
+        self.assertTrue(ProductSet.objects.filter(name="Mega Tide Glass Fists").exists())
+        # Words that only look like one are names.
+        self.assertEqual([name for name in ("Tbaal Rising", "Untamed Wilds", "Set TBC", "To Be Named")
+                          if schedule.STAND_IN_NAME.search(name)], ["Set TBC", "To Be Named"])
 
     def test_a_product_the_site_cannot_tell_is_named_not_made(self):
         line = self.LINE.format(day="2027-02-06")

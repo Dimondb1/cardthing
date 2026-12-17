@@ -6331,6 +6331,13 @@ days past, goes on:
 - A line marked **hidden** (in the file, or **Keep off the site** on the page)
   never goes on by itself, nor one whose set the owner marked Not a set under
   Announced sets to check. Events (pre-releases) stay on the calendar.
+- A line with a **stand-in name** ("Universes Beyond unnamed Aug 2027": the
+  words unnamed, untitled, unannounced, TBA, TBC, TBD, to be announced,
+  confirmed or named) waits for its real name, and the radar is not told of
+  it. A page's address comes from its name, and one that changed later would
+  lose what search engines had found (the owner, 17 Dec 2026). A file that
+  gives the real name adds it as a new line, which goes on as usual; remove
+  the stand-in line from the page.
 
 **The release radar** still hears of every English set line as one more
 source, `owner_schedule`. Marked public, inside its window its day counts as a

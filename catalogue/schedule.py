@@ -20,7 +20,10 @@ What a line does:
   shows as dropping soon; on the day it is live like any other. The owner, 17 Dec 2026: "I add the release schedule
   then the set gets added with the products all by itself ... Sets should only be visible 60 days in advance to
   allow for Google to find the new urls".
-- A line marked hidden never goes on the site, nor one whose set the owner marked Not a set on the release radar.
+- A line marked hidden never goes on the site, nor one whose set the owner marked Not a set on the release radar,
+  nor one with a stand-in name ("Universes Beyond unnamed Aug 2027") until the file gives its real name: a page's
+  address comes from its name, and one that changed later would lose what search engines had found (the owner,
+  17 Dec 2026).
 - A line that is a set in English goes to the release radar too, as one more source (SOURCE): marked public, inside
   its window its day counts as a publisher's would. The schedule's day never replaces the owner's own or a
   publisher's, and a publisher's replaces it later.
@@ -359,7 +362,7 @@ def sync(now=None):
     now = now or timezone.now()
     today = today_of(now)
     rows = [row for row in ScheduledRelease.objects.select_related("game")
-            if for_radar(row) and row.visibility != Visibility.HIDDEN]
+            if for_radar(row) and row.visibility != Visibility.HIDDEN and not stand_in(row)]
     stats = Counter()
 
     def public(row):
@@ -412,6 +415,8 @@ PRODUCT_NAMED = ("deck", "collection", "box", "tin", "bundle", "pack", "blister"
 DOUBTFUL_BARCODE = re.compile(r"conflict|not |another|same code|shared|unverified|\d{8,}", re.I)
 # Nor a picture the file says is someone else's, or a stand-in.
 DOUBTFUL_PICTURE = re.compile(r"replace|not found|placeholder|shared", re.I)
+# A name that holds the place of one still to come. Such a line waits for its real name before it goes on the site.
+STAND_IN_NAME = re.compile(r"\b(?:unnamed|untitled|unannounced|tb[acd]|to be (?:announced|confirmed|named))\b", re.I)
 
 
 def opening_day(row):
@@ -424,10 +429,15 @@ def on_site_from(row):
     return day - timedelta(days=VISIBLE_DAYS) if day else None
 
 
+def stand_in(row):
+    return bool(STAND_IN_NAME.search(row.name or ""))
+
+
 def due_on_site(row, today):
-    """Whether a line belongs on the site today: not hidden, not an event, with a day, and inside its window."""
+    """Whether a line belongs on the site today: not hidden, not an event, named, with a day, and inside its
+    window."""
     day = opening_day(row)
-    return bool(row.visibility != Visibility.HIDDEN and kind_of(row) != EVENT and day
+    return bool(row.visibility != Visibility.HIDDEN and kind_of(row) != EVENT and not stand_in(row) and day
                 and day - timedelta(days=VISIBLE_DAYS) <= today <= day + timedelta(days=LATE_DAYS))
 
 
@@ -778,6 +788,9 @@ def describe(rows, today):
                 row.radar = "You marked it Not a set, so the site will not add it."
             elif row.site_set is None and row.hidden:
                 row.radar = "Kept off the site: it never goes on by itself."
+            elif row.site_set is None and stand_in(row):
+                row.radar = ("A stand-in name: it goes on the site once the file gives its real name, so its page's "
+                             "address never changes.")
             elif row.site_set is None and row.on_site_from and today < row.on_site_from:
                 row.radar = (f"The set goes on the site by itself on {row.on_site_from:%-d %b %Y}, {VISIBLE_DAYS} days "
                              "before its day, with the products the file lists.")
@@ -797,6 +810,16 @@ def describe(rows, today):
             row.radar = "Not English: kept on the calendar only, and never used to date an English set."
         elif row.kind == EVENT:
             row.radar = "An event: kept on the calendar, and its days start the stock checks early."
+        elif row.product_count:
+            row.radar = "A product, not a set: it is on the site."
+        elif row.hidden:
+            row.radar = "A product, not a set, kept off the site: it never goes on by itself."
+        elif stand_in(row):
+            row.radar = ("A product, not a set, with a stand-in name: it goes on the site once the file gives its real "
+                         "name.")
+        elif row.on_site_from and today < row.on_site_from:
+            row.radar = (f"A product, not a set: it goes on the site by itself on {row.on_site_from:%-d %b %Y}, "
+                         f"{VISIBLE_DAYS} days before its day.")
         else:
             row.radar = "A product, not a set: kept on the calendar. Its page appears when a shop lists it."
     return rows

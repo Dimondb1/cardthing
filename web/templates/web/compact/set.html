@@ -24,10 +24,12 @@
 {% if set_intro %}<p class="cx-setintro">{{ set_intro }}</p>{% endif %}
 {% include "web/includes/compact_set_row.html" %}
 {% include "web/includes/compact_tiles.html" %}
-{% include "web/includes/compact_switch.html" with keep=type_keep %}
+{% if totals.products %}{% include "web/includes/compact_switch.html" with keep=type_keep %}{% endif %}
 {% if rows %}
 <h2 id="set-list-title" class="visually-hidden">{% copy "browse.hub.set_list" set=product_set.name %}</h2>
 <ul class="crows" aria-labelledby="set-list-title">{% for product, summary in rows %}{% include "web/includes/compact_row.html" %}{% endfor %}</ul>
+{% elif not totals.products %}{# Nothing listed at all, so no switch narrowed it: a set still to come says when its products will show. #}
+<p class="cx-empty">{% if product_set|upcoming %}{% copy "compact.set.nothing_yet" %}{% else %}{% copy "compact.set.nothing_listed" %}{% endif %}</p>
 {% else %}
 <p class="cx-empty">{% copy "browse.no_filtered_results" %} <a href="{{ product_set.get_absolute_url }}">{% copy "browse.filters.clear" %}</a></p>
 {% endif %}

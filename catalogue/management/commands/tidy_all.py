@@ -268,7 +268,7 @@ class Command(BaseCommand):
         # The owner's release schedule: each line whose day is close enough goes on the site by itself, its set and
         # products, before the sets are filed (catalogue/schedule.py bring_on).
         if not dry_run:
-            from catalogue import schedule
+            from catalogue import drops, schedule
 
             self.section("release schedule")
             brought = schedule.bring_on()
@@ -276,6 +276,12 @@ class Command(BaseCommand):
                               f"site from the release schedule; {brought['products found']} already there.")
             for problem in brought.get("problems", [])[:10]:
                 self.stdout.write(f"  {problem}")
+            # A product still to come is on pre-order until its day, whatever a shop calls it: reads write it so
+            # (drops.unreleased_products), and this catches a listing written before its set had its day, without
+            # waiting for that shop's next read. On the day, the next read finds it in stock.
+            self.section("pre-orders until drop day")
+            held = drops.hold_until_drop_day()
+            self.stdout.write(f"{held} listings of products still to come moved from in stock to pre-order.")
 
         self.section("sets")
         filed = 0

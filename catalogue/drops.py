@@ -176,6 +176,34 @@ def undated_preorders():
     return set(left) - long_out(left)
 
 
+def unreleased_q(today, prefix=""):
+    """Products whose day is still to come: their own day, else their set's (Product.effective_release_date)."""
+    return (Q(**{f"{prefix}release_date__gt": today})
+            | Q(**{f"{prefix}release_date__isnull": True, f"{prefix}product_set__release_date__gt": today}))
+
+
+def unreleased_products(today=None):
+    """The pks of every product whose day is still to come. Until then a shop's In stock for one is a pre-order
+    (the owner, 17 Dec 2026: "all the products should be detected as pre-order only"): importers.apply_offers and
+    probe.record_probe write it so, and on its day it is in stock like any other. One query."""
+    today = today or timezone.localdate()
+    return set(Product.objects.filter(unreleased_q(today)).values_list("pk", flat=True))
+
+
+def hold_until_drop_day(today=None):
+    """Move every listing a shop has in stock of a product still to come to pre-order, in one update, and clear the
+    lists when any moved. Returns how many moved."""
+    today = today or timezone.localdate()
+    moved = (Listing.objects.filter(availability=Listing.Availability.IN_STOCK)
+             .filter(unreleased_q(today, prefix="product__"))
+             .update(availability=Listing.Availability.PREORDER))
+    if moved:
+        from .signals import clear_list_caches
+
+        clear_list_caches()
+    return moved
+
+
 def drop_queryset(today):
     """Sets that drop from RECENT_DAYS ago onwards, whose announced month has not ended, or that have no date
     at all while a shop takes pre-orders and none was ever seen selling it, with their products and offers

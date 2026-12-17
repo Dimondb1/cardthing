@@ -520,3 +520,104 @@ class AutomaticTests(ScheduleCase):
             ProductSet.objects.filter(pk=box.product_set_id).update(release_date=timezone.localdate())
             page = self.client.get(box.get_absolute_url()).content.decode()
             self.assertNotIn("Dropping soon", page)
+
+
+class UntilTheDayTests(TestCase):
+    """The owner, 17 Dec 2026: new sets sit with the others in the lists of sets, "just with a coming soon on them",
+    and "all the products should be detected as pre-order only" until their day."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        from .models import SiteLook
+        from .testing import make_product
+
+        # In the look the live site is in (web/look.py).
+        cache.clear()
+        look = SiteLook.load()
+        look.compact = True
+        look.save()
+        self.today = timezone.localdate()
+        self.game = make_game()
+        self.soon = make_set(self.game, name="Glass Tide", slug="glass-tide", code="GLT",
+                             release_date=self.today + timedelta(days=30))
+        self.out = make_set(self.game, name="Old Tide", slug="old-tide", code="OLT",
+                            release_date=self.today - timedelta(days=30))
+        self.shop = make_retailer("Tide Shop", source_type="shopify", source_url="https://tide.example")
+        self.box = make_product(self.soon, name="Glass Tide Booster Box", product_type="booster_box", ean=BOX_EAN)
+        self.old = make_product(self.out, name="Old Tide Elite Trainer Box", ean=ETB_EAN)
+
+    def offers(self):
+        from decimal import Decimal
+
+        from .importers import Offer
+
+        return [Offer(title="Glass Tide Booster Box", url="https://tide.example/products/glass", price=Decimal("120"),
+                      ean=BOX_EAN),
+                Offer(title="Old Tide Elite Trainer Box", url="https://tide.example/products/old", price=Decimal("45"),
+                      ean=ETB_EAN)]
+
+    def test_a_shops_in_stock_is_a_preorder_until_the_day(self):
+        from .importers import apply_offers
+        from .models import Listing
+
+        apply_offers(self.shop, self.offers())
+        self.assertEqual(Listing.objects.get(product=self.box).availability, Listing.Availability.PREORDER)
+        self.assertEqual(Listing.objects.get(product=self.old).availability, Listing.Availability.IN_STOCK)
+        # A second read changes nothing; on the day it is in stock like any other.
+        apply_offers(self.shop, self.offers())
+        self.assertEqual(Listing.objects.get(product=self.box).availability, Listing.Availability.PREORDER)
+        ProductSet.objects.filter(pk=self.soon.pk).update(release_date=self.today)
+        apply_offers(self.shop, self.offers())
+        self.assertEqual(Listing.objects.get(product=self.box).availability, Listing.Availability.IN_STOCK)
+
+    def test_a_product_of_its_own_earlier_day_is_out(self):
+        from .importers import apply_offers
+        from .models import Listing
+
+        Product.objects.filter(pk=self.box.pk).update(release_date=self.today - timedelta(days=1))
+        apply_offers(self.shop, self.offers())
+        self.assertEqual(Listing.objects.get(product=self.box).availability, Listing.Availability.IN_STOCK)
+
+    def test_a_stock_check_and_the_hour_hold_it_too(self):
+        from decimal import Decimal
+
+        from . import drops
+        from .models import Listing
+        from .probe import record_probe
+
+        listing = make_listing(self.box, self.shop, availability="out_of_stock")
+        self.assertEqual(record_probe(listing, (Decimal("120"), "in_stock")), "changed")   # not a restock
+        listing.refresh_from_db()
+        self.assertEqual(listing.availability, Listing.Availability.PREORDER)
+        # One written in stock before its set had a day is moved by the hour.
+        other = make_retailer("Brine Shop")
+        early = make_listing(self.box, other)
+        kept = make_listing(self.old, other)
+        self.assertEqual(drops.hold_until_drop_day(), 1)
+        early.refresh_from_db()
+        kept.refresh_from_db()
+        self.assertEqual((early.availability, kept.availability), ("preorder", "in_stock"))
+
+    def test_the_sets_list_says_coming_soon_and_the_set_page_lists_its_products(self):
+        from .models import Listing
+
+        make_listing(self.box, self.shop, availability=Listing.Availability.PREORDER)
+        make_listing(self.old, self.shop)
+        with self.settings(RIPRAPTOR_PAGE_CACHE_SECONDS=0):
+            page = self.client.get(self.game.get_absolute_url()).content.decode()
+            page = page[page.index('<ul class="cx-sets">'):]   # the list of sets, a card each
+            glass = page.index("Glass Tide")
+            self.assertIn("Coming soon", page[glass:glass + 400])
+            old = page.index("Old Tide")
+            self.assertNotIn("Coming soon", page[old:old + 400])
+            listed = self.client.get(self.soon.get_absolute_url()).content.decode()
+            self.assertIn("Glass Tide Booster Box", listed)
+
+    def test_a_set_with_nothing_listed_yet_says_so(self):
+        empty = make_set(self.game, name="Brine Tide", slug="brine-tide", code="BRT",
+                         release_date=self.today + timedelta(days=20))
+        with self.settings(RIPRAPTOR_PAGE_CACHE_SECONDS=0):
+            page = self.client.get(empty.get_absolute_url()).content.decode()
+        self.assertIn("Coming soon. No UK shop we check lists it yet", page)
+        self.assertNotIn("Nothing matches these filters", page)

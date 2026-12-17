@@ -61,6 +61,13 @@ def after_first_paragraph(html):
 
 
 @register.filter
+def upcoming(product_set):
+    """Whether a set's day is still to come: its cards say Coming soon until then (compact_sets.html)."""
+    day = getattr(product_set, "release_date", None)
+    return bool(day and day > timezone.localdate())
+
+
+@register.filter
 def gbp(value):
     """Decimal('1249') -> '£1,249.00'."""
     amount = _money(value)

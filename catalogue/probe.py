@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from . import importers, pricing
 from .importers import ImportError_, money, page_offer
-from .models import Listing, Retailer
+from .models import Listing, Product, Retailer
 
 # Listings read through their own shop's API or product page. A marketplace price comes from its
 # daily search, a feed shop's from the feed the owner agreed with it (its links are affiliate clicks,
@@ -123,6 +123,15 @@ def probe_listing(listing, fetch=None, today=None):
         return None
 
 
+def held_back(listing, checked_at=None):
+    """Whether the listing's product is still to come, so a shop's In stock for it is a pre-order, as a read writes
+    it (drops.unreleased_products). One query."""
+    from .drops import unreleased_q
+
+    today = timezone.localdate(checked_at) if checked_at else timezone.localdate()
+    return Product.objects.filter(unreleased_q(today), pk=listing.product_id).exists()
+
+
 def record_probe(listing, result, checked_at=None):
     """Save what a probe found. Returns "restocked", "changed", "same", or None when nothing was saved.
 
@@ -134,6 +143,8 @@ def record_probe(listing, result, checked_at=None):
     price, availability, *postage = result
     if (price is None or price <= 0) and availability != Listing.Availability.OUT_OF_STOCK:
         return None
+    if availability == Listing.Availability.IN_STOCK and held_back(listing, checked_at):
+        availability = Listing.Availability.PREORDER
     outcome = "same"
     if availability != listing.availability or price != listing.price:
         outcome = "changed"

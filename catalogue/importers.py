@@ -2354,8 +2354,13 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
     come in any order. It is used only for a product no priced offer in this run touched, never changes
     a listing's link or title, never creates a listing, and can only take a listing out of stock.
     """
+    from .drops import unreleased_products
+
     checked_at = checked_at or timezone.now()
     marketplace = retailer.source_type in (Retailer.Source.AMAZON, Retailer.Source.EBAY)
+    # Until its day a product still to come is on pre-order, whatever a shop calls it (drops.unreleased_products);
+    # on its day the next read finds it in stock.
+    unreleased = unreleased_products(timezone.localdate(checked_at))
     # A new page waiting for Claude (new_pages) is matched too, so a second shop's item joins it rather than making
     # another page that waits beside it.
     catalogue = shared_catalogue(Product.objects.filter(Q(is_active=True) | Q(new_page__status="waiting"))
@@ -2470,6 +2475,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         page than the listing's waits in ``late`` while the listing's own page has not been read yet. An offer
         that names its product (eBay's, one per product) never waits: eBay's reads keep each as it comes, so
         an interrupted run keeps its work."""
+        if offer.availability == Listing.Availability.IN_STOCK and product_pk in unreleased:
+            offer.availability = Listing.Availability.PREORDER
         held_row = held_rows.get(product_pk)
         if held_row is not None and quiet(held_row, offer):
             image = web_image(offer.image)

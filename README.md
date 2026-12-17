@@ -6328,6 +6328,17 @@ days past, goes on:
   take pre-orders their prices show as usual; on the day it is live like any
   other. The set leads its game's set list, newest first, and its pages go into
   the sitemap.
+- **Coming soon, and pre-order only** (the owner, 17 Dec 2026). A set still to
+  come sits with the others in every list of sets, its card marked **Coming
+  soon** until its day (the `upcoming` template filter), and opens on its
+  products. Until a product's day (its own, else its set's) a shop's "in stock"
+  for it is written as a pre-order: by each read (`importers.apply_offers`, one
+  query a read for `drops.unreleased_products`), by the ten-minute stock checks
+  (`probe.record_probe`), and by the hourly tidy's "pre-orders until drop day"
+  section for anything written before its set had a day. On the day the next
+  read finds it in stock. A set with no product listed yet stays out of the
+  lists (a card would lead to nothing); its page says it is coming soon and
+  that its products show as soon as a shop takes pre-orders.
 - A line marked **hidden** (in the file, or **Keep off the site** on the page)
   never goes on by itself, nor one whose set the owner marked Not a set under
   Announced sets to check. Events (pre-releases) stay on the calendar.

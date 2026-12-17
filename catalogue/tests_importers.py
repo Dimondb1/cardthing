@@ -1620,7 +1620,9 @@ class WriteSkippingTests(TestCase):
             # 23: and the products' other barcodes, one for each market (ProductBarcode), once a read.
             # 22: the shop's listings are read once as the read starts, so the two that changed nothing are told
             # from that without a fetch of their own (importers.apply_offers, quiet); only the changed one is fetched.
-            with self.assertNumQueries(22):
+            # 23: and the products still to come, once a read, whose In stock is a pre-order until their day
+            # (drops.unreleased_products; the owner, 17 Dec 2026).
+            with self.assertNumQueries(23):
                 found, updated, unmatched = apply_offers(self.retailer, offers, checked_at=checked_at)
         self.assertEqual((found, updated, unmatched), (3, 3, []))
         self.assertEqual(cleared.call_count, 1)

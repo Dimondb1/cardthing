@@ -155,6 +155,25 @@ class WhyDownTests(TestCase):
             self.assertIsNone(re.search(writes, body), writes)
 
 
+class IntegrityCheckTests(TestCase):
+    """deploy/integrity_check.sh, the owner's check that nothing is on the server that should not be (written for
+    Search Console's Twitch pages under /en/, 18 Dec 2026), is valid, only reads and never prints a key."""
+
+    def test_it_parses_only_reads_and_prints_no_secrets(self):
+        script = DEPLOY / "integrity_check.sh"
+        subprocess.run(["bash", "-n", str(script)], check=True)
+        body = "\n".join(line for line in script.read_text().splitlines() if not line.lstrip().startswith("#"))
+        for writes in (r"systemctl (?:start|stop|restart|reload|enable|disable|kill)", r"\brm\b", r"\bkill\b",
+                       r"\bcrontab (?!-l)", r"\bapt(?:-get)? +(?:install|remove|purge|upgrade|update)\b", r"\bchown\b",
+                       r"\bchmod\b", r"\bmanage\.py (?!shell)", r"\bsed -i\b", r">>?\s*(?!/dev/null|&)[\w/$\"]",
+                       r"\.(?:save|delete|update|create|bulk_create)\(", r"\bgit (?:fetch|pull|reset|checkout|clean)\b"):
+            self.assertIsNone(re.search(writes, body), writes)
+        # .env is only ever loaded for the site's own commands, never shown; nor are the server's keys.
+        for shows in (r"cat\s+\S*\.env", r"\benv\s*$", r"printenv", r"authorized_keys\"?\s*\|", r"cat\s+\S*authorized_keys"):
+            self.assertIsNone(re.search(shows, body, re.M), shows)
+        self.assertIn("/en/how-to-download-twitch-vods/", body)
+
+
 def minutes(field):
     """The minutes a cron minute (or hour) field fires at: *, */n, a-b/n, a-b or a number."""
     if field == "*":

@@ -11457,6 +11457,33 @@ switched-off page's address redirects there for good (an old product
 address); "Its address now" on the form says what a visit gets. Ticking
 Show on site again gives the page its own address back.
 
+### Pages that were never RipRaptor's (18 Dec 2026)
+
+Search Console listed Twitch video download pages under `/en/`, for example
+`/en/how-to-download-twitch-vods/`, with impressions and a few clicks. They
+were never this site's: no route, template, redirect, guide, wording or
+product has ever served them (the code's whole history), Caddy only forwards
+to the site, and the site answered 404. Most likely they are the domain's
+earlier owner's pages still in Google's index; the Internet Archive
+(`web.archive.org/web/*/ripraptor.com/en/*`) shows what was there.
+
+- `/en` and everything under it now answers **410 Gone** (`views.gone`,
+  `web/tests_gone.py`): the site's own not-found page with its search box for
+  a person, `X-Robots-Tag: noindex`, and a status that tells Google to drop
+  the address sooner than a 404. Never a redirect to the home page, which
+  Google treats as a soft 404. Nothing on the site links there and no sitemap
+  lists it.
+- `deploy/integrity_check.sh` is a read-only report for the server (run as
+  root, `curl -fsSL .../deploy/integrity_check.sh | bash`): the code the site
+  runs, files GitHub does not have, uploads that are not pictures, anything
+  that mentions Twitch, Caddy's rules, what the site answers for those
+  addresses as Googlebot and Bingbot (`proof.inside`), the Admin accounts,
+  who can sign in to the server, the timed jobs and what listens for
+  connections. It prints no keys, and sign-in addresses show their first
+  half only (`catalogue/tests_ops.py` `IntegrityCheckTests`).
+- The sitemap index is `/sitemap-index.xml` (a hyphen), as robots.txt says.
+  `/sitemap_index.xml` (an underscore) is not this site's and answers 404.
+
 ## Being found by search engines and AI answers
 
 **Answers on the game and set pages, and a guide built from live prices**

@@ -5306,6 +5306,14 @@ NOT_PAGES = ["Disallow: /products/*/post", "Disallow: /products/*/story.png", "D
 
 
 @require_safe
+def gone(request):
+    """410 Gone for addresses that were never this site's (web/urls.py): the not-found page a person sees anyway, with
+    its search box, and a status that tells search engines to drop the address. Not indexed."""
+    response = render(request, "404.html", status=410)
+    response["X-Robots-Tag"] = "noindex"
+    return response
+
+
 def robots_txt(request):
     private = ["Disallow: /admin/", "Disallow: /go/", "Disallow: /search/", "Disallow: /api/", "Disallow: /swipe/", "Disallow: /watchlist/",
                "Disallow: /shopping-list/", "Disallow: /alerts/", "Disallow: /contact/c/", "Disallow: /refer/", "Disallow: /r/",

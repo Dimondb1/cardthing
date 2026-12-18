@@ -132,6 +132,9 @@ urlpatterns = [
     path("terms/", views.terms, name="terms"),
     path("api/products/<slug:slug>/prices/", views.product_prices_api, name="product_prices_api"),
     path("robots.txt", views.robots_txt, name="robots"),
+    # Never RipRaptor's: the domain's earlier site, whose Twitch video download pages under /en/ were still in Google's
+    # index (Search Console, 18 Dec 2026). Gone, so Google drops them, never redirected to the home page.
+    re_path(r"^en(?:/.*)?$", views.gone, name="gone"),
     # Each served from a copy built in the background (web/sitemap_files.py).
     path("sitemap.xml", views.sitemap_whole, name="sitemap"),
     # The same addresses split by kind of page, and the index that lists the parts (views.sitemap_index), so Search

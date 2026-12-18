@@ -23,7 +23,7 @@ from django.db.models import Count, Max
 from django.shortcuts import render
 from django.urls import reverse
 
-from catalogue import fair_price, offers, pictures, pricing, popularity
+from catalogue import fair_price, offers, pictures, pricing, popularity, uploads
 from catalogue.contents import cards_total, delivered_card_price, pack_price, product_pack_price, verified_packs
 from catalogue.models import Listing, Product, ProductSet
 from catalogue.types import type_choices
@@ -455,6 +455,15 @@ def desk(tab_games, tab_sets):
     }
 
 
+def game_logo(game):
+    """The picture at the start of a game's page's banner: the one chosen for the game in Admin (Game.banner), else its
+    own icon (Game.icon_url), else None."""
+    if game.banner_picture:
+        return game.banner()
+    url = game.icon_url()
+    return {"url": url, "width": uploads.ICON_SIDE, "height": uploads.ICON_SIDE} if url else None
+
+
 def game_page(request, game, extra, answer):
     """A game's page in the compact layout: what it compares in words (web/answers.py: the line of counts, the
     cheapest of each main kind in stock, the questions), its deals strip and every set. ``extra``: its meta.
@@ -489,11 +498,10 @@ def game_page(request, game, extra, answer):
         "sets": sets,
         "stock_line": answers.stock_line(words, game, stats, len(sets)),
         # The banner its sets' pages have (cx-sethead; the owner chose it for the game's own page, 9 Dec 2026): the
-        # newest set's picture, the game's figures, and the picture chosen for the game in Admin at its end.
-        "banner": game.banner(),
-        # The newest set with a picture: the owner's own for it (ProductSet.picture), else its cover product's.
-        **next(({"cover_set": row["set"], "cover": row["cover"]} for row in sets if row["cover"] or row["set"].picture),
-               {"cover_set": None, "cover": None}),
+        # game's own picture where a set's logo sits, and its figures. No set's logo: the owner, 18 Dec 2026, "on the
+        # landing pages we just have the logo, and then when you get into the sets, that's when it should all look
+        # like the new set headers".
+        "logo": game_logo(game),
         "game_stats": stats,
         "picks": facts["picks"],
         # Each kind named in the cheapest list links its own page (web/type_pages.py): a Search Console review, 3 Dec

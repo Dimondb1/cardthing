@@ -127,7 +127,7 @@ class SetPageColoursTests(BannerCase):
         ProductSet.objects.filter(pk=self.reign.pk).update(colours_found="pink black", banner_colours="gold")
         self.assertEqual(self.header(), "cx-sethead cx-sethead--gold")
         game = self.page(self.pokemon.get_absolute_url())
-        self.assertIn('<header class="cx-sethead">', game)
+        self.assertIn('<header class="cx-sethead cx-sethead--game">', game)
 
     def test_a_new_picture_in_admin_colours_the_banner_at_once(self):
         self.reign.picture = upload(drawn((PINK, (10, 10, 90, 45)), (BLACK, (10, 55, 90, 80))))

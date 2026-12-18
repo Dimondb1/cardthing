@@ -113,38 +113,70 @@ class BannerTests(BannerCase):
 
 class GameBannerTests(BannerCase):
     """The owner, 9 Dec 2026, asked where game pictures are uploaded, and chose to show a game's picture on the game's
-    own page too: the same banner its sets' pages open with."""
+    own page too: the same banner its sets' pages open with. On 18 Dec 2026, of Flowing Fists' logo on the Pokemon
+    page: "on the landing pages we just have the logo, and then when you get into the sets, that's when it should all
+    look like the new set headers"."""
 
     def game_head(self):
         html = self.page(self.pokemon.get_absolute_url())
-        start = html.index('<header class="cx-sethead">')
+        start = html.index('<header class="cx-sethead')
         return html, html[start:html.index("</header>", start)]
 
     def test_a_games_page_opens_with_the_banner_its_sets_have(self):
         html, head = self.game_head()
+        self.assertTrue(head.startswith('<header class="cx-sethead cx-sethead--game">'))
         self.assertIn(f'<p class="cx-sethead__title" aria-hidden="true">{self.pokemon.name}</p>', head)
         self.assertIn('<p class="cx-sethead__meta">', head)
         self.assertIn("in stock", head)
-        self.assertNotIn("cx-sethead__art", head)
+        self.assertNotIn("<img", head)
         # Its name there is not a heading: the page keeps its one heading, for search engines and screen readers.
         self.assertEqual(html.count("<h1"), 1)
         self.assertIn('<h1 class="visually-hidden">', html)
         # Above the steps and the deals, as a set's page has it above its own.
-        self.assertLess(html.index('<header class="cx-sethead">'), html.index("cx-sets-title"))
+        self.assertLess(html.index('<header class="cx-sethead'), html.index("cx-sets-title"))
 
-    def test_the_games_picture_shows_on_its_own_page_and_follows_a_change_at_once(self):
+    def test_the_games_picture_leads_its_own_page_where_a_sets_logo_sits(self):
         self.pokemon.banner_picture = png("pikachu.png", (120, 90))
         self.pokemon.save()
         _html, head = self.game_head()
-        self.assertRegex(head, r'<img class="cx-sethead__art" src="/media/banners/pikachu[^"]*\.png" alt="" '
+        self.assertTrue(head.startswith('<header class="cx-sethead cx-sethead--game cx-sethead--logo">'))
+        self.assertRegex(head, r'<img class="cx-sethead__logo" src="/media/banners/pikachu[^"]*\.png" alt="" '
                                r'width="120" height="90" decoding="async">')
-        # A set's own picture never shows on the game's page.
-        self.older.banner_picture = png("sparks.png")
-        self.older.save()
-        self.assertNotIn("sparks", self.game_head()[1])
+        self.assertEqual(head.count("<img"), 1)   # once, at the start: nothing at the end
+        self.assertNotIn("cx-sethead__art", head)
         self.pokemon.banner_picture = ""
         self.pokemon.save()
-        self.assertNotIn("cx-sethead__art", self.game_head()[1])
+        self.assertNotIn("<img", self.game_head()[1])
+
+    def test_no_sets_logo_or_picture_on_the_games_page(self):
+        self.reign.logo = png("delta.png", (300, 120))
+        self.reign.logo_status = ProductSet.LogoStatus.READY
+        self.reign.picture = png("reign.png", (64, 48))
+        self.reign.banner_picture = png("sparks.png")
+        self.reign.save()
+        self.older.banner_picture = png("sparks.png")
+        self.older.save()
+        _html, head = self.game_head()
+        for word in ("delta", "reign", "sparks", "/media/sets/", "/media/logos/", "cx-sethead__pic"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, head)
+
+    def test_with_no_picture_the_games_own_icon_leads(self):
+        self.pokemon.icon_picture = png("pika-icon.png", (60, 60))
+        self.pokemon.save()
+        _html, head = self.game_head()
+        self.assertRegex(head, r'<img class="cx-sethead__logo" src="/media/icons/pokemon[^"]*\.png" alt="" '
+                               r'width="96" height="96" decoding="async">')
+        # The game's Admin picture, when it has one, wins.
+        self.pokemon.banner_picture = png("pikachu.png", (120, 90))
+        self.pokemon.save()
+        self.assertRegex(self.game_head()[1], r'src="/media/banners/pikachu')
+
+    def test_a_games_logo_is_drawn_to_a_logos_height(self):
+        css = static_text("css/site.css")
+        self.assertIn(".cx-sethead--game.cx-sethead--logo { grid-template-columns: auto minmax(0, 1fr); }", css)
+        self.assertIn(".cx-sethead--game .cx-sethead__logo { width: auto; height: var(--set-logo-height); "
+                      "max-width: var(--set-logo-column); }", css)
 
     def test_admin_says_where_the_games_picture_shows(self):
         help_text = Game._meta.get_field("banner_picture").help_text

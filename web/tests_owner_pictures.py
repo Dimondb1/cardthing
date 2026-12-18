@@ -120,11 +120,12 @@ class SetPictureTests(BannerCase):
                                       r'alt="Mega Evolution—Delta Reign" width="640" height="480"')
         row = html[html.index('class="cx-setrow'):]
         self.assertRegex(row, own.format(size="tile"))
-        # The game's page: its list of sets, and its banner, which shows the newest set's picture.
+        # The game's page: its list of sets shows it; its banner never does (the owner, 18 Dec 2026: "on the landing
+        # pages we just have the logo").
         game = self.page(self.pokemon.get_absolute_url())
         self.assertRegex(game, own.format(size="set_grid"))
-        head = game[game.index('<header class="cx-sethead">'):]
-        self.assertRegex(head[:head.index("</header>")], own.format(size="tile"))
+        head = game[game.index('<header class="cx-sethead'):]
+        self.assertNotIn("/media/sets/", head[:head.index("</header>")])
         # A set without one keeps its product's photo.
         self.assertNotRegex(self.head(self.older), r"/media/sets/")
 

@@ -3759,7 +3759,7 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 
 /* A list of sets: a row each on a phone, a tile each from a tablet up. */
 .cx-section { margin-bottom: var(--space-5); }
-.cx-section__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); }
+.cx-section__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-2); }
 .cx-section__title { margin: 0; font-size: var(--text-lg); }
 .cx-section__title--mark { display: flex; align-items: center; gap: var(--space-2); }
 .cx-sets { list-style: none; display: grid; gap: var(--space-2); margin: 0; padding: 0; }
@@ -3828,6 +3828,11 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .cx-sethead--logo { grid-template-columns: min(var(--set-logo-column), var(--set-logo-share)) minmax(0, 1fr); }
 .cx-sethead__logo { display: block; width: 100%; height: auto; max-height: var(--set-logo-height); object-fit: contain; }
 .cx-sethead--logo .cx-sethead__text { min-width: 0; padding-left: var(--space-3); border-left: var(--border-width) solid var(--color-line); }
+/* A game's page: the game's own picture where a set's logo sits, drawn to a logo's height, and nothing at the end (the
+   owner, 18 Dec 2026: "on the landing pages we just have the logo"). With no picture, its name and figures alone. */
+.cx-sethead--game { grid-template-columns: minmax(0, 1fr); }
+.cx-sethead--game.cx-sethead--logo { grid-template-columns: auto minmax(0, 1fr); }
+.cx-sethead--game .cx-sethead__logo { width: auto; height: var(--set-logo-height); max-width: var(--set-logo-column); }
 .cx-sethead__game { margin: 0 0 var(--space-1); font-size: var(--text-xs); font-weight: var(--weight-strong); letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--color-ink-muted); }
 .product-image--logo img { mix-blend-mode: normal; }
 .cx-sethead__meta, .cx-sethead__facts { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--color-ink-muted); }
@@ -3934,6 +3939,7 @@ html:not(.view-list) .crows--tiles .crow__meta { white-space: normal; }
   .cx-sethead__art { height: var(--set-banner-art-wide); max-width: min(100%, var(--set-banner-art-most)); }
   .cx-sethead--logo { grid-template-columns: var(--set-logo-column-wide) minmax(0, 1fr); }
   .cx-sethead__logo { max-height: var(--set-logo-height-wide); }
+  .cx-sethead--game .cx-sethead__logo { height: var(--set-logo-height-wide); max-width: var(--set-logo-column-wide); }
   .page--compact { padding-top: var(--space-4); }
   .page--compact .cx-status { margin-top: var(--space-4); }
   .cx-hero__title { font-size: var(--text-page-title); }

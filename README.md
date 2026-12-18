@@ -10865,8 +10865,14 @@ have a **Banner picture** (a PNG with a see-through background suits it,
 under 2 MB). A set shows its own picture, else its game's, else none
 (`ProductSet.banner`); saving either shows on the pages at once. Since
 9 December 2026 a game's own page opens with the same banner
-(`compact/game.html`, `Game.banner`): the newest set's picture, the game's
-name and its counts (products, in stock), and the game's picture at its end.
+(`compact/game.html`): the game's name and its counts (products, in stock).
+Since 18 December 2026 it leads with the game's own picture where a set's logo
+sits (`compact.game_logo`: its **Banner picture**, else its **icon**), drawn
+to a logo's height, and nothing at its end. No set's logo or picture shows
+there: those are for the sets' own pages (the owner, of Flowing Fists on the
+Pokémon page: "on the landing pages we just have the logo"). A game with
+neither picture shows its name and counts alone. The icon is a 96px square,
+so a game's **Banner picture** draws sharper.
 The name there is not the page's heading, which stays the one for search
 engines and screen readers (the owner asked on 15 Nov for no visible waffle
 at the top).

@@ -53,8 +53,41 @@
     hit.addEventListener("pointermove", (event) => show(hit, event.clientX, event.clientY));
     hit.addEventListener("pointerdown", (event) => show(hit, event.clientX, event.clientY));
     hit.addEventListener("pointerleave", hide);
+    hit.addEventListener("pointercancel", hide);
   });
   addEventListener("scroll", hide, { passive: true });
+  document.querySelectorAll("[data-weeks]").forEach((weeks) => weeks.addEventListener("scroll", hide, { passive: true }));
+})();
+
+// The weeks before the visitors chart's own: a swipe on a phone, and with this file a Week before and a Week after
+// button for a mouse. Without it the weeks still scroll sideways and snap to each one.
+(() => {
+  const weeks = document.querySelector("[data-weeks]");
+  const moves = document.querySelector("[data-weeks-moves]");
+  if (!weeks || !moves) return;
+  const buttons = moves.querySelectorAll("[data-weeks-move]");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const step = () => {
+    const panels = weeks.children;
+    return panels.length > 1 ? panels[1].offsetLeft - panels[0].offsetLeft : weeks.clientWidth;
+  };
+  const mark = () => {
+    const end = weeks.scrollWidth - weeks.clientWidth - 1;
+    buttons.forEach((button) => {
+      button.disabled = Number(button.dataset.weeksMove) < 0 ? weeks.scrollLeft <= 1 : weeks.scrollLeft >= end;
+    });
+  };
+  buttons.forEach((button) => button.addEventListener("click", () => {
+    weeks.scrollBy({ left: Number(button.dataset.weeksMove) * step(), behavior: still.matches ? "auto" : "smooth" });
+  }));
+  let queued = false;
+  weeks.addEventListener("scroll", () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; mark(); });
+  }, { passive: true });
+  moves.hidden = false;
+  mark();
 })();
 
 // Hiding and arranging the cards (web/dashboard.py dashboard_layout). Without this file each button posts and the

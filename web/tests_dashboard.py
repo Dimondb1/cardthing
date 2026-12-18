@@ -625,8 +625,9 @@ class CacheTests(DashboardCase):
         # (guides.access). The owner's own login is a superuser and skips it. One for On the site now.
         # The products wanted read five, the searches made most two, those that found nothing two, the games at
         # each shop two, this login's layout one, and the shops whose prices lack a delivery charge one (shops_section),
-        # with the crawler settings one, so a quiet shop is judged by its own timetable (crawl.shops).
-        self.assertLessEqual(len(many), 74)
+        # with the crawler settings one, so a quiet shop is judged by its own timetable (crawl.shops). The weeks before
+        # the visitors chart's own read two, the first day pages reported in and each day's people (visitor_weeks).
+        self.assertLessEqual(len(many), 76)
         # Within the minute the page reads its parts from the cache: the session, the user and the wording, and the
         # sign-in renews itself (SESSION_SAVE_EVERY_REQUEST: a transaction round one update), and this staff login's
         # groups (guides.access, above). On the site now is read fresh each time, in one query with nobody on, and
@@ -674,6 +675,103 @@ class CopyTests(DashboardCase):
         # Colour is never the only signal: up and down carry an arrow and words, burst days a label.
         self.assertIn('<span class="dash-chart__tag">burst</span>', html)
         self.assertIn('<span class="dash-chart__tag">so far</span>', html)
+
+
+class WeekTests(DashboardCase):
+    """The weeks before the visitors chart's own, to swipe back through, the trends under them and each week's people
+    (dashboard.visitor_weeks). The owner, 18 Dec 2026: "swipe left on the graph so I can see performance over weeks
+    also. Some visitor trends, busiest week this year, visitors trending down"."""
+
+    def test_earlier_weeks_follow_the_chart_latest_first(self):
+        build_fixtures(self)
+        data = self.page().context["traffic"]
+        # Seven days ending on today's weekday, as the chart's own week is, back to the first day on record.
+        self.assertEqual([week["dates"] for week in data["weeks"]],
+                         ["5 to 11 Oct", "28 Sep to 4 Oct", "21 to 27 Sep", "14 to 20 Sep"])
+        self.assertEqual([week["people"] for week in data["weeks"]], [840, 840, 840, 4 * 120])
+        self.assertEqual([day["date"] for day in data["weeks"][0]["days"]],
+                         [TODAY - timedelta(days=back) for back in range(13, 6, -1)])
+        self.assertEqual(data["weeks"][0]["best"]["date"], TODAY - timedelta(days=7))
+
+    def test_the_trends_say_which_way_people_are_going(self):
+        build_fixtures(self)
+        data = self.page().context["traffic"]
+        # Whole days only: the 7 to yesterday, the burst day left out as the chart leaves it out.
+        self.assertEqual(data["trends"], [
+            "Last 7 full days: 720 people, down 14% on the 7 days before (840).",
+            "Busiest week this year: 5 to 11 Oct, 840 people.",
+            "Busiest day this year: Sat 17 Oct, 120 people.",
+        ])
+        text = visible(self.page().content.decode())
+        self.assertIn("Trends", text)
+        self.assertIn("down 14% on the 7 days before", text)
+
+    def test_four_weeks_against_the_four_before_once_eight_are_on_record(self):
+        for back in range(1, 61):
+            add_visitors(TODAY - timedelta(days=back), 30 if back <= 7 else 20 if back <= 28 else 10, pages=False)
+        add_visitors(TODAY, 5, pages=False)
+        data = self.page().context["traffic"]
+        self.assertEqual(data["trends"][:2], [
+            "Last 7 full days: 210 people, up 50% on the 7 days before (140).",
+            "Last 4 full weeks: 630 people, up 125% on the 4 weeks before (280).",
+        ])
+        self.assertEqual(len(data["weeks"]), dashboard.WEEKS_BACK)
+        # Each week's people, oldest first, back to the first week whole on record, and this week last.
+        totals = data["week_totals"]
+        self.assertEqual(len(totals), 9)
+        self.assertEqual([week["people"] for week in totals][-3:], [140, 30 + 6 * 20, 6 * 30 + 5])
+        self.assertTrue(totals[-1]["latest"])
+        self.assertEqual([week["dates"] for week in totals if week["busiest"]], ["12 to 18 Oct"])
+
+    def test_no_change_and_the_year_alone(self):
+        for back in range(1, 15):
+            add_visitors(TODAY - timedelta(days=back), 10, pages=False)
+        add_visitors(datetime(2025, 12, 31).date(), 500, pages=False)
+        data = self.page().context["traffic"]
+        self.assertIn("Last 7 full days: 70 people, no change on the 7 days before (70).", data["trends"])
+        self.assertNotIn("31 Dec", " ".join(data["trends"]))
+
+    def test_a_burst_in_an_earlier_week_is_marked_and_left_out(self):
+        for back in range(1, 15):
+            add_visitors(TODAY - timedelta(days=back), 10, pages=False)
+        burst = TODAY - timedelta(days=9)
+        weeks = dashboard.visitor_weeks(TODAY, None, left_out={burst})["weeks"]
+        day = next(day for day in weeks[0]["days"] if day["date"] == burst)
+        self.assertTrue(day["burst"])
+        self.assertEqual(weeks[0]["people"], 60)
+
+    def test_the_weeks_swipe_and_read_without_script(self):
+        build_fixtures(self)
+        html = self.page().content.decode()
+        self.assertIn('<div class="dash-weeks" data-weeks tabindex="0" role="group" aria-label="People each day, week by week">',
+                      html)
+        self.assertEqual(html.count('aria-labelledby="visitors-week-'), 4)
+        self.assertIn("<title id=\"visitors-week-1\">People each day, last 7 days: 5 to 11 Oct</title>", html)
+        self.assertIn("Swipe left for the weeks before.", html)
+        self.assertIn('aria-labelledby="visitors-weeks"', html)
+        self.assertEqual(html.count('class="dash-chart__days dash-chart__days--weeks"'), 1)
+        # Each week by the day it starts, its month under it where the month changes.
+        self.assertIn('<li>14<span class="dash-chart__tag">Sep</span></li><li>21</li>', html)
+        self.assertIn('<li>5<span class="dash-chart__tag">Oct</span></li>', html)
+        # A mouse has buttons, shown by the page's script; the newest week has no week after it.
+        self.assertIn('<p class="dash-weeks__moves" data-weeks-moves hidden>', html)
+        self.assertIn('data-weeks-move="-1" disabled>Week after</button>', html)
+        self.assertIn('data-weeks-move="1">Week before</button>', html)
+
+    def test_one_week_on_record_has_nothing_to_swipe(self):
+        for back in range(3):
+            add_visitors(TODAY - timedelta(days=back), 10, pages=False)
+        response = self.page()
+        data = response.context["traffic"]
+        self.assertEqual((data["weeks"], data["week_totals"]), ([], []))
+        self.assertEqual(data["trends"], ["Busiest week this year: 12 to 18 Oct, 30 people.",
+                                          "Busiest day this year: Sun 18 Oct, 10 people."])
+        html = response.content.decode()
+        self.assertIn('<div class="dash-weeks">', html)
+        self.assertNotIn("Swipe left", html)
+
+    def test_no_visitors_no_weeks(self):
+        self.assertEqual(dashboard.visitor_weeks(TODAY, None), {"weeks": [], "trends": [], "week_totals": []})
 
 
 class ChartTests(TestCase):

@@ -47,10 +47,13 @@ SECTION_SECONDS = 60
 SECTION_IDLE_SECONDS = 5 * 60    # nobody looking: the reader still keeps every part this fresh, so an open never waits
 SECTION_STALE = 15 * 60
 SECTION_KEEP = 30 * 60
-SECTION_KEY = "dashboard:{name}:v2"
+SECTION_KEY = "dashboard:{name}:v3"
 WATCHED_KEY = "dashboard:watched"
 WATCHED_SECONDS = 30 * 60
 WEEK_DAYS = 7
+WEEKS_BACK = 8      # earlier weeks to swipe back through under the visitors chart
+WEEKS_SHOWN = 12    # weeks in the chart of each week's people
+TREND_WEEKS = 4     # the last weeks set against as many before them
 TOP_SOURCES = 5
 TOP_ROWS = 10
 TOP_GAPS = 5
@@ -193,6 +196,106 @@ def now_section(now, store):
             "online_url": reverse("online")}
 
 
+def people_by_day(since, today):
+    """{date: people} from ``since`` to ``today``, counted as the week's chart counts them (traffic.explain): from the
+    first day pages reported in, visitors whose browser ran the page and were not found to be scripts; before it,
+    every visitor under the views cap. Two queries."""
+    first_browser = DailyVisitor.objects.filter(browser=True).aggregate(day=Min("date"))["day"]
+    return dict(
+        DailyVisitor.objects.filter(traffic.people_q(first_browser), date__gte=since, date__lte=today,
+                                    views__lt=insights.VIEWS_PER_VISITOR_CAP)
+        .order_by().values_list("date").annotate(n=Count("id")).values_list("date", "n"))
+
+
+def change_words(store, now_count, before):
+    """"up 12%", "down 8%" or "no change": ``now_count`` against ``before``."""
+    n = round(100 * (now_count - before) / before) if before else 0
+    if n > 0:
+        return say(store, "dashboard.visitors.up", n=n)
+    if n < 0:
+        return say(store, "dashboard.visitors.down", n=-n)
+    return say(store, "dashboard.visitors.same")
+
+
+def week_dates(store, start, end):
+    return say(store, "dashboard.visitors.week_dates", start=f"{start:%-d}" if start.month == end.month
+               else f"{start:%-d %b}", end=f"{end:%-d %b}")
+
+
+def visitor_weeks(today, store, left_out=()):
+    """The weeks before the visitors chart's own, each its seven days' people as a chart to swipe back through; the
+    trends under them; and a chart of each week's people. A week is seven days ending on today's weekday, as the
+    chart's own week is, and the days the chart leaves out as bursts (``left_out``) are left out here too. The owner, 18 Dec 2026: "swipe left on the graph so I can see performance over weeks also.
+    Some visitor trends, busiest week this year, visitors trending down"."""
+    year_start = today.replace(month=1, day=1)
+    reach = WEEK_DAYS * max(WEEKS_BACK + 1, WEEKS_SHOWN, 2 * TREND_WEEKS)
+    people = people_by_day(min(year_start, today - timedelta(days=reach - 1)), today)
+    if not people:
+        return {"weeks": [], "trends": [], "week_totals": []}
+    first = min(people)
+
+    def block(back, last=today):
+        end = last - timedelta(days=WEEK_DAYS * back)
+        start = end - timedelta(days=WEEK_DAYS - 1)
+        dates = [start + timedelta(days=offset) for offset in range(WEEK_DAYS)]
+        days = [{"date": day, "today": False, "burst": day in left_out, "people": people.get(day, 0)} for day in dates]
+        return {"start": start, "end": end, "days": days, "dates": week_dates(store, start, end),
+                "people": sum(day["people"] for day in days if not day["burst"])}
+
+    weeks = []
+    for back in range(1, WEEKS_BACK + 1):
+        week = block(back)
+        if week["end"] < first:
+            break
+        week["days"] = bars(week["days"], ["people"])
+        week["best"] = max((day for day in week["days"] if not day["burst"] and day["people"]),
+                           key=lambda day: (day["people"], day["date"]), default=None)
+        weeks.append(week)
+
+    # Set against each other in whole days only, the 7 to yesterday, so a morning is never "down" on a whole week; and
+    # only when the days before are all on record.
+    trends = []
+    yesterday = today - timedelta(days=1)
+    this, before = block(0, yesterday), block(1, yesterday)
+    if before["start"] >= first and before["people"]:
+        trends.append(say(store, "dashboard.visitors.trend_week", count=traffic.number(this["people"]),
+                          change=change_words(store, this["people"], before["people"]),
+                          before=traffic.number(before["people"])))
+    recent = sum(block(back, yesterday)["people"] for back in range(TREND_WEEKS))
+    earlier = [block(back, yesterday) for back in range(TREND_WEEKS, 2 * TREND_WEEKS)]
+    older = sum(week["people"] for week in earlier)
+    if earlier[-1]["start"] >= first and older:
+        trends.append(say(store, "dashboard.visitors.trend_month", count=traffic.number(recent),
+                          change=change_words(store, recent, older), before=traffic.number(older)))
+    year = []
+    back = 0
+    while True:
+        week = block(back)
+        if week["start"] < year_start or week["end"] < first:
+            break
+        year.append(week)
+        back += 1
+    if year:
+        busiest = max(year, key=lambda week: (week["people"], week["end"]))
+        if busiest["people"]:
+            trends.append(say(store, "dashboard.visitors.busiest_week", dates=busiest["dates"],
+                              count=traffic.number(busiest["people"])))
+    days = [(day, n) for day, n in people.items() if day >= year_start and day not in left_out]
+    if days:
+        day, n = max(days, key=lambda pair: (pair[1], pair[0]))
+        trends.append(say(store, "dashboard.visitors.busiest_day", day=f"{day:%a %-d %b}", count=traffic.number(n)))
+
+    totals = [block(back) for back in range(WEEKS_SHOWN - 1, -1, -1)]
+    totals = [week for week in totals if week["end"] >= first]
+    top = max((week["people"] for week in totals), default=0)
+    # Each week by the day it starts, its month under it where the month changes, so twelve fit a phone.
+    totals = bars([{"date": week["start"], "end": week["end"], "people": week["people"], "dates": week["dates"],
+                    "latest": week["end"] == today, "busiest": week["people"] == top and top > 0,
+                    "new_month": n == 0 or week["start"].month != totals[n - 1]["start"].month}
+                   for n, week in enumerate(totals)], ["people"])
+    return {"weeks": weeks, "trends": trends, "week_totals": totals if len(totals) > 1 else []}
+
+
 def traffic_section(now, store):
     """People, page views and clicks for the last seven days, today against the same time last week, where
     people came from and which shops they clicked through to (the products are products_section's)."""
@@ -293,6 +396,8 @@ def traffic_section(now, store):
         "browser_since": browser_since if browser_since and browser_since >= first else None,
         "automated": sum(day["automated"] for day in days if day["by_browser"]),
         "sources": sources, "earning": earning, "home": home,
+        # Earlier weeks to swipe back through, the trends and each week's people (visitor_weeks).
+        **visitor_weeks(today, store, why["burst_dates"]),
         "headline": why["headline"] if why["enough"] else "",
         "today": {
             "people": today_people, "clicks": today_clicks, "burst": today_row["burst"], "until": f"{local_now:%H:%M}",

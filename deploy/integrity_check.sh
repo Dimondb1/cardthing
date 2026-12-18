@@ -24,9 +24,12 @@ h "3 Uploads that are not pictures"
 find "$D/media" -type f ! -iname '*.png' ! -iname '*.jpg' ! -iname '*.jpeg' ! -iname '*.webp' ! -iname '*.gif' \
   ! -iname '*.svg' ! -iname '*.ico' 2>/dev/null | head -n 20 | show
 echo "uploads changed in the last 7 days: $(find "$D/media" -type f -mtime -7 2>/dev/null | wc -l)"
-h "4 Files that mention Twitch (expected: catalogue/classify.py and catalogue/tests_classify.py keep stream openings out)"
+h "4 Files that mention Twitch and that GitHub does not have (the site's own code is in section 2)"
 grep -rIl -i twitch "$D" /etc/caddy /var/www --exclude-dir=.venv --exclude-dir=.git --exclude-dir=staticfiles \
-  --exclude-dir=media 2>/dev/null | head -n 20 | show
+  --exclude-dir=media 2>/dev/null | while read -r f; do
+  case "$f" in "$D"/*) g ls-files --error-unmatch "${f#"$D"/}" >/dev/null 2>&1 && continue ;; esac
+  echo "$f"
+done | head -n 20 | show
 h "5 The web server's rules (Caddy)"
 ls -l --time-style='+%d %b %Y %H:%M' /etc/caddy 2>/dev/null | tail -n +2 | show
 grep -v -E '^\s*(#|$)' /etc/caddy/Caddyfile 2>/dev/null | show

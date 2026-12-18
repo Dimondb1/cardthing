@@ -132,7 +132,7 @@ def optimise(data):
     out = b""
     for quality in QUALITIES:
         buffer = io.BytesIO()
-        image.save(buffer, format="WEBP", quality=quality, method=6)
+        image.save(buffer, format="WEBP", quality=quality, method=4)   # 6 took 5 s a try, 4 takes 0.05 s
         out = buffer.getvalue()
         if len(out) <= LOGO_MOST_BYTES:
             break

@@ -149,11 +149,15 @@ def warm_pages(fresh=False, only=None, patient=False, progress=None):
             continue
         started = time.monotonic()
         if path in events:
-            # The Black Friday hub: its deals are read again first, so the page, and every switch, type and price
-            # band flicked on it until the next build, has them (web.black_friday.shared).
+            # A sale's hub (Black Friday's, the Boxing Day sales'): its deals are read again first, so the page, and
+            # every switch, type and price band flicked on it until the next build, has them
+            # (web.black_friday.shared).
+            from django.urls import reverse
+
             from web import black_friday
 
-            black_friday.shared(fresh=True)
+            sale = next(each for each in black_friday.SALES if reverse(f"web:{each.hub}") == path)
+            black_friday.shared(fresh=True, sale=sale)
         pagecache.warm(path)
         took[f"page: {path}"] = time.monotonic() - started
         if progress is not None:

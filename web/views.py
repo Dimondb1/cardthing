@@ -3480,6 +3480,8 @@ def deals(request):
             # Black Friday's link leads the page only in its season; the rest of the year it is at the foot, where the
             # address every year's deals use is still linked ("Black Friday link on 15 Dec").
             "bf_showing": black_friday.season().showing,
+            # The Boxing Day sales' page lists drops in the week before its banner shows: a plain link to it then.
+            "boxing_url": black_friday.soon_link(),
             # Only what a shop has in stock: this page is for buying, and a click count alone is no deal. On the
             # Deals page it reads as one, so as the other lists here: never a price the Price check calls dear, nor
             # one a shop marked Caution leads (the owner's brief, 5 Dec 2026, of Team Mystic at £328.99).

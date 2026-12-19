@@ -429,7 +429,8 @@ class OutOfSeasonTests(PageCase):
         with mock.patch("web.black_friday.local_today", return_value=OUT_OF_SEASON):
             cache.clear()
             html = self.html("/black-friday/pokemon/")
-            self.assertEqual(black_friday.sitemap_paths(), ["/black-friday/"])
+            # Each sale's hub is in the sitemap all year (the Boxing Day sales' too); a game's page only with deals.
+            self.assertEqual(black_friday.sitemap_paths(), ["/black-friday/", "/boxing-day/"])
         self.assertNotIn(self.box.name, html)
         self.assertIn('<meta name="robots" content="noindex, follow">', html)
 
@@ -823,7 +824,7 @@ class FastChoiceTests(PageCase):
                     mock.patch.object(pagecache, "game_paths", return_value=[]):
                 took = warming.warm_pages(only=["page:/black-friday/"])
             self.assertIn("page: /black-friday/", took)
-            self.assertIn(mock.call(fresh=True), shared.call_args_list)
+            self.assertIn(mock.call(fresh=True, sale=black_friday.BLACK_FRIDAY), shared.call_args_list)
             self.assertTrue(pagecache.has("/black-friday/"))
             self.assertNotIn("page:/black-friday/", warming.missing([self.pokemon]))
             with mock.patch("web.black_friday.local_today", return_value=date(2026, 12, 3)):

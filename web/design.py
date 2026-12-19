@@ -62,6 +62,7 @@ PAGES = {
     # Products to choose from: these wear the look.
     "home": LIST, "search": LIST, "game": LIST, "set": LIST, "per_card": LIST, "all_products_page": LIST,
     "black_friday": LIST, "black_friday_game": LIST,
+    "boxing_day": LIST, "boxing_day_game": LIST,   # the Boxing Day sales: Black Friday's page (the owner, 19 Dec 2026)
     # Everything else keeps the usual shell in every look.
     "product": STANDARD, "deals": STANDARD, "drops": STANDARD, "prices": STANDARD, "prices_game": STANDARD,
     "prices_kind": STANDARD,

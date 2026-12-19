@@ -117,7 +117,7 @@ class Offer:
     seller: tuple | None = None
     # Why the shop's description says it cannot be bought today (closed_reason), or "": set on reading.
     closed: str = ""
-    # The shop's own sale it is in (sale_days.BLACK_FRIDAY): "" when the read looked and it is in none, None when the
+    # The shop's own sale it is in (sale_days.BLACK_FRIDAY or BOXING_DAY): "" when the read looked and it is in none, None when the
     # read could not tell, which leaves the listing's mark as it was. Set on reading from the name and tags, on the
     # days such sales are looked for; a Shopify read adds the shop's sale collections (sale_handles).
     sale: str | None = None
@@ -142,8 +142,10 @@ class Offer:
         # description and tags are read here for what a product page's own text is read for (not_sealed_reason).
         if not self.not_sealed:
             self.not_sealed = feed_not_sealed(self.title, self.description, self.tags)
-        if self.sale is None and sale_days.on() and says_sale(self.title, self.tags):
-            self.sale = sale_days.BLACK_FRIDAY
+        if self.sale is None:
+            looked = sale_days.current()
+            if looked and says_sale(self.title, self.tags, looked):
+                self.sale = looked
 
 
 NO_DEAL = (None, None)
@@ -777,25 +779,40 @@ def deal_handles(base, listed, fetch=fetch):
 # is too little to go on; with "deals", "sale" or the year it is not.
 SALE_WORDS = re.compile(r"black[\s_-]*friday|cyber[\s_-]*(?:monday|week(?:end)?)|\bbfcm\b|black[\s_-]*week"
                         r"|\bbf[\s_-]*(?:deals?|sale|offers?|20\d\d)\b", re.I)
+# A shop's own Boxing Day sale, as shops name theirs: Boxing Day or Boxing Week, a January or winter sale, or a New
+# Year sale. "New Year" alone is a product's name (a Lunar New Year box); with "sale", "deals" or "offers" it is not.
+BOXING_WORDS = re.compile(r"boxing[\s_-]*(?:day|week)|\bjan(?:uary)?[\s_-]*(?:sales?|deals?|offers?)\b"
+                          r"|\bwinter[\s_-]*sales?\b"
+                          r"|\bnew[\s_-]*year(?:'?s)?(?:[\s_-]*day)?[\s_-]*(?:sales?|deals?|offers?)\b", re.I)
+SALE_WORDS_OF = {sale_days.BLACK_FRIDAY: SALE_WORDS, sale_days.BOXING_DAY: BOXING_WORDS}
 # A listing found in the sale again is stamped again once its stamp is this old, so a sale's listings cost a write a
 # few times a day and not one a read (Listing.SALE_FRESH is how long a stamp counts).
 SALE_STAMP = timedelta(hours=6)
 
 
-def says_sale(title, tags=()):
-    """Whether the shop's own name for a product, or one of its tags, puts it in its Black Friday sale."""
-    return bool(SALE_WORDS.search(str(title or "")) or any(SALE_WORDS.search(str(tag)) for tag in tags or ()))
+def sale_words(sale=None):
+    """The words shops name ``sale`` with: the sale looked for today when none is given, or None out of the sales' days."""
+    return SALE_WORDS_OF.get(sale_days.current() if sale is None else sale)
+
+
+def says_sale(title, tags=(), sale=sale_days.BLACK_FRIDAY):
+    """Whether the shop's own name for a product, or one of its tags, puts it in its ``sale`` (Black Friday's unless
+    another is named)."""
+    words = SALE_WORDS_OF[sale]
+    return bool(words.search(str(title or "")) or any(words.search(str(tag)) for tag in tags or ()))
 
 
 def sale_handles(base, listed, fetch=fetch):
-    """Handles of the products in the shop's collections named for Black Friday or Cyber Monday, on the days such
-    sales are looked for (sale_days.on); None when not known: out of those days, or the shop's collections or one
-    of its sale collections could not be read, which leaves each listing's mark to its name and tags."""
-    if listed is None or not sale_days.on():
+    """Handles of the products in the shop's collections named for the sale looked for today (Black Friday or Cyber
+    Monday; Boxing Day, January or the New Year), on the days such sales are looked for (sale_days.current); None
+    when not known: out of those days, or the shop's collections or one of its sale collections could not be read,
+    which leaves each listing's mark to its name and tags."""
+    words = sale_words()
+    if listed is None or words is None:
         return None
     handles = set()
     for collection in listed:
-        if not SALE_WORDS.search(f"{collection.get('handle') or ''} {collection.get('title') or ''}"):
+        if not words.search(f"{collection.get('handle') or ''} {collection.get('title') or ''}"):
             continue
         found = collection_handles(base, collection.get("handle", ""), fetch=fetch)
         if found is None:
@@ -1326,7 +1343,7 @@ def shopify_offers(retailer, fetch=fetch, pause=0.0, short=None):
                 offer.deal = offer_deal(offer, deals.get(handle))
             if sales is not None:
                 # The read knows: in the sale by its collection, its tags or its name, or in none.
-                offer.sale = sale_days.BLACK_FRIDAY if (offer.sale or handle in sales) else ""
+                offer.sale = (offer.sale or sale_days.current()) if (offer.sale or handle in sales) else ""
             yield offer
 
     own = bool((retailer.collection or "").strip())

@@ -12,7 +12,7 @@
   </div>
   {% if season.scene %}<div class="season-scenes">{% include season.scene %}</div>{% endif %}
 </section>
-{% if season.key == "christmas" %}{% include "web/includes/season/christmas_gifts.html" %}{% endif %}
+{% if gift_season %}{% include "web/includes/season/christmas_gifts.html" %}{% endif %}
 {% include "web/includes/black_friday_banner.html" %}
 
 {% if games %}

@@ -7424,6 +7424,50 @@ files, so until 3 Nov 2026 nothing served that folder outside development
 and an image uploaded in Admin did not show. A missing file, a folder or a
 path out of the folder answers 404. Back `media/` up with the database.
 
+## Boxing Day sales (19 Dec 2026)
+
+The owner: "Can we add in a section for boxing day sales. Does it need to do
+anything different than say the Christmas one currently?" It does: the
+Christmas section is a gift finder (gifts by budget, who it is for, last
+posting days), of no use after Christmas Day, and Boxing Day is a sale. He
+chose "Full page like Black Friday", running "26 Dec to 1 Jan".
+
+- **The pages** are Black Friday's, on the same engine (`web/black_friday.py`,
+  a `Sale` for each): `/boxing-day/` and `/boxing-day/<game>/`, the same
+  rules for a genuine drop, the same parts, the same page kind (a list page).
+  The addresses stay all year; out of season they say when the sales start
+  and list nothing, and a game's page with nothing on it asks not to be
+  indexed.
+- **The dates** are worked out (`catalogue/sale_days.py`): Boxing Day to New
+  Year's Day, named for the year they begin in, so New Year's Day 2027 is
+  still "Boxing Day 2026". The pages list today's drops from a week before
+  (`BOXING_SOON`), saying when the sales start, so search engines find them
+  with something on them.
+- **Shops' own sales.** From Christmas Eve (`BOXING_FROM`) to New Year's Day
+  the readers note which products a shop has put in a collection, tag or name
+  that says Boxing Day, Boxing Week, a January or winter sale, or a New Year
+  sale (`importers.BOXING_WORDS`; "New Year" alone is a product's name). Each
+  is marked `Listing.Sale.BOXING_DAY` and shown under the deals with what the
+  price record says of it, exactly as Black Friday's: a label is never a
+  saving. Each sale's pages list only their own marks.
+- **The banner** (`includes/black_friday_banner.html`) shows on the home,
+  Deals and game pages from Boxing Day itself to New Year's Day, in the place
+  the Christmas gifts held. In the week before, the Deals page has a plain
+  link to the page.
+- **The Christmas gifts come down after Christmas Day**
+  (`seasons.gifts_showing`, `gift_season` in every page's context): the tiles
+  and the last posting day show to 25 December; the wrap and the hat stay for
+  Boxing Day as before. A staff preview (`?theme=christmas`) shows the gifts
+  on any day.
+- **Wording.** Only the sentences that name the sale are Boxing Day's own, in
+  Admin under "Boxing Day sales pages" (`boxingday.*`, `meta.boxingday.*`).
+  The rest (the table's headings, the switches, what a real drop is) is Black
+  Friday's, which both share (`black_friday.SaleWords`): a change there
+  changes both.
+- The sitemap lists the hub all year and each game's page while it has
+  `PUBLISH_LEAST` deals; `warm_pages` keeps the hub ready while it lists
+  drops. Tests: `web/tests_boxing_day.py`.
+
 ## Seasonal themes
 
 Admin, **Seasonal themes** (also on Admin's home page), has one switch, **On**.

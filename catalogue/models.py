@@ -1387,6 +1387,7 @@ class Listing(models.Model):
     class Sale(models.TextChoices):
         """A sale of the shop's own that a listing is in (catalogue/sale_days.py)."""
         BLACK_FRIDAY = "black_friday", "Black Friday"
+        BOXING_DAY = "boxing_day", "Boxing Day"
 
     # A mark found by a read this long ago or longer is stale: the shop has taken the product out of its sale, or the
     # sale is over. Shops are read at least hourly and a mark is stamped again every importers.SALE_STAMP.
@@ -1521,7 +1522,7 @@ class Listing(models.Model):
     # The shop's own sale this listing is in, as the shop itself marks it (its Black Friday collection, a tag or the
     # product's name: importers.sale_handles, says_sale), and when a read last found it there. Looked for only on the
     # days of that sale (catalogue/sale_days.py); a mark not found again lately is stale and counts for nothing
-    # (in_sale). It says the shop calls it a deal, never that it is one: the Black Friday pages check each against the
+    # (in_sale). It says the shop calls it a deal, never that it is one: the sale's pages check each against the
     # price record. The owner, 27 Nov 2026: "Can also the crawlers look for any black Friday deals".
     shop_sale = models.CharField(
         "shop's own sale", max_length=20, blank=True, default="", choices=Sale.choices, editable=False,

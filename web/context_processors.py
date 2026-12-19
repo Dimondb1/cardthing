@@ -62,6 +62,8 @@ def site(request):
         "guide_pages": GUIDE_PAGES,
         # Today's seasonal theme (web/seasons.py), from the cache alone; staff can preview one with ?theme=.
         "season": seasons.for_request(request),
+        # The Christmas gifts tiles, to Christmas Day (seasons.gifts_showing): the theme itself stays for Boxing Day.
+        "gift_season": seasons.gifts_showing(request),
         # Find with Rip in the header (web/find.py) while the new home page or the compact layout is on (web/look.py,
         # from the cache alone).
         "find_link": look.mode(request) in (look.FEED, look.COMPACT),

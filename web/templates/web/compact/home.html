@@ -16,7 +16,7 @@
   <p class="browse-head__intro">{% copy "compact.home.lead" shops=numbers.shops %}</p>
 </section>
 {% include "web/includes/black_friday_banner.html" %}
-{% if season.key == "christmas" %}{% include "web/includes/season/christmas_gifts.html" %}{% endif %}
+{% if gift_season %}{% include "web/includes/season/christmas_gifts.html" %}{% endif %}
 {% include "web/includes/compact_strip.html" %}
 {% if sets %}
 <section class="cx-section dt-sets" aria-labelledby="cx-sets-title" data-desk-tabs>

@@ -49,7 +49,7 @@ from django.core.cache import cache
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 
-from . import crawl, importers, sale_days, shop_limits
+from . import crawl, importers, shop_limits
 from .models import Helper, HelperRead, Retailer
 
 logger = logging.getLogger(__name__)
@@ -364,9 +364,10 @@ def page_plan(shop, fetch, now=None):
     names = list(importers.preorder_collections(base, fetch=fetch, listed=listed if listed is not None else []))
     if listed is not None:
         names += [c.get("handle", "") for c in listed if importers.deal_terms(c) is not None]
-        if sale_days.on():
+        words = importers.sale_words()
+        if words is not None:
             names += [c.get("handle", "") for c in listed
-                      if importers.SALE_WORDS.search(f"{c.get('handle') or ''} {c.get('title') or ''}")]
+                      if words.search(f"{c.get('handle') or ''} {c.get('title') or ''}")]
     listings = [listing(f"{base}/collections/{name}/products.json", "products", COLLECTION_PAGES, SHORT)
                 for name in dict.fromkeys(names)]
     own = bool((shop.collection or "").strip())

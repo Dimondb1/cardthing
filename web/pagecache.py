@@ -173,13 +173,16 @@ def game_paths(games):
 
 
 def event_paths():
-    """The Black Friday hub while its season shows (web/black_friday.py), kept warm like a game's page: its first
-    visitor, and every switch flicked on it, finds its deals already read. None while off or out of season."""
+    """The hub of each sale while its pages list drops (web/black_friday.py: Black Friday's, the Boxing Day sales'),
+    kept warm like a game's page: its first visitor, and every switch flicked on it, finds its deals already read.
+    None while off or out of season."""
     from django.urls import reverse
 
     from . import black_friday
 
-    return [reverse("web:black_friday")] if on() and black_friday.season().showing else []
+    if not on():
+        return []
+    return [reverse(f"web:{sale.hub}") for sale in black_friday.SALES if black_friday.season(sale=sale).showing]
 
 
 def gift_paths():

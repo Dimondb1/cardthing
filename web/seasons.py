@@ -106,6 +106,7 @@ THEMES = [
     Theme("christmas", "Christmas", (12, 1), (12, 26), art=("hat",), bar="#16224a"),
 ]
 BY_KEY = {theme.key: theme for theme in THEMES}
+GIFTS_END = (12, 25)   # the Christmas gifts and posting days show to Christmas Day (gifts_showing)
 
 # Royal Mail's last recommended posting days for UK delivery by Christmas, soonest first, from the Post Office's
 # published list (postoffice.co.uk/last-posting-dates, read 23 Nov 2026). They are days for posting, not any shop's
@@ -175,12 +176,30 @@ def current(day=None):
     return theme_for(day or timezone.localdate())
 
 
-def for_request(request):
-    """The theme a page is drawn with: today's, or for staff the one named in ?theme= (the request's user is only
-    looked at when the address asks)."""
+def previewed(request):
+    """The theme staff asked to see with ?theme=, or None (the request's user is only looked at when the address
+    asks)."""
     asked = request.GET.get(PREVIEW)
     if asked and asked in BY_KEY:
         user = getattr(request, "user", None)
         if user is not None and user.is_active and user.is_staff:
             return BY_KEY[asked]
-    return current()
+    return None
+
+
+def for_request(request):
+    """The theme a page is drawn with: today's, or for staff the one named in ?theme=."""
+    return previewed(request) or current()
+
+
+def gifts_showing(request, day=None):
+    """Whether the Christmas gifts tiles and the last posting day show (includes/season/christmas_gifts.html): while
+    the Christmas theme is on, to Christmas Day. The wrap and the hat stay for Boxing Day; the gifts come down, and
+    the Boxing Day sales' banner takes their place (web/black_friday.py; the owner, 19 Dec 2026). A staff preview of
+    Christmas shows them on any day."""
+    asked = previewed(request)
+    if asked is not None:
+        return asked.key == "christmas"
+    theme = current(day)
+    day = day or timezone.localdate()
+    return theme is not None and theme.key == "christmas" and day <= date(day.year, *GIFTS_END)

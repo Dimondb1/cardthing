@@ -76,6 +76,8 @@ class RulesCase(PageTestCase):
             "per_card": reverse("web:per_card"),
             "black_friday": reverse("web:black_friday"),
             "black_friday_game": reverse("web:black_friday_game", args=[self.game.slug]),
+            "boxing_day": reverse("web:boxing_day"),
+            "boxing_day_game": reverse("web:boxing_day_game", args=[self.game.slug]),
         }
 
     def pages(self):

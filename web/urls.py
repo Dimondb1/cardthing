@@ -25,6 +25,9 @@ urlpatterns = [
     path("deals/", views.deals, name="deals"),
     path("black-friday/", black_friday.hub, name="black_friday"),
     path("black-friday/<slug:game_slug>/", black_friday.game_page, name="black_friday_game"),
+    # The Boxing Day sales, on the same pages (web/black_friday.py; the owner chose them, 19 Dec 2026).
+    path("boxing-day/", black_friday.boxing_hub, name="boxing_day"),
+    path("boxing-day/<slug:game_slug>/", black_friday.boxing_game_page, name="boxing_day_game"),
     path("find/", views.find, name="find"),
     path("find/list/", views.find_list, name="find_list"),
     path("find/photo/", views.search_photo, name="search_photo"),

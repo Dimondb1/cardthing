@@ -31,6 +31,8 @@
   {# On each landing (feed.js) a light label under the heading while the sets light up one by one, then one under All products while it lights (the owner, 17 Nov 2026: "very subtle, very light ... little highlights to say, select your product or pick all products"). Any tap, scroll or key ends them; without script they never show. #}
   <div class="cx-section__head"><h2 id="cx-sets-title" class="cx-section__title">{% copy "compact.game.sets" game=game.display_short %}</h2><a class="cx-section__all" href="{{ all_url }}">{% copy "compact.game.all_products" game=game.display_short %}</a>{% if dock.hints == "game" and sets %}<span class="feed-hint feed-hint--soft feed-hint--cx-sets" hidden aria-hidden="true" data-hint-hold="2000">{% copy "compact.hint.sets" %}</span><span class="feed-hint feed-hint--soft feed-hint--cx-all" hidden aria-hidden="true" data-hint-hold="2000" data-hint-glow="1600">{% copy "compact.hint.all" %}</span>{% endif %}</div>
   {% if sets %}{% include "web/includes/compact_sets.html" %}{% else %}<p class="cx-empty">{% copy "compact.game.no_sets" %} <a href="{{ all_url }}">{% copy "compact.game.all_products" game=game.display_short %}</a></p>{% endif %}
+  {# The newest sets come with the page, the rest when asked for (web/compact.py SETS_SHOWN): feed.js brings them into the list in place; without script the link opens the page with every set at its heading. #}
+  {% if every_sets_url %}<p class="dt-more dt-more--all"><a class="dt-more__link" href="{{ every_sets_url }}#cx-sets-title" data-every-set>{% copy "compact.game.every_set" count=sets_count|counted game=game.display_short %}</a></p>{% endif %}
 </section>
 {% if picks %}
 <section class="hub-answer" aria-labelledby="hub-answer-title">

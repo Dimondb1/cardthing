@@ -7468,6 +7468,57 @@ chose "Full page like Black Friday", running "26 Dec to 1 Jan".
   `PUBLISH_LEAST` deals; `warm_pages` keeps the hub ready while it lists
   drops. Tests: `web/tests_boxing_day.py`.
 
+## Snappier browsing (19 Dec 2026)
+
+The owner: "Can you look at optimising the speed when browsing on ripraptor.
+I want it to feel extra snappy in all aspects of the navigation." Measured on
+a copy of the live catalogue (8,926 products), in Chrome on a phone slowed
+four times with a mobile network, before and after:
+
+- **A game's page lists its newest 60 sets, then Show all**
+  (`compact.SETS_SHOWN`, `compact/game.html`). Pokémon's page held all 2,050
+  of its sets: 1.07 MB of its 1.2 MB and 16,400 of its 17,800 elements. As
+  the next page of a visit it was ready in 3.9 s and now in 1.1 s (working
+  out its styles took 1.5 s, now 0.2 s; laying it out 1.0 s, now 0.15 s).
+  Show all fetches the page with every set (`?sets=all`, kept warm while a
+  game has more than 60) and adds the rest after the sets on screen, in
+  about 0.7 s on the copy. The address follows, so Back from a set comes back
+  to the whole list; without script the link opens that page at the list.
+  Every set's page is still linked from the Games page, from its products
+  and from the sitemap, and robots.txt keeps search engines off "?"
+  addresses as before. 60 fills whole rows at one to six across.
+- **A game's pages of one kind build in a third of the time.** The page
+  (`/games/pokemon/booster-boxes/`) compared every set with every set's
+  kinds to find the ones that hold its kind: 6.7 million comparisons for
+  Pokémon, 2.2 s before the page could start. Each set's kinds are found
+  once now: 0.7 s.
+- **Those pages and each game's All products page are built ahead of a
+  visit** (`pagecache.type_paths`), like the game pages: most were asked for
+  less than once in the ten minutes a copy is kept, so most visitors waited
+  for a build. On the copy that is 64 pages, about 18 s of building every ten
+  minutes.
+- **No page waits for Awin.** Awin's script (`RIPRAPTOR_AWIN_PUBLISHER_ID`)
+  sat in the page's way, so every one of the site's own scripts waited for
+  Awin's server to answer. It is deferred now: the site's scripts run first.
+- **No early layout.** Four scripts measured the page as it loaded (the search
+  box's hint, the Christmas gift tabs, the filter pills, the reveals under
+  the fold), each making the browser lay the whole page out early, the
+  pills once a pill. They measure once the browser has laid the page out
+  anyway (`ResizeObserver`), or all at once; the deals strip likewise.
+- **Pictures.** Each is set up once, however often a list is sent again
+  (`settledImages` in `site.js`), and the outlines are looked up once. The
+  raptor masks are WebP (`raptor.webp`, `raptor-lg.webp`: the PNGs' pixels,
+  27 KB instead of 70 KB; the PNGs stay for the share pictures and badges),
+  and the Christmas gift tiles' pictures load when near the screen.
+- **Back was instant already.** Chrome's own report shows every kind of page
+  restored whole from its memory; nothing on the site stops it.
+
+Not done: the stylesheet is 408 KB (85 KB compressed), fetched once and then
+kept by the browser; splitting it would be a large change for the first visit
+alone. A search is built for each search (0.4 to 0.6 s on the copy), as before,
+so it is counted once its page is shown. Tests: `web/tests_compact.py`
+(`EverySetTests`), `web/tests_speed.py`.
+
 ## Seasonal themes
 
 Admin, **Seasonal themes** (also on Admin's home page), has one switch, **On**.
@@ -9669,7 +9720,9 @@ explain cache strategy"):
   | A product's page, a search, the watchlist, every form, any page that sets a cookie | never |
 
   The reader builds each game's page, Games and Drops ahead of a visit
-  (`pagecache.site_paths`, `web.warming`); the home page and Deals build in
+  (`pagecache.site_paths`, `web.warming`), and since 19 Dec 2026 each game's
+  All products page and its pages of one kind (`pagecache.type_paths`,
+  Snappier browsing below); the home page and Deals build in
   a twentieth of a second from the kept lists, so they are not warmed. A
   copy is thrown away when the owner changes something in Admin
   (`listcache.mark_stale(hard=True)`), and a staff preview (`?look=`,

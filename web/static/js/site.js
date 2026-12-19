@@ -76,10 +76,13 @@ document.addEventListener("click", (event) => {
       glide.style.setProperty("--glide-time", `${(travel / speed() / (1 - REST)).toFixed(2)}s`);
       form.classList.add("has-glide");
     };
-    fit();
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    // Fitted when the observer first reports, once the page is laid out anyway and before it is drawn, and again in
+    // the frame after the page's own font is ready. Fitted as the script ran, it made the browser lay the whole page
+    // out early to measure one box: a third of a second on a phone with a long list.
+    const later = () => requestAnimationFrame(fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(later);
     if (window.ResizeObserver) new ResizeObserver(fit).observe(field);
-    else window.addEventListener("resize", fit);
+    else { fit(); window.addEventListener("resize", fit); }
   };
   document.querySelectorAll(".hint-glide").forEach(wire);
 }
@@ -137,7 +140,10 @@ autosubmit(document);
 
 // A filter pill is as wide as its chosen option, not its widest one: "Type" stays short until a type is picked.
 // Without this the browser sizes each select to its longest option and the pills take a row each on a phone.
+// Every pill's words measured before any pill is sized: measured and sized in turn, the browser laid the page out
+// again for each pill.
 const fitPills = () => {
+  const pills = [];
   document.querySelectorAll(".pill select").forEach((select) => {
     const option = select.options[select.selectedIndex];
     if (!option) return;
@@ -145,7 +151,11 @@ const fitPills = () => {
     probe.textContent = option.text;
     probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;font:inherit";
     select.parentNode.append(probe);
-    select.style.width = `calc(${Math.ceil(probe.getBoundingClientRect().width)}px + 1.2rem + 4px)`;
+    pills.push([select, probe]);
+  });
+  const widths = pills.map(([, probe]) => Math.ceil(probe.getBoundingClientRect().width));
+  pills.forEach(([select, probe], i) => {
+    select.style.width = `calc(${widths[i]}px + 1.2rem + 4px)`;
     probe.remove();
   });
 };
@@ -509,9 +519,10 @@ if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: re
       }
     });
   }, { rootMargin: "0px 0px -8% 0px" });
-  targets.forEach((el, i) => {
-    const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight) return; // already on screen: no delay for the first view
+  // Every position read before any is marked: marked as each was read, the browser worked the page's styles out
+  // again for every one. One on screen already has no delay for the first view.
+  const below = Array.from(targets).filter((el) => el.getBoundingClientRect().top >= window.innerHeight);
+  below.forEach((el) => {
     el.classList.add("reveal");
     observer.observe(el);
   });
@@ -523,8 +534,11 @@ if ("IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: re
 // A picture that will not load at all (the shop deleted or renamed it) gives way to its product type's outline,
 // from the page's one set of them (picture_outlines.html), as a product with no picture shows: never a broken
 // picture with the product's name spilling out. The owner, 11 Nov 2026, with two sets on the home page.
+// The page's one set of outlines, looked up once: a list of two thousand pictures asked for it once a picture, each time
+// through the whole page.
+let outlineKit = null;
 function outline(img) {
-  const kit = document.querySelector("template[data-outlines]");
+  const kit = outlineKit || (outlineKit = document.querySelector("template[data-outlines]"));
   const kind = img.dataset.type || "";
   const holder = kit && (kit.content.querySelector(`[data-outline="${kind.replace(/[^a-z_]/g, "")}"]`)
     || kit.content.querySelector("[data-outline]"));
@@ -542,8 +556,13 @@ function fullSize(img) {
   img.removeAttribute("sizes");
   img.src = full;
 }
+// Each picture once: a list that grows in place (a game's Show all, feed.js) sends ripraptor:content with the whole list,
+// and a picture given two error listeners would skip its full-size copy for its outline.
+const settledImages = new WeakSet();
 function settleImages(root) {
   root.querySelectorAll(".product-image img").forEach((img) => {
+    if (settledImages.has(img)) return;
+    settledImages.add(img);
     if (img.complete && img.naturalWidth === 0) fullSize(img);
     else if (img.complete) img.classList.add("is-loaded");
     else img.addEventListener("load", () => img.classList.add("is-loaded"), { once: true });
@@ -730,13 +749,20 @@ function giftTabs(root) {
   track.addEventListener("scrollend", () => { going = null; mark(inView()); });
   // A screen turned or a window resized: the panel in view stays the one in view. Not for a change of height alone
   // (a phone's address bar sliding away), which moves nothing sideways.
-  let width = track.clientWidth;
+  let width = 0;
   window.addEventListener("resize", () => {
     if (!box.isConnected || current < 0 || track.clientWidth === width) return;
     width = track.clientWidth;
     track.scrollTo({ left: current * width, behavior: "instant" });
   });
-  mark(inView());
+  // Where the row is, read when the observer first reports: once the page is laid out anyway and before it is drawn.
+  // Read as the script ran, it made the browser lay the whole page out early: half a second on a phone with a long
+  // list under it.
+  const start = () => { width = track.clientWidth; mark(inView()); };
+  if (window.ResizeObserver) {
+    const first = new ResizeObserver(() => { first.disconnect(); start(); });
+    first.observe(track);
+  } else start();
 }
 giftTabs(document);
 document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail && event.detail.querySelector ? event.detail : document));

@@ -168,8 +168,21 @@ def warm(path):
 
 
 def game_paths(games):
-    """The pages kept warm: each game's own page, the one a tap from the home page opens. None while off."""
-    return [game.get_absolute_url() for game in games] if on() else []
+    """The pages kept warm: each game's own page, the one a tap from the home page opens, and in the compact layout the
+    page with every set of a game with more than its own page lists (web/compact.py every_sets_url), so its Show all
+    answers at once. Only the count of each game's sets is read, never the list. None while off."""
+    if not on():
+        return []
+    from . import compact, look
+
+    compact_layout = look.compact_on()
+    paths = []
+    for game in games:
+        paths.append(game.get_absolute_url())
+        count = compact.sets_count(game) if compact_layout else None
+        if count is not None and count > compact.SETS_SHOWN:
+            paths.append(compact.every_sets_url(game))
+    return paths
 
 
 def event_paths():
@@ -198,6 +211,29 @@ def gift_paths():
     return [gifts.url(gift) for _tab, listed in seasons.gift_tabs() for gift in listed]
 
 
+TYPE_PATHS_KEY = "page-cache-type-paths"
+
+
+def type_paths():
+    """Each game's page of every product and its pages of one kind (web/type_pages.py: /games/pokemon/all-products/,
+    /games/pokemon/booster-boxes/), kept warm like a game's page: where a game's All products link and a desktop's
+    type tiles go, and where a search engine sends someone looking for "pokemon booster boxes". Built when asked,
+    Pokémon's took up to two thirds of a second each, and most were asked for less than once a page's time (a speed
+    review, 19 Dec 2026). Which pages they are is worked out once a page's time (two queries). None while off."""
+    if not on():
+        return []
+    found = cache.get(TYPE_PATHS_KEY)
+    if found is None:
+        from . import type_pages
+
+        pages = type_pages.sitemap_pages()
+        games = {game.pk: game for game, _code in pages}
+        found = [type_pages.all_url(game) for game in games.values()]
+        found += [path for path in (type_pages.url_for(game, code) for game, code in pages) if path]
+        cache.set(TYPE_PATHS_KEY, found, seconds())
+    return found
+
+
 def site_paths():
     """The pages every visit starts from or passes, kept warm like a game's page: Games (every game and its
     sets) and Drops (every set to come and just out), each a good part of a second to build. The home page and
@@ -210,4 +246,4 @@ def site_paths():
 
 def warm_paths(games):
     """Every page kept warm (web.warming)."""
-    return game_paths(games) + site_paths() + event_paths() + gift_paths()
+    return game_paths(games) + site_paths() + type_paths() + event_paths() + gift_paths()

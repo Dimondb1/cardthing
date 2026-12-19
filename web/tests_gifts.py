@@ -441,7 +441,7 @@ class TabsTests(TestCase):
         tile = (r'<li><a class="gifts__tile" href="/search/\?gift=([a-z0-9-]+)&amp;in_stock=on&amp;sort=fair">'
                 r'<span class="gifts__band">([^<]+)</span><span class="gifts__suits">([^<]+)</span>'
                 r'<img class="gifts__art" src="[^"]*img/gifts/([a-z0-9-]+\.png)" alt="" width="38" height="38" '
-                r'decoding="async"></a></li>')
+                r'loading="lazy" decoding="async"></a></li>')
         shown = [(key, title, note, art) for key, body in panels for _gift, title, note, art in re.findall(tile, body)]
         self.assertEqual(shown, BRIEF)
         self.assertEqual([len(re.findall(tile, body)) for _key, body in panels], [4, 4, 4])

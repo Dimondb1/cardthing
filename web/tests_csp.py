@@ -98,7 +98,7 @@ class PolicyTests(PageTestCase):
             html = response.content.decode()
             found = directives(response[csp.HEADER])
             nonce = NONCE.search(found["script-src"]).group(1)
-            self.assertIn(f'<script nonce="{nonce}" src="https://www.dwin2.com/pub.3111686.min.js">', html)
+            self.assertIn(f'<script nonce="{nonce}" src="https://www.dwin2.com/pub.3111686.min.js" defer>', html)
             self.assertIn(f'<script nonce="{nonce}" async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1"', html)
             for host in ("https://*.awin1.com", "https://*.googletagmanager.com", "https://*.googlesyndication.com"):
                 self.assertIn(host, found["connect-src"])

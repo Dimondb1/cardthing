@@ -39,6 +39,8 @@ POPULAR = 24        # sets on the home page
 DESK_SETS = 12      # sets in each game's tab on a desktop screen
 DESK_GAMES = 5      # games with a tab of their own beside All
 SET_ROW = 12        # sets in a desktop screen's row of sets (compact_set_row.html), newest first
+SETS_SHOWN = 60     # sets a game's page lists before Show all (game_page): full rows at one to six across
+EVERY_SET = "all"   # ?sets= for a game's page with every set
 # The product that pictures a set: a booster box first, the way a set is known, then the boxes and bundles.
 COVER_ORDER = ("booster_box", "elite_trainer_box", "bundle", "collection_box", "booster_pack", "tin", "deck")
 # A product this many shops list is pictured by a shop people buy from; one or two may be a single shop's own photo.
@@ -176,9 +178,25 @@ def game_sets(game, fresh=False):
 
     def build():
         rows = newest_first(set_rows(game))
-        return mixed_makers(rows) if game.slug == sports.GAME else rows
+        rows = mixed_makers(rows) if game.slug == sports.GAME else rows
+        # How many, kept on its own for the pages kept warm (web.pagecache game_paths), which look every half minute:
+        # reading the list itself to count it would read every one of its sets.
+        if pagecache.seconds() > 0:
+            cache.set(pagecache.key_for(f"compact/sets-count/{game.pk}"), len(rows), pagecache.seconds() * 2)
+        return rows
 
     return kept(f"sets/{game.pk}", build, fresh)
+
+
+def sets_count(game):
+    """How many sets ``game``'s page lists in full, as game_sets last counted them, or None: never building them."""
+    return peek(f"sets-count/{game.pk}")
+
+
+def every_sets_url(game):
+    """The address of ``game``'s page with every set (game_page), for its Show all link: the page loaded whole without
+    script, its rows fetched into the list with it (feed.js), and kept warm while the game has more (web.pagecache)."""
+    return f"{game.get_absolute_url()}?sets={EVERY_SET}"
 
 
 def set_row(game, current=None, kind="", rows=None, sport=""):
@@ -472,14 +490,20 @@ def game_page(request, game, extra, answer):
     from . import answers, hubs, type_pages
     from .views import ld_json, sports_filter
 
-    sets = with_covers(game_sets(game))
+    found = game_sets(game)
+    # The newest sets, then Show all (every_sets_url). Pokémon's page listed all 2,050 of its sets: 1.07 MB of its
+    # 1.2 MB and 16,400 of its 17,800 elements, about three seconds before a phone could draw it (the owner, 19 Dec
+    # 2026: "I want it to feel extra snappy in all aspects of the navigation"). Every set's page is still linked from
+    # the Games page, its products' pages and the sitemap.
+    every = request.GET.get("sets") == EVERY_SET
+    sets = with_covers(found if every else found[:SETS_SHOWN])
     deals = strip(game)
     # Every product of the game: its own page, a clean address with its list in the page (type_pages.all_url). The
     # Sports filter still narrows the search page's list.
     all_url = type_pages.all_url(game)
     searched = f"{reverse('web:search')}?game={game.slug}"
     words, stats, facts, page_url = answer["words"], answer["stats"], answer["facts"], answer["page_url"]
-    faq = answers.game_faq(words, game, stats, facts, len(sets))
+    faq = answers.game_faq(words, game, stats, facts, len(found))
     # The owner's own words for the game's page (content/category_text.py): an About after the cheapest, and their
     # questions after the page's own, in its FAQ data too.
     owner = category_text.for_page(game.pk) or {"paragraphs": [], "questions": []}
@@ -496,7 +520,9 @@ def game_page(request, game, extra, answer):
         "strip": deals,
         "strip_shown": STRIP,
         "sets": sets,
-        "stock_line": answers.stock_line(words, game, stats, len(sets)),
+        "sets_count": len(found),
+        "every_sets_url": every_sets_url(game) if len(found) > len(sets) else "",
+        "stock_line": answers.stock_line(words, game, stats, len(found)),
         # The banner its sets' pages have (cx-sethead; the owner chose it for the game's own page, 9 Dec 2026): the
         # game's own picture where a set's logo sits, and its figures. No set's logo: the owner, 18 Dec 2026, "on the
         # landing pages we just have the logo, and then when you get into the sets, that's when it should all look

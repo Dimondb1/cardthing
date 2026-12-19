@@ -371,8 +371,58 @@
       }
       cards.forEach(function (card, index) { card.hidden = index >= count; });
     };
-    fill();
+    // First run when the observer first reports, once the page is laid out anyway and before it is drawn: run here,
+    // it made the browser lay the whole page out early to measure the row.
     new ResizeObserver(fill).observe(row);
+  });
+
+  // Show all under a game's newest sets (compact/game.html): the rest are fetched and added to the list after the ones
+  // on screen, so nothing moves under the finger, and the address names the page with every set, so Back from a set
+  // comes back to the whole list. The link stays a plain link: without script, or when the fetch fails, it opens that
+  // page.
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest && event.target.closest("a[data-every-set]");
+    if (!link || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    var section = link.closest(".cx-section");
+    var list = section && section.querySelector(".cx-sets");
+    if (!list || !window.fetch || !window.DOMParser) return;
+    event.preventDefault();
+    if (link.getAttribute("aria-busy") === "true") return;
+    link.setAttribute("aria-busy", "true");
+    var address = link.href.split("#")[0];
+    var placed = false;
+    fetch(address, { credentials: "same-origin" })
+      .then(function (response) {
+        if (!response.ok) throw new Error(String(response.status));
+        return response.text();
+      })
+      .then(function (html) {
+        var page = new DOMParser().parseFromString(html, "text/html");
+        var heading = page.getElementById(section.getAttribute("aria-labelledby") || "");
+        var every = heading && heading.closest(".cx-section");
+        var fresh = every && every.querySelector(".cx-sets");
+        if (!fresh) throw new Error("no sets");
+        var shown = {};
+        Array.prototype.forEach.call(list.querySelectorAll("a.cx-set"), function (set) { shown[set.getAttribute("href")] = true; });
+        var rows = [];
+        Array.prototype.forEach.call(fresh.children, function (row) {
+          var set = row.querySelector("a.cx-set");
+          if (set && !shown[set.getAttribute("href")]) rows.push(document.importNode(row, true));
+        });
+        var added = document.createDocumentFragment();
+        rows.forEach(function (row) { added.appendChild(row); });
+        list.appendChild(added);
+        placed = true;
+        (link.closest(".dt-more") || link).remove();
+        if (history.replaceState) history.replaceState(history.state, "", address);
+        // The keyboard carries on from the first set brought in, where the link was.
+        var next = rows.length && rows[0].querySelector("a.cx-set");
+        if (next) next.focus({ preventScroll: true });
+        document.dispatchEvent(new CustomEvent("ripraptor:content", { detail: list }));
+      })
+      // Not fetched: the page with every set, loaded whole. Once the sets are in, a later step that fails leaves
+      // them be.
+      .catch(function () { if (!placed) location.assign(link.href); });
   });
 
 })();

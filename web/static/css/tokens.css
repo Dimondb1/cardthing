@@ -257,12 +257,12 @@
   --lift: -2px;              /* hover lift for cards and rows */
   --tab-bar: 3px;            /* the line under the stock tab in view */
 
-  /* The raptor mark (web/static/img/raptor.png, 417 x 400, drawn through a CSS mask) ------- */
+  /* The raptor mark (web/static/img/raptor.webp, 417 x 400, drawn through a CSS mask) ------- */
   --mark-sm: 2.5rem;             /* the floor: under 40px the crest smudges, so the head is never a 1em icon */
   --mark-nav: 1.75rem;           /* the one exception: Rip's head as the Find with Rip icon in the header, beside the 1.5rem icons */
   --mark-md: 3.5rem;             /* empty states */
   --launch-tooth: 0.75rem;       /* one tooth of the tear in the app's opening: this tall, twice as wide */
-  --mark-poster: clamp(13rem, 6rem + 30vw, 30rem);  /* the head on a raptor panel, cropped by its edge (raptor-lg.png) */
+  --mark-poster: clamp(13rem, 6rem + 30vw, 30rem);  /* the head on a raptor panel, cropped by its edge (raptor-lg.webp) */
   --mark-poster-sm: clamp(13rem, 7rem + 18vw, 24rem); /* the same on the shorter watchlist card */
   --mark-ratio: 417 / 400;       /* the image's own proportions, width to height */
   --hunt-mark-wide: 1.5;         /* Hunted for you's raptor, hat and glass: its 600 by 464 drawing against the head's 400 */

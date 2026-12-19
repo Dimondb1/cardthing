@@ -72,6 +72,30 @@ class PageCacheTests(TestCase):
         self.assertEqual(pagecache.game_paths([self.game]), [])
         self.assertNotIn(f"page:{url}", warming.missing())
 
+    def test_each_games_list_of_every_product_and_of_each_kind_is_kept_warm(self):
+        # Where a game's All products link, a desktop's type tiles and a search engine send people: built when asked,
+        # Pokémon's took up to two thirds of a second each (a speed review, 19 Dec 2026).
+        from catalogue.models import Product
+        from web import type_pages
+
+        shop = make_retailer("Kestrel Cards")
+        for n in range(type_pages.PAGE_LEAST):
+            make_listing(make_product(self.product_set, name=f"Booster Box {n}", slug=f"booster-box-{n}",
+                                      product_type=Product.Type.BOOSTER_BOX), shop)
+        kind_url = type_pages.url_for(self.game, Product.Type.BOOSTER_BOX)
+        all_url = type_pages.all_url(self.game)
+        self.assertEqual(pagecache.type_paths(), [all_url, kind_url])
+        self.assertIn(f"page:{kind_url}", warming.missing())
+        took = warming.warm_pages(only={f"page:{all_url}", f"page:{kind_url}"})
+        self.assertIn(f"page: {kind_url}", took)
+        self.assertTrue(pagecache.has(all_url))
+        self.assertTrue(pagecache.has(kind_url))
+        self.assertNotIn(f"page:{kind_url}", warming.missing())
+        host, scheme = pagecache.warm_host()
+        with self.assertNumQueries(0):
+            page = self.client.get(kind_url, HTTP_HOST=host, secure=scheme == "https")
+        self.assertEqual(page[pagecache.HEADER], "cached")
+
     def test_the_owners_change_forgets_every_kept_page(self):
         from web import listcache
 

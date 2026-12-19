@@ -132,7 +132,7 @@ class PageTests(PageTestCase):
         picks = html[html.index('id="picks-title"'):html.index("</h2>", html.index('id="picks-title"'))]
         self.assertIn('<svg class="hunt-mark" viewBox="0 -64 600 464" aria-hidden="true" focusable="false">', picks)
         self.assertIn('mask="url(#rr-hunt-head)"', picks)
-        self.assertIn('/static/img/raptor-lg.png', picks)
+        self.assertIn('/static/img/raptor-lg.webp', picks)
         self.assertTrue(picks.endswith("</svg>Hunted for you"))
         tracks = html[html.index('id="resume-title"'):html.index("</h2>", html.index('id="resume-title"'))]
         self.assertIn('<svg class="tracks-mark" viewBox="0 0 48 40" fill="currentColor" aria-hidden="true" focusable="false">',
@@ -716,8 +716,9 @@ class AwinTagTests(PageTestCase):
         for url in self.public_urls():
             with self.subTest(url=url):
                 html = self.client.get(url).content.decode()
-                # The tag carries the response's nonce (ripraptor/csp.py), so the policy lets it run.
-                self.assertRegex(html, r'<script nonce="[A-Za-z0-9_-]{22,}" src="https://www.dwin2.com/pub.3111686.min.js"></script>')
+                # The tag carries the response's nonce (ripraptor/csp.py), so the policy lets it run. Deferred: it
+                # held the site's own scripts until Awin's server had answered (a speed review, 19 Dec 2026).
+                self.assertRegex(html, r'<script nonce="[A-Za-z0-9_-]{22,}" src="https://www.dwin2.com/pub.3111686.min.js" defer></script>')
                 self.assertLess(html.index("dwin2.com"), html.index("</body>"))
                 self.assertGreater(html.index("dwin2.com"), html.index("site-footer"))
         with override_settings(RIPRAPTOR_AWIN_PUBLISHER_ID=""):

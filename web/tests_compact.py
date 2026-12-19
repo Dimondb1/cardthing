@@ -749,3 +749,70 @@ class RipSortTests(RipTests):
         rip_form = html[html.index('class="cx-tools"'):]
         rip_form = rip_form[:rip_form.index("</form>")]
         self.assertIn('<input type="hidden" name="sort" value="price">', rip_form)
+
+
+class EverySetTests(CompactCase):
+    """A game's page lists its newest sets and brings the rest when asked (web/compact.py SETS_SHOWN). Pokémon's page
+    listed all 2,050 of its sets, 1.07 MB of its 1.2 MB (the owner, 19 Dec 2026: "I want it to feel extra snappy in all
+    aspects of the navigation")."""
+
+    def test_full_rows_at_every_width(self):
+        # One a row on a phone, three on a tablet, four and more on a desktop screen: the last row is never short.
+        self.assertTrue(all(compact.SETS_SHOWN % across == 0 for across in range(1, 7)))
+
+    def test_the_newest_sets_then_show_all(self):
+        with mock.patch.object(compact, "SETS_SHOWN", 1):
+            html = self.page(self.pokemon.get_absolute_url())
+        sets = section(html, '<ul class="cx-sets">', "</ul>")
+        self.assertIn("Mega Evolution—Delta Reign", sets)
+        self.assertNotIn("Surging Sparks", sets)
+        self.assertIn('<p class="dt-more dt-more--all"><a class="dt-more__link" href="/games/pokemon/?sets=all#cx-sets-title" '
+                      'data-every-set>Show all 2 Pokémon sets</a></p>', html)
+        # The page's counts are the game's, not the list's.
+        self.assertIn("out of 5 listed across 2 sets.", html)
+
+    def test_the_page_with_every_set(self):
+        with mock.patch.object(compact, "SETS_SHOWN", 1):
+            html = self.page(self.pokemon.get_absolute_url(), sets="all")
+        sets = section(html, '<ul class="cx-sets">', "</ul>")
+        self.assertLess(sets.index("Mega Evolution—Delta Reign"), sets.index("Surging Sparks"))
+        self.assertNotIn("data-every-set", html)
+        # The same page for search engines, which robots.txt keeps off any game address with a query.
+        self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/">', html)
+        self.assertIn("Disallow: /games/*?", self.page("/robots.txt"))
+
+    def test_a_game_with_no_more_sets_has_no_link(self):
+        self.assertNotIn("data-every-set", self.page(self.pokemon.get_absolute_url()))
+
+    def test_the_page_with_every_set_is_kept_warm_while_a_game_has_more(self):
+        from web import pagecache, warming
+
+        with override_settings(RIPRAPTOR_PAGE_CACHE_SECONDS=300), mock.patch.object(compact, "SETS_SHOWN", 1):
+            self.assertEqual(pagecache.game_paths([self.pokemon]), ["/games/pokemon/"])   # not counted yet
+            compact.game_sets(self.pokemon)
+            self.assertEqual(compact.sets_count(self.pokemon), 2)
+            self.assertEqual(pagecache.game_paths([self.pokemon]), ["/games/pokemon/", "/games/pokemon/?sets=all"])
+            warming.warm_pages(only={"page:/games/pokemon/?sets=all"})
+            self.assertTrue(pagecache.has("/games/pokemon/?sets=all"))
+            host, scheme = pagecache.warm_host()   # kept for the site's own address (pagecache.keepable)
+            response = self.client.get("/games/pokemon/", {"sets": "all"}, HTTP_HOST=host, secure=scheme == "https")
+            self.assertEqual(response[pagecache.HEADER], "cached")
+            self.assertIn("Surging Sparks", response.content.decode())
+            with mock.patch.object(compact, "SETS_SHOWN", 2):
+                self.assertEqual(pagecache.game_paths([self.pokemon]), ["/games/pokemon/"])
+            switch(on=False)
+            self.assertEqual(pagecache.game_paths([self.pokemon]), ["/games/pokemon/"])
+
+    def test_show_all_adds_the_rest_in_place(self):
+        script = static_text("js/feed.js")
+        handler = script[script.index('closest("a[data-every-set]")'):]
+        handler = handler[:handler.index("if (!placed) location.assign(link.href)")]
+        # After the sets on screen, never in their place, so nothing moves under the finger, and Back from a set
+        # comes back to every set.
+        self.assertIn("list.appendChild(added)", handler)
+        self.assertNotIn("replaceWith", handler)
+        self.assertIn('history.replaceState(history.state, "", address)', handler)
+        self.assertIn('new CustomEvent("ripraptor:content", { detail: list })', handler)
+        # Each picture is set up once, though the whole list is sent again.
+        site = static_text("js/site.js")
+        self.assertIn("if (settledImages.has(img)) return;", site)

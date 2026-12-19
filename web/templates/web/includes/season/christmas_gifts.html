@@ -12,7 +12,7 @@
       {% for tab in gifts.tabs %}
       <div class="gifts__panel" id="gifts-{{ tab.key }}">
         <ul class="gifts__row">
-          {% for tile in tab.tiles %}<li><a class="gifts__tile" href="{{ tile.url }}"><span class="gifts__band">{% copy tile.title %}</span><span class="gifts__suits">{% copy tile.note %}</span><img class="gifts__art" src="{% static tile.art %}" alt="" width="38" height="38" decoding="async"></a></li>
+          {% for tile in tab.tiles %}<li><a class="gifts__tile" href="{{ tile.url }}"><span class="gifts__band">{% copy tile.title %}</span><span class="gifts__suits">{% copy tile.note %}</span><img class="gifts__art" src="{% static tile.art %}" alt="" width="38" height="38" loading="lazy" decoding="async"></a></li>
           {% endfor %}
         </ul>
       </div>

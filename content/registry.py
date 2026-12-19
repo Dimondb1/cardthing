@@ -1053,6 +1053,9 @@ ENTRIES = [
           "Beside a game's list of sets: opens every product of the game.", placeholders=("game",)),
     Entry("compact.game.no_sets", T, "Compact layout: a game with no sets", "No sets listed for this game yet.",
           "On a game's compact page when none of its products is filed under a set."),
+    Entry("compact.game.every_set", B, "Compact layout: show every set of a game", "Show all {count} {game} sets",
+          "Under the newest sets on a game's page, when the game has more than the page lists: brings the rest into "
+          "the list in place.", placeholders=("count", "game")),
     Entry("compact.hint.types", T, "Compact layout: list hint at the type tiles", "Pick a type",
           "A light label under the row of product types on a list nobody has narrowed yet (All products, or a game's), "
           "shown for two seconds on each landing while the types light up one after another. Two or three words."),

@@ -1926,9 +1926,15 @@ def game_page(request, game, type_code=None, page_number=None):
         lang = request.GET.get("lang", "")
         grid = game_sets(game, lang if lang in dict(LANGUAGES) else "")
         wanted = kind if kind in Product.Type.values else None
+        # Each set's kinds, found once: looked for through every set's for each set, Pokémon's 2,050 sets took 6.7
+        # million comparisons, two seconds before a page of one kind of its products could start (a speed review,
+        # 19 Dec 2026).
+        kinds_of = {}
+        for (pk, product_type), n in grid["products"].items():
+            kinds_of.setdefault(pk, []).append((product_type, n))
         for item in grid["sets"]:
-            held = [(product_type, n) for (pk, product_type), n in grid["products"].items()
-                    if pk == item.pk and (wanted is None or product_type == wanted)]
+            held = [(product_type, n) for product_type, n in kinds_of.get(item.pk, ())
+                    if wanted is None or product_type == wanted]
             if not held:
                 continue
             item.in_stock = sum(grid["stocked"].get((item.pk, product_type), 0) for product_type, _n in held)

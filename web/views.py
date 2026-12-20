@@ -122,6 +122,10 @@ class FilterForm(forms.Form):
         required=False,
         empty_label="Game",
     )
+    # Several games at once, their slugs comma separated, as Rip reads "ETBs under £50 for Pokémon and Digimon" (the
+    # owner, 20 Dec 2026: "filters should be able to match that"). Never shown as a choice: the game menu above picks one,
+    # and one picked there is the list's game. Each form on the page carries it.
+    games = forms.CharField(required=False, max_length=200)
     type = forms.ChoiceField(
         label="Product type",
         choices=[("", "Type")] + Product.Type.choices,
@@ -152,6 +156,7 @@ class FilterForm(forms.Form):
         super().__init__(*args, **kwargs)
         if fixed_game is not None:
             del self.fields["game"]
+            del self.fields["games"]
         if type_options is not None:
             self.fields["type"].choices = [("", "Type")] + list(type_options)
         if not has_query:
@@ -254,6 +259,25 @@ def language_chips(request, products, chosen):
 
     return [{"code": code, "label": label, "url": link(code), "active": code == chosen}
             for code, label in LANGUAGES if code in present]
+
+
+GAMES_MOST = 6   # games one list takes at once (?games=)
+
+
+def chosen_games(text):
+    """The active games a list's ?games= names (several at once, their slugs comma separated), in the order named, at
+    most GAMES_MOST: [] for none. One query, only when it names any."""
+    slugs = [slug for slug in dict.fromkeys(part.strip() for part in (text or "").split(",")) if slug][:GAMES_MOST]
+    if not slugs:
+        return []
+    found = {game.slug: game for game in Game.objects.filter(is_active=True, slug__in=slugs)}
+    return [found[slug] for slug in slugs if slug in found]
+
+
+def named_games(games):
+    """Games' short names in a phrase: "Pokémon and Digimon", "Pokémon, Digimon and One Piece"."""
+    names = [game.display_short for game in games]
+    return " and ".join([", ".join(names[:-1]), names[-1]]) if len(names) > 1 else "".join(names)
 
 
 def game_choice(request, products):
@@ -451,23 +475,19 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     except (InvalidOperation, ValueError):
         pass
     over_limit = False
-    if max_price is not None and 0 < max_price < 100000:
-        # Delivered, and known to be: "£49.95 plus delivery" is not under £50 (the owner's test, 15 Dec 2026).
-        within = products.filter(lowest_known__lte=max_price)
-        if within.exists() or not products.exists():
-            products = within
-        else:
-            # Nothing at that price: the cheapest there are, saying so (the owner, 14 Nov 2026: never end on No luck
-            # when there is an obvious near match).
-            over_limit = True
-    else:
+    if max_price is not None and not 0 < max_price < 100000:
         max_price = None
     if spoken is not None and spoken.in_stock and not tabs:
         products = products.in_stock()
 
     game = form.value("game")
+    # Several games at once (?games=pokemon,digimon, as Rip opens "ETBs under £50 for Pokémon and Digimon"), unless the
+    # game menu picked one.
+    several = chosen_games(form.value("games")) if game is None and "games" in form.fields else []
     if game is not None:
         products = products.filter(game=game)
+    elif several:
+        products = products.filter(game__in=several)
     pool = products   # a search's results before the filters below, for its quick filters
     product_type = form.value("type")
     # A type the words name ("delta reign booster box") is the type filter, as a language they name is the language
@@ -522,6 +542,18 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     feed_filtered = bool((template_context.get("feed") or {}).get("filtered"))
     lang_chips = language_chips(request, products, form.value("lang")) if feed_filtered else []
     products = apply_languages(products, languages)
+    if max_price is not None:
+        # Delivered, and known to be: "£49.95 plus delivery" is not under £50 (the owner's test, 15 Dec 2026). Tried on
+        # the list every other choice leaves. Until 20 Dec 2026 it was tried before the kind, the game and the stock
+        # were, against every product, so "ETBs under £50, in stock" ended on Nothing matches while the cheapest in
+        # stock was £60.84 (the owner's What Rip couldn't find).
+        within = products.filter(lowest_known__lte=max_price)
+        if within.exists() or not products.exists():
+            products = within
+        else:
+            # Nothing at that price: the cheapest there are, cheapest first, saying so (the owner, 14 Nov 2026: never
+            # end on No luck when there is an obvious near match).
+            over_limit = True
     from_rip = bool(template_context.get("said") or template_context.get("asked"))   # a list Rip opened
     games_offered = game_choice(request, products) if from_rip and fixed_game is None and game is None else []
 
@@ -541,6 +573,12 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
 
     unordered = products   # the list before its order is worked out, for its count (bare)
     sort = form.value("sort", form.default_sort)
+    if over_limit and not request.GET.get("sort"):
+        # "These are the cheapest" reads true only cheapest first, and the Sort menu says so.
+        sort = "price"
+        data = data.copy()
+        data["sort"] = sort
+        form = filter_form(data)
     if sort == "best" and not terms:
         sort = "newest"
     if tab == "pre-orders" and sort == "newest":
@@ -700,6 +738,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "understood": [line for line in (
             text(request, "browse.rip.seen", seen=template_context["seen"], game=game.display_short)
             if template_context.get("seen") and game is not None and fixed_game is None else "",
+            text(request, "browse.understood.games", games=named_games(several)) if len(several) > 1 else "",
             text(request, "browse.understood.lang", language=dict(form.fields["lang"].choices)[form.value("lang")])
             if (from_rip or (spoken is not None and spoken.language)) and form.value("lang") else "",
             text(request, f"browse.understood.{spoken.sort}") if spoken is not None and spoken.sort
@@ -737,6 +776,9 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         "lang_chips": lang_chips,
         "game_choice": games_offered,
         "game_choice_total": sum(item["count"] for item in games_offered),
+        # The games asked for, as the first choice's name in place of All games (Pokémon and Digimon).
+        "game_choice_named": named_games(several) if len(several) > 1 else "",
+        "games_chosen": ",".join(game.slug for game in several) if len(several) > 1 else "",
         # Named on the Filters pill of a type's list: the price band and 2+ shops, the choices its panel holds.
         "feed_chosen": [label for label in (dict(form.fields["price"].choices).get(band) if band else "",
                                             form.fields["compared"].label if form.value("compared") else "",

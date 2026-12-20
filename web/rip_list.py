@@ -66,6 +66,7 @@ At most 10 products. Leave out of the products anything that is not a product to
 Some ask for a kind of product rather than a named one: "booster packs at a low price", "cheap Pokémon ETBs under £50", "the best value booster boxes in stock", "what's cheapest per card". Put that in "browse", with "wanted" true:
 - "type": the kind of product from this list, else "": {types}
 - "game": the game's code as above, else "".
+- "games": every game's code when they named two or more games ("ETBs under £50 for Pokémon and Digimon" is ["pokemon", "digimon"]), with "game" then "", else [].
 - "set": a set's name exactly as listed below when they named one, else "".
 - "sort": "price" for cheapest or a low price, "card" for cheapest per card, "fair" for best value or a fair price, "saving" for the biggest saving or deals, "low" for lowest in 90 days, "newest" for new or the latest, else "".
 - "price": a band only when they named a range with a lowest price as well, such as "between £25 and £50" or "over £100": "10-25", "25-50", "50-100" or "100-" (£100 and up), else "". "Under £100", "up to £50" and "cheapest under £20" are never a band: they are "max_price".
@@ -93,12 +94,14 @@ BROWSE_LANGUAGES = tuple(code for code, _ in languages.FILTER)
 BROWSE = {
     "type": "object",
     "properties": {"wanted": {"type": "boolean"}, "type": {"type": "string", "enum": ["", *BROWSE_TYPES]},
-                   "game": {"type": "string"}, "set": {"type": "string"},
+                   "game": {"type": "string"}, "games": {"type": "array", "items": {"type": "string"}},
+                   "set": {"type": "string"},
                    "sort": {"type": "string", "enum": ["", *BROWSE_SORTS]},
                    "price": {"type": "string", "enum": ["", *BROWSE_PRICES]}, "max_price": {"type": "number"},
                    "language": {"type": "string", "enum": ["", *BROWSE_LANGUAGES]}, "rip": {"type": "boolean"},
                    "in_stock": {"type": "boolean"}},
-    "required": ["wanted", "type", "game", "set", "sort", "price", "max_price", "language", "rip", "in_stock"],
+    "required": ["wanted", "type", "game", "games", "set", "sort", "price", "max_price", "language", "rip",
+                 "in_stock"],
     "additionalProperties": False,
 }
 # Ask Rip to watch a price (the owner, 15 Nov 2026, from the suggestions): "tell me when the Prismatic ETB drops under
@@ -223,15 +226,16 @@ def kept_key(token):
 
 
 def read_browse(found, found_games):
-    """A general request from Claude's reply, checked against the site's own filters: {"type", "game", "set" (a
-    set's slug), "set_url", "sort", "price", "language" (the filter's code), "rip" (Best for ripping), "in_stock"}, or
-    None when nothing general was asked."""
+    """A general request from Claude's reply, checked against the site's own filters: {"type", "game", "games" (two
+    or more games' codes, or []), "set" (a set's slug), "set_url", "sort", "price", "language" (the filter's code),
+    "rip" (Best for ripping), "in_stock"}, or None when nothing general was asked."""
     from catalogue.search import set_index
 
     if not isinstance(found, dict) or found.get("wanted") is not True:
         return None
     browse = {"type": found.get("type") if found.get("type") in BROWSE_TYPES else "",
               "game": found.get("game") if found.get("game") in found_games else "",
+              "games": [],
               "set": "", "set_url": "", "set_name": "",
               "sort": found.get("sort") if found.get("sort") in BROWSE_SORTS else "",
               "price": found.get("price") if found.get("price") in BROWSE_PRICES else "",
@@ -241,6 +245,14 @@ def read_browse(found, found_games):
               # opening packs or ripping packs then the rip slider could get turned on").
               "rip": found.get("rip") is True,
               "in_stock": found.get("in_stock") is not False}
+    # Several games at once (the owner, 20 Dec 2026: "If someone asks for ETBs under £50 on Pokemon and Digimon, then
+    # filters should be able to match that"). One game named this way is the request's game.
+    asked = found.get("games") if isinstance(found.get("games"), list) else []
+    several = [code for code in dict.fromkeys(code for code in asked if isinstance(code, str)) if code in found_games]
+    if len(several) > 1:
+        browse["games"], browse["game"] = several, ""
+    elif several and not browse["game"]:
+        browse["game"] = several[0]
     named = " ".join(str(found.get("set") or "").split()).casefold()
     if named:
         for entry in set_index()["sets"]:
@@ -251,7 +263,8 @@ def read_browse(found, found_games):
         # A limit holds everything under it. A band beside it ("50-100" for "under £100") cut off the cheapest: the
         # owner's test, 15 Dec 2026, "cheapest booster box under £100" showed £50.44 while one at £37.99 existed.
         browse["price"] = ""
-    if not any(browse[key] for key in ("type", "game", "set", "sort", "price", "max_price", "language", "rip")):
+    if not any(browse[key] for key in ("type", "game", "games", "set", "sort", "price", "max_price", "language",
+                                       "rip")):
         return None
     return browse
 
@@ -307,7 +320,7 @@ def on_list(given):
 def names_nothing(browse):
     """Whether a general request names no product, game, kind or set of its own: only an order, a limit, a language or
     stock ("show me the best value", "cheapest first", "only in stock")."""
-    return not any(browse.get(key) for key in ("type", "game", "set", "set_name"))
+    return not any(browse.get(key) for key in ("type", "game", "games", "set", "set_name"))
 
 
 def browse_url(browse, on=None, **words):
@@ -326,6 +339,8 @@ def browse_url(browse, on=None, **words):
         query["type"] = browse["type"]
     if browse.get("game") and not browse.get("set_name"):
         query["game"] = browse["game"]
+    elif len(browse.get("games") or ()) > 1 and not browse.get("set_name"):
+        query["games"] = ",".join(browse["games"])
     chosen = filters_of(browse)
     if on and names_nothing(browse):
         kept = {name: on[name] for name in ("q", "game", "type", "lang", "in_stock") if on.get(name)}
@@ -538,6 +553,7 @@ class Wanted:
     quantity: int
     choices: list = field(default_factory=list)
     default: str = ""          # the product ticked at first: the best match someone sells now, else the best match
+    near: bool = False         # no product has every word: the choices are the closest, and none is ticked
 
 
 def matches(search, game_slug):
@@ -559,6 +575,32 @@ def matches(search, game_slug):
     return []
 
 
+def closest_matches(search, game_slug):
+    """The products nearest ``search`` when the site's search finds none for it (matches), as the search page finds
+    them: the search with its kind of product and the like dropped (catalogue.search.relaxed), then, for a search of
+    several words, the products with most of its rarest words (closest). Best first, those for sale before the rest,
+    at most CHOICES; [] when nothing is near. Only where a near product is offered as a choice: an alert (watch_target)
+    or the owner's list of products the site lacks (web/rip_wants.py) takes the search's own products alone. The
+    owner's What Rip couldn't find, 20 Dec 2026: "Gem Pack Vol.7 CBB7C Misty Psyduck" and "Marvel Super Heroes
+    Commander Kit Wakanda Forever" found nothing while both were on the site. Never respelt as the search page's
+    nearest does: Rip writes a name as it is spelt, so "Pokémon Lego" (no card product) is not "Pokémon Legion"."""
+    from catalogue.search import closest, in_order, relaxed
+
+    base = Product.objects.active().with_prices()
+    if game_slug:
+        base = base.filter(game__slug=game_slug)
+    near = relaxed(search, base)
+    found = matches(near, game_slug) if near else []
+    if found:
+        return found
+    pks = closest(search, base)
+    if not pks:
+        return []
+    found = list(in_order(base, pks).order_by("name_rank")[:CHOICES * 4])
+    found.sort(key=lambda product: (product.lowest_known is None, product.name_rank))
+    return found[:CHOICES]
+
+
 def kept_browse(token):
     """The general request kept with the list under ``token`` (read_browse), or None."""
     found = cache.get(kept_key(token)) if token else None
@@ -574,7 +616,11 @@ def kept(token):
     wanted = [Wanted(n, item["search"], item["quantity"]) for n, item in enumerate(found.get("items", []))]
     products = {}
     for item, row in zip(found.get("items", []), wanted):
-        row.choices = [Choice(product) for product in matches(item["search"], item.get("game", ""))]
+        chosen = matches(item["search"], item.get("game", ""))
+        if not chosen:
+            chosen = closest_matches(item["search"], item.get("game", ""))
+            row.near = bool(chosen)
+        row.choices = [Choice(product) for product in chosen]
         products.update({choice.product.pk: choice for choice in row.choices})
     if products:
         cheapest = {}
@@ -586,7 +632,8 @@ def kept(token):
                 choice.listing = cheapest.get(choice.product.pk)
                 choice.price = choice.listing.delivered_price if choice.listing else None
             priced = [choice for choice in row.choices if choice.price is not None]
-            row.default = (priced or row.choices)[0].product.slug if row.choices else ""
+            # A row of the closest products waits for a choice: the nearest may be another edition or size.
+            row.default = (priced or row.choices)[0].product.slug if row.choices and not row.near else ""
     return found["wants"], bool(found.get("photo")), wanted
 
 

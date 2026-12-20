@@ -30,6 +30,7 @@
     <fieldset class="rip-list__item">
       <legend class="rip-list__ask">{{ row.search }}</legend>
       {% if row.choices %}
+      {% if row.near %}<p class="muted">{% copy "find.list.item.closest" %}</p>{% endif %}
       <ul class="rip-list__choices">
         {% for choice in row.choices %}
         <li><label class="rip-list__choice"><input class="rip-list__radio" type="radio" name="pick_{{ row.number }}" value="{{ choice.product.slug }}"{% if choice.product.slug == row.default %} checked{% endif %}>{% product_image choice.product "row" %}<span class="rip-list__body"><span class="rip-list__name">{{ choice.product.name }}</span><span class="rip-list__price">{% if choice.price is not None %}{% price choice.price size="md" %} <span class="rip-list__at">{% copy "find.list.item.at" shop=choice.listing.retailer.name time=choice.listing.last_checked|ago %}</span>{% else %}<span class="rip-list__at">{% copy "find.list.item.out" %}</span>{% endif %}</span></span></label></li>

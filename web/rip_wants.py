@@ -33,6 +33,7 @@ DEFAULT_DAYS = 30
 ROW_KEYS = ("list", "voice", "search")
 CHECKED = 150     # the most asked products checked against the catalogue now, at most (one search each)
 SHOWN = 100       # rows in each table, at most
+NEAR_SHOWN = 30   # missing products given the closest the site has (rip_list.closest_matches), the most asked first
 BANDS = {"0-10": "under £10", "10-25": "£10 to £25", "25-50": "£25 to £50", "50-100": "£50 to £100",
          "100-": "£100 and up"}
 
@@ -77,6 +78,8 @@ def in_stock_for(browse):
         products = products.filter(product_type=browse["type"])
     if browse.get("game"):
         products = products.filter(game__slug=browse["game"])
+    elif browse.get("games"):
+        products = products.filter(game__slug__in=browse["games"])
     if browse.get("set"):
         products = products.filter(product_set__slug=browse["set"])
     if browse.get("language"):
@@ -101,6 +104,8 @@ def describe(browse, game_names):
         parts.append(str(Product.Type(browse["type"]).label))
     if browse.get("game"):
         parts.append(game_names.get(browse["game"], browse["game"]))
+    elif browse.get("games"):
+        parts.append(" and ".join(game_names.get(code, code) for code in browse["games"]))
     if browse.get("set_name"):
         parts.append(browse["set_name"])
     if browse.get("language"):
@@ -122,8 +127,8 @@ def empty_requests(rows, game_names):
         browse = row["answer"].get("browse")
         if not isinstance(browse, dict):
             continue
-        key = tuple(str(browse.get(name) or "") for name in ("type", "game", "set", "language", "price", "max_price",
-                                                             "rip"))
+        key = tuple(str(browse.get(name) or "") for name in ("type", "game", "games", "set", "language", "price",
+                                                             "max_price", "rip"))
         entry = asked.setdefault(key, {"browse": browse, "times": 0, "last": row["at"], "said": row["words"]})
         entry["times"] += 1
     ranked = sorted(asked.values(), key=lambda entry: (-entry["times"], -entry["last"].timestamp()))[:CHECKED]
@@ -152,8 +157,12 @@ def rip_wants_page(request):
     rows = requests_since(timezone.now() - timedelta(days=days))
     game_names = dict(Game.objects.values_list("slug", "name"))
     missing = not_found(rows)
-    for entry in missing:
+    for n, entry in enumerate(missing):
         entry["game_name"] = game_names.get(entry["game"], "")
+        # The product the site has that comes closest, so a name Rip read with an extra word ("Commander Kit") shows
+        # it is on the site after all (the owner's page, 20 Dec 2026: Gem Pack Vol 7 listed as missing while on sale).
+        found = rip_list.closest_matches(entry["search"], entry["game"]) if n < NEAR_SHOWN else []
+        entry["closest"] = found[0] if found else None
     unread = not_read(rows)
     for row in unread:
         row["via_name"] = VIA.get(row["via"], row["via"])

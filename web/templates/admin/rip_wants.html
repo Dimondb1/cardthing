@@ -33,12 +33,12 @@
 
   <section>
     <h2>Products the site does not have</h2>
-    <p class="note">What Rip named that the site's search finds nothing for now, the most asked first. Products and shops to add.</p>
+    <p class="note">What Rip named that the site's search finds nothing for now, the most asked first. Products and shops to add. Closest on the site is the product the site has that comes nearest, which Rip now offers as a choice: when it is the one asked for, the product is on the site under other words.</p>
     {% if missing %}
     <table>
-      <thead><tr><th scope="col">Rip looked for</th><th scope="col">Game</th><th scope="col">Times</th><th scope="col">Last asked</th><th scope="col">What they said</th></tr></thead>
+      <thead><tr><th scope="col">Rip looked for</th><th scope="col">Game</th><th scope="col">Times</th><th scope="col">Last asked</th><th scope="col">What they said</th><th scope="col">Closest on the site</th></tr></thead>
       <tbody>{% for entry in missing %}
-        <tr><td class="first wrap" data-label="Rip looked for"><a href="{% url 'web:search' %}?q={{ entry.search|urlencode }}{% if entry.game %}&amp;game={{ entry.game }}{% endif %}">{{ entry.search }}</a></td><td data-label="Game">{{ entry.game_name|default:"Any" }}</td><td data-label="Times">{{ entry.times }}</td><td data-label="Last asked">{{ entry.last|date:"j M, H:i" }}</td><td class="wrap" data-label="What they said">{% if entry.said %}{{ entry.said }}{% elif entry.photo %}A photo{% endif %}</td></tr>{% endfor %}
+        <tr><td class="first wrap" data-label="Rip looked for"><a href="{% url 'web:search' %}?q={{ entry.search|urlencode }}{% if entry.game %}&amp;game={{ entry.game }}{% endif %}">{{ entry.search }}</a></td><td data-label="Game">{{ entry.game_name|default:"Any" }}</td><td data-label="Times">{{ entry.times }}</td><td data-label="Last asked">{{ entry.last|date:"j M, H:i" }}</td><td class="wrap" data-label="What they said">{% if entry.said %}{{ entry.said }}{% elif entry.photo %}A photo{% endif %}</td><td class="wrap" data-label="Closest on the site">{% if entry.closest %}<a href="{{ entry.closest.get_absolute_url }}">{{ entry.closest.name }}</a>{% else %}<span class="muted">Nothing near</span>{% endif %}</td></tr>{% endfor %}
       </tbody>
     </table>
     {% else %}<p>Everything Rip named is on the site.</p>{% endif %}

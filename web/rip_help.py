@@ -152,7 +152,8 @@ def products_for(searches, game=""):
     """The site's products for Rip's searches that someone sells now, in stock or on pre-order: the closest of each
     search in turn, then the next, at most SHOWN, each once, with its cheapest offer (.best_offer). A query a search,
     and one for the offers. A product nobody sells is left out: the row shows a price."""
-    found = [rip_list.matches(item["search"], item.get("game") or game) for item in searches]
+    found = [rip_list.matches(item["search"], item.get("game") or game)
+             or rip_list.closest_matches(item["search"], item.get("game") or game) for item in searches]
     order, seen = [], set()
     for depth in range(rip_list.CHOICES):
         for products in found:

@@ -89,6 +89,28 @@ def terms_for(query):
     return normalise(query).split()[:MAX_TERMS]
 
 
+# A search word that shops' names also write another way, or the short name collectors use for what the names spell
+# out (the owner's What Rip couldn't find, 20 Dec 2026): "Pokémon Centre ETB" found 9 products and "Pokémon Center
+# ETB" 65, the shops writing it both ways, and "lotr food" found nothing while "lord of the rings food" found the Food
+# and Fellowship Commander deck. Such a word also matches each of its other ways, a whole phrase at the start of a
+# word. Only the search's words are read this way, so no product's text is built again.
+WRITTEN_ALSO = {
+    "centre": ("center",),
+    "center": ("centre",),
+    "lotr": ("lord of the rings",),
+    "upc": ("ultra premium collection",),
+    "spc": ("super premium collection",),
+    "swu": ("star wars unlimited",),
+    "pc": ("pokemon center", "pokemon centre"),
+    "ff": ("final fantasy",),
+}
+
+
+def written_also(term):
+    """The other ways a search word is written in products' text (WRITTEN_ALSO), or its singular's: () for most."""
+    return WRITTEN_ALSO.get(term) or WRITTEN_ALSO.get(singular(term)) or ()
+
+
 def bulk_name():
     """True (as a WHERE test) for a product whose name reads as a bulk lot (BULK_PHRASES, BULK_COUNTS, a case)."""
     test = Q(name__icontains=" case") & ~Q(name__icontains=" case of")
@@ -116,6 +138,8 @@ def apply_search(queryset, query, named=""):
         match = Q(search_text__contains=" " + term)
         if one != term:
             match |= Q(search_text__contains=" " + one)
+        for other in written_also(term):
+            match |= Q(search_text__contains=" " + other)
         queryset = queryset.filter(match)
     if terms:
         phrase = " " + " ".join(terms)
@@ -405,7 +429,8 @@ def corrected(query, queryset, partial=False):
     words, alike = vocabulary()
     unknown = [n for n, term in enumerate(terms)
                if len(term) >= FIX_MIN_LETTERS and sounds(term)[0] and not is_word(term, words)
-               and not is_word(singular(term), words) and singular(term) not in GENERIC_WORDS]
+               and not is_word(singular(term), words) and singular(term) not in GENERIC_WORDS
+               and not written_also(term)]
     if not unknown:
         return ""
     # Checked against the search's real product words only: a word no product has ("english", "sealed") would sink
@@ -642,13 +667,15 @@ CODE = re.compile(r"[a-z]+|[0-9]+")
 
 def forms_of(term):
     """The ways a search word may be written in a product's text, each to be found at the start of a word: itself, its
-    singular, and for a code of letters and digits the code with a space at each join ("cbb7c": "cbb7 c", "cbb 7c",
-    "cbb 7 c"). A number, or a word of one or two letters, has to be a whole word ("7" is not the start of "75")."""
+    singular, its other ways (WRITTEN_ALSO: "centre" is "center" too), and for a code of letters and digits the code
+    with a space at each join ("cbb7c": "cbb7 c", "cbb 7c", "cbb 7 c"). A number, or a word of one or two letters, has
+    to be a whole word ("7" is not the start of "75")."""
     whole = term.isdigit() or len(term) < 3
     found = [term + " " if whole else term]
     one = singular(term)
     if one != term and not whole:
         found.append(one)
+    found += written_also(term)
     parts = CODE.findall(term)
     if len(parts) > 1 and "".join(parts) == term:
         joins = len(parts) - 1

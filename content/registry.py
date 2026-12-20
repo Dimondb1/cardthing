@@ -975,6 +975,10 @@ ENTRIES = [
     Entry("find.list.item.quantity", T, "List builder: how many", "How many", "Beside the number box for each thing."),
     Entry("find.list.item.missing", T, "List builder: nothing found", "I couldn't find this on RipRaptor.",
           "When the site's search finds nothing for one thing asked for."),
+    Entry("find.list.item.closest", T, "List builder: only the closest found",
+          "No product has every word of this. These are the closest, so pick the right one.",
+          "Above the choices for one thing asked for when no product has all its words and they are the closest. "
+          "None is ticked."),
     Entry("find.list.item.search", B, "List builder: search for it", "Search for it",
           "After I couldn't find this: opens the search with those words."),
     Entry("find.list.add", B, "List builder: add button", "Add to my watchlist",
@@ -1261,6 +1265,9 @@ ENTRIES = [
           "This list includes eBay and Amazon sellers. Each product's page names its cheapest UK shop that is not eBay.",
           "Under the results heading of a list Rip opened when the request asked to leave eBay or Amazon out, which a "
           "list cannot do."),
+    Entry("browse.understood.games", T, "Search: several games asked for", "{games} only.",
+          "Under the results heading when the list holds several games at once, as Rip opens ETBs under £50 for "
+          "Pokémon and Digimon. {games} is their names: Pokémon and Digimon.", placeholders=("games",)),
     Entry("browse.understood.lang", T, "Search: a language was asked for", "{language} only.",
           "Under the results heading when Rip or the search box read a language from what was said or typed (cheap "
           "Korean booster boxes, Korean black bolt), so the shopper sees it understood. {language} is the filter's own name: Korean, Japanese, Chinese, "

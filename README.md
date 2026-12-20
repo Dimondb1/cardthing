@@ -4036,6 +4036,44 @@ prices.
 Not done yet: mini tin artworks and other cosmetic variants are still one
 result each. Grouping them needs a "variant of" link between products.
 
+### What people asked Rip for, made findable (20 Dec 2026)
+
+From the owner's What Rip couldn't find page. Most of the products it listed
+as missing were on the site under other words.
+
+- **One word, two spellings, and collectors' short names**
+  (`catalogue/search.py` `WRITTEN_ALSO`). "Pokémon Centre ETB" found 9
+  products and "Pokémon Center ETB" 65, as shops write it both ways. Now a
+  search word also matches its other ways of being written: centre and
+  center, LOTR (The Lord of the Rings), UPC (Ultra Premium Collection), SPC
+  (Super Premium Collection), SWU (Star Wars Unlimited), PC (Pokémon
+  Center) and FF (Final Fantasy). "lotr food" finds the Food and Fellowship
+  Commander deck. Only the search's words are read this way, so no product
+  is built again. The spelling fix never swaps such a word for another.
+- **Rip offers the closest products** (`web/rip_list.py`
+  `closest_matches`). Rip's list builder said "I couldn't find this" for
+  "Gem Pack Vol.7 CBB7C Misty Psyduck" and "Marvel Super Heroes Commander Kit
+  Wakanda Forever", both on the site. When no product has every word, a row
+  now offers the closest, as the search page does: the kind of product
+  dropped first, then the products with most of the rarest words. It says
+  so, and none is ticked, as the nearest can be another edition. Rip writes
+  names as they are spelt, so he never respells one ("Pokémon Lego" is not
+  "Pokémon Legion"). An alert ("tell me when it drops") still takes only the
+  product named.
+- **The cheapest over a budget** (`web/views.py` `_browse`). "ETBs under
+  £50, in stock" ended on Nothing matches while the cheapest in stock was
+  £60.84: the price limit was tried against every product before the kind,
+  the game and the stock were. It is now tried last, so a list with nothing
+  under the limit shows its cheapest, cheapest first, saying "Nothing under
+  £50 right now, so these are the cheapest." A sort chosen is kept.
+- **Several games in one request** (`?games=pokemon,digimon`). The owner:
+  "If someone asks for ETBs under £50 on Pokemon and Digimon, then filters
+  should be able to match that." Rip reads every game named, and the list
+  holds those games only, says "Pokémon and Digimon only.", and keeps them
+  through every sort and filter. Its first game choice names them, then
+  each game on its own. A game picked from the Game menu is the list's game.
+  At most six games at once (`views.GAMES_MOST`).
+
 ## Search as you type
 
 The search box shows results while the visitor types, with the cheapest
@@ -12555,7 +12593,11 @@ the Ask popup and the search bars); nothing new is kept:
 
 - Products Rip named that the site's search finds nothing for now
   (`rip_list.matches`), the most asked first, with the latest words for
-  each: the products and shops to add next.
+  each: the products and shops to add next. Closest on the site names the
+  product that comes nearest (`rip_list.closest_matches`, for the first
+  `NEAR_SHOWN`), which Rip now offers as a choice: when it is the one asked
+  for, the product is on the site under other words (20 Dec 2026: Gem Pack
+  Vol 7 was listed while on sale).
 - General requests with nothing in stock now ("Elite Trainer Box, Korean"),
   each linked to its list.
 - What Rip could not read as anything to buy (small talk left out), newest

@@ -74,7 +74,7 @@
   <form class="feed-sort" method="get" action="" data-autosubmit>
     <input type="hidden" name="type" value="{{ feed.kind }}">
     {% if chosen_set %}<input type="hidden" name="set" value="{{ chosen_set.slug }}">{% endif %}
-    {% if form.game.value %}<input type="hidden" name="game" value="{{ form.game.value }}">{% endif %}
+    {% if form.game.value %}<input type="hidden" name="game" value="{{ form.game.value }}">{% endif %}{% if games_chosen %}<input type="hidden" name="games" value="{{ games_chosen }}">{% endif %}
     {% if form.lang.value %}<input type="hidden" name="lang" value="{{ form.lang.value }}">{% endif %}
     {% if form.price.value %}<input type="hidden" name="price" value="{{ form.price.value }}">{% endif %}
     {% if form.compared.value %}<input type="hidden" name="compared" value="on">{% endif %}
@@ -100,7 +100,7 @@
     <form class="filters feed-filters__form" method="get" action="" data-autosubmit>
       <input type="hidden" name="type" value="{{ feed.kind }}">
       {% if chosen_set %}<input type="hidden" name="set" value="{{ chosen_set.slug }}">{% endif %}
-      {% if form.game.value %}<input type="hidden" name="game" value="{{ form.game.value }}">{% endif %}
+      {% if form.game.value %}<input type="hidden" name="game" value="{{ form.game.value }}">{% endif %}{% if games_chosen %}<input type="hidden" name="games" value="{{ games_chosen }}">{% endif %}
       {% if form.lang.value %}<input type="hidden" name="lang" value="{{ form.lang.value }}">{% endif %}
       {% if form.sort.value %}<input type="hidden" name="sort" value="{{ form.sort.value }}">{% endif %}
       {% if gift_list %}<input type="hidden" name="gift" value="{{ gift_list.key }}">{% endif %}
@@ -145,7 +145,7 @@
   <nav class="game-pick" aria-labelledby="game-pick-ask">
     <p class="game-pick__ask" id="game-pick-ask">{% copy "browse.rip.which_game" %}</p>
     <ul class="game-pick__list">
-      <li><span class="chip" aria-current="true">{% copy "browse.rip.all_games" %}<span class="chip__count">{{ game_choice_total|counted }}</span></span></li>
+      <li><span class="chip" aria-current="true">{% if game_choice_named %}{{ game_choice_named }}{% else %}{% copy "browse.rip.all_games" %}{% endif %}<span class="chip__count">{{ game_choice_total|counted }}</span></span></li>
       {% for item in game_choice %}<li><a class="chip" href="{{ item.url }}">{{ item.label }}<span class="chip__count">{{ item.count|counted }}</span></a></li>{% endfor %}
     </ul>
   </nav>
@@ -234,6 +234,7 @@
 {% endif %}
 <form class="filters" method="get" action="" data-autosubmit>
   {% if query %}<input type="hidden" name="q" value="{{ query }}">{% endif %}
+  {% if games_chosen %}<input type="hidden" name="games" value="{{ games_chosen }}">{% endif %}
   {# A Christmas gift list (web/gifts.py) stays that list while it is sorted and filtered. #}
   {% if gift_list %}<input type="hidden" name="gift" value="{{ gift_list.key }}">{% endif %}
   {# The tab only when the address named it (tabs.js: when one other than the opening tab is in view), so a filter that empties the tab in view opens on the first with products. #}

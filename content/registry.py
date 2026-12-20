@@ -728,6 +728,11 @@ ENTRIES = [
     Entry("feed.search.voice", B, "Search boxes: search by voice", "Search by voice",
           "The microphone in every search box, read out by screen readers. Only shown where the browser can listen; "
           "it searches for what it hears."),
+    Entry("feed.search.finding", T, "Search box: while a search is found", "Finding your product match",
+          "In the search box at the foot of a phone from the moment a search is sent, typed, spoken or a photo, until "
+          "its results open, beside the searching picture and above the line and the bar that creeps along."),
+    Entry("feed.search.finding_line", T, "Search box: the line under it", "Searching the RipRaptor catalogue…",
+          "Under Finding your product match in the search box at the foot of a phone while a search is found."),
     Entry("feed.find.link", B, "Header: the Ask Rip button", "Ask Rip",
           "In the header, by Rip's head, while the new home page is on: opens Ask Rip over the page (a box to ask him "
           "anything, and the ways to build or see a list). Without script it opens the Find page. A tablet or desktop "

@@ -293,6 +293,44 @@ class HomeFeedTests(FeedCase):
         self.assertRegex(html, r'<script nonce="[^"]+" src="/static/js/feed.js" defer></script>')
         self.assertIn('<body class="feed-look', html)
 
+    def test_a_search_on_its_way_shows_the_owners_searching_card(self):
+        # The owner, 20 Dec 2026, with a design, of the box at the foot of a phone saying "Rip is looking" over its
+        # whole height: "The rip Is looking looks rubbish". While a search is found, typed, spoken or a photo, the box
+        # is a card: the searching picture, what is happening, a bar creeping along, a line, the microphone and scanner.
+        html = self.page()
+        dock = html[html.index('<div class="feed-dock">'):html.index('<div class="feed">')]
+        self.assertIn('<span class="feed-search__status" aria-hidden="true"><span class="feed-search__status-mark">'
+                      '<svg class="feed-search__status-icon" focusable="false"><use href="#rr-finding"/></svg></span>'
+                      '<span class="feed-search__status-words"><span class="feed-search__status-title">Finding your product '
+                      'match</span><span class="feed-search__status-line">Searching the RipRaptor catalogue…</span>'
+                      '<span class="feed-search__status-bar" data-search-progress><span class="feed-search__status-fill">'
+                      '</span></span></span></span>', dock)
+        # In the box, before the microphone; screen readers hear the box's own status line instead.
+        self.assertLess(dock.index("feed-search__status"), dock.index('data-voice="feed-q"'))
+        self.assertIn('role="status" data-voice-status hidden', dock)
+        self.assertIn('<symbol id="rr-finding" viewBox="0 0 48 48"', html)
+        css = open("web/static/css/site.css", encoding="utf-8").read()
+        self.assertIn(".feed-search__status { display: none; }", css)
+        self.assertIn(".feed-search.is-searching .feed-search__status { display: flex;", css)
+        # The words heard and the spinner that sat over the box give way to it, and the box's words go out of sight.
+        self.assertIn(".feed-search.is-searching input, .feed-search.is-searching > .voice-words { display: none; }", css)
+        self.assertNotIn(".feed-search.is-searching::before", css)
+        self.assertIn(".feed-search.is-searching button.feed-search__mic:not([hidden]) { display: flex; }", css)
+        self.assertIn("transform: translateX(calc((var(--search-done, 0) - 1) * 100%)); transition: transform "
+                      "var(--motion-slow) var(--ease-out);", css)
+        self.assertIn("@media (prefers-reduced-motion: reduce) { .feed-search__status-fill { transition: none; } }", css)
+        tokens = open("web/static/css/tokens.css", encoding="utf-8").read()
+        for token in ("--feed-status-mark:", "--feed-status-bar:", "--feed-status-icon:"):
+            self.assertIn(token, tokens)
+        # The bar follows the box's is-searching, whatever sent the search, and stands still with reduced motion.
+        script = open("web/static/js/site.js", encoding="utf-8").read()
+        bar = script[script.index('document.querySelectorAll("[data-search-progress]")'):]
+        bar = bar[:bar.index("\n});\n") + 4]
+        self.assertIn('new MutationObserver(follow).observe(form, { attributes: true, attributeFilter: ["class"] });', bar)
+        self.assertIn('form.classList.contains("is-searching")', bar)
+        self.assertIn('if (!still.matches) timer = setInterval(', bar)
+        self.assertIn('bar.style.setProperty("--search-done", String(done))', bar)
+
     def test_a_tile_is_pictured_by_the_product_most_shops_sell_not_the_cheapest(self):
         # A mis-typed accessory is cheap and at one shop; a real booster box is at two. The owner, 4 Nov 2026:
         # "We have a picture frame as a booster pack".

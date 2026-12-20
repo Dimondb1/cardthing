@@ -547,6 +547,9 @@
   --feed-tile-mini-image: 1.875rem;
   --feed-search: 3.25rem;          /* 52px: the search pill */
   --feed-go: 2.5rem;               /* 40px: its round go button */
+  --feed-status-mark: 2.75rem;     /* 44px: the searching picture in the search box while a search is found */
+  --feed-status-bar: 0.375rem;     /* 6px: the bar under its words, creeping along until the results come */
+  --feed-status-icon: 2rem;        /* 32px: the glass and its rays inside that picture */
   --feed-game: 3.625rem;           /* 58px: an item of the game bar */
   --feed-pill-w: 3.25rem;          /* 52 by 32px: the pill behind a game's icon */
   --feed-pill-h: 2rem;

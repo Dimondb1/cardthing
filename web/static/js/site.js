@@ -497,6 +497,35 @@ window.addEventListener("pageshow", () => {
   });
 });
 
+// The search box's card while a search is found (feed_dock.html; the owner's design, 20 Dec 2026): its bar creeps on
+// towards its end, a step every 400 ms and each smaller than the last, until the next page comes, so a search that takes
+// a few seconds is seen to be moving. Whatever sent the search (typed, above; spoken or a photo, ask-input.js) marks the
+// box is-searching: the bar follows the mark, and starts from nothing again once it goes. With reduced motion it waits
+// part way, still.
+document.querySelectorAll("[data-search-progress]").forEach((bar) => {
+  const form = bar.closest("form");
+  if (!form || !window.MutationObserver) return;
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  let timer = 0;
+  let done = 0;
+  const show = () => bar.style.setProperty("--search-done", String(done));
+  const follow = () => {
+    const searching = form.classList.contains("is-searching");
+    if (searching && !done) {
+      done = 0.15;
+      show();
+      if (!still.matches) timer = setInterval(() => { done += (0.92 - done) * 0.1; show(); }, 400);
+    } else if (!searching && done) {
+      clearInterval(timer);
+      timer = 0;
+      done = 0;
+      show();
+    }
+  };
+  new MutationObserver(follow).observe(form, { attributes: true, attributeFilter: ["class"] });
+  follow();
+});
+
 // A press on a buy button: its raptor snaps once (.is-chomping in site.css) as the shop opens in a new tab, so the tap
 // is felt. Only a class changes; a press during the snap leaves it to finish.
 document.addEventListener("click", (event) => {

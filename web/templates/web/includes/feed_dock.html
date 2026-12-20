@@ -9,6 +9,8 @@
       <input id="feed-q" name="q" type="search" placeholder="{{ feed.search_hint }}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="100" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="feed-q-results">
       {# The hint again, for site.js to run past where the box is too narrow to show it whole (a phone). Hidden without script, where the box's own hint ends in an ellipsis. #}
       <span class="hint-glide" aria-hidden="true" hidden><span>{{ feed.search_hint }}</span></span>
+      {# While a search is found, typed, spoken or a photo (the owner's design, 20 Dec 2026, in place of "Rip is looking", which "looks rubbish"): the searching picture, what is happening and a bar that creeps along (site.js), shown by the box's is-searching. Screen readers hear the status line below instead. #}
+      <span class="feed-search__status" aria-hidden="true"><span class="feed-search__status-mark"><svg class="feed-search__status-icon" focusable="false"><use href="#rr-finding"/></svg></span><span class="feed-search__status-words"><span class="feed-search__status-title">{% copy "feed.search.finding" %}</span><span class="feed-search__status-line">{% copy "feed.search.finding_line" %}</span><span class="feed-search__status-bar" data-search-progress><span class="feed-search__status-fill"></span></span></span></span>
       {% if feed.game %}<input type="hidden" name="game" value="{{ feed.game.slug }}">{% endif %}
       <input type="hidden" name="via" value="box">
       <span class="visually-hidden" role="status" data-voice-status hidden></span>

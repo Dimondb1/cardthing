@@ -7529,6 +7529,29 @@ alone. A search is built for each search (0.4 to 0.6 s on the copy), as before,
 so it is counted once its page is shown. Tests: `web/tests_compact.py`
 (`EverySetTests`), `web/tests_speed.py`.
 
+## The search box while a search is found (20 Dec 2026)
+
+The owner, with a design, of the search box at the foot of a phone saying
+"Rip is looking" over the whole bar: "The rip Is looking looks rubbish."
+From the moment a search is sent, typed, spoken or a photo, until its
+results open, the box is now a card (`feed_dock.html`,
+`.feed-search__status`): the searching picture (`#rr-finding`, the search
+glass with rays) on a soft orange square, "Finding your product match",
+"Searching the RipRaptor catalogue…" (`feed.search.finding`,
+`feed.search.finding_line` in Admin), a bar that creeps along, then a line
+and the microphone and scanner, locked until the results come.
+
+- The bar (`site.js`, `data-search-progress`) follows the box's
+  `is-searching` mark, whichever search set it: a step every 400 ms, each
+  smaller than the last, towards 92%, and back to nothing when the mark
+  goes. With reduced motion it waits at 15%, still.
+- The words heard and the spinner that sat over the box give way to the
+  card; while listening the words heard still grow over the box as before.
+  Screen readers hear the box's own status line, as before.
+- Both lines fit on one line each from 390 pixels wide; on narrower phones
+  they wrap and the card grows. The header's search box on a wider screen
+  keeps its spinner. Tests: `web/tests_feed.py`.
+
 ## Seasonal themes
 
 Admin, **Seasonal themes** (also on Admin's home page), has one switch, **On**.

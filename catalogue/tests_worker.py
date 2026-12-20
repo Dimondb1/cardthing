@@ -1674,7 +1674,8 @@ class SharedDatabaseTests(TestCase):
             self.assertEqual(DailyPageView.objects.get(key="busy").hits, len(counted))
 
 
-TRAP = "trap 'rm -f /run/ripraptor-updating; systemctl start ripraptor-worker 2>/dev/null || true' EXIT"
+TRAP = ("trap 'rm -f /run/ripraptor-updating; if [ \"${WEB_BEHIND:-0}\" = 1 ]; then systemctl try-restart ripraptor "
+        "2>/dev/null || true; fi; systemctl start ripraptor-worker 2>/dev/null || true' EXIT")
 
 
 class HealTests(TestCase):
@@ -1856,6 +1857,34 @@ class UpdateRestartsTheReaderTests(TestCase):
             # and the wait outlasts it (17 Dec 2026: timed out once under the full suite's load).
             script.wait(timeout=20)
             self.assertEqual((Path(folder) / "calls").read_text().strip(), "start ripraptor-worker")
+
+    def test_an_update_cut_short_once_the_new_static_files_are_in_restarts_the_web_server_too(self):
+        # On 20 Dec 2026 the web server was still the old version after the new static files were in: pages the new
+        # code kept named the new stylesheet, which it could not send, and they showed unstyled (the owner: "help quick
+        # need this sorted"). From collectstatic until the web server's own restart, the way out restarts it too.
+        import shutil
+        import subprocess
+
+        if not shutil.which("bash"):
+            self.skipTest("no bash")
+        text = self.install()
+        collected = text.index(".venv/bin/python manage.py collectstatic --noinput -v0\nWEB_BEHIND=1\n")
+        restarted = text.index("\nsystemctl restart ripraptor\nWEB_BEHIND=0\n")
+        self.assertLess(text.index("WEB_BEHIND=0\n" + TRAP), collected)
+        self.assertLess(collected, restarted)
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / "systemctl"
+            fake.write_text(f'#!/bin/sh\necho "$@" >> {folder}/calls\n')
+            fake.chmod(0o755)
+            env = {**os.environ, "PATH": f"{folder}:{os.environ['PATH']}"}
+            line = TRAP.replace("/run/ripraptor-updating", f"{folder}/updating")
+            for behind, calls in (("0", ["start ripraptor-worker"]),
+                                  ("1", ["try-restart ripraptor", "start ripraptor-worker"])):
+                with self.subTest(behind=behind):
+                    (Path(folder) / "calls").unlink(missing_ok=True)
+                    subprocess.run(["bash", "-c", f"set -euo pipefail; WEB_BEHIND=0; {line}; WEB_BEHIND={behind}; false"],
+                                   env=env, capture_output=True)
+                    self.assertEqual((Path(folder) / "calls").read_text().split(), " ".join(calls).split())
 
 
 class MemoryTests(WorkerTestCase):

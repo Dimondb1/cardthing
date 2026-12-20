@@ -48,12 +48,29 @@ def on():
     return seconds() > 0
 
 
+def static_version():
+    """The stylesheet's address in this process's copy of the static files (css/site.css under the name collectstatic
+    gave it), part of every key. A page names the stylesheet of the version that built it, and a web server started
+    before an update can send only the old one: on 20 Dec 2026 the web server was still the old version while pages
+    kept by the new code named the new stylesheet, and it served them with no styles at all (the owner, of the
+    Christmas gift tiles in the app: "help quick need this sorted"). Kept per version, a page is only ever served by
+    the version that built it."""
+    from django.templatetags.static import static
+
+    try:
+        return static("css/site.css")
+    except ValueError:   # a manifest without it: one key for every version, as before
+        return ""
+
+
 def key_for(path):
     # Today's seasonal theme is part of the key: its art is in every page's header, so a page kept under one
-    # theme is a miss once it ends or the owner switches themes off.
+    # theme is a miss once it ends or the owner switches themes off. So is the version of the static files
+    # (static_version).
     theme = seasons.current()
     season = theme.key if theme else ""
-    return "page:" + hashlib.sha256(f"{cache.get(GENERATION_KEY, 0)}|{season}|{path}".encode()).hexdigest()[:40]
+    found = f"{cache.get(GENERATION_KEY, 0)}|{season}|{static_version()}|{path}"
+    return "page:" + hashlib.sha256(found.encode()).hexdigest()[:40]
 
 
 def forget():
@@ -173,7 +190,7 @@ def game_paths(games):
     answers at once. Only the count of each game's sets is read, never the list. None while off."""
     if not on():
         return []
-    from . import compact, look
+    from . import compact
 
     compact_layout = look.compact_on()
     paths = []

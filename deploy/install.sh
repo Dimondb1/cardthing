@@ -256,7 +256,12 @@ systemctl stop ripraptor-worker 2>/dev/null || true
 # starts again on the way out: it is only started at the very end otherwise. On 18 Nov 2026 an update cut short
 # after this point left it stopped overnight, with only the hourly fallback reading the shops. On a normal finish
 # it is already running by then and this only takes the mark away.
-trap 'rm -f /run/ripraptor-updating; systemctl start ripraptor-worker 2>/dev/null || true' EXIT
+# A stop after the new static files are collected restarts the web server too (WEB_BEHIND), so it and the reader
+# never run different versions for long. On 20 Dec 2026 the web server was still the old version after the new static
+# files were in: pages the new code kept named the new stylesheet, which it could not send, and they showed unstyled
+# (web.pagecache.static_version now keeps each version's pages apart as well).
+WEB_BEHIND=0
+trap 'rm -f /run/ripraptor-updating; if [ "${WEB_BEHIND:-0}" = 1 ]; then systemctl try-restart ripraptor 2>/dev/null || true; fi; systemctl start ripraptor-worker 2>/dev/null || true' EXIT
 # Every step while the reader is stopped has a time limit: one that hangs is ended, which ends the script and starts
 # the reader on the way out, where before it would have waited for ever with the reader stopped.
 STEP="timeout -k 30 900"
@@ -267,6 +272,7 @@ site $STEP .venv/bin/python manage.py set_types >/dev/null
 # The category copy the owner was given (14 Dec 2026), for the pages that have none yet. Never changes one that has.
 site $STEP .venv/bin/python manage.py load_category_copy >/dev/null || true
 site $STEP .venv/bin/python manage.py collectstatic --noinput -v0
+WEB_BEHIND=1
 site $STEP .venv/bin/python manage.py setup_shops
 # The priority list's first shop (the owner, 16 Dec 2026: Zatu Games, "way behind and an affiliate"): read every hour,
 # first in line. Only until the owner has decided for the shop on Crawl health; after that this changes nothing.
@@ -288,6 +294,7 @@ cp deploy/ripraptor.service /etc/systemd/system/ripraptor.service
 systemctl daemon-reload
 systemctl enable -q --now ripraptor
 systemctl restart ripraptor
+WEB_BEHIND=0
 # The cache folder outlives a restart, so the new code would read lists the old code pickled for up
 # to five minutes: a query per row for a field a migration added, or an error for one it now sets.
 # Empty it once the old workers have stopped; clearing before the restart would let them refill it.

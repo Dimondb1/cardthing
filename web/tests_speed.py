@@ -3,6 +3,7 @@ tap in Chrome without miscounting visits, and taps that answer at once."""
 
 import json
 import re
+from unittest import mock
 
 from django.contrib.staticfiles import finders
 from django.core.cache import cache
@@ -95,6 +96,19 @@ class PageCacheTests(TestCase):
         with self.assertNumQueries(0):
             page = self.client.get(kind_url, HTTP_HOST=host, secure=scheme == "https")
         self.assertEqual(page[pagecache.HEADER], "cached")
+
+    def test_a_page_kept_by_one_version_of_the_static_files_is_never_served_by_another(self):
+        # A page names the stylesheet of the version that built it. On 20 Dec 2026 the web server was still the old
+        # version while pages kept by the new code named the new stylesheet, which it could not send, and they showed
+        # with no styles at all (the owner, of the Christmas gift tiles in the app: "help quick need this sorted").
+        url = self.game.get_absolute_url()
+        self.client.get(url)
+        self.assertEqual(self.client.get(url)[pagecache.HEADER], "cached")
+        self.assertEqual(pagecache.static_version(), "/static/css/site.css")
+        with mock.patch.object(pagecache, "static_version", return_value="/static/css/site.0123456789ab.css"):
+            self.assertNotIn(pagecache.HEADER, self.client.get(url))   # built again, by this version
+            self.assertEqual(self.client.get(url)[pagecache.HEADER], "cached")
+        self.assertEqual(self.client.get(url)[pagecache.HEADER], "cached")   # the other version's copy, still its own
 
     def test_the_owners_change_forgets_every_kept_page(self):
         from web import listcache

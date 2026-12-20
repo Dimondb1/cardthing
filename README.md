@@ -7512,6 +7512,16 @@ four times with a mobile network, before and after:
   and the Christmas gift tiles' pictures load when near the screen.
 - **Back was instant already.** Chrome's own report shows every kind of page
   restored whole from its memory; nothing on the site stops it.
+- **One version's pages, one version's web server** (20 Dec 2026). The next
+  morning the Christmas gift tiles opened unstyled pages in the app. The
+  update had stopped before the web server was restarted: the reader came
+  back on the new code and kept pages naming the new stylesheet, which the
+  old web server could not send. Two guards now. Every kept page's key holds
+  the stylesheet's own address (`pagecache.static_version`), so a page is
+  only ever served by the version that built it. And an update that stops
+  once the new static files are in restarts the web server as it starts the
+  reader again (`WEB_BEHIND` in `install.sh`). If it ever happens again,
+  `systemctl restart ripraptor` puts it right at once.
 
 Not done: the stylesheet is 408 KB (85 KB compressed), fetched once and then
 kept by the browser; splitting it would be a large change for the first visit

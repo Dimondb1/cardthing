@@ -102,6 +102,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "web.middleware.PageViewMiddleware",
+    # A list page's own list alone for browse.js (web/browse_part.py): last, so it sees the view's page first.
+    "web.browse_part.BrowsePartMiddleware",
 ]
 
 # The admin sign-in lasts 12 hours from the last time it was used (the owner, 16 Dec 2026, after a test of the site

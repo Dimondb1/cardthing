@@ -75,6 +75,7 @@ class Tile:
     product: object
     url: str
     current: bool = False   # the type the list under the tiles is filtered to; its link clears the filter
+    count: object = None    # how many products of the type the list holds (views.kinds_in), on a list page only
 
 
 @dataclass

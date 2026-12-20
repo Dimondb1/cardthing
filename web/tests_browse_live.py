@@ -125,4 +125,6 @@ class MotionTests(TestCase):
                       '[data-browse][aria-busy="true"] > .crows, [data-browse][aria-busy="true"] > .empty, '
                       '[data-browse][aria-busy="true"] .filter-panel__chosen '
                       "{ opacity: var(--opacity-waiting); transition-delay: var(--motion-fast); }", css)
-        self.assertIn("--opacity-waiting: 0.6;", static_text("css/tokens.css"))
+        # Plainly faded while the bar at the top runs (the owner, 20 Dec 2026: "the results should show that they are
+        # responding/loading somehow").
+        self.assertIn("--opacity-waiting: 0.4;", static_text("css/tokens.css"))

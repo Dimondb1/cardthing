@@ -28,7 +28,7 @@
 </div>
 
 {# Everything a choice on the page changes: browse.js fetches the page a switch, a type or a price band names and swaps this region in (and the figures at the foot, data-browse-also), so the page does not move and the head stays put. The owner, 27 Nov 2026, of switches that loaded the page again from its top: "It moves the page up and takes ages to respond". Without script each is the plain link or form it always was. #}
-<div data-browse>
+<!--rr-browse--><div data-browse>
 {% if every %}
 {% if games %}
 {# Each game's own page of the sale, with how many drops it has: plain links a search engine follows. #}
@@ -85,7 +85,7 @@
 {% else %}
 <p class="cx-empty">{{ named.out_of_season }} <a href="{% url 'web:deals' %}">{% copy "blackfriday.out_of_season.deals" %}</a></p>
 {% endif %}
-</div>
+</div><!--/rr-browse-->
 
 {% if sale_rows %}
 {# What shops themselves call the sale's deals (the readers mark them: Listing.shop_sale), each with what our price record says of it. The same tiles, with the Price check on each; green only for a real drop. No choice above changes it. #}
@@ -115,7 +115,7 @@
 {% endif %}
 
 {# The figures behind each drop, as the UK prices pages show theirs (price-table): a table on a wide screen, each product a block of labelled figures on a phone. The price history and the difference between shops are apart, as the line above it says. #}
-<section id="bf-figures" class="{% if compact %}cx-section{% else %}block{% endif %}" aria-labelledby="bf-figures-title" data-browse-also{% if not rows %} hidden{% endif %}>
+<!--rr-also--><section id="bf-figures" class="{% if compact %}cx-section{% else %}block{% endif %}" aria-labelledby="bf-figures-title" data-browse-also{% if not rows %} hidden{% endif %}>
 {% if rows %}
   <h2 id="bf-figures-title" class="{% if compact %}cx-section__title{% else %}section-title{% endif %}">{% copy "blackfriday.table.title" %}</h2>
   <p class="section-head__note">{% copy "blackfriday.two_kinds" %}</p>
@@ -137,7 +137,7 @@
   </tbody>
 </table>
 {% endif %}
-</section>
+</section><!--/rr-also-->
 
 <p class="small-print">{% copy "product.small_print" %} <a href="{% url 'web:terms' %}">{% copy "site.nav.terms" %}</a></p>
 {% endblock %}

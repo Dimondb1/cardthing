@@ -14,8 +14,9 @@ from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Case, Count, Exists, F, IntegerField, Max, OuterRef, Prefetch, Q, Subquery, Value, When
-from django.db.models.functions import Coalesce
+from django.db.models import (Case, Count, Exists, F, IntegerField, Max, OuterRef, Prefetch, Q, Subquery, Value, When,
+                              Window)
+from django.db.models.functions import Coalesce, RowNumber
 from django.http import (Http404, HttpResponse, HttpResponseForbidden, HttpResponsePermanentRedirect, HttpResponseRedirect,
                          JsonResponse)
 from django.middleware.csrf import get_token
@@ -83,6 +84,40 @@ def bare(products):
 
 def any_of(products):
     return bare(products).exists()
+
+
+class Kinds:
+    """What kinds a list holds (kinds_in): {type: how many products}, {type: the product to picture it}, and the total."""
+
+    def __init__(self, counts, pictures):
+        self.counts, self.pictures = counts, pictures
+        self.total = sum(counts.values())
+
+    def count(self, kind=""):
+        """How many products the list holds of ``kind``, or in all."""
+        return self.counts.get(kind, 0) if kind else self.total
+
+
+def kinds_in(products):
+    """How many products of each kind ``products`` holds, and the newest of each with a picture, for the type tiles
+    over a list (the owner, 20 Dec 2026: "Could types somehow show the count of product types inside these bubbles";
+    and their pictures from the list itself, not a Star Trek box over a Pokémon search). One query, a window over the
+    list's products with nothing worked out for them (bare): about what the list's own count costs, which it then
+    stands in for (views._browse)."""
+    pictured = Case(When(Q(image__gt="") | Q(image_url__gt=""), then=Value(0)), default=Value(1),
+                    output_field=IntegerField())
+    rows = (bare(products).order_by()
+            .annotate(kind_total=Window(Count("pk"), partition_by=[F("product_type")]),
+                      kind_place=Window(RowNumber(), partition_by=[F("product_type")],
+                                        order_by=[pictured.asc(), F("release_date").desc(nulls_last=True),
+                                                  F("pk").desc()]))
+            .filter(kind_place=1).select_related("game", "product_set"))
+    counts, pictures = {}, {}
+    for row in rows:
+        counts[row.product_type] = row.kind_total
+        if row.image or row.image_url:
+            pictures[row.product_type] = row
+    return Kinds(counts, pictures)
 
 
 # Words asking for eBay or Amazon to be left out: "not on eBay", "excluding eBay", "without Amazon", "non-eBay".
@@ -508,8 +543,6 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         data = data.copy()
         data["type"] = named_type
         form = filter_form(data)   # the Type menu shows it chosen
-    if product_type:
-        products = products.filter(product_type=product_type)
     sport, maker, sold = form.value("sport"), form.value("maker"), form.value("sold")
     if sport:
         products = products.filter(sport=sport)
@@ -540,8 +573,13 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     # A type's list on the new home page (web/feed.py) offers the languages it holds as chips, ready to tap: from the
     # list before the language choice, so a chip never leads to an empty list. One query, only there.
     feed_filtered = bool((template_context.get("feed") or {}).get("filtered"))
-    lang_chips = language_chips(request, products, form.value("lang")) if feed_filtered else []
+    lang_chips = (language_chips(request, products.filter(product_type=product_type) if product_type else products,
+                                 form.value("lang")) if feed_filtered else [])
     products = apply_languages(products, languages)
+    # Every choice but the kind, for the type tiles' counts and pictures (kinds_in); then the kind.
+    untyped = products
+    if product_type:
+        products = products.filter(product_type=product_type)
     if max_price is not None:
         # Delivered, and known to be: "£49.95 plus delivery" is not under £50 (the owner's test, 15 Dec 2026). Tried on
         # the list every other choice leaves. Until 20 Dec 2026 it was tried before the kind, the game and the stock
@@ -556,6 +594,13 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
             over_limit = True
     from_rip = bool(template_context.get("said") or template_context.get("asked"))   # a list Rip opened
     games_offered = game_choice(request, products) if from_rip and fixed_game is None and game is None else []
+    # The compact layout's type tiles say how many of each kind the list holds, with every other choice and the price
+    # limit while it holds (kinds_in, one query), and that count is the list's own where the list is those products.
+    compact_on = look.compact_for_request(request)
+    held = None
+    if compact_on:
+        held = kinds_in(untyped.filter(lowest_known__lte=max_price) if max_price is not None and not over_limit
+                        else untyped)
 
     tab, tab_counts, opening, asked = "", {}, "", ""
     if tabs:
@@ -598,6 +643,8 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     paginator = Paginator(products, settings.RIPRAPTOR_PAGE_SIZE)
     if tabs:
         paginator.count = tab_counts[tab]   # counted with the tabs already
+    elif held is not None:
+        paginator.count = held.count(product_type)   # counted with the tiles' numbers (kinds_in)
     else:
         # Counted bare: asked of the ordered list, the database worked out every figure the order needs for every
         # product before counting them, a quarter of a second of a broad search's second.
@@ -804,7 +851,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         context["rip_help_url"] = f"{reverse('web:search_help')}?" + urlencode(
             {"q": query, **({"game": help_game.slug} if help_game is not None else {})})
     # The compact layout (web/compact.py): the products as rows, with the search box and the games at the foot.
-    context["compact"] = look.compact_for_request(request)
+    context["compact"] = compact_on
     if context["compact"] and context.get("popular"):
         # The same products as the shared rows a desktop screen shows as cards (browse.html): their offers, one query.
         loaded = products_for_slugs([product.slug for product in context["popular"]])
@@ -820,7 +867,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # boxes").
         context["compact_tiles"] = compact.list_tiles(
             request, fixed_game or game, product_type or template_context.get("desk_kind") or "", any_type=any_type,
-            kind_pages=bool(template_context.get("kind_pages")))
+            kind_pages=bool(template_context.get("kind_pages")), held=held)
         if gift is not None and (gift.types or gift.by_name):
             # A gift list of some types offers those types alone, so no tile leads to an empty list; one kept by
             # its names, or to one type, has no row of types.
@@ -846,6 +893,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # What the switches' form carries on: every other choice in force.
         context["compact_keep"] = [
             ("q", query), ("game", game.slug if game is not None and fixed_game is None else ""),
+            ("games", ",".join(chosen.slug for chosen in several) if len(several) > 1 else ""),
             ("type", product_type or (any_type if request.GET.get("type") == ANY_TYPE else "")),
             ("sort", request.GET.get("sort", "")), ("price", band),
             ("lang", form.value("lang") or ""), ("compared", "on" if form.value("compared") else ""),

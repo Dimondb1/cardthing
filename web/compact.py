@@ -347,14 +347,18 @@ def short_name(product):
     return name
 
 
-def type_tiles(request, rows, chosen, all_label, base="", any_type="", clean=None):
+def type_tiles(request, rows, chosen, all_label, base="", any_type="", clean=None, held=None):
     """The product types above a list as the feed's small tiles (feed.Tile): All first, then each type in ``rows``
     ([(type, product pk, count)], feed.tile_picks' or feed.set_tile_rows') pictured by that product, each a link to
     this page with the type chosen (the chosen one, marked, leads back to All), keeping the other choices. One query
     for the products. ``any_type``: what All's address says for the type, on a search whose words name one
-    (views._browse), so All is every type and not the one read from the words again."""
+    (views._browse), so All is every type and not the one read from the words again. ``held`` (views.kinds_in): what
+    the list under the tiles holds, so each tile says how many of its kind it holds and shows one of them (the owner,
+    20 Dec 2026), the product in ``rows`` only for a kind the list has no picture of."""
     rows = [row for row in rows if row[0] in feed.TYPE_LABELS][:feed.TILES_SHOWN]
-    products = Product.objects.active().in_bulk([pk for _kind, pk, _n in rows]) if rows else {}
+    pictures = held.pictures if held is not None else {}
+    wanted = [pk for kind, pk, _n in rows if kind not in pictures]
+    products = Product.objects.active().in_bulk(wanted) if wanted else {}
 
     def link(kind):
         params = request.GET.copy()
@@ -369,13 +373,14 @@ def type_tiles(request, rows, chosen, all_label, base="", any_type="", clean=Non
             params["type"] = kind or any_type
         return "?" + params.urlencode() if params else (base or request.path)
 
-    tiles = [feed.Tile(feed.ALL, all_label, None, link(""), not chosen)]
+    tiles = [feed.Tile(feed.ALL, all_label, None, link(""), not chosen, held.count() if held is not None else None)]
     for kind, pk, _n in rows:
-        product = products.get(pk)
+        product = pictures.get(kind) or products.get(pk)
         if product is None:
             continue
         current = kind == chosen
-        tiles.append(feed.Tile(kind, feed.TYPE_LABELS[kind], product, link("" if current else kind), current))
+        tiles.append(feed.Tile(kind, feed.TYPE_LABELS[kind], product, link("" if current else kind), current,
+                               held.count(kind) if held is not None else None))
     return tiles
 
 
@@ -385,7 +390,7 @@ def in_game_order(game, rows):
     return sorted(rows, key=lambda row: order.index(row[0]) if row[0] in order else len(order))
 
 
-def list_tiles(request, game, chosen, any_type="", kind_pages=False):
+def list_tiles(request, game, chosen, any_type="", kind_pages=False, held=None):
     """type_tiles for a list page (views._browse): the types of ``game``, or of every game. ``kind_pages``, on a
     game's list or its page of one kind: each type links that kind's page (web/type_pages.py) and All the game's page of
     every product, any other choice kept after it."""
@@ -398,7 +403,7 @@ def list_tiles(request, game, chosen, any_type="", kind_pages=False):
         # All: the game's page of every product (type_pages.all_url), as the game's own page's All.
         clean = lambda kind: type_pages.url_for(game, kind) if kind else type_pages.all_url(game)   # noqa: E731
     return type_tiles(request, rows, chosen, copy.get("compact.types.all", store=copy.for_request(request)),
-                      any_type=any_type, clean=clean)
+                      any_type=any_type, clean=clean, held=held)
 
 
 def in_stock_asked(request):

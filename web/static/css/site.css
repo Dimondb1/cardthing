@@ -2637,6 +2637,12 @@ a, button, summary, select, input, label { touch-action: manipulation; }
 .masthead { view-transition-name: masthead; }
 [data-browse] .stock-panes, [data-browse] > .cards, [data-browse] > .crows, [data-browse] > .empty { transition: opacity var(--motion-fast) var(--ease-standard); }
 [data-browse][aria-busy="true"] .stock-panes, [data-browse][aria-busy="true"] > .cards, [data-browse][aria-busy="true"] > .crows, [data-browse][aria-busy="true"] > .empty, [data-browse][aria-busy="true"] .filter-panel__chosen { opacity: var(--opacity-waiting); transition-delay: var(--motion-fast); }
+/* A list on its way (browse.js; the owner, 20 Dec 2026: "the results should show that they are responding/loading
+   somehow until its search is complete"): a thin bar along the top of the screen grows while the list is fetched
+   (--list-done, stepped by browse.js) and fills as it lands. Transform and opacity only; under reduced motion it
+   stands full width, still. */
+.list-progress { position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: var(--list-progress); background: var(--color-brand); transform: scaleX(var(--list-done, 0)); transform-origin: left center; opacity: 0; pointer-events: none; transition: transform var(--motion-slow) var(--ease-out), opacity var(--motion-normal) var(--ease-standard); }
+.list-progress.is-on { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; animation-delay: 0ms !important; }
@@ -3154,6 +3160,11 @@ li + li > .checker__option { border-top: var(--border-width) solid var(--color-l
 .feed--filtered .feed-tile__well .product-image { width: var(--feed-tile-mini-image); height: var(--feed-tile-mini-image); }
 .feed--filtered .feed-tile__label { white-space: nowrap; font-size: var(--text-xs); }
 .feed--filtered .feed-tile__link[aria-current="page"] { background: var(--color-brand-soft); border-color: var(--color-brand); }
+/* How many products of its kind the list holds (views.kinds_in; the owner, 20 Dec 2026: "show the count of product types
+   inside these bubbles"), and a kind the list holds none of, faded in its place. */
+.feed-tile__count { font-size: var(--text-xs); font-weight: var(--weight-body); color: var(--color-ink-subtle); font-variant-numeric: tabular-nums; }
+.feed-tile__link[aria-current="page"] .feed-tile__count { color: inherit; }
+.feed-tile--none .feed-tile__link { opacity: var(--opacity-none); }
 .feed--filtered .feed-tile__link[aria-current="page"] .feed-tile__well { box-shadow: none; }
 .feed__scroller--tiles { view-transition-name: feed-tiles; }
 .feed__rail { transition: opacity var(--motion-fast) var(--ease-standard); }

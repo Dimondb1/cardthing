@@ -793,7 +793,8 @@ class FastChoiceTests(PageCase):
                      "data-autosubmit>", 'class="browse-head__count" role="status"', '<ul class="crows crows--tiles"'):
             with self.subTest(part=part):
                 self.assertIn(part, region)
-        self.assertTrue(region.rstrip().endswith("</div>"))
+        # Marked for browse.js's lighter loads (web/browse_part.py), which send these parts alone.
+        self.assertTrue(region.rstrip().endswith("</div><!--/rr-browse-->"))
         self.assertNotIn("hub-faq", region)
         # The list is the region's own child, so it dims while its replacement comes.
         self.assertRegex(region, r'\n<ul class="crows crows--tiles"')

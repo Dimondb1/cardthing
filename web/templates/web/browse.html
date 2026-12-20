@@ -8,7 +8,7 @@
 {% include "web/includes/share_dialog.html" %}
 {# Everything a filter can change: browse.js fetches the page a change names and swaps this region in, so the share sheet above and the rest of the page stay put. #}
 {% if feed %}{# The new home page is on (web/look.py): the page carries the feed's search and game bar, and leads with the feed's top, which a filter change swaps with the list (web/feed.py). #}{% include "web/includes/feed_sprite.svg" %}{% include "web/includes/feed_dock.html" %}{% elif compact %}{# The compact layout (web/compact.py): the same search box and games at the foot, the products as rows. #}{% include "web/includes/feed_sprite.svg" %}{% include "web/includes/feed_dock.html" with feed=dock %}{% endif %}
-<div data-browse>
+<!--rr-browse--><div data-browse>
 {% if feed %}{% include "web/includes/feed_top.html" %}{% endif %}
 {% if compact %}{% include "web/includes/compact_status.html" %}{% endif %}
 {% if query %}<span data-search-query="{{ query }}" hidden></span>{% endif %}
@@ -321,7 +321,7 @@
   {% for question, answer in faq %}<details class="hub-faq__item" open data-fold><summary class="hub-faq__summary"><h3 class="hub-faq__q">{{ question }}</h3></summary><p class="hub-faq__a">{{ answer }}</p></details>{% endfor %}
 </section>
 {% endif %}
-</div>
+</div><!--/rr-browse-->
 {% endblock %}
 
 {# tabs.js on every page with stock tabs, not only one with a tab row: a filter change can bring the row in. #}

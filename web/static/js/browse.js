@@ -25,6 +25,44 @@
   if (!("fetch" in window) || !("DOMParser" in window) || !history.pushState || !("AbortController" in window)) return;
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   let controller = null;
+
+  // A list on its way (the owner, 20 Dec 2026: "the results should show that they are responding/loading somehow until
+  // its search is complete"): a thin bar along the top of the screen (site.css .list-progress) starts at once, creeps
+  // on while the list is fetched and fills as it lands. A second choice before the first lands carries it on. Under
+  // reduced motion it stands full width, still, until the list is in.
+  const bar = document.createElement("div");
+  bar.className = "list-progress";
+  bar.setAttribute("aria-hidden", "true");
+  document.body.append(bar);
+  let creeping = 0;
+  let resting = 0;
+  let done = 0;
+  const reach = (value) => {
+    done = value;
+    bar.style.setProperty("--list-done", String(value));
+  };
+  function started() {
+    clearTimeout(resting);
+    bar.classList.add("is-on");
+    if (creeping) return;
+    if (reduce.matches) {
+      reach(1);
+      creeping = -1;
+      return;
+    }
+    reach(Math.max(done, 0.15));
+    creeping = setInterval(() => reach(done + (0.9 - done) * 0.12), 400);
+  }
+  function stopped(filled) {
+    if (creeping > 0) clearInterval(creeping);
+    creeping = 0;
+    clearTimeout(resting);
+    if (filled) reach(1);
+    resting = setTimeout(() => {
+      bar.classList.remove("is-on");
+      resting = setTimeout(() => reach(0), 340);
+    }, filled ? 220 : 0);
+  }
   // The list the page opened with is an entry Back can return to, as every list after it is.
   history.replaceState({ ...(history.state || {}), browse: true }, "", location.href);
 
@@ -41,7 +79,11 @@
   // page load, a later choice loads its own page in full too, taking that load's place.
   let newest = 0;
   let leaving = false;
-  window.addEventListener("pageshow", () => { leaving = false; });
+  window.addEventListener("pageshow", () => {
+    leaving = false;
+    // Back to a page left while a list was loading in full: nothing is on its way now.
+    if (creeping) stopped(false);
+  });
 
   // The search box and games at the foot of a phone (the row under the header on a wide screen) sit outside the part
   // that is swapped, so the box keeps what is being typed in it. What they say of the list follows it: the game
@@ -120,9 +162,11 @@
     controller = new AbortController();
     const { signal } = controller;
     root.setAttribute("aria-busy", "true");
+    started();
     // What asked for the page, for a script that shows something while it comes (feed.js: a type tile's list).
     document.dispatchEvent(new CustomEvent("ripraptor:loading", { detail: { url, source: source || null } }));
-    fetch(url, { credentials: "same-origin", signal })
+    // Only the list's parts, not the whole page (web/browse_part.py): a fifth of the bytes, quicker to parse.
+    fetch(url, { credentials: "same-origin", signal, headers: { "X-Browse-Part": "list" } })
       .then((response) => {
         if (!response.ok) throw new Error(String(response.status));
         return response.text().then((html) => [html, response.url || url]);
@@ -141,7 +185,12 @@
         leaving = true;
         location.assign(url);
       })
-      .finally(() => { if (turn === newest && !signal.aborted) root.removeAttribute("aria-busy"); });
+      .finally(() => {
+        if (turn !== newest || signal.aborted) return;
+        root.removeAttribute("aria-busy");
+        // A list that fell back to a full page load keeps its bar going until that page comes.
+        if (!leaving) stopped(true);
+      });
   }
 
   // A change in the filter form (site.js submits it) fetches the page it names instead.

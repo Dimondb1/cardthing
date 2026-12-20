@@ -4036,6 +4036,41 @@ prices.
 Not done yet: mini tin artworks and other cosmetic variants are still one
 result each. Grouping them needs a "variant of" link between products.
 
+### Lists that answer at once (20 Dec 2026)
+
+The owner, with phone screenshots of the switches and type bubbles above a
+list: "Sliders take too long to respond and maybe the results should show
+that they are responding/loading somehow until its search is complete. Can
+filters react quicker? Could types somehow show the count of product types
+inside these bubbles".
+
+- **It shows it is loading** (`static/js/browse.js`, site.css
+  `.list-progress`). When a switch, type bubble or filter changes a list in
+  place, a thin orange bar along the top of the screen starts at once,
+  creeps on while the list comes and fills as it lands. The list fades
+  further while it waits (`--opacity-waiting`, now 0.4). The bar moves only
+  by transform, on the motion tokens. Under reduced motion it stands full
+  width, still, until the list is in.
+- **Lighter loads** (`web/browse_part.py`). browse.js asks with the header
+  `X-Browse-Part: list` and gets back only the title, the list
+  (`<div data-browse>`), the parts that follow it (`data-browse-also`) and
+  the dock. That is about 8 KB on the wire instead of 31 KB, and less to
+  parse on a phone. The templates mark each part with a pair of comments
+  (`<!--rr-browse-->`, `<!--rr-dock-->`, `<!--rr-also-->`), so the parts are
+  cut from the page as rendered, or as the page cache keeps it, without
+  parsing it. Every page with a list says `Vary: X-Browse-Part`. Without the
+  header (no script, a crawler, a full load), nothing changes.
+- **Counts and pictures in the type bubbles** (`web/views.py` `kinds_in`).
+  Each bubble says how many products of its kind the list holds with every
+  other choice, so "Booster packs 26" follows the switches. A kind the list
+  holds none of stays in its place, faded. All shows the whole list. Each
+  bubble's picture is the list's own newest product of that kind with a
+  picture, so a Pokémon search no longer shows a Star Trek box. It is one
+  query, a window over the list's products, and it stands in for the list's
+  own count, so a list costs no more queries than before. The type filter
+  now comes last in the list's chain of choices, so the counts can see every
+  other one.
+
 ### What people asked Rip for, made findable (20 Dec 2026)
 
 From the owner's What Rip couldn't find page. Most of the products it listed

@@ -3627,7 +3627,8 @@ class GoldenLayoutTests(PageTestCase):
         from django.contrib.staticfiles import finders
 
         tokens, css = self.css("tokens.css"), self.css("site.css") + self.css("dashboard.css")
-        self.assertIn('--font-sans: "DM Sans", ui-sans-serif,', tokens)
+        # Arial drawn to its size stands in while it loads (the owner's PageSpeed brief, 21 Dec 2026).
+        self.assertIn('--font-sans: "DM Sans", "DM Sans Fallback", ui-sans-serif,', tokens)
         self.assertIn('src: url("../fonts/dmsans-variable-latin.woff2") format("woff2-variations")', tokens)
         self.assertTrue(finders.find("fonts/dmsans-variable-latin.woff2"))
         self.assertTrue(finders.find("fonts/DMSans-OFL.txt"))

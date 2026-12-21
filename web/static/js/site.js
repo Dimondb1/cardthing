@@ -935,7 +935,9 @@ document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail 
 
 // Grid or list on a desktop screen (compact_switch.html): the products as cards or as the phone's rows. The choice is
 // kept in this browser (ripraptor.view) and put on <html> before the first paint (theme_head.html), so a list never
-// flashes the other way. Without this file the buttons stay hidden and a desktop screen shows the grid.
+// flashes the other way. The buttons are drawn from the first paint where script runs (site.css, html.has-js), so the
+// switches beside them never move aside once the page is drawn; without script they are not drawn and a desktop screen
+// shows the grid.
 (() => {
   const root = document.documentElement;
   document.querySelectorAll("[data-view-switch]").forEach((box) => {

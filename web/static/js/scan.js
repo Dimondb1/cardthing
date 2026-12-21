@@ -12,7 +12,10 @@
 (() => {
   const buttons = document.querySelectorAll("[data-scan]");
   const sheet = document.querySelector("[data-scan-sheet]");
-  if (!buttons.length || !sheet || !sheet.showModal) return;
+  // theme_head.html drew the buttons from the first paint where a reader and a camera exist (can-scan), so the search
+  // box keeps its width; where they cannot work after all, they go again.
+  const none = () => document.documentElement.classList.remove("can-scan");
+  if (!buttons.length || !sheet || !sheet.showModal) { none(); return; }
   if (!("BarcodeDetector" in window) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
 
   const WANTED = ["ean_13", "ean_8", "upc_a", "upc_e"];   // the barcodes on shop products
@@ -119,8 +122,8 @@
   addEventListener("pagehide", stop);
   BarcodeDetector.getSupportedFormats().then((formats) => {
     const can = WANTED.filter((format) => formats.includes(format));
-    if (!can.length) return;
+    if (!can.length) { none(); return; }
     detector = new BarcodeDetector({ formats: can });
     buttons.forEach((button) => { button.hidden = false; button.addEventListener("click", open); });
-  }).catch(() => { /* no reader after all: the buttons stay hidden */ });
+  }).catch(none);
 })();

@@ -1173,7 +1173,7 @@ class AskRipPageTests(AskRipCase):
         self.assertIn(f"[Ask Rip](http://testserver{address})", llms)
         self.assertIn("- Ask Rip: On every product page, Rip answers your questions", llms)
         product = self.client.get(self.box.get_absolute_url()).content.decode()
-        self.assertIn(f'<a href="{address}">Ask Rip</a>', product)            # the footer
+        self.assertIn(f'<a href="{address}">About Ask Rip</a>', product)      # the footer
         self.assertIn(f'<a href="{address}">How Rip answers</a>', product)    # under the question box
         self.assertContains(self.client.get(reverse("web:about")), "Rip answers your questions from that page")
 

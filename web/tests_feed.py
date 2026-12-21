@@ -257,7 +257,7 @@ class HomeFeedTests(FeedCase):
         self.assertIn('window.addEventListener("scroll", showCues, { passive: true });', script)
         # Voice search by the one script every box uses (ask-input.js); photo search a link the script takes over
         # to open the phone's camera or photos (the owner, 14 Nov and 1 Dec 2026).
-        self.assertIn('<button class="feed-search__mic" type="button" hidden data-voice="feed-q" data-voice-submit '
+        self.assertIn('<button class="feed-search__mic" type="button" data-voice="feed-q" data-voice-submit '
                       f'data-voice-ai="{reverse("web:voice_search")}" data-voice-stop="Stop listening" ', dock)
         self.assertIn('data-voice-listening="Listening. Say a product or set."', dock)
         self.assertIn(f'<a class="feed-search__mic" href="{reverse("web:search_photo")}" rel="nofollow" '

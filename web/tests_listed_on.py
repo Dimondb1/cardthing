@@ -9,6 +9,7 @@ from unittest import mock
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.test import SimpleTestCase
 from django.core.cache import cache
 from django.urls import reverse
 
@@ -19,7 +20,8 @@ from .tests import PageTestCase
 
 # As each directory gave them (the brief's neeed-badge.txt and auraplusplus-badge.txt): the parts its checker reads.
 NEEED_LINK = '<a href="https://neeed.directory/products/ripraptor?utm_source=ripraptor" target="_blank" rel="noopener">'
-NEEED_BADGE = '<img src="https://neeed.directory/badges/neeed-badge-light.svg" alt="Featured on neeed.directory" width="139"'
+NEEED_BADGE = ('<img src="https://neeed.directory/badges/neeed-badge-light.svg" alt="Featured on neeed.directory" width="139" '
+               'height="44"')
 AURA_LINK = ('<a href="https://auraplusplus.com/projects/ripraptor" target="_blank" rel="noopener" '
              'title="View this project on Aura++">')
 AURA_BADGE = ('<img src="https://auraplusplus.com/images/badges/featured-on-light.svg" alt="Featured on Aura++" '
@@ -134,7 +136,7 @@ class ListedOnTests(PageTestCase):
         footer = html[html.index('<footer class="site-footer">'):]
         self.assertEqual(footer.count(
             '<li><a href="https://deeplaunch.io" target="_blank" rel="noopener"><img '
-            'src="https://deeplaunch.io/badge/badge_light.svg" alt="Featured on DeepLaunch.io" '
+            'src="https://deeplaunch.io/badge/badge_light.svg" alt="Featured on DeepLaunch.io" width="153" height="44" '
             'loading="lazy" decoding="async">'), 1)
         self.assertEqual(footer.count(
             '<li><a href="https://www.showmysites.com" target="_blank" rel="noopener"><img '
@@ -166,7 +168,7 @@ class ListedOnTests(PageTestCase):
         self.assertEqual(footer.count(
             '<li><a href="https://builtbyindies.com/products/ripraptor?utm_source=badge&amp;utm_medium=embed&amp;'
             'utm_campaign=live" target="_blank" rel="noopener"><img src="https://builtbyindies.com/badge/'
-            '31792eea-5a16-428b-9817-ade295cdbe97.svg" alt="BuiltByIndies" height="60" loading="lazy" '
+            '31792eea-5a16-428b-9817-ade295cdbe97.svg" alt="BuiltByIndies" width="250" height="60" loading="lazy" '
             'decoding="async"><span class="visually-hidden"> (opens in a new tab)</span></a></li>'), 1)
 
     def test_a_directory_that_asks_for_a_text_link_is_one_line(self):
@@ -182,3 +184,14 @@ class ListedOnTests(PageTestCase):
             html = self.client.get(reverse("web:about")).content.decode()
         self.assertNotIn("listed-on", html)
         self.assertNotIn("Listed on", html)
+
+
+class BadgeSizeTests(SimpleTestCase):
+    def test_every_badge_keeps_its_place_before_it_loads(self):
+        # The owner's PageSpeed brief, 21 Dec 2026: three badges had a side missing, so the footer moved as they came.
+        from web.listed_on import LISTED_ON
+
+        for site in LISTED_ON:
+            if site.image:
+                with self.subTest(site=site.name):
+                    self.assertTrue(site.width and site.height)

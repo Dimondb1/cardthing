@@ -87,6 +87,16 @@ class BotLimitTests(PageTestCase):
         self.assertEqual(self.get("/sitemap.xml", GOOGLE).status_code, 200)
         self.assertFalse(bot_limit.always_answered("/games/"))
 
+    def test_a_pages_note_that_it_was_shown_is_never_refused_to_a_bot(self):
+        # PageSpeed's Lighthouse is a bot by its name: its page's note came back 503 and was logged as a console error
+        # (the owner's PageSpeed brief, 21 Dec 2026). The note does nothing for a bot, so it is always answered.
+        self.load = 100.0
+        lighthouse = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+                      "Chrome/131.0.0.0 Safari/537.36 Chrome-Lighthouse")
+        self.assertTrue(bot_limit.always_answered("/api/note/"))
+        self.assertLess(self.get("/api/note/?what=here&path=%2F", lighthouse).status_code, 400)
+        self.assertEqual(self.get("/games/", lighthouse).status_code, 503)
+
     def test_the_indexnow_key_file_is_always_answered(self):
         # Bing reads it to check the pages sent are ours. On 8 Dec 2026 Search visibility said "Key file: not served
         # by the site" while bots were waiting: the limit had answered for it.

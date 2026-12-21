@@ -28,7 +28,9 @@ class Listing:
     href: str                 # where the link goes, exactly as the directory gave it
     image: str = ""           # its badge picture, on its own site; "" for a text link
     alt: str = ""             # the badge's words, as given
-    width: int | None = None  # the size given; a side not given follows the picture
+    # The size given, else the picture's own (read from it): both sides, so the page keeps the badge's place before it
+    # loads (the owner's PageSpeed brief, 21 Dec 2026: three badges had a side missing, and the footer moved as they came).
+    width: int | None = None
     height: int | None = None
     title: str = ""           # the link's title, as given
     text: str = ""            # a text link's words
@@ -48,7 +50,7 @@ LISTED_ON = (
     # Its link to RipRaptor turns followed once it has seen this badge.
     Listing("Neeed", "https://neeed.directory/products/ripraptor?utm_source=ripraptor",
             image="https://neeed.directory/badges/neeed-badge-light.svg", alt="Featured on neeed.directory",
-            width=139),
+            width=139, height=44),
     # Its launch is not scheduled until it has seen this link; its page for RipRaptor is not found until then.
     Listing("Aura++", "https://auraplusplus.com/projects/ripraptor",
             image="https://auraplusplus.com/images/badges/featured-on-light.svg", alt="Featured on Aura++",
@@ -60,7 +62,7 @@ LISTED_ON = (
     Listing("builtbyindies",
             "https://builtbyindies.com/products/ripraptor?utm_source=badge&utm_medium=embed&utm_campaign=live",
             image="https://builtbyindies.com/badge/31792eea-5a16-428b-9817-ade295cdbe97.svg", alt="BuiltByIndies",
-            height=60),
+            width=250, height=60),
     # The owner, 6 Dec 2026: its free launch books for Tue 22 Dec 2026 once its dashboard has seen this badge; its
     # page for RipRaptor is not found until then.
     Listing("EasyLaunch", "https://easylaunch.dev/e-commerce/ripraptor",
@@ -73,9 +75,9 @@ LISTED_ON = (
             width=175, height=55, rel="noopener noreferrer"),
     # The owner, 6 Dec 2026. A followed link in the footer, as it asks: no nofollow here or on the page. It checks
     # again now and then, and its link to RipRaptor drops to nofollow if the badge has gone. Its light badge, as the
-    # owner's brief gives it (no size given: the picture's own).
+    # owner's brief gives it, at the picture's own size (no size was given).
     Listing("DeepLaunch", "https://deeplaunch.io",
-            image="https://deeplaunch.io/badge/badge_light.svg", alt="Featured on DeepLaunch.io"),
+            image="https://deeplaunch.io/badge/badge_light.svg", alt="Featured on DeepLaunch.io", width=153, height=44),
     # The owner, 6 Dec 2026: it checks the home page for this link and gives a followed link back once it finds it.
     Listing("Show My Sites", "https://www.showmysites.com",
             image="https://www.showmysites.com/static/backlink/name_logo.webp", alt="ShowMySites Badge",

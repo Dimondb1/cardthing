@@ -24,6 +24,19 @@
   font-style: normal;
   font-display: swap;
 }
+/* Arial drawn to DM Sans's size while DM Sans loads, so the page does not move when it arrives (the owner's PageSpeed
+   brief, 21 Dec 2026: real visitors' layout shift 0.13; a product page's head moved 0.06 as the font swapped in on a
+   slow load). The figures come from the two fonts' own tables: DM Sans's average letter is 0.4782 of its size and
+   Arial's 0.447 (its metric twin Liberation Sans, measured the same way, English letter frequencies), and DM Sans
+   rises 0.992 and falls 0.310 with no line gap. Windows and macOS both have Arial; elsewhere the next font is used. */
+@font-face {
+  font-family: "DM Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  size-adjust: 106.97%;
+  ascent-override: 92.74%;
+  descent-override: 28.98%;
+  line-gap-override: 0%;
+}
 
 :root {
   /* Layout -------------------------------------------------------------- */
@@ -97,7 +110,7 @@
   --tracking-caps: 0.07em;   /* words set in capitals: eyebrows, Rip's verdict */
 
   /* Typefaces ------------------------------------------------------------ */
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --font-sans: "DM Sans", "DM Sans Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;   /* code a shop copies, such as the badge's */
 
   /* Type sizes ----------------------------------------------------------- */

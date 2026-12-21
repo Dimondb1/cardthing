@@ -354,7 +354,9 @@ ENTRIES = [
     Entry("site.nav.percard", B, "Cheapest per card link", "Cheapest per card",
           "Footer link to the Cheapest per card page."),
     Entry("site.nav.prices", B, "UK prices link", "Usual UK prices", "Footer link to the UK prices page."),
-    Entry("site.nav.askrip", B, "Ask Rip link", "Ask Rip", "Footer link to the Ask Rip page."),
+    Entry("site.nav.askrip", B, "Ask Rip page link", "About Ask Rip",
+          "Footer link to the page that explains Ask Rip, and its button on How it works. Not just Ask Rip: the "
+          "header's Ask Rip button opens Rip himself, and two links with one name should go to one place."),
     Entry(
         "site.nav.guides", B, "Guides link",
         "Guides",

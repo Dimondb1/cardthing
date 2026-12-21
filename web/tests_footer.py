@@ -10,12 +10,15 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from catalogue.models import SiteLook
+from web import look
+
 CSS = Path(__file__).resolve().parent / "static" / "css"
 GROUPS = (
     ("About RipRaptor", ["How it works", "Our promise"]),
     ("Deals &amp; updates", ["Deals", "Drops", "Weekly wrap"]),
     ("Browse products", ["Games"]),
-    ("Tools &amp; guides", ["Ask Rip", "Watchlist", "Swipe", "Cheapest per card", "Usual UK prices"]),
+    ("Tools &amp; guides", ["About Ask Rip", "Watchlist", "Swipe", "Cheapest per card", "Usual UK prices"]),
     ("Community", ["Message us"]),
     ("For retailers", ["List your shop", "Remove my shop"]),
 )
@@ -85,6 +88,30 @@ class FooterTests(TestCase):
         # No print behind it at Christmas, and room over a phone's dock.
         self.assertIn('[data-season="christmas"] .site-footer::before { content: none; }', css)
         self.assertIn("+ var(--space-4) + env(safe-area-inset-bottom)); }", css)
+
+    def test_no_header_or_footer_link_shares_its_name_with_one_that_goes_elsewhere(self):
+        """PageSpeed, 21 Dec 2026: the header's Ask Rip (Rip himself; the Find page without script) and the footer's
+        link to the page that explains him had one name, so a list of a page's links could not tell them apart."""
+        SiteLook.objects.update_or_create(pk=1, defaults={"compact": True, "feed_home": True})
+        look.remember()
+        self.addCleanup(look.remember)
+        for url in (reverse("web:home"), reverse("web:about"), reverse("web:ask_rip_about")):
+            html = self.client.get(url).content.decode()
+            chrome = html[html.index('<header class="masthead'):html.index("</header>")] + self.footer(url)
+            places = {}
+            for tag, href, inner in re.findall(r'(<a [^>]*?href="([^"]+)"[^>]*>)(.*?)</a>', chrome, re.S):
+                inner = re.sub(r'<span class="masthead__find-brief">[^<]*</span>', "", inner)   # a phone's short word
+                inner = re.sub(r'<span [^>]*aria-hidden="true"[^>]*>[^<]*</span>', "", inner)  # a hint, not its name
+                inner = re.sub(r'<img [^>]*?alt="([^"]*)"[^>]*>', r" \1 ", inner)               # a picture's words
+                label = re.search(r'aria-label="([^"]+)"', tag)
+                name = label.group(1) if label else " ".join(re.sub(r"<[^>]+>", " ", inner).split())
+                if name:
+                    places.setdefault(name, set()).add(href.split("#")[0])
+            with self.subTest(url=url):
+                self.assertIn("Ask Rip", places)
+                self.assertEqual(places["Ask Rip"], {reverse("web:find")})
+                self.assertEqual(places["About Ask Rip"], {reverse("web:ask_rip_about")})
+                self.assertEqual({name: hrefs for name, hrefs in places.items() if len(hrefs) > 1}, {})
 
 
 class SearchAndFreeTests(TestCase):

@@ -102,7 +102,10 @@ class CardTests(DesktopCase):
         html = self.html(self.pre.get_absolute_url())
         self.assertIn('data-view-switch', html)
         switch = re.search(r'<div class="cx-view"[^>]*>', html).group(0)
-        self.assertIn("hidden", switch)                                         # shown by site.js
+        self.assertNotIn("hidden", switch)       # drawn from the first paint where script runs (html.has-js), so
+        css = (WEB / "static/css/site.css").read_text()   # the switches beside it never move aside for it
+        self.assertIn("html.has-js .compact-look .cx-view { display: inline-flex; margin-left: auto;", css)
+        self.assertIn(".crow__check--desk, .cx-view, .feed-games__more { display: none; }", css)   # phones, no script
         self.assertIn('localStorage.getItem("ripraptor.view") === "list"', html)
         script = (WEB / "static/js/site.js").read_text()
         self.assertIn('localStorage.setItem("ripraptor.view"', script)

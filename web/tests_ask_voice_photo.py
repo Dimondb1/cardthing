@@ -157,8 +157,8 @@ class FormTests(ListCase):
         self.assertIn('<input id="rip-list-photo" class="rip-list__file" type="file" name="photo" accept="image/*">', html)
         self.assertIn("<span>Add a photo</span>", html)
         self.assertNotIn("required></textarea>", html)
-        # The microphone waits hidden for the script to find the browser can do it.
-        self.assertIn('<button class="button button--quiet voice" type="button" hidden data-voice="rip-list-wants"', html)
+        # The microphone is drawn only where the browser can listen (can-listen, theme_head.html).
+        self.assertIn('<button class="button button--quiet voice" type="button" data-voice="rip-list-wants"', html)
         self.assertIn('data-voice-stop="Stop listening"', html)
         self.assertIn("<span data-voice-label>Speak your list</span>", html)
         self.assertIn('data-working="Reading your list"', html)
@@ -167,7 +167,7 @@ class FormTests(ListCase):
 
     def test_the_product_page_box_has_the_microphone_too(self):
         html = self.client.get(self.box.get_absolute_url()).content.decode()
-        self.assertIn('voice button--icon voice--icon" type="button" hidden data-voice="ask-question"', html)
+        self.assertIn('voice button--icon voice--icon" type="button" data-voice="ask-question"', html)
         self.assertIn('<span class="visually-hidden" data-voice-label>Speak your question</span>', html)
         self.assertIn("js/ask-input.js", html)
         self.assertIn('<span class="ask__field"><input id="ask-question"', html)
@@ -212,7 +212,7 @@ class SearchBoxTests(ListCase):
 
     def test_every_search_box_has_the_microphone_and_the_camera(self):
         html = self.client.get(reverse("web:search"), {"q": "box"}).content.decode()
-        self.assertIn('<button class="search__tool" type="button" hidden data-voice="header-q" data-voice-submit '
+        self.assertIn('<button class="search__tool" type="button" data-voice="header-q" data-voice-submit '
                       f'data-voice-ai="{reverse("web:voice_search")}" data-voice-stop="Stop listening" ', html)
         # Every step shows: what the box says while listening and while Rip searches ({words} is what was heard).
         self.assertIn('data-voice-listening="Listening. Say a product or set."', html)
@@ -1429,8 +1429,8 @@ class NoDeadEndTests(ListCase):
         self.assertIn('<label class="no-luck__label" for="no-luck-q">I heard</label>', card)
         self.assertIn('<input id="no-luck-q" class="no-luck__input" type="search" name="q" value="papa chicken"', card)
         self.assertIn(f'<form class="no-luck__fix no-luck__fix--heard" method="get" action="{reverse("web:search")}" role="search">', card)
-        # Say it again: shown only where the browser can listen (ask-input.js); it searches through Rip.
-        self.assertIn(f'<button class="button no-luck__again" type="button" hidden data-voice="no-luck-q" data-voice-submit '
+        # Say it again: drawn only where the browser can listen (can-listen); it searches through Rip (ask-input.js).
+        self.assertIn(f'<button class="button no-luck__again" type="button" data-voice="no-luck-q" data-voice-submit '
                       f'data-voice-ai="{VOICE_URL}"', card)
         self.assertIn("<span data-voice-label>Say it again</span>", card)
         # Type it works without script: it is the box's own label.

@@ -172,15 +172,15 @@ class SkuRecordingTests(CodeTestCase):
 
 
 class ScanButtonTests(CodeTestCase):
-    def test_both_search_boxes_carry_the_button_hidden_and_the_page_the_scanner(self):
+    def test_both_search_boxes_carry_the_button_and_the_page_the_scanner(self):
         row = SiteLook.load()
         row.compact = True   # the look the live site is in, with the box at the foot of a phone
         row.save()
         html = self.client.get(reverse("web:home")).content.decode()
         label = REGISTRY["site.search.scan"].default
         self.assertEqual(label, "Scan a barcode")
-        self.assertIn(f'<button class="search__tool" type="button" hidden data-scan aria-label="{label}">', html)
-        self.assertIn(f'<button class="feed-search__mic" type="button" hidden data-scan aria-label="{label}">', html)
+        self.assertIn(f'<button class="search__tool" type="button" data-scan aria-label="{label}">', html)
+        self.assertIn(f'<button class="feed-search__mic" type="button" data-scan aria-label="{label}">', html)
         self.assertIn('<symbol id="rr-barcode"', html)
         self.assertIn('<dialog class="share-dialog scan-sheet" aria-labelledby="scan-sheet-title" data-scan-sheet '
                       f'data-scan-search="{reverse("web:search")}">', html)
@@ -229,6 +229,6 @@ class ScanRoomTests(TestCase):
     the microphone, since the box kept room for two buttons."""
 
     def test_a_search_box_keeps_room_for_three_buttons_where_the_scan_button_shows(self):
-        self.assertIn(".search:has(.search__end > [data-scan]:not([hidden])) { --search-tools: var(--search-tools-scan); }",
+        self.assertIn("html.can-scan .search:has(.search__end > [data-scan]) { --search-tools: var(--search-tools-scan); }",
                       static_text("css/site.css"))
         self.assertIn("--search-tools-scan: calc(3 * var(--search-tool) + 2 * var(--space-1));", static_text("css/tokens.css"))

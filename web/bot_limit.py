@@ -63,9 +63,11 @@ SEARCH_ENGINES = {"Google", "Bing", "Yandex", "DuckDuckGo", "Apple"}
 BUSY, OVER = "busy", "over"            # why a bot was asked to come back
 # Always answered, whoever asks. A laptop helper's reads (web/helper_api.py) carry its key and are the reader's own work.
 # The sitemaps (/sitemap.xml, /sitemap-index.xml and its parts) are files kept ready (web/sitemap_files.py), and one
-# refused told Google it "could not fetch" the sitemap (Search Console, 14 Dec 2026).
+# refused told Google it "could not fetch" the sitemap (Search Console, 14 Dec 2026). A page's own note that it was
+# shown (/api/note/, views.note_api) does nothing for a bot, so a bot is never refused it: PageSpeed's Lighthouse, a bot
+# by its name, logged the refusal as a console error (the owner's PageSpeed brief, 21 Dec 2026: Best Practices 96).
 ALWAYS = ("/robots.txt", "/sitemap", "/favicon.ico", "/.well-known/", "/static/", "/media/", "/BingSiteAuth.xml",
-          "/api/helper/")
+          "/api/helper/", "/api/note/")
 # Google's and Yandex's files, and the IndexNow key file (catalogue/indexnow.py key: 32 hex characters).
 VERIFICATION = re.compile(r"^/(?:(?:google[0-9a-f]+|yandex_[0-9a-f]+)\.html|[0-9a-f]{32}\.txt)$")
 

@@ -30,8 +30,9 @@ Where it is only the closest page (3 to 5), the address ends "#moved" and the pa
 A product taken down (410 Gone) whose twin is live goes to the twin the same way (views.product_detail): the owner's
 same note, of delta-reign-booster-box, gone while Mega Evolution Delta Reign Booster Box is listed.
 
-An address of a product that is on record but waiting for its first check (new_pages) stays not found: it may yet go
-up at that address. The answer is kept for a day, so a crawler asking again costs no search.
+An address of a product that is on record but waiting for its first check (new_pages), or whose game is off, stays
+not found: it may yet go up at that address. Its page says so, with the closest products in stock (views.product_held).
+The answer is kept for a day, so a crawler asking again costs no search.
 """
 
 import hashlib

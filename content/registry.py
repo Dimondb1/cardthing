@@ -6413,6 +6413,24 @@ ENTRIES = [
         "Link to the removed product's game.",
         placeholders=("game",),
     ),
+    Entry(
+        "errors.held.title", H, "Product off the site for now heading",
+        "{product} is not on the site right now",
+        "Heading at the address of a product we still have but that is off the site for now: waiting for a check, "
+        "or its game switched off. It answers not found, so search engines leave it out until it is back.",
+        placeholders=("product",),
+    ),
+    Entry(
+        "errors.held.body", P, "Product off the site for now: being checked",
+        "We are checking this page, so it is off the site for now.",
+        "Under the heading when the page is waiting for Claude's check or yours. It may come back or stay off, so "
+        "it promises neither. The closest products shops have in stock follow it.",
+    ),
+    Entry(
+        "errors.held.game_off", P, "Product off the site for now: game switched off",
+        "Its game is off the site for now, so its page is too.",
+        "Under the heading when the product's game is switched off in Admin.",
+    ),
 
     # Page titles and descriptions ----------------------------------------
     Entry(

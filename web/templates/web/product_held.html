@@ -1,0 +1,25 @@
+{% extends "web/base.html" %}
+{% load sitecopy %}
+{# A product we still have but that is off the site for now (views.product_held): waiting for a check, or its game switched off. Not found, as before, and somewhere to go: the closest products in stock, its set and game while they are on the site, and the search box. #}
+
+{% block content %}
+<div class="prose-page not-found">
+  <h1 class="page-title">{{ heading }}</h1>
+  <div class="prose">{% if game_off %}{% copy "errors.held.game_off" %}{% else %}{% copy "errors.held.body" %}{% endif %}</div>
+  {% if instead %}
+  <section class="block instead" aria-labelledby="instead-title">
+    <div class="section-head">
+      <h2 id="instead-title" class="section-head__title">{% copy "product.instead.title" %}</h2>
+    </div>
+    {% include "web/includes/picks_row.html" with rows=instead place="instead" %}
+  </section>
+  {% endif %}
+  {% if held_set or held_game %}
+  <ul class="gone-links">
+    {% if held_set %}<li><a href="{{ held_set.get_absolute_url }}">{% copy "errors.410.set" set=held_set.name %}</a></li>{% endif %}
+    {% if held_game %}<li><a href="{{ held_game.get_absolute_url }}">{% copy "errors.410.game" game=held_game.name %}</a></li>{% endif %}
+  </ul>
+  {% endif %}
+  {% include "web/includes/search_form.html" with variant="large" button_key="home.search.button" field_id="held-q" %}
+</div>
+{% endblock %}

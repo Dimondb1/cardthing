@@ -4036,6 +4036,29 @@ prices.
 Not done yet: mini tin artworks and other cosmetic variants are still one
 result each. Grouping them needs a "variant of" link between products.
 
+### A product off the site for now says so (21 Dec 2026)
+
+The owner tapped two products on Cheapest per card (Booster Double Diamond BT06
+and Vendetta Booster Box) and both said "Page not found". Ten minutes later both
+pages were back with their prices. At a product's own address the site says not
+found only when the product is off the site at that moment, waiting for Claude's
+check or the owner's (`catalogue/new_pages.py`), or when its game is switched
+off. A list loaded a little earlier can still show it.
+
+Such an address still answers 404, so search engines leave it out, but the page
+now says what it is (`web.views.product_held`, `web/product_held.html`): the
+product's name, why it is off ("We are checking this page" or "Its game is off
+the site for now"), up to four products in stock closest to it (the In stock
+instead row a sold-out product's page shows, `catalogue.picks.instead`), its set
+and game while they are on the site, and the search box. In the app the page
+shows as it is (the service worker hands a 404 on with its own words). A product
+taken down for good still says it is no longer listed (410), and an address
+with no product behind it still goes to the closest page. The wording is under
+Copy in Admin: `errors.held.title`, `errors.held.body`, `errors.held.game_off`.
+
+Not done: the site keeps no count of the not found answers. The owner chose the
+page over a count on Server alerts.
+
 ### Lists that answer at once (20 Dec 2026)
 
 The owner, with phone screenshots of the switches and type bubbles above a

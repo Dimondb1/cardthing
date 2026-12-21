@@ -2499,6 +2499,23 @@ def product_gone(request, gone):
     }, status=410)
 
 
+def product_held(request, product):
+    """Not found (404) for a product on record but off the site for now: waiting for Claude's check or the owner's
+    (new_pages), or its game switched off. Search engines are told it is not live, as before, and a visitor gets its
+    name, why it is off, the closest products shops have in stock (picks.instead), its set and game while they are on
+    the site, and the search box. The owner, 21 Dec 2026, of two products a list had shown that said a bare "Page not
+    found" when tapped a few minutes later: "Why? Just randomly looking how many are like this"."""
+    game_live = product.game.is_active
+    game = product.game if game_live else None
+    product_set = product.product_set if game_live and product.product_set_id else None
+    heading = text(request, "errors.held.title", product=product.name)
+    return render(request, "web/product_held.html", {
+        "held": product, "held_game": game, "held_set": product_set, "game_off": not game_live,
+        "instead": picks.instead([product]) if game_live else [],
+        "heading": heading, "meta_title": heading, "noindex": True,
+    }, status=404)
+
+
 IN_STOCK_FIRST = {Listing.Availability.IN_STOCK: 0, Listing.Availability.PREORDER: 1}
 
 
@@ -2621,8 +2638,9 @@ def product_detail(request, slug, game=None, kind=None):
             if live:
                 return HttpResponsePermanentRedirect(live)
             return product_gone(request, gone)
-        if Product.objects.filter(slug=slug).exists():
-            raise Http404("No product with that address.")   # waiting for its first check: it may yet go up here
+        held = Product.objects.filter(slug=slug).select_related("game", "product_set").first()
+        if held is not None:
+            return product_held(request, held)   # waiting for its first check, or its game off: it may yet go up here
         # No record of it at all: the live page its words name, else its kind's or game's (web/old_addresses.py).
         from . import old_addresses
 

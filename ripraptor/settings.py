@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from ripraptor.caching import MEMORY_CACHE, cache_dir, shared_caches
+from ripraptor.database import db_wait
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -143,15 +144,17 @@ WSGI_APPLICATION = "ripraptor.wsgi.application"
 # transactions take the write lock at the start of atomic() so two writers
 # cannot deadlock mid-transaction. A visitor's request waits at most one busy
 # timeout for its counts (catalogue.pricing.drop_if_locked), well inside
-# gunicorn's 60 s request timeout.
+# gunicorn's 60 s request timeout. An update's steps wait longer
+# (RIPRAPTOR_DB_WAIT, set by deploy/install.sh; ripraptor/database.py).
+DB_WAIT = db_wait(os.environ)
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": os.environ.get("DJANGO_SQLITE_PATH", BASE_DIR / "db.sqlite3"),
         "OPTIONS": {
-            "timeout": 20,
+            "timeout": DB_WAIT,
             "transaction_mode": "IMMEDIATE",
-            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=20000;",
+            "init_command": f"PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout={DB_WAIT * 1000};",
         },
     }
 }

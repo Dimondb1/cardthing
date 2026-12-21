@@ -2060,6 +2060,18 @@ class SharedCacheTests(PageTestCase):
         self.assertEqual(caches["default"]["BACKEND"], "django.core.cache.backends.locmem.LocMemCache")
         self.assertIn("read only", logged.output[0])
 
+    def test_the_database_wait_comes_from_the_environment_within_bounds(self):
+        # An update's steps wait longer for a busy database than a visitor's page (ripraptor/database.py; the owner's
+        # update, 21 Dec 2026, stopped with "database is locked" behind a scheduled job).
+        from ripraptor.database import db_wait
+
+        self.assertEqual(db_wait({}), 20)
+        self.assertEqual(db_wait({"RIPRAPTOR_DB_WAIT": "300"}), 300)
+        self.assertEqual(db_wait({"RIPRAPTOR_DB_WAIT": " "}), 20)
+        self.assertEqual(db_wait({"RIPRAPTOR_DB_WAIT": "soon"}), 20)
+        self.assertEqual(db_wait({"RIPRAPTOR_DB_WAIT": "0"}), 1)
+        self.assertEqual(db_wait({"RIPRAPTOR_DB_WAIT": "9999"}), 600)
+
     def test_cache_folder_comes_from_the_environment_or_the_server_default(self):
         from pathlib import Path
 

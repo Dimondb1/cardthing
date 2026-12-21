@@ -114,6 +114,31 @@ class InstallStepTests(TestCase):
     def test_it_parses(self):
         subprocess.run(["bash", "-n", str(DEPLOY / "install.sh")], check=True)
 
+    def test_every_step_waits_five_minutes_for_a_busy_database(self):
+        # The owner's update, 21 Dec 2026, stopped with "database is locked": a scheduled job held the database past the
+        # 20 seconds the website waits. The update's own steps wait longer (ripraptor/database.py).
+        text = (DEPLOY / "install.sh").read_text()
+        helper = next(line for line in text.splitlines() if line.startswith("site() {"))
+        self.assertIn("export RIPRAPTOR_DB_WAIT=300 && exec", helper)
+        self.assertLess(helper.index(". ./.env"), helper.index("RIPRAPTOR_DB_WAIT"))   # the .env never undoes it
+
+    def test_the_hand_added_products_try_again_and_never_end_the_update(self):
+        text = (DEPLOY / "install.sh").read_text()
+        start = text.index("# Products added by hand")
+        part = text[start:text.index("[ -f /var/lib/ripraptor/dbip-country.mmdb ]", start)]
+        # Under the script's own strict mode, a step that fails twice says so and the update goes on.
+        stubs = 'set -euo pipefail\nsite() { echo tried; return 1; }\nsleep() { :; }\nSTEP=""\n'
+        done = subprocess.run(["bash", "-c", stubs + part + "echo carried-on\n"], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.count("tried"), 0)   # its output goes to /dev/null
+        self.assertIn("The hand-added products were not loaded this time; the next update loads them.", done.stdout)
+        self.assertTrue(done.stdout.rstrip().endswith("carried-on"))
+        # A step that works the second time ends quietly.
+        once = 'set -euo pipefail\ntries=0\nsite() { tries=$((tries + 1)); [ "$tries" -gt 1 ]; }\nsleep() { :; }\nSTEP=""\n'
+        again = subprocess.run(["bash", "-c", once + part + "echo \"tries=$tries\"\n"], capture_output=True, text=True)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(again.stdout.strip(), "tries=2")
+
     def test_ubuntus_updates_install_themselves_and_restart_the_server_at_night_when_needed(self):
         text = (DEPLOY / "install.sh").read_text()
         self.assertIn("apt-get install -y -qq unattended-upgrades", text)

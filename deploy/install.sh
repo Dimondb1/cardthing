@@ -186,7 +186,10 @@ fi
 unset KEY
 chown root:ripraptor .env && chmod 640 .env
 # Every manage.py step runs as ripraptor, with .env loaded by ripraptor's own shell.
-site() { sudo -u ripraptor bash -c 'cd "$0" && set -a && . ./.env && set +a && exec "$@"' "$DIR" "$@"; }
+# Each step waits up to five minutes for the database (RIPRAPTOR_DB_WAIT; ripraptor/database.py), where the website and
+# the scheduled jobs wait 20 seconds: on 21 Dec 2026 the update stopped with "database is locked" while a scheduled job
+# was writing.
+site() { sudo -u ripraptor bash -c 'cd "$0" && set -a && . ./.env && set +a && export RIPRAPTOR_DB_WAIT=300 && exec "$@"' "$DIR" "$@"; }
 
 # ripraptor's own folders. The cache the web app and every cron command share (RIPRAPTOR_CACHE_DIR's default) must
 # be ripraptor's: a folder the site cannot write falls back to a cache per process. chown -R changes a link itself,
@@ -277,8 +280,12 @@ site $STEP .venv/bin/python manage.py setup_shops
 # The priority list's first shop (the owner, 16 Dec 2026: Zatu Games, "way behind and an affiliate"): read every hour,
 # first in line. Only until the owner has decided for the shop on Crawl health; after that this changes nothing.
 site $STEP .venv/bin/python manage.py priority_shops zatu || true
-# Products added by hand rather than by a shop read, so they are on the site before any shop lists them.
-site $STEP .venv/bin/python manage.py import_products catalogue/data/union_arena.csv >/dev/null
+# Products added by hand rather than by a shop read, so they are on the site before any shop lists them. Tried again
+# a minute later if it fails, and never the end of the update: the next update loads them (21 Dec 2026, "database is
+# locked" here stopped the update with every step after it undone).
+site $STEP .venv/bin/python manage.py import_products catalogue/data/union_arena.csv >/dev/null \
+  || { sleep 60; site $STEP .venv/bin/python manage.py import_products catalogue/data/union_arena.csv >/dev/null; } \
+  || echo "The hand-added products were not loaded this time; the next update loads them."
 [ -f /var/lib/ripraptor/dbip-country.mmdb ] || site $STEP .venv/bin/python manage.py fetch_geoip || true
 
 # Scripts that ran our pages left out of people and clicks (catalogue/automated.py), now rather than at the hour, so

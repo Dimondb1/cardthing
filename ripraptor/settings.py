@@ -226,8 +226,10 @@ STORAGES = {
 if not DEBUG:
     # WhiteNoise serves the collected static files with hashed names, so
     # browsers can cache them for a month. In development Django serves them.
+    # The site's own stylesheets are collected without their comments
+    # (ripraptor/staticstorage.py); the files in web/static keep them.
     MIDDLEWARE.insert(1, "whitenoise.middleware.WhiteNoiseMiddleware")
-    STORAGES["staticfiles"] = {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"}
+    STORAGES["staticfiles"] = {"BACKEND": "ripraptor.staticstorage.LeanStaticFilesStorage"}
 WHITENOISE_MAX_AGE = 60 * 60 * 24 * 30
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"

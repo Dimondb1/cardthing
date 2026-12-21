@@ -4098,6 +4098,84 @@ Copy in Admin: `errors.held.title`, `errors.held.body`, `errors.held.game_off`.
 Not done: the site keeps no count of the not found answers. The owner chose the
 page over a count on Server alerts.
 
+### PageSpeed: the page drawn once, lighter files (21 Dec 2026)
+
+The owner's PageSpeed brief (desktop): real visitors' layout shift 0.13 and
+first byte 1.3 s, with the stylesheets, pictures, the largest picture, a console
+error and two links named alike to look at. Measured on a copy of the site.
+
+**Layout shift.** Three things moved after the first paint:
+
+- Grid or List on a desktop list page appeared when `site.js` ran and pushed
+  the switches aside (0.111 on a desktop list page). It is now drawn
+  from the first paint wherever script runs (`html.has-js`, set in
+  `theme_head.html` before anything is drawn).
+- The microphone and the barcode buttons were hidden until their scripts showed
+  them, so a search box narrowed by 40px as the page settled. `theme_head.html`
+  now says before the first paint whether the browser can listen (`can-listen`)
+  or read a barcode with a camera (`can-scan`), and they are drawn from the
+  start there, and never elsewhere, without script too. `scan.js` takes
+  `can-scan` off where the reader knows no shop barcode.
+- The web font arriving late redrew a product page's head (0.061 on a slow
+  load). Arial now stands in drawn to DM Sans's size ("DM Sans Fallback" in
+  `tokens.css`: size, ascent and descent from the two fonts' own tables), so
+  the swap moves nothing (0 on the copy). Windows and macOS have Arial; Android
+  phones fall back to their own font as before.
+
+A desktop list page went from 0.111 to 0.005 on the copy, a product page from
+0.061 to 0. Each directory badge in the footer now carries its width and height
+too, so none moves as it loads.
+
+**Lighter files.** collectstatic now writes the site's own stylesheets without
+their comments (`ripraptor/staticstorage.py`, the storage in `settings.py`);
+the files in `web/static/css` keep every note. site.css goes from 85 KB to
+46 KB gzipped, tokens.css from 18 KB to 6 KB: half of what a browser loads
+before it can draw any page. Pages drawn with both versions were compared
+pixel for pixel (home, list, product, set, Deals, Games, search and How it
+works, at 320, 768 and 1280px, light and dark): the same, apart from what moves
+by itself (a rotating hint, a picture still decoding).
+
+The logo, drawn about 126px wide, was the 1,200px file (35 KB) on every page:
+pages now offer 170, 340 and 540px copies (4 to 14 KB) and a browser takes the
+one sharp on its screen. The twelve gift pictures, drawn at most 38px, were
+256px (116 KB together): 64 and 128px copies are 20 and 28 KB together.
+`python manage.py make_sized_pictures` makes both sets from the artwork; run it
+after changing `logo.png` or a gift picture (`web/tests_sized_pictures.py`
+fails until then). A partner's logo uploaded in Admin (Zatu's is 500px, drawn
+120px) gets 120, 240 and 360px copies the first time the partners row is built
+(`web/partners.py`, in `media/partners/sized/`), scaled and never recoloured.
+
+**Largest picture.** On the home page it is Rip's head on Today's best deals
+(`raptor-lg.webp`), which the browser found only as it read the strip. The
+home pages now ask for it at the top, with the stylesheets
+(`{% block preload %}` in `base.html`), only when the strip is drawn.
+
+**The console error.** PageSpeed counts as a bot, and the bot limit answered
+its page's "shown" note (`/api/note/`) 503 while the processors were busy,
+which PageSpeed reports as a console error. That note is now never refused
+(`web/bot_limit.py` ALWAYS); it is a tiny write that costs nothing to answer.
+
+**Two links named alike.** The header's Ask Rip (Rip himself) and the footer's
+link to the page that explains him were both "Ask Rip". The footer's now says
+"About Ask Rip" (`site.nav.askrip` under Copy in Admin).
+
+**First byte, profiled on the copy.** The home page kept whole answers in about
+5 ms. Built again when its two minutes are up, from the kept lists, it takes
+65 to 190 ms. After the owner edits something, an update or a theme change, the
+kept lists go too (`pagecache.forget`, the static files' version in the key)
+and the first visitor's home page takes 0.5 to 1 s (4 s once, when every list
+was cold), most of it the popular sets rows (`compact.set_rows`) until
+warm_pages runs, within five minutes. A product page (never kept) takes about
+60 ms. So the site's own work is a small part of a 1.3 s first byte most of
+the time; the rest is the way to the server, redirects (counted in first byte)
+and the two web workers waiting while the reader keeps the processors busy.
+
+Not done: brotli for the static files (a new dependency, and Caddy's own
+compression); the affiliate network's script (`dwin2`), which needs a real tap
+on a buy link to check after any change; Trusted Types; smaller search and bag
+icons (the 96px masks are what sharp phone screens need). Not verified: the
+real visitors' figures, which Google reports over 28 days.
+
 ### Lists that answer at once (20 Dec 2026)
 
 The owner, with phone screenshots of the switches and type bubbles above a

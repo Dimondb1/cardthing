@@ -107,10 +107,34 @@ class HomeRowTests(MediaCase):
         self.assertIn("Shops and brands we work with.", row)
         self.assertIn('<a class="partners__link" href="https://www.zatu.example/" target="_blank" '
                       'rel="sponsored nofollow noopener">', row)
-        self.assertIn(f'<img class="partners__logo" src="{partner.logo.url}" alt="Zatu Games" width="500" height="500" '
-                      'loading="lazy" decoding="async">', row)
+        stem = Path(partner.logo.name).stem
+        copies = ", ".join(f"/media/partners/sized/{stem}-{width}.webp {width}w" for width in (120, 240, 360))
+        self.assertIn(f'<img class="partners__logo" src="{partner.logo.url}" srcset="{copies}, {partner.logo.url} 500w" '
+                      'sizes="7.5rem" alt="Zatu Games" width="500" height="500" loading="lazy" decoding="async">', row)
         self.assertIn('<span class="visually-hidden"> (opens in a new tab)</span>', row)
         self.assertTrue(partner.logo.url.startswith("/media/partners/"))
+
+    def test_a_logo_comes_in_copies_sized_for_the_screen_made_once(self):
+        """The owner's PageSpeed brief, 21 Dec 2026: Zatu's 500px logo was loaded to draw it 120px wide. Copies at 1x,
+        2x and 3x are made beside it the first time the row is built, scaled and never recoloured."""
+        from PIL import Image
+
+        partner = self.add(logo=logo_file(500, 250))
+        stem = Path(partner.logo.name).stem
+        for width in (120, 240, 360):
+            with Image.open(Path(self.folder) / "partners" / "sized" / f"{stem}-{width}.webp") as copy:
+                self.assertEqual((copy.size, copy.getpixel((width // 2, 10))[:3]), ((width, width // 2), (255, 255, 255)))
+        with mock.patch("PIL.Image.open") as opened:   # built again: the copies are there, the upload is not read
+            shown = partners.remember()
+        opened.assert_not_called()
+        self.assertEqual(shown[0]["sizes"], "7.5rem")
+        # The narrowest logo allowed (240px) needs only the 1x copy; one Pillow cannot read gets none.
+        small = self.add(name="Small", website="https://small.example/", logo=logo_file(240, 100, "small.png"))
+        self.assertIn(f"/media/partners/sized/{Path(small.logo.name).stem}-120.webp 120w, {small.logo.url} 240w",
+                      self.row())
+        self.assertEqual(partners.sized_copies(partner.logo, 100), "")
+        with mock.patch("PIL.Image.open", side_effect=OSError("not a picture")):
+            self.assertEqual(partners.sized_copies(Partner.objects.get(name="Small").logo, 900), "")
 
     def test_only_shown_partners_in_the_order_set_and_a_shop_fills_the_blanks(self):
         shop = make_retailer("Quay Cards", website="https://www.quay.example/")

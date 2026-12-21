@@ -1,6 +1,7 @@
 {% extends "web/base.html" %}
-{% load sitecopy ripraptor %}
+{% load sitecopy ripraptor static %}
 {% block scripts %}{% include "web/compact/_scripts.html" %}{% endblock %}
+{% block preload %}{% if strip %}<link rel="preload" href="{% static 'img/raptor-lg.webp' %}" as="image" type="image/webp" fetchpriority="high">{% endif %}{% endblock %}
 {% block body_class %}feed-look compact-look{% endblock %}
 {% block page_class %}page--feed page--compact{% endblock %}
 
@@ -40,7 +41,7 @@
   <p class="section-head__note">{% copy "home.partners.note" %}</p>
   <ul class="partners__list">
     {% for partner in partners %}
-    <li><a class="partners__link" href="{{ partner.url }}" target="_blank" rel="sponsored nofollow noopener"><img class="partners__logo" src="{{ partner.logo }}" alt="{{ partner.name }}" {% if partner.width and partner.height %}width="{{ partner.width }}" height="{{ partner.height }}" {% endif %}loading="lazy" decoding="async"><span class="visually-hidden"> (opens in a new tab)</span></a></li>
+    <li><a class="partners__link" href="{{ partner.url }}" target="_blank" rel="sponsored nofollow noopener"><img class="partners__logo" src="{{ partner.logo }}"{% if partner.srcset %} srcset="{{ partner.srcset }}" sizes="{{ partner.sizes }}"{% endif %} alt="{{ partner.name }}" {% if partner.width and partner.height %}width="{{ partner.width }}" height="{{ partner.height }}" {% endif %}loading="lazy" decoding="async"><span class="visually-hidden"> (opens in a new tab)</span></a></li>
     {% endfor %}
   </ul>
 </section>

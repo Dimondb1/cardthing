@@ -76,6 +76,16 @@ class Group:
         return found
 
 
+# A tile's picture is drawn at most 38px wide (tokens.css --gift-art): these copies cover 1x and up to 3x screens
+# (make_sized_pictures writes them; the owner's PageSpeed brief, 21 Dec 2026, of the 256px pictures).
+SIZED_WIDTHS = (64, 128)
+
+
+def sized_art(art, width):
+    """The static path of picture ``art`` (a file in web/static/img/gifts/) ``width`` pixels wide."""
+    return f"img/gifts/sized/{art.rsplit('.', 1)[0]}-{width}.png"
+
+
 @dataclass(frozen=True)
 class Gift:
     """One tile and its list: products priced from ``low`` (held) to ``high`` (held only with ``high_in``) that are

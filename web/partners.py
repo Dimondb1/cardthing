@@ -8,12 +8,54 @@ cache (a deploy) hides the row for a few minutes at most. With no partner shown 
 claimed on the page until the owner adds one.
 
 Each is a dict of what the template needs: ``name``, ``url`` (where the logo links), ``logo`` (the picture's address)
-and its ``width`` and ``height``, so the picture keeps its own proportions.
+and its ``width`` and ``height``, so the picture keeps its own proportions; and, where smaller copies could be made,
+``srcset`` and ``sizes`` for them.
 """
 
 from django.core.cache import cache
 
 KEY = "partners-shown"
+# A logo is drawn 120px wide (tokens.css --partner-logo): copies for 1x, 2x and 3x screens, so a browser never loads an
+# upload of 500px or more to draw it (the owner's PageSpeed brief, 21 Dec 2026, of Zatu's logo).
+SIZED_WIDTHS = (120, 240, 360)
+SIZES = "7.5rem"
+
+
+def sized_copies(logo, width):
+    """``srcset`` for an uploaded ``logo`` ``width`` pixels wide: WebP copies at SIZED_WIDTHS beside it in the media
+    folder (partners/sized/), each made the first time it is wanted, then the upload itself. Empty where the upload
+    cannot be read as a picture (an SVG, say) or is no wider than the smallest copy. The copies are scaled, never
+    recoloured: a partner's brand rules ask for its logo as it is."""
+    import io
+    from pathlib import PurePosixPath
+
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+    from PIL import Image
+
+    wanted = [each for each in SIZED_WIDTHS if each < (width or 0)]
+    if not wanted:
+        return ""
+    stem = PurePosixPath(logo.name).stem
+    found = []
+    picture = None
+    try:
+        for each in wanted:
+            name = f"partners/sized/{stem}-{each}.webp"
+            if not default_storage.exists(name):
+                if picture is None:
+                    with logo.open("rb") as upload:
+                        picture = Image.open(upload)
+                        picture.load()
+                    picture = picture.convert("RGBA")
+                copy = picture.resize((each, max(1, round(picture.height * each / picture.width))), Image.LANCZOS)
+                out = io.BytesIO()
+                copy.save(out, "WEBP", lossless=True, method=4)
+                name = default_storage.save(name, ContentFile(out.getvalue()))
+            found.append(f"{default_storage.url(name)} {each}w")
+    except Exception:   # an upload that is not a picture Pillow reads: the upload alone, as before
+        return ""
+    return ", ".join(found + [f"{logo.url} {width}w"])
 
 
 def site(url):
@@ -43,8 +85,10 @@ def remember():
         if partner.logo and partner.link:
             if shops is None:
                 shops = {site(shop.website): shop for shop in Retailer.objects.exclude(affiliate_url_template="")}
+            srcset = sized_copies(partner.logo, partner.logo_width)
             shown.append({"name": partner.display_name, "url": tracked(partner.link, shops, partner.retailer),
-                          "logo": partner.logo.url, "width": partner.logo_width, "height": partner.logo_height})
+                          "logo": partner.logo.url, "width": partner.logo_width, "height": partner.logo_height,
+                          "srcset": srcset, "sizes": SIZES if srcset else ""})
     cache.set(KEY, shown, None)
     return shown
 

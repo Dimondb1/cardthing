@@ -194,6 +194,7 @@ def season_gifts(context):
         "tabs": [{"key": tab, "label": f"home.gifts.tab.{tab}",
                   "tiles": [{"key": gift.key, "title": f"home.gifts.{gift.word}.title",
                              "note": f"home.gifts.{gift.word}.note", "art": f"img/gifts/{gift.art}",
+                             "art_64": gifts.sized_art(gift.art, 64), "art_128": gifts.sized_art(gift.art, 128),
                              "url": gifts.url(gift, game)}
                             for gift in listed]}
                  for tab, listed in seasons.gift_tabs(game)],

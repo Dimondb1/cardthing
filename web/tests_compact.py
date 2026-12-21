@@ -103,6 +103,25 @@ class SwitchTests(CompactCase):
 
 
 class HomeTests(CompactCase):
+    def test_rips_head_on_todays_best_deals_is_asked_for_with_the_stylesheets(self):
+        """The owner's PageSpeed brief, 21 Dec 2026: the largest picture on the home page's first screen is Rip's head on
+        Today's best deals, which the browser found only as it read the strip. A preload asks for it at the top, with
+        the stylesheets and ahead of the scripts, and only where the strip is drawn."""
+        html = self.page("/")
+        link = re.search(r'<link rel="preload" href="([^"]+)" as="image" type="image/webp" fetchpriority="high">', html)
+        self.assertIsNotNone(link)
+        self.assertTrue(link.group(1).endswith(".webp") and "raptor-lg" in link.group(1))
+        self.assertIn(f'<image href="{link.group(1)}"', html)        # the picture the strip's raptor is drawn from
+        self.assertLess(link.start(), html.index('rel="stylesheet"'))
+        self.assertEqual(html.count('rel="preload"'), 2)              # the font and this
+        self.assertNotIn('as="image"', self.page(self.pokemon.get_absolute_url()))
+        Listing.objects.all().delete()
+        cache.clear()
+        look.remember()
+        html = self.page("/")
+        self.assertNotIn('class="cx-strip"', html)
+        self.assertNotIn('as="image"', html)
+
     def test_the_home_page_leads_with_the_numbers_then_the_sets_people_want(self):
         html = self.page("/")
         # The heading is in sight since 16 Dec 2026, small, under the line of figures every compact page opens on,

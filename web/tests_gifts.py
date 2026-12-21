@@ -440,10 +440,15 @@ class TabsTests(TestCase):
         self.assertEqual([key for key, _body in panels], ["budget", "who", "ideas"])
         tile = (r'<li><a class="gifts__tile" href="/search/\?gift=([a-z0-9-]+)&amp;in_stock=on&amp;sort=fair">'
                 r'<span class="gifts__band">([^<]+)</span><span class="gifts__suits">([^<]+)</span>'
-                r'<img class="gifts__art" src="[^"]*img/gifts/([a-z0-9-]+\.png)" alt="" width="38" height="38" '
+                r'<img class="gifts__art" src="[^"]*img/gifts/([a-z0-9-]+\.png)" srcset="[^"]*img/gifts/sized/[a-z0-9-]+-64\.png '
+                r'64w, [^"]*img/gifts/sized/[a-z0-9-]+-128\.png 128w" sizes="2\.375rem" alt="" width="38" height="38" '
                 r'loading="lazy" decoding="async"></a></li>')
         shown = [(key, title, note, art) for key, body in panels for _gift, title, note, art in re.findall(tile, body)]
         self.assertEqual(shown, BRIEF)
+        # Each picture offered at the sizes it is drawn (make_sized_pictures; the owner's PageSpeed brief, 21 Dec 2026).
+        for art, small, large in re.findall(r'img/gifts/([a-z0-9-]+)\.png" srcset="[^"]*img/gifts/sized/([a-z0-9-]+)-64\.png '
+                                            r'64w, [^"]*img/gifts/sized/([a-z0-9-]+)-128\.png 128w"', section):
+            self.assertEqual((small, large), (art, art))
         self.assertEqual([len(re.findall(tile, body)) for _key, body in panels], [4, 4, 4])
         # Its links are the lists, in the order of the tiles.
         self.assertEqual(re.findall(r'href="/search/\?gift=([a-z0-9-]+)&', section), [gift.key for gift in gifts.GIFTS])
@@ -467,8 +472,9 @@ class TabsTests(TestCase):
         head = html[html.index('<section class="home-section gifts"'):html.index('<div class="gifts__swipe"')]
         self.assertRegex(head, r'<div class="section-head"><h2 id="gifts-title" class="section-head__title">Christmas '
                                r'gifts</h2><span class="gifts__cheer" aria-hidden="true"><img class="gifts__art" '
-                               r'src="[^"]*img/gifts/idea-ready-to-wrap\.png" alt="" width="38" height="38" '
-                               r'decoding="async"></span></div>')
+                               r'src="[^"]*img/gifts/idea-ready-to-wrap\.png" srcset="[^"]*img/gifts/sized/idea-ready-to-wrap-64\.png '
+                               r'64w, [^"]*img/gifts/sized/idea-ready-to-wrap-128\.png 128w" sizes="2\.375rem" alt="" '
+                               r'width="38" height="38" decoding="async"></span></div>')
         # Still the page's one heading for the section, and nothing in it for a screen reader but its words.
         self.assertEqual(html.count('id="gifts-title"'), 1)
         block = CSS[CSS.index("/* Their heading is a banner"):CSS.index(".gifts__tabs {")]

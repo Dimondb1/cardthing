@@ -2,7 +2,7 @@
 {% season_gifts as gifts %}
 {% if gifts.tabs or gifts.post and not gifts.game %}
 <section class="home-section gifts" aria-labelledby="gifts-title">
-  <div class="section-head"><h2 id="gifts-title" class="section-head__title">{% if gifts.game %}{% copy "home.gifts.game_title" game=gifts.game.display_short %}{% else %}{% copy "home.gifts.title" %}{% endif %}</h2><span class="gifts__cheer" aria-hidden="true"><img class="gifts__art" src="{% static 'img/gifts/idea-ready-to-wrap.png' %}" alt="" width="38" height="38" decoding="async"></span></div>
+  <div class="section-head"><h2 id="gifts-title" class="section-head__title">{% if gifts.game %}{% copy "home.gifts.game_title" game=gifts.game.display_short %}{% else %}{% copy "home.gifts.title" %}{% endif %}</h2><span class="gifts__cheer" aria-hidden="true"><img class="gifts__art" src="{% static 'img/gifts/idea-ready-to-wrap.png' %}" srcset="{% static 'img/gifts/sized/idea-ready-to-wrap-64.png' %} 64w, {% static 'img/gifts/sized/idea-ready-to-wrap-128.png' %} 128w" sizes="2.375rem" alt="" width="38" height="38" decoding="async"></span></div>
   {% if gifts.tabs %}
   <div class="gifts__swipe" data-gifts>
     <div class="gifts__tabs" aria-label="{% copy 'home.gifts.tabs' %}" data-gifts-tabs>
@@ -12,7 +12,7 @@
       {% for tab in gifts.tabs %}
       <div class="gifts__panel" id="gifts-{{ tab.key }}">
         <ul class="gifts__row">
-          {% for tile in tab.tiles %}<li><a class="gifts__tile" href="{{ tile.url }}"><span class="gifts__band">{% copy tile.title %}</span><span class="gifts__suits">{% copy tile.note %}</span><img class="gifts__art" src="{% static tile.art %}" alt="" width="38" height="38" loading="lazy" decoding="async"></a></li>
+          {% for tile in tab.tiles %}<li><a class="gifts__tile" href="{{ tile.url }}"><span class="gifts__band">{% copy tile.title %}</span><span class="gifts__suits">{% copy tile.note %}</span><img class="gifts__art" src="{% static tile.art %}" srcset="{% static tile.art_64 %} 64w, {% static tile.art_128 %} 128w" sizes="2.375rem" alt="" width="38" height="38" loading="lazy" decoding="async"></a></li>
           {% endfor %}
         </ul>
       </div>

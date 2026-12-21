@@ -2957,8 +2957,10 @@ class RedesignTests(PageTestCase):
     def test_the_home_page_keeps_the_whole_logo_and_the_raptor_panels(self):
         home = self.client.get(reverse("web:home")).content.decode()
         self.assertIn('src="/static/img/logo.png"', home)
-        # WebP first (the same artwork, a half of the PNG's bytes), the PNG for browsers without it.
-        self.assertIn('<source srcset="/static/img/logo.webp" type="image/webp">', home)
+        # WebP first (the same artwork, a half of the PNG's bytes), in the sizes it is drawn at (make_sized_pictures;
+        # the owner's PageSpeed brief, 21 Dec 2026), the PNG for browsers without it.
+        self.assertIn('<source srcset="/static/img/sized/logo-170.webp 170w, /static/img/sized/logo-340.webp 340w, '
+                      '/static/img/sized/logo-540.webp 540w, /static/img/logo.webp 1200w" sizes="(min-width: 48rem) ', home)
         self.assertNotIn("hero__mark", home)
         # The owner's two panels: big capitals with the last sentence on its own line, the head cropped by the edge.
         deals = home[home.index('class="poster poster--deals"'):home.index("</a>", home.index('class="poster poster--deals"'))]

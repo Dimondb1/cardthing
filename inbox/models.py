@@ -98,7 +98,8 @@ class ShopRemoval(models.Model):
 
     Nothing changes until the owner presses Take off RipRaptor in admin, having checked the request is the shop's
     own (an email address on the shop's own domain is the sign): anyone could ask to remove a rival. Then the shop
-    is switched off, so its prices stop showing, and marked Do not email. Nothing is ever emailed to the address
+    is switched off for good, so its prices stop showing and nothing reads it or adds it back
+    (catalogue.models.ShopOptOut, which outlives this request), and marked Do not email. Nothing is ever emailed to the address
     given. Deleted as shop enquiries are (purge, run by tidy_all).
     """
 

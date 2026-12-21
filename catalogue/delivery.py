@@ -22,7 +22,7 @@ from decimal import Decimal
 from http.cookiejar import CookieJar
 from urllib.parse import urlencode, urljoin
 
-from . import importers
+from . import importers, robots
 from .classify import classify
 from .importers import ImportError_
 from .models import Product
@@ -225,6 +225,7 @@ class CartSession:
         self.timeout = timeout
 
     def _open(self, url, data=None):
+        robots.check(url)      # most Shopify shops close /cart to robots: then no basket is made (RobotsRefused)
         request = urllib.request.Request(
             importers.web_address(url), data=data, headers={"User-Agent": "RipRaptor price checker (+https://ripraptor.com)", "Accept": "application/json"},
         )
@@ -244,6 +245,7 @@ class CartSession:
 
     def post_form(self, url, fields):
         """Send a form, as a shop's own page does; the answer is a page, not read."""
+        robots.check(url)
         request = urllib.request.Request(url, data=urlencode(fields).encode(), headers={
             "User-Agent": "RipRaptor price checker (+https://ripraptor.com)",
             "Content-Type": "application/x-www-form-urlencoded"})
@@ -340,7 +342,7 @@ def shopify_delivery(base, session=None, fetch=None, free_over=None):
     candidates = sample_variants(products)
     if free_over is not None:
         candidates = [candidate for candidate in candidates if candidate[1] < free_over] or candidates
-    if not candidates:
+    if not candidates or robots.closed([f"{base}/cart/add.js"]):
         return None, False
     localize(session, base)
     cost = chosen = None

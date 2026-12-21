@@ -10,6 +10,8 @@ asked robots to stay out after it joined was read on regardless. Told so, he cho
   check() first, and a page the shop closes to us is never sent for (importers.RobotsRefused). Pictures are looked at
   the same way (pictures.look, set_colours.fetch). A laptop helper is only given a shop whose rules are kept here, and
   only the pages they allow (helper.claim, helper.page_plan).
+  The delivery check's test basket, which has an opener of its own, asks too (delivery.CartSession): most Shopify
+  shops close their basket pages, so for those the charge comes from the shop's delivery page.
 - **How often.** The file is read once a day for each address (KEEP), by the first request that needs it.
 - **What it says.** As the standard has it (RFC 9309): the group naming RipRaptor, or else the one for every robot
   (*); the longest rule that matches wins, Allow on a tie; * and $ in a rule mean what they do there. A missing file
@@ -21,11 +23,13 @@ asked robots to stay out after it joined was read on regardless. Told so, he cho
   DELAY_MOST.
 - **What is not asked.** A product feed the shop approved for us, and a picture the owner or a visitor asks to share:
   neither is a robot looking round the shop (agreed). A shop that gave us permission in words is read whatever its
-  file says, once who said so and when is written on it (Retailer.read_permission). The delivery check's test basket
-  (delivery.CartSession) is not covered: that was a separate question, which the owner has not answered.
+  file says, once who said so and when is written on it (Retailer.read_permission).
 
-Kept in the cache every process shares, so nothing here asks the database except for a permission, and only about a
-page a shop closes.
+A shop that asked not to be on RipRaptor is refused before any of this, its robots.txt included (catalogue/opt_out.py).
+
+Kept in the cache every process shares, so a request asks the database nothing, except for a permission, and only about
+a page a shop closes. What each file said is also kept for good, one row for each change of answer (record,
+models.RobotsRecord), so there is always an answer to "what did that shop's robots.txt say, and when did you look?".
 """
 
 import contextlib
@@ -180,12 +184,35 @@ def _store(origin, rules, now=None):
     return kept
 
 
-def note(url, body):
-    """Keep the rules of a robots.txt just read for another reason (a website shop's is read for its sitemaps)."""
-    from . import importers
-
+def note(url, body=None, exc=None):
+    """Keep what a request for a robots.txt came to: its ``body``, or the ImportError_ it raised. Called for every one
+    sent (importers.open_with_retries), whatever it was sent for: a website shop's is also read for its sitemaps."""
     if urllib.parse.urlsplit(url).path == "/robots.txt":
-        _store(origin_of(url), parse(bytes(body[:importers.ROBOTS_BYTES]).decode("utf-8", "replace")))
+        learn(origin_of(url), body, exc)
+
+
+def learn(origin, body=None, exc=None):
+    """Keep what ``origin``'s robots.txt says, in the cache and in the record. Returns what is kept now."""
+    from . import importers
+    from .models import RobotsRecord
+
+    outcomes = RobotsRecord.Outcome
+    now = time.time()
+    if exc is None:
+        rules = parse(bytes(body[:importers.ROBOTS_BYTES]).decode("utf-8", "replace"))
+        record(origin, None, rules)
+        return _store(origin, rules, now)
+    status = importers.status_of(exc)
+    if status is not None and 400 <= status < 500 and status not in (401, 403, 408, 429):
+        record(origin, outcomes.NONE)
+        return _store(origin, Rules(), now)
+    record(origin, outcomes.REFUSED if status in (401, 403) else outcomes.UNREADABLE)
+    kept = cache.get(_key(origin))
+    if kept is None or status in (401, 403) or now - kept["at"] >= OLD_MOST:
+        kept = {"rules": [], "delay": None, "at": 0}
+    kept = {**kept, "tried": now, "why": str(exc)[:300]}
+    cache.set(_key(origin), kept, OLD_MOST)
+    return kept
 
 
 def forget(url):
@@ -205,33 +232,30 @@ def _usable(kept, now):
     return kept is not None and (now - kept["at"] < KEEP or now - kept["tried"] < RETRY)
 
 
-def _read(origin, kept, now):
-    """Read ``origin``'s robots.txt and keep what it says. Returns what is kept now. A shop cooling down, or an
-    address not on the public internet, raises as any request to it does."""
+def _read(origin, now):
+    """Read ``origin``'s robots.txt. Returns what is kept of it now. A shop cooling down, or an address not on the
+    public internet, raises as any request to it does."""
     from . import importers
 
+    body = failed = None
     try:
         body = importers.fetch(f"{origin}/robots.txt", retries=1, deadline=time.monotonic() + READ_SECONDS)
-        return _store(origin, parse(body[:importers.ROBOTS_BYTES].decode("utf-8", "replace")), now)
     except (importers.CoolingDown, importers.NotPublic):
         raise
     except importers.ImportError_ as exc:
-        status = importers.status_of(exc)
-        if status is not None and 400 <= status < 500 and status not in (401, 403, 408, 429):
-            return _store(origin, Rules(), now)
-        if kept is None or status in (401, 403) or now - kept["at"] >= OLD_MOST:
-            kept = {"rules": [], "delay": None, "at": 0}
-        kept = {**kept, "tried": now, "why": str(exc)[:300]}
-        cache.set(_key(origin), kept, OLD_MOST)
-        return kept
+        failed = exc
+    kept = cache.get(_key(origin))
+    return kept if kept is not None and kept["tried"] >= now else learn(origin, body, failed)
 
 
 def check(url):
-    """Raise unless ``url``'s robots.txt lets us ask for it: importers.RobotsRefused when it says no, HttpRefused when
-    it cannot be read and nothing it said before is kept. Returns the seconds spent reading the file (0 on nearly
+    """Raise unless we may ask for ``url``: importers.OptedOut when the shop asked not to be here, RobotsRefused when
+    its robots.txt says no, HttpRefused when that cannot be read and nothing it said before is kept. Returns the seconds spent reading the file (0 on nearly
     every request), so a request with a deadline is not charged for it."""
-    from . import importers
+    from . import importers, opt_out
 
+    if opt_out.covers(url):
+        raise importers.OptedOut(url)
     origin = origin_of(url)
     if not origin or _agreed.get() or urllib.parse.urlsplit(url).path == "/robots.txt":
         return 0.0
@@ -242,7 +266,7 @@ def check(url):
             kept = cache.get(_key(origin))      # another thread may have read it while this one waited
             now = time.time()
             if not _usable(kept, now):
-                kept = _read(origin, kept, now)
+                kept = _read(origin, now)
     if not kept["at"]:
         said = f"Not asked for {url}: the shop's robots.txt could not be read. {kept['why']}"
         raise importers.HttpRefused(said, importers.status_of(kept["why"]))
@@ -282,6 +306,49 @@ def delay_for(url):
     """The seconds the shop's robots.txt asks between requests, from the rules kept, or 0. Never asks the shop."""
     kept = cache.get(_key(origin_of(url)))
     return float((kept or {}).get("delay") or 0)
+
+
+# The record -------------------------------------------------------------------------------------------------------
+
+# The pages RipRaptor asks a shop for, one of each kind, to say in the record which of them its robots.txt closes. The
+# first is the shop's product list: a shop that closes it is not read.
+SHOPIFY_PAGES = (("product list", "/products.json?limit=250&page=1"), ("collections", "/collections/new/products.json"),
+                 ("single products", "/products/box.js"), ("search", "/search/suggest.json?q=box"),
+                 ("basket", "/cart/add.js"), ("delivery page", "/policies/shipping-policy"))
+WEBSITE_PAGES = (("whole site", "/"), ("sitemap", "/sitemap.xml"), ("delivery page", "/delivery"))
+
+
+def record(origin, outcome, rules=None):
+    """Write what a robots.txt came to in the record: a new row when the answer is not the last one's, else the last
+    row's day and count moved on. Never raises: a record that cannot be written never stops a shop being read."""
+    from django.db import transaction
+    from django.utils import timezone
+
+    from .models import Retailer, RobotsRecord
+    from .shop_limits import host_of
+
+    try:
+        with transaction.atomic():
+            host = host_of(origin)
+            near = Retailer.objects.filter(source_url__icontains=host).only("pk", "source_url", "source_type")
+            shop = next((row for row in near if host_of(row.source_url) == host), None)
+            pages = WEBSITE_PAGES if shop is not None and shop.source_type == Retailer.Source.WEBSITE else SHOPIFY_PAGES
+            closes = [name for name, path in pages if rules is not None and not rules.allows(origin + path)]
+            if outcome is None:
+                outcome = RobotsRecord.Outcome.CLOSED if pages[0][0] in closes else RobotsRecord.Outcome.OPEN
+            lines = [f"{'Allow' if allow else 'Disallow'}: {path}" for allow, path in rules.rules] if rules else []
+            now = timezone.now()
+            values = {"outcome": outcome, "closes": ", ".join(closes), "said": "\n".join(lines)[:4000],
+                      "delay": round(rules.delay, 1) if rules is not None and rules.delay else None}
+            last = RobotsRecord.objects.filter(origin=origin).order_by("-last_at", "-pk").first()
+            if last is not None and all((float(kept) if name == "delay" and kept is not None else kept) == values[name]
+                                        for name in values for kept in [getattr(last, name)]):
+                RobotsRecord.objects.filter(pk=last.pk).update(
+                    last_at=now, checks=last.checks + 1, retailer_id=shop.pk if shop else last.retailer_id)
+            else:
+                RobotsRecord.objects.create(origin=origin[:250], retailer=shop, first_at=now, last_at=now, **values)
+    except Exception:  # noqa: BLE001 - see above
+        logger.exception("Could not keep the record of %s's robots.txt", origin)
 
 
 # What is not asked ------------------------------------------------------------------------------------------------

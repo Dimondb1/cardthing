@@ -182,6 +182,13 @@ class RobotsRefused(ImportError_):
         super().__init__(f"{ROBOTS_NO}: {url}")
 
 
+class OptedOut(ImportError_):
+    """A request not sent: the shop asked not to be on RipRaptor (catalogue/opt_out.py)."""
+
+    def __init__(self, url):
+        super().__init__(f"Not asked for {url}: the shop asked not to be on RipRaptor")
+
+
 def unmatched_text(lines):
     """The unmatched lines a run keeps, every one: the stockist finder searches the latest list in full.
     The list stays small on disk because only each shop's latest good read keeps it (housekeeping.prune_runs)."""
@@ -540,14 +547,18 @@ def open_with_retries(open_once, url, retries, deadline, limit):
             said = f"; asked to wait {int(round(retry_after))} seconds" if retry_after is not None else ""
             if exc.code in LOGGED_STATUSES or (retry_after is not None and retry_after > INLINE_WAIT_MOST):
                 shop_limits.start(url, exc.code, retry_after)
-            raise HttpRefused(f"Could not fetch {url}: {exc}{said}", exc.code, retry_after) from exc
+            refused = HttpRefused(f"Could not fetch {url}: {exc}{said}", exc.code, retry_after)
+            robots.note(url, exc=refused)
+            raise refused from exc
         except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
             last = exc
             if attempt < retries and not out_of_time(deadline):
                 time.sleep(backoff_delay(attempt))
                 continue
             break
-    raise ImportError_(f"Could not fetch {url}: {last}")
+    failed = ImportError_(f"Could not fetch {url}: {last}")
+    robots.note(url, exc=failed)
+    raise failed
 
 
 def fetch(url, retries=2, deadline=None, limit=MAX_BODY_BYTES):

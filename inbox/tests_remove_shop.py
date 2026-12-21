@@ -100,12 +100,21 @@ class TakeOffTests(RemoveCase):
         self.assertIsNotNone(self.removal.removed_at)
         self.assertIsNotNone(self.removal.handled_at)
 
-    def test_with_no_shop_matched_nothing_changes(self):
+    def test_with_no_shop_matched_the_address_is_kept_off_all_the_same(self):
+        # Since 21 Dec 2026 (catalogue/opt_out.py): the shop there now is found by its address, or never added.
         ShopRemoval.objects.filter(pk=self.removal.pk).update(retailer=None)
+        self.removal.refresh_from_db()
+        self.assertIsNone(shops.take_off(self.removal))
+        self.assertFalse(Retailer.objects.get(pk=self.shop.pk).is_active)
+
+    def test_an_address_many_shops_share_changes_nothing(self):
+        ShopRemoval.objects.filter(pk=self.removal.pk).update(retailer=None, domain="myshopify.com")
         self.removal.refresh_from_db()
         with self.assertRaises(shops.NotReady):
             shops.take_off(self.removal)
         self.assertTrue(Retailer.objects.get(pk=self.shop.pk).is_active)
+        self.removal.refresh_from_db()
+        self.assertIsNone(self.removal.handled_at)
 
     def test_the_owner_takes_it_off_from_admin(self):
         owner = get_user_model().objects.create_superuser("owner", "o@example.com", "pw")

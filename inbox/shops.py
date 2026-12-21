@@ -406,27 +406,34 @@ def tell_owner_removal(removal, opener=None):
     )
 
 
-def take_off(removal, now=None):
-    """Take the shop off RipRaptor: switch it off, so its prices stop showing and it is no longer read, and mark it
-    Do not email, so shop outreach leaves it alone. The request is marked handled. Raises NotReady, changing
-    nothing, when no shop on RipRaptor has its website."""
+def take_off(removal, now=None, by=""):
+    """Take the shop off RipRaptor for good (catalogue/opt_out.py): switched off, so its prices stop showing, nothing at
+    its address read again, and nothing able to add it back; its own photos let go; and marked Do not email, so shop
+    outreach leaves it alone. The request is marked handled. A shop not on RipRaptor is kept off just the same: it may
+    be found later. Returns the shop, or None for one that was not here. Raises NotReady, changing nothing, when the
+    address cannot be a shop's own."""
     from django.db import transaction
+
+    from catalogue import opt_out
+    from catalogue.models import ShopOptOut
 
     from .models import ShopContact
 
     now = now or timezone.now()
     shop = removal.retailer
-    if shop is None:
-        raise NotReady(f"No shop on RipRaptor has the website {removal.domain}. If it is there under another "
-                       "address, switch it off under Retailers, then mark this handled.")
     with transaction.atomic():
-        if shop.is_active:
-            shop.is_active = False
-            shop.save(update_fields=["is_active"])   # saved, not updated, so the pages kept ready are cleared
-        contact, _ = ShopContact.objects.get_or_create(retailer=shop)
-        if contact.status != ShopContact.Status.DO_NOT_EMAIL:
-            contact.status = ShopContact.Status.DO_NOT_EMAIL
-            contact.save(update_fields=["status"])
+        addresses = [removal.domain] + ([shop.website, shop.source_url] if shop else [])
+        kept = opt_out.record(shop.name if shop else removal.domain, *addresses, how=ShopOptOut.How.FORM,
+                              note=f"Request {removal.pk}", asked_on=timezone.localdate(removal.created_at), by=by)
+        if not kept:
+            raise NotReady(f"{removal.domain} is not a shop's own address, so nothing was changed. Find the shop under "
+                           "Retailers and add its address under Shops that asked to stay off.")
+        if shop is not None:
+            shop.refresh_from_db()
+            contact, _ = ShopContact.objects.get_or_create(retailer=shop)
+            if contact.status != ShopContact.Status.DO_NOT_EMAIL:
+                contact.status = ShopContact.Status.DO_NOT_EMAIL
+                contact.save(update_fields=["status"])
         removal.removed_at = removal.removed_at or now
         removal.handled_at = removal.handled_at or now
         removal.save(update_fields=["removed_at", "handled_at"])

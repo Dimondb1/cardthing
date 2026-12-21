@@ -21,7 +21,9 @@ and the date, in the retailer's delivery note.
 """
 
 import logging
+import re
 import time
+from datetime import datetime, timedelta
 
 from django.core.management.base import BaseCommand
 from django.db.models import F
@@ -46,6 +48,24 @@ def describe(cost, cost_source, free_over, free_source):
     if free_over is not None:
         parts.append(f"free over £{free_over:.0f} ({free_source})")
     return ", ".join(parts)
+
+
+BASKET_STANDS = timedelta(days=180)
+BASKET_READ = re.compile(r"basket check(?:, read (\d{1,2} \w{3} \d{4}))?.*?(?:read (\d{1,2} \w{3} \d{4}))?$")
+
+
+def basket_read(retailer, today=None):
+    """The day the shop's standard charge was last read from a test basket, by its delivery note, when that was no more
+    than BASKET_STANDS ago; else None."""
+    found = BASKET_READ.search(retailer.delivery_note or "")
+    day = found and (found.group(1) or found.group(2))
+    if not day:
+        return None
+    try:
+        read = datetime.strptime(day, "%d %b %Y").date()
+    except ValueError:
+        return None
+    return read if (today or timezone.localdate()) - read <= BASKET_STANDS else None
 
 
 class Command(BaseCommand):
@@ -110,6 +130,10 @@ class Command(BaseCommand):
                 cost, cost_source = basket_cost, "basket check"
             if confirmed:
                 free_source = "delivery page, confirmed by basket"
+            elif (read := basket_read(retailer)) is not None and retailer.delivery_cost is not None:
+                # Its basket is closed to us now (its robots.txt, or it did not answer). What the basket said is what
+                # the shop charges, where its delivery page may only say "from", so it stands for BASKET_STANDS.
+                cost, cost_source = retailer.delivery_cost, f"basket check, read {read:%d %b %Y}"
         found = describe(cost, cost_source, free_over, free_source)
         if not found:
             self.stdout.write(f"{retailer.name}: nothing found. Check by hand: {base}")

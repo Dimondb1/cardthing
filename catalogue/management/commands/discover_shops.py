@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from django.core.management.base import BaseCommand
 from django.utils.text import slugify
 
+from catalogue import opt_out
 from catalogue.importers import ImportError_, fetch, run_import, sitemap_urls
 from catalogue.models import Retailer
 
@@ -38,6 +39,9 @@ class Command(BaseCommand):
                 base = "https://" + base
             host = urlsplit(base).netloc
             base = f"{urlsplit(base).scheme}://{host}"
+            if opt_out.covers(base):
+                self.stdout.write(f"{host}: asked not to be on RipRaptor, not added.")
+                continue
             source = None
             try:
                 data = json.loads(fetch(f"{base}/products.json?limit=1"))

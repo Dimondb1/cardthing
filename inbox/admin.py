@@ -256,18 +256,23 @@ class ShopRemovalAdmin(admin.ModelAdmin):
     def handled(self, obj):
         return obj.handled_at is not None
 
-    @admin.action(description="Take off RipRaptor (switch the shop off and mark it Do not email)")
+    @admin.action(description="Take off RipRaptor for good (switched off, never read or added again, Do not email)")
     def take_off(self, request, queryset):
         from . import shops
 
-        done = []
+        done, never_here = [], []
         for removal in queryset.select_related("retailer"):
             try:
-                done.append(shops.take_off(removal).name)
+                shop = shops.take_off(removal, by=request.user.get_username())
             except shops.NotReady as exc:
                 self.message_user(request, f"{removal.domain}: {exc}", messages.WARNING)
+                continue
+            (done if shop is not None else never_here).append(shop.name if shop is not None else removal.domain)
         if done:
-            self.message_user(request, f"Taken off RipRaptor: {', '.join(done)}. Their prices no longer show.")
+            self.message_user(request, f"Taken off RipRaptor: {', '.join(done)}. Their prices no longer show, and nothing "
+                                       "can add them back unless you write why under Shops that asked to stay off.")
+        if never_here:
+            self.message_user(request, f"Not on RipRaptor, and now never added: {', '.join(never_here)}.")
 
     @admin.action(description="Mark handled")
     def mark_handled(self, request, queryset):

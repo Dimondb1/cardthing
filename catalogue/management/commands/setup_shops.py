@@ -13,7 +13,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
-from catalogue import pricing
+from catalogue import opt_out, pricing
 from catalogue.models import Game, RemovedShop, Retailer
 
 S = Retailer.Source
@@ -502,6 +502,9 @@ class Command(BaseCommand):
                     self.stdout.write(f"{name}: {pricing.apply_delivery_rules(existing)} prices now show the delivery as unknown")
                 self.stdout.write(f"{name}: already set up")
                 continue
+            if opt_out.covers(website):
+                self.stdout.write(f"{name}: asked not to be on RipRaptor, not added")
+                continue
             if RemovedShop.covers(slug, website):
                 self.stdout.write(f"{name}: removed by the owner, not added")
                 continue
@@ -516,6 +519,8 @@ class Command(BaseCommand):
             )
             self.stdout.write(f"{name}: added")
         self.set_cadence()
+        for name in opt_out.adopt():
+            self.stdout.write(f"{name}: was taken off at its own request, and is now kept off for good")
         for slug in HIDDEN:
             hidden = Retailer.objects.filter(slug=slug, is_active=True).first()
             if hidden:

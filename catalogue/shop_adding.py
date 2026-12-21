@@ -33,7 +33,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.text import slugify
 
-from . import importers, robots
+from . import importers, opt_out, robots
 from .models import RemovedShop, Retailer, ShopToAdd
 
 logger = logging.getLogger(__name__)
@@ -180,6 +180,20 @@ def retailer_for(host):
     return None
 
 
+ASKED_TO_STAY_OFF = ("This shop asked not to be on RipRaptor, so it is not added. If it has asked to come back, say so "
+                     "under Shops that asked to stay off, then try again.")
+
+
+def stays_off(row):
+    """Whether ``row``'s shop asked not to be on RipRaptor, for good, whatever Try again says: only the owner's written
+    reason ends it (catalogue/opt_out.py). The row then says so."""
+    if not opt_out.covers(row.address, row.host):
+        return False
+    row.status, row.note = ShopToAdd.Status.NOT_ADDED, ASKED_TO_STAY_OFF
+    row.save()
+    return True
+
+
 def robots_for(base, get):
     """The shop's robots.txt rules (robots.Rules), or None when it turns us away. A missing file allows everything."""
     try:
@@ -280,6 +294,8 @@ def check(row, get=None, now=None):
     if get is None:
         get = public_get(deadline) if row.hold else (lambda url: importers.fetch(url, retries=0, deadline=deadline))
     row.checked_at = now
+    if stays_off(row):
+        return row
     existing = retailer_for(row.host)
     if existing is not None:
         row.status, row.retailer, row.note = ShopToAdd.Status.ALREADY, existing, f"Already on RipRaptor as {existing.name}."
@@ -323,6 +339,8 @@ def check(row, get=None, now=None):
 def add_passed(row):
     """Add a held shop that passed its check, now the owner approves it. Returns the row, ADDED with its shop, or
     ALREADY when the shop was added another way meanwhile."""
+    if stays_off(row):
+        return row
     existing = retailer_for(row.host)
     if existing is not None:
         row.status, row.retailer, row.note = ShopToAdd.Status.ALREADY, existing, f"Already on RipRaptor as {existing.name}."

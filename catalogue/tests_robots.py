@@ -165,6 +165,7 @@ class CheckTests(ShopCase):
 
     def test_an_open_page_costs_no_query(self):
         self.pages = {"/robots.txt": ALL_CLOSED.replace(b"/", b"/x"), "/a": b"a"}
+        importers.fetch(f"{BASE}/a")      # the day's look at the file, kept in its record, and the shops that opted out
         with self.assertNumQueries(0):
             importers.fetch(f"{BASE}/a")
 

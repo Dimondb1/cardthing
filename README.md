@@ -1402,15 +1402,30 @@ before Claude opened a page and before a Trustpilot link was looked for, and nev
 - A laptop helper is given a shop only once the server has looked at its robots.txt that day, and only the pages it
   leaves open. The helper's own script is unchanged. An update empties the kept rules, so for a while after one the
   laptop's window may say shops wait for the server to look at their robots.txt first.
-- Not asked: a feed a shop approved for us, and a picture someone asks to share. **Not covered:** the delivery check's
-  test basket (`delivery.CartSession`), which most Shopify shops' robots.txt closes. The owner was asked about it
-  separately and has not decided.
+- The delivery check's test basket is held to it too (`delivery.CartSession`; the Geek Native brief, 21 Dec 2026).
+  Most Shopify shops close `/cart/`, so no basket is made there: `check_delivery` reads the shop's delivery page
+  instead. A charge that was read from a basket before stands for 180 days, with the day it was read in its note, then
+  the delivery page is all that is used.
+- Not asked: a feed a shop approved for us, and a picture someone asks to share.
+- What each shop's file said is kept (`RobotsRecord`, Admin > What shops' robots.txt said, read only): open, closed,
+  none, refused or unreadable, which of the pages we read it closes, the wait it asks for, when that was first and
+  last seen, and how many times it has been looked at. A changed answer is a new line, so the old one stays. The
+  closed and refused lines are the shops that need to be asked for permission or a feed.
 
 Checked on 21 Dec 2026 against the 139 Shopify and website shops in `setup_shops`: 129 gave their robots.txt, and none
 of those closes its product list or product pages. One closes its collections (its pre-orders are then known only by
 their own words) and four their search (the stockist finder uses the last read instead). Eight answered 403 and two did
 not answer, from a development machine, which says nothing of what they answer the live server. Not verified: shops
 added since on Add shops, which were checked when they were added.
+
+**A shop that asks to be left out stays out** (`catalogue/opt_out.py`, `ShopOptOut`; the Geek Native brief,
+21 Dec 2026). Taking a shop off at its own request (Admin > Remove my shop requests, or Admin > Shops that asked to be
+left out for one that writes in) records its web address. From then on nothing is sent to that address or any address
+under it: the check is in the same place as robots.txt, before any request. Add shops, `discover_shops`, `setup_shops`
+and a shop saved by hand in Retailers all refuse it, and `setup_shops` never puts it back. Only a person lifts it, in
+Admin, with a reason, and both the opt-out and the lifting are kept in the shop's history (`ShopNote`). An address
+many shops share (myshopify.com, eBay, Amazon) is refused as an opt-out: use the shop's own address. An update makes
+the opt-outs of removals that were made before this existed.
 
 **Where a shop's reads may go.** Every address a shop gives (its feed, robots.txt and sitemaps, the pages they
 list, its redirects, its pictures) is read only over http or https, on ports 80 and 443, from an address on the

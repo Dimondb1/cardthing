@@ -1082,6 +1082,24 @@ class Retailer(models.Model):
     # stores must update at least every hour").
     READ_AT_LEAST_EVERY = 60
 
+    def clean(self):
+        from . import opt_out
+
+        host = opt_out.covers(self.website, self.source_url) if self.is_active else ""
+        if host:
+            raise ValidationError({"is_active": f"{host} asked not to be on RipRaptor, so it cannot be switched on. If "
+                                                "it has asked to come back, say so under Shops that asked to stay off."})
+
+    def save(self, *args, **kwargs):
+        """A shop that asked not to be on RipRaptor is never switched on, whatever saves it (catalogue/opt_out.py)."""
+        from . import opt_out
+
+        if self.is_active and opt_out.covers(self.website, self.source_url):
+            self.is_active = False
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "is_active"}
+        super().save(*args, **kwargs)
+
     def read_every(self, longest):
         """How often the shop is read with ``longest`` as Crawler settings' longest gap (none when 0): its setting, never
         longer. For a list of shops, read the settings once and ask each shop this."""
@@ -2402,6 +2420,9 @@ class ShopNote(models.Model):
         DELETED = "deleted", "Deleted"
         PRIORITY = "priority", "Added to the priority list"
         PRIORITY_OFF = "priority_off", "Taken off the priority list"
+        OPTED_OUT = "opted_out", "Asked not to be on RipRaptor"
+        OPTED_BACK = "opted_back", "Asked to come back"
+        LABELLED = "labelled", "Shop check label set"
 
     retailer = models.ForeignKey(Retailer, on_delete=models.SET_NULL, null=True, blank=True, related_name="notes")
     shop_name = models.CharField("shop", max_length=120)
@@ -2427,6 +2448,77 @@ class ShopNote(models.Model):
     def record(cls, retailer, reason, note="", by="", why_deleted=""):
         return cls.objects.create(retailer=retailer, shop_name=retailer.name, shop_slug=retailer.slug, reason=reason,
                                   note=note[:200], by=by[:150], why_deleted=why_deleted)
+
+
+class ShopOptOut(models.Model):
+    """A shop that asked not to be on RipRaptor, by its web address (catalogue/opt_out.py). Kept for good: nothing at
+    this address is read, added or switched on while it stands. It names the business, never the person who asked."""
+
+    class How(models.TextChoices):
+        FORM = "form", "The Remove my shop page"
+        EMAIL = "email", "An email"
+        OTHER = "other", "Another way"
+
+    host = models.CharField("web address", max_length=200, unique=True,
+                            help_text="The shop's address without www, for example examplecards.co.uk. Addresses inside "
+                                      "it (shop.examplecards.co.uk) are covered too.")
+    name = models.CharField("shop", max_length=120)
+    asked_on = models.DateField("asked on", default=timezone.localdate)
+    how = models.CharField("how they asked", max_length=10, choices=How.choices, default=How.EMAIL)
+    note = models.CharField(max_length=300, blank=True, help_text="Anything worth keeping. Never shown to anyone else.")
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+    lifted_at = models.DateTimeField("ended", null=True, blank=True, editable=False)
+    lifted_note = models.CharField(
+        "why it ended", max_length=300, blank=True,
+        help_text="Only when the shop asks to come back: who asked, and when. Writing this ends the opt-out; the shop "
+                  "stays off until you switch it on or add it.")
+
+    class Meta:
+        ordering = ["-asked_on", "name"]
+        verbose_name = "shop that asked to stay off"
+        verbose_name_plural = "shops that asked to stay off"
+
+    def __str__(self):
+        return f"{self.name} ({self.host})"
+
+    def clean(self):
+        from . import opt_out
+
+        self.host = opt_out.host_of(self.host)
+        if "." not in self.host or self.host in opt_out.SHARED:
+            raise ValidationError({"host": "Give the shop's own address, for example examplecards.co.uk."})
+
+
+class RobotsRecord(models.Model):
+    """What a shop's robots.txt said to us, and when: one row for each answer that differs from the one before, with the
+    first and the last day it was seen and how often it was looked at (catalogue/robots.py). The audit trail the owner's
+    brief of 21 Dec 2026 asked for: "Maintain an audit trail of crawling restrictions, checks and retailer exclusions"."""
+
+    class Outcome(models.TextChoices):
+        OPEN = "open", "Lets us read its products"
+        CLOSED = "closed", "Asks us not to read its products"
+        NONE = "none", "Has no robots.txt"
+        REFUSED = "refused", "Turned us away"
+        UNREADABLE = "unreadable", "Could not be read"
+
+    origin = models.CharField("address", max_length=250, db_index=True)
+    retailer = models.ForeignKey(Retailer, on_delete=models.SET_NULL, null=True, blank=True, related_name="robots_records",
+                                 verbose_name="shop")
+    outcome = models.CharField("what it said", max_length=12, choices=Outcome.choices, db_index=True)
+    closes = models.CharField("closed to us", max_length=200, blank=True,
+                              help_text="Of the pages RipRaptor would ask for, the ones it closes.")
+    delay = models.DecimalField("seconds it asks between requests", max_digits=5, decimal_places=1, null=True, blank=True)
+    said = models.TextField("the rules that apply to us", blank=True)
+    first_at = models.DateTimeField("first seen", default=timezone.now)
+    last_at = models.DateTimeField("last checked", default=timezone.now, db_index=True)
+    checks = models.PositiveIntegerField("times checked", default=1)
+
+    class Meta:
+        ordering = ["-last_at", "-pk"]
+        verbose_name = "robots.txt check"
+
+    def __str__(self):
+        return f"{self.origin}: {self.get_outcome_display()}"
 
 
 class RemovedShop(models.Model):

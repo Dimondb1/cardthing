@@ -9,7 +9,7 @@ from django.db.models.signals import post_delete, post_save
 from django.dispatch import receiver
 
 from .languages import product_language
-from .models import CrawlerSettings, Game, Listing, Partner, Product, ProductSet, RemovedShop, Retailer, SeasonalThemes, SiteLook, VisitorCheck
+from .models import CrawlerSettings, Game, Listing, Partner, Product, ProductSet, RemovedShop, Retailer, SeasonalThemes, ShopOptOut, SiteLook, VisitorCheck
 from .search import SET_INDEX_KEY, build_search_text
 
 HOME_CACHE_KEY = "web:home-lists:v6"
@@ -152,6 +152,15 @@ def seasonal_themes_saved(sender, raw=False, **kwargs):
         from web import seasons
 
         seasons.remember()
+
+
+@receiver(post_save, sender=ShopOptOut)
+@receiver(post_delete, sender=ShopOptOut)
+def opt_out_changed(sender, **kwargs):
+    # Asked from the cache before every request to a shop (catalogue/opt_out.py): the new list counts at once.
+    from . import opt_out
+
+    opt_out.forget()
 
 
 @receiver(post_save, sender=Retailer)

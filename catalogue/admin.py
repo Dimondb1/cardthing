@@ -12,7 +12,8 @@ from django.utils.html import format_html
 from . import pricing, sanity
 from .models import (
     AffiliateSale, CardmarketMatch, CardmarketProduct, ClaudeAsk, CrawlerSettings, DiscordChannel, DiscordPost, DropAlert, DropSpotlight, KeyringClaim, Partner, SearchAlert, SearchAlertSent, ProductAlias, Referral, ReferralSettings, Referrer, FeaturedSettings, DailyLowestPrice, Game, ImportRun, Listing, OutboundClick, Product, ProductSet, Release,
-    PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, SeasonalThemes, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
+    PushDevice, ReadPriority, RemovedProduct, RemovedShop, Restock, Retailer, RobotsRecord,
+    SeasonalThemes, ShopOptOut, ShopProduct, SiteLook, StockAlert, TypeBand, VisitorCheck,
     ProductBarcode, FairPriceReport, IndexProduct, ShopNote, Helper, HelperRead, ShopEvidence, ScheduledRelease,
     LogoCandidate, LogoSource,
 )
@@ -582,6 +583,65 @@ class RemovedShopAdmin(admin.ModelAdmin):
     readonly_fields = ("name", "slug", "host", "removed_at")
 
     def has_add_permission(self, request):
+        return False
+
+
+@admin.register(ShopOptOut)
+class ShopOptOutAdmin(admin.ModelAdmin):
+    """Shops that asked not to be on RipRaptor (catalogue/opt_out.py). Taking a shop off from Shops asking to be removed
+    adds it here; add one here for a shop that asked by email. While it stands nothing is read from the address and no
+    shop there can be switched on or added. Kept for good: to end one, write why in Why it ended."""
+
+    list_display = ("name", "host", "asked_on", "how", "stands", "lifted_at")
+    list_filter = (("lifted_at", admin.EmptyFieldListFilter), "how")
+    search_fields = ("name", "host", "note", "lifted_note")
+    readonly_fields = ("created_at", "lifted_at")
+
+    @admin.display(boolean=True, description="Kept off")
+    def stands(self, obj):
+        return obj.lifted_at is None
+
+    def get_fields(self, request, obj=None):
+        fields = ["name", "host", "asked_on", "how", "note"]
+        return fields + ["created_at", "lifted_note", "lifted_at"] if obj else fields
+
+    def get_readonly_fields(self, request, obj=None):
+        return ("host", *self.readonly_fields) if obj else self.readonly_fields
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def save_model(self, request, obj, form, change):
+        from . import opt_out
+
+        by = request.user.get_username()
+        if not change:
+            opt_out.record(obj.name, obj.host, how=obj.how, note=obj.note, asked_on=obj.asked_on, by=by)
+            saved = ShopOptOut.objects.get(host=obj.host)
+            obj.pk, obj._state.adding = saved.pk, False
+        elif "lifted_note" in form.changed_data and obj.lifted_note.strip() and obj.lifted_at is None:
+            opt_out.lift(obj, obj.lifted_note, by)
+        else:
+            super().save_model(request, obj, form, change)
+
+
+@admin.register(RobotsRecord)
+class RobotsRecordAdmin(admin.ModelAdmin):
+    """What each shop's robots.txt has said to us and when (catalogue/robots.py). Written by the reads; never edited."""
+
+    list_display = ("origin", "retailer", "outcome", "closes", "delay", "first_at", "last_at", "checks")
+    list_filter = ("outcome", ("delay", admin.EmptyFieldListFilter))
+    search_fields = ("origin", "retailer__name")
+    list_select_related = ("retailer",)
+    date_hierarchy = "last_at"
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False
 
 

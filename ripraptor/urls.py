@@ -89,3 +89,6 @@ urlpatterns = [
     path("check/", web_botcheck.answer, name="botcheck"),
     path("", include("web.urls")),
 ]
+
+# Page not found, kept ready for the addresses the site has never had (web/errors.py).
+handler404 = "web.errors.page_not_found"

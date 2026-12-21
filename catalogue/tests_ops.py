@@ -591,13 +591,15 @@ class CronTests(TestCase):
         self.assertNotRegex(text, r"\bcp\b[^\n]*db\.sqlite3")
 
     def test_install_empties_the_shared_cache_after_migrate_and_the_restart(self):
-        """The cache folder outlives a restart, so the new code must not read lists the old code pickled."""
+        """The cache folder outlives a restart, so the new code must not read lists the old code pickled. Each update
+        has a folder of its own since 21 Dec 2026 (ripraptor/caching.py); this is what an update that could not name
+        its folder still does."""
         from django.core.cache import cache
         from django.core.cache.backends.filebased import FileBasedCache
 
         text = (DEPLOY / "install.sh").read_text()
         # Under the update's time limit ($STEP), like every step run while the reader is stopped.
-        found = re.search(r"^site \$STEP \.venv/bin/python manage\.py shell -c '([^']+)'$", text, re.M)
+        found = re.search(r"^ *site \$STEP \.venv/bin/python manage\.py shell -c '([^']+)'$", text, re.M)
         self.assertIsNotNone(found, "install.sh does not empty the cache")
         self.assertGreater(found.start(), text.index("manage.py migrate"))
         self.assertGreater(found.start(), text.index("systemctl restart ripraptor"))

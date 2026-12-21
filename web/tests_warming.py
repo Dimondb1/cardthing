@@ -902,10 +902,28 @@ class ProcessLockTests(TestCase):
 
 
 class InstallTests(TestCase):
-    def test_install_builds_the_lists_after_emptying_the_cache(self):
+    def test_install_builds_the_new_versions_lists_before_the_site_switches_to_it(self):
+        """The owner's server log, 21 Dec 2026: for twenty minutes of each update pages took over a second and the
+        site's address check waited 30 seconds, since the cache was emptied after the restart and every page built
+        again with visitors waiting. The lists and pages are now built in the update's own folder first."""
         text = (DEPLOY / "install.sh").read_text()
-        cleared = text.index("cache.clear()")
-        warmed = re.search(r"\.venv/bin/python manage\.py warm_pages\"?( \|\| true)?\n", text)
-        self.assertIsNotNone(warmed, "install.sh does not build the page lists")
-        self.assertGreater(warmed.start(), cleared)
-        self.assertEqual(warmed.group(1), " || true")   # a failure never stops the install
+        named = text.index('RELEASE="$(date -u +%Y%m%d-%H%M%S)"\n')
+        warmed = text.index('site env RIPRAPTOR_CACHE_RELEASE="$RELEASE" nice -n 10 $STEP .venv/bin/python manage.py '
+                            'warm_pages || true\n')     # a failure never stops the install
+        switched = text.index('site $STEP .venv/bin/python manage.py cache_release use "$RELEASE" || SWITCHED=0\n')
+        restarted = text.index("\nsystemctl restart ripraptor\nWEB_BEHIND=0\n")
+        pruned = text.index("  site $STEP .venv/bin/python manage.py cache_release prune || true\n")
+        self.assertLess(text.index(".venv/bin/python manage.py collectstatic --noinput"), warmed)   # pages name its files
+        self.assertLess(named, warmed)
+        self.assertLess(warmed, switched)
+        self.assertLess(switched, restarted)
+        self.assertLess(restarted, pruned)
+        # Only where the release could not be named is the cache emptied and filled as before, after the restart.
+        rest = text[restarted:]
+        fallback = rest[rest.index("else\n"):rest.index("\nfi\n") + 1]
+        self.assertLess(rest.index('if [ "$SWITCHED" = 1 ]; then'), rest.index("else\n"))
+        cleared = fallback.index("cache.clear()")
+        again = re.search(r"\.venv/bin/python manage\.py warm_pages( \|\| true)\n", fallback)
+        self.assertIsNotNone(again, "install.sh does not build the page lists where it empties the cache")
+        self.assertGreater(again.start(), cleared)
+        self.assertEqual(text.count("cache.clear()"), 1)

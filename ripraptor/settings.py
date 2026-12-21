@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 from ripraptor.caching import MEMORY_CACHE, cache_dir, shared_caches
+from ripraptor.caching import release as cache_release
 from ripraptor.database import db_wait
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -167,7 +168,11 @@ DATABASES = {
 # development site's cache, and parallel test processes never share entries.
 TESTING = sys.argv[1:2] == ["test"]
 RIPRAPTOR_CACHE_DIR = cache_dir(os.environ, DEBUG, BASE_DIR)
-CACHES = {"default": dict(MEMORY_CACHE)} if TESTING else shared_caches(RIPRAPTOR_CACHE_DIR)
+# Each update's entries are kept in a folder of their own (ripraptor/caching.py release): RIPRAPTOR_CACHE_RELEASE, set
+# by the update for the one step that builds the next release's pages, else the name the update last switched to.
+RIPRAPTOR_CACHE_RELEASE = "" if TESTING else cache_release(os.environ, RIPRAPTOR_CACHE_DIR)
+CACHES = ({"default": dict(MEMORY_CACHE)} if TESTING
+          else shared_caches(RIPRAPTOR_CACHE_DIR, RIPRAPTOR_CACHE_RELEASE))
 if TESTING:
     # Pause all (catalogue/crawl.py) is a file in this folder: the tests never see the development site's.
     RIPRAPTOR_CACHE_DIR = Path(tempfile.gettempdir()) / f"ripraptor-tests-{os.getpid()}"
@@ -308,6 +313,9 @@ RIPRAPTOR_LIST_MAX_STALE_SECONDS = int(os.environ.get("RIPRAPTOR_LIST_MAX_STALE_
 # Ten minutes, as the lists (RIPRAPTOR_LIST_REBUILD_SECONDS): each game's page is built again by the reader
 # once its copy has gone, and at five minutes that was every game's whole page twelve times an hour.
 RIPRAPTOR_PAGE_CACHE_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_PAGE_CACHE_SECONDS", "600"))
+# A kept page past its time is still given to the visitor at once and built again behind them (web/pagecache.py),
+# so nobody waits for a build. RIPRAPTOR_PAGE_REFRESH_BEHIND=0 puts back a build in the visit that finds it run out.
+RIPRAPTOR_PAGE_REFRESH_BEHIND = env_bool("RIPRAPTOR_PAGE_REFRESH_BEHIND", default=True) and not TESTING
 # How long a visitor's own browser may reuse a page kept above without asking the server again (Cache-Control:
 # private, max-age). Only pages that are the same for everyone say it; a product's page and a search never do.
 # 0 says nothing, as before.

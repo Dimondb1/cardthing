@@ -300,15 +300,31 @@ site timeout -k 30 600 .venv/bin/python manage.py refresh_contents || true
 cp deploy/ripraptor.service /etc/systemd/system/ripraptor.service
 systemctl daemon-reload
 systemctl enable -q --now ripraptor
+# The new version's lists and pages are built before the site switches to it, in a cache folder of this update's own
+# (ripraptor/caching.py), while the old version still answers from its own. New code must never read what old code
+# kept, so until 21 Dec 2026 the site was restarted, the cache emptied and only then every list and page built again:
+# for those minutes each visitor's page was built from nothing beside the update's own work. The owner's server log
+# of that day: the site's address check waited 30 seconds and pages took over a second for twenty minutes ("it feels
+# like it runs like shit"). At low priority, so the pages the old version is still asked for come first. A failure
+# leaves the lists to the first visitors and the five-minute job, as before.
+RELEASE="$(date -u +%Y%m%d-%H%M%S)"
+site env RIPRAPTOR_CACHE_RELEASE="$RELEASE" nice -n 10 $STEP .venv/bin/python manage.py warm_pages || true
+# Every process started from now uses this update's folder: the web server restarted on the next line, each
+# scheduled job, and the reader when it starts again below.
+SWITCHED=1
+site $STEP .venv/bin/python manage.py cache_release use "$RELEASE" || SWITCHED=0
 systemctl restart ripraptor
 WEB_BEHIND=0
-# The cache folder outlives a restart, so the new code would read lists the old code pickled for up
-# to five minutes: a query per row for a field a migration added, or an error for one it now sets.
-# Empty it once the old workers have stopped; clearing before the restart would let them refill it.
-site $STEP .venv/bin/python manage.py shell -c 'from django.core.cache import cache; cache.clear()'
-# Then build the lists the home, Deals and drops pages read, so the first visitors after a deploy do not wait
-# for them. A failure leaves them to be built by the first visitor, as before.
-site $STEP .venv/bin/python manage.py warm_pages || true
+if [ "$SWITCHED" = 1 ]; then
+  # What the old version kept is deleted now that it has stopped: nothing reads it again.
+  site $STEP .venv/bin/python manage.py cache_release prune || true
+else
+  # The release could not be named, so the new code is reading the old version's folder: empty it once the old
+  # workers have stopped (clearing before the restart would let them refill it), then build the lists, as every
+  # update did before.
+  site $STEP .venv/bin/python manage.py shell -c 'from django.core.cache import cache; cache.clear()'
+  site $STEP .venv/bin/python manage.py warm_pages || true
+fi
 # The first weekly price wrap, when there is none yet; cron publishes the next each Monday. A failure leaves it to cron.
 site $STEP .venv/bin/python manage.py publish_weekly_wrap --first || true
 # The Fair-Price Index's basket, chosen by its rule when there is none, so it is fixed from the first day of the stock

@@ -19,8 +19,10 @@
         <tr><th scope="row" class="price-table__product">{% copy "reports.figures.index" %}</th><td class="price-table__usual" data-label="{{ month_label }}">{% if top.index %}{% copy "reports.figures.percent" index=top.index %}{% endif %}</td>{% if before_month %}<td data-label="{{ change_label }}">{{ change_index }}</td>{% endif %}</tr>
         <tr><th scope="row" class="price-table__product">{% copy "reports.figures.fair" %}</th><td class="price-table__usual" data-label="{{ month_label }}">{% if top.fair %}{% copy "reports.figures.percent" index=top.fair %}{% endif %}</td>{% if before_month %}<td data-label="{{ change_label }}">{{ change_fair }}</td>{% endif %}</tr>
         <tr><th scope="row" class="price-table__product">{% copy "reports.figures.stock" %}</th><td class="price-table__usual" data-label="{{ month_label }}">{% if top.stock %}{% copy "reports.figures.percent" index=top.stock %}{% endif %}</td>{% if before_month %}<td data-label="{{ change_label }}">{{ change_stock }}</td>{% endif %}</tr>
+        {% if price_only.index %}<tr><th scope="row" class="price-table__product">{% copy "reports.figures.price_only" %}</th><td class="price-table__usual" data-label="{{ month_label }}">{% copy "reports.figures.percent" index=price_only.index %}</td>{% if before_month %}<td data-label="{{ change_label }}"></td>{% endif %}</tr>{% endif %}
       </tbody>
     </table>
+    {% if price_only.index %}<p class="section-note">{% copy "reports.month.price_only" priced=price_only.priced from=price_only.from %}</p>{% elif price_only.from %}<p class="section-note">{% copy "reports.month.price_only_soon" days=item_days from=price_only.from %}</p>{% endif %}
     <p class="section-note">{% copy "reports.month.basket" products=top.products priced=top.priced %}{% if not before_month %} {% copy "reports.change.first" %}{% endif %}</p>
     {% if index_csv_url %}<p class="section-note"><a href="{{ index_csv_url }}">{% copy "reports.index.download" %}</a></p>{% endif %}
   </section>
@@ -105,22 +107,32 @@
     <table class="price-table">
       <thead><tr><th scope="col">{% copy "reports.month.product" %}</th><th scope="col">{{ rrp_label }}</th><th scope="col">{{ typical_label }}</th><th scope="col">{{ of_label }}</th><th scope="col">{{ in_label }}</th><th scope="col">{{ fair_days_label }}</th></tr></thead>
       <tbody>{% for row in rows %}
-        <tr><th scope="row" class="price-table__product"><a href="{{ row.link }}">{{ row.name }}</a><span class="price-table__set">{{ row.game }} · {{ row.kind_name }}</span></th><td class="price-table__rrp" data-label="{{ rrp_label }}">{{ row.rrp|gbp }}</td><td class="price-table__usual" data-label="{{ typical_label }}">{% if row.typical %}{{ row.typical|gbp }}{% else %}{% copy "reports.month.never" %}{% endif %}</td><td data-label="{{ of_label }}">{% if row.of_rrp %}{% copy "reports.figures.percent" index=row.of_rrp %}{% endif %}</td><td data-label="{{ in_label }}">{{ row.in_stock_days }} / {{ row.days }}</td><td data-label="{{ fair_days_label }}">{{ row.fair_days }}</td></tr>{% endfor %}
+        <tr><th scope="row" class="price-table__product"><a href="{{ row.link }}">{{ row.name }}</a><span class="price-table__set">{{ row.game }} · {{ row.kind_name }}</span></th><td class="price-table__rrp" data-label="{{ rrp_label }}">{{ row.rrp|gbp }}{% if row.rrp_words %}<span class="price-table__set">{{ row.rrp_words }}</span>{% endif %}</td><td class="price-table__usual" data-label="{{ typical_label }}">{% if row.typical %}{{ row.typical|gbp }}{% else %}{% copy "reports.month.never" %}{% endif %}</td><td data-label="{{ of_label }}">{% if row.of_rrp %}{% copy "reports.figures.percent" index=row.of_rrp %}{% endif %}</td><td data-label="{{ in_label }}">{{ row.in_stock_days }} / {{ row.days }}</td><td data-label="{{ fair_days_label }}">{{ row.fair_days }}</td></tr>{% endfor %}
       </tbody>
     </table>
   </section>
   {% endif %}
 
+  <section class="price-list__how" aria-labelledby="means-title">
+    <h2 id="means-title">{% copy "reports.means.title" %}</h2>
+    {% copy "reports.means.body" %}
+  </section>
+
   <section class="price-list__how" aria-labelledby="how-title">
     <h2 id="how-title">{% copy "reports.how.title" %}</h2>
     <p>{% copy "reports.how.shops" shops=shops %}</p>
-    <p>{% copy "reports.how.basket" least=rule.least_shops each=rule.each_game %}</p>
+    <p>{% copy "reports.how.marketplaces" %}</p>
+    <p>{% copy "reports.how.basket" least=rule.least_shops each=rule.each_game game_least=rule.game_least %}</p>
     {% if rows %}<p>{% copy "reports.how.basket_list" products=top.products priced=top.priced shops=shops when=checked|date:"j F Y, H:i" %} <a href="#rows-title">{% copy "reports.how.basket_link" %}</a></p>{% endif %}
     <p>{% copy "reports.how.stock" %}</p>
+    <p>{% copy "reports.how.delivery" %}</p>
     <p>{% copy "reports.how.index" %}</p>
+    <p>{% copy "reports.how.rrp" %}</p>
     <p>{% copy "reports.how.missing" %}</p>
+    <p>{% copy "reports.how.price_only" days=item_days %}</p>
     {% if late_start %}<p>{% copy "reports.how.started" started=stock_began %}</p>{% endif %}
     {% if back %}<p>{% copy "reports.how.back" days=back_days %}</p>{% endif %}
+    <p>{% copy "reports.how.version" version=method %} <a href="{% url 'web:fair_price_index' %}#method-title">{% copy "reports.how.version_link" %}</a></p>
   </section>
 
   <section class="price-list__how" aria-labelledby="cite-title">

@@ -159,6 +159,35 @@ def reports(request):
     })
 
 
+def basket_words(request):
+    """When the basket was chosen and each change to it since, in words, for the index's page; None before there is one."""
+    found = price_index.basket_changes()
+    if found is None:
+        return None
+    return {"chosen": text(request, "reports.basket.chosen", count=found["first"], date=long_date(found["chosen"])),
+            "changes": [text(request, f"reports.basket.{change['what']}", date=long_date(change["date"]),
+                             product=change["name"]) + (f" {change['why']}" if change["why"] else "")
+                        for change in found["changes"]]}
+
+
+def method_words(request):
+    """Each version of the sums in a line, newest first (price_index.METHODS)."""
+    return [text(request, f"reports.method.{number}", date=long_date(day))
+            for number, day in reversed(price_index.METHODS)]
+
+
+def rrp_words(request, row):
+    """Where a row's RRP comes from, in a few words, or "" for a report kept before it was noted."""
+    kind = row.get("rrp_from")
+    if not kind:
+        return ""
+    if kind == "shops":
+        return text(request, "reports.rrp.shops", count=row.get("rrp_shops") or 0)
+    if kind == "owner" and row.get("rrp_note"):
+        return row["rrp_note"]
+    return text(request, f"reports.rrp.{kind}", source=row.get("rrp_note") or "")
+
+
 @require_safe
 def fair_price_index(request):
     """The index: its latest month, every month in a table, and what it is. Not found before the first report."""
@@ -177,7 +206,10 @@ def fair_price_index(request):
              if staff(request) and not any(report.month == this for report in found) else "")
     return render(request, "web/report_series.html", {
         "heading": heading, "months": months, "latest": latest, "back": back,
-        "back_days": price_index.BACK_LEAST_DAYS,
+        "back_days": price_index.BACK_LEAST_DAYS, "basket": basket_words(request), "methods": method_words(request),
+        "shops": latest.facts.get("shops", 0) if latest else price_index.shops_now(), "item_days": price_index.ITEM_LEAST_DAYS,
+        "rule": {"least_shops": price_index.LEAST_SHOPS, "each_game": price_index.EACH_GAME,
+                 "game_least": price_index.GAME_LEAST},
         "back_csv_url": (reverse("web:fair_price_record_csv", args=[f"{latest.month:%Y-%m}"]) if latest else ""),
         "index_csv_url": reverse("web:fair_price_index_csv") if found else "",
         "latest_summary": summary(request, latest.facts) if latest else "", "draft_url": draft,
@@ -276,7 +308,14 @@ def fair_price_report(request, month):
         "sold_days": days_words(request, (facts.get("sold_out") or {}).get("days_back")),
         "gone_days": days_words(request, (facts.get("restocks") or {}).get("days_gone")),
         "cheapest": [{**item, "of_rrp": figure(item.get("of_rrp"))} for item in linked(facts.get("cheapest", []))],
-        "rows": [{**row, "of_rrp": figure(row.get("of_rrp"))} for row in rows],
+        "rows": [{**row, "of_rrp": figure(row.get("of_rrp")), "rrp_words": rrp_words(request, row)} for row in rows],
+        # The same sum on prices before delivery, beside the index and never part of it (method version 2).
+        "price_only": {"index": figure((facts.get("price_only") or {}).get("index")),
+                       "priced": (facts.get("price_only") or {}).get("priced"),
+                       "from": long_date(datetime.fromisoformat(facts["price_only"]["from"]).date())
+                               if (facts.get("price_only") or {}).get("from") else ""},
+        "item_days": price_index.ITEM_LEAST_DAYS, "method": facts.get("method", 1),
+        "rrps": facts.get("rrps") or {},
         "from_day": long_date(datetime.fromisoformat(facts["from"]).date()) if facts.get("from") else "",
         "to_day": long_date(datetime.fromisoformat(facts["to"]).date()) if facts.get("to") else "",
         "checked": checked, "shops": facts.get("shops", 0), "rule": facts.get("rule", {}),

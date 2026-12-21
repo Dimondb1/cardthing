@@ -162,13 +162,62 @@ class ReportPageTests(base.MonthCase):
         top = FairPriceReport.objects.get().facts["headline"]
         self.assertEqual(december[0], "2026-12")
         self.assertEqual(december[1], "yes")
-        self.assertTrue(december[-1].endswith(MONTH))
+        self.assertTrue(december[11].endswith(MONTH))
+        self.assertEqual(december[12], str(price_index.METHOD))
         self.assertEqual(december[5], str(top["index"]))
         page = self.client.get(MONTH).content.decode()
         self.assertIn('href="/reports/sealed-fair-price-index/index.csv">Download the index by month (CSV)</a>', page)
         self.assertIn("Download this month&#x27;s products (CSV)", page)
         self.assertIn('href="/reports/sealed-fair-price-index/index.csv"',
                       self.client.get("/reports/sealed-fair-price-index/").content.decode())
+
+    def test_the_page_says_how_it_is_worked_out_what_it_means_and_what_changed(self):
+        """The Geek Native brief, 21 Dec 2026: postage and selection bias explained, dated basket changes, why
+        marketplaces are left out, where each RRP comes from, and a version for the method."""
+        self.box.rrp, self.box.shop_rrp, self.box.shop_rrp_shops = None, "150.00", 7
+        self.box.save()
+        self.etb.rrp_note = "The publisher's price list, 2026"
+        self.etb.save()
+        price_index.publish(DEC, self.now)
+        html = self.client.get(MONTH).content.decode()
+        for words in ("The index is not what people spent, nor the average price in shops.",
+                      "packs look dearer against RRP than boxes", "So the basket may lean towards products that are good value",
+                      "Amazon and eBay are left out of the index.", "a game needs at least 4 to join",
+                      "Whether a shop pays us a commission plays no part.", "its price is not used",
+                      "Few publishers give a UK price", "Worked out with version 2 of the method.",
+                      '<span class="price-table__set">7 UK shops agree</span>',
+                      '<span class="price-table__set">The publisher&#x27;s price list, 2026</span>',
+                      '<span class="price-table__set">Entered by RipRaptor</span>'):
+            self.assertIn(words, html)
+        index = self.client.get("/reports/sealed-fair-price-index/").content.decode()
+        for words in ("The basket was chosen on 1 December 2026, with 4 products.",
+                      "Nothing has been added or taken out since.", "Version 2 (21 December 2026): the same three figures",
+                      "Version 1 (14 December 2026):", "Amazon and eBay are left out of the index."):
+            self.assertIn(words, index)
+        late = self.product("Late ETB")
+        IndexProduct.objects.create(product=late, joined=date(2026, 12, 20), why="A new set.")
+        IndexProduct.objects.filter(product=self.pack).update(left=date(2026, 12, 22), why="No longer printed.")
+        cache.clear()
+        index = self.client.get("/reports/sealed-fair-price-index/").content.decode()
+        self.assertLess(index.index("22 December 2026: Delta Pack left. No longer printed."),
+                        index.index("20 December 2026: Late ETB joined. A new set."))
+        self.assertIn("with 4 products", index)
+
+    def test_a_report_kept_before_the_new_figures_still_shows(self):
+        report, _made = price_index.publish(DEC, self.now)
+        facts = report.facts
+        for name in ("method", "price_only", "rrps"):
+            facts.pop(name)
+        for row in facts["rows"]:
+            for name in ("rrp_from", "rrp_shops", "rrp_note", "rrp_url", "item_days", "item_typical", "item_of_rrp"):
+                row.pop(name)
+        report.save()
+        html = self.client.get(MONTH).content.decode()
+        self.assertIn("Worked out with version 1 of the method.", html)
+        self.assertNotIn("before delivery, against RRP", html)
+        for name in ("data.csv", "price-record.csv"):
+            self.assertEqual(self.client.get(MONTH + name).status_code, 200)
+        self.assertEqual(self.client.get("/reports/sealed-fair-price-index/index.csv").status_code, 200)
 
     def test_the_citation_comes_as_a_link_to_paste_and_the_method_names_the_basket(self):
         price_index.publish(DEC, self.now)
@@ -261,7 +310,7 @@ class BackSeriesPageTests(base.BackSeriesTests):
         price_index.publish(DEC, self.now)
         html = self.client.get(MONTH).content.decode()
         self.assertIn("Since tracking began", html)
-        self.assertIn("goes back to 1 November 2026. It counts eBay, Amazon and pre-orders", html)
+        self.assertIn("goes back to 1 November 2026. It counts eBay sellers and pre-orders", html)
         self.assertIn("On that record, the basket cost 101.4% of its RRP in December 2026, against 98.7% in "
                       "November 2026.", html)
         self.assertIn(f'href="{MONTH}price-record.csv"', html)

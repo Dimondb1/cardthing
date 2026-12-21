@@ -2009,8 +2009,13 @@ class IndexProductAdmin(admin.ModelAdmin):
     list_editable = ("left",)
     search_fields = ("product__name",)
     autocomplete_fields = ("product",)
-    fields = ("product", "joined", "left", "by_rule")
+    fields = ("product", "joined", "left", "why", "by_rule")
     readonly_fields = ("by_rule",)
+
+    def has_delete_permission(self, request, obj=None):
+        """Never deleted: every change to the basket is listed on the index's page with its day, so a product is taken
+        out by setting the day it left."""
+        return False
 
     @admin.display(description="game", ordering="product__game__sort_order")
     def game(self, obj):

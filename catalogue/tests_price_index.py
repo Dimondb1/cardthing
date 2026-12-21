@@ -206,7 +206,9 @@ class MonthTests(MonthCase):
             "set": "Prismatic Evolutions", "rrp_gbp": "50.00", "days_recorded": 6, "days_in_stock": 4,
             "days_in_stock_at_or_below_rrp": 3, "median_cheapest_in_stock_gbp": "49.00", "percent_of_rrp": "98.0",
             "lowest_gbp": "45.00", "highest_gbp": "60.00", "days_sold_out_everywhere": 2, "restocks_at_uk_shops": 1,
-            "url": "https://ripraptor.com" + self.etb.get_absolute_url()})
+            "url": "https://ripraptor.com" + self.etb.get_absolute_url(), "rrp_from": "entered by RipRaptor",
+            "uk_shops_giving_that_rrp": "", "rrp_source": "", "days_with_a_price_before_delivery": 0,
+            "median_cheapest_in_stock_before_delivery_gbp": "", "percent_of_rrp_before_delivery": ""})
 
     def test_the_morning_command_chooses_the_basket_and_publishes_last_month(self):
         out = StringIO()
@@ -219,6 +221,67 @@ class MonthTests(MonthCase):
         out = StringIO()
         call_command("fair_price_index", "--show", "2026-12", stdout=out)
         self.assertIn("2026-12: 4 products, 3 priced", out.getvalue())
+
+
+class MethodTwoTests(MonthCase):
+    """The Geek Native brief, 21 Dec 2026: "Assess a supplementary price-only metric excluding postage. Do not silently
+    change historical calculations. Any methodological changes must be documented and versioned." """
+
+    def item_prices(self, product, prices):
+        for row, price in zip(DailyStock.objects.filter(product=product).order_by("date"), prices):
+            DailyStock.objects.filter(pk=row.pk).update(cheapest_item=Decimal(price))
+
+    def test_the_index_is_the_same_with_and_without_the_price_before_delivery(self):
+        before = price_index.gather(DEC, self.now)
+        self.assertEqual(before["price_only"], {"index": None, "priced": 0, "from": None})
+        self.days(self.pack, DEC + timedelta(days=6), [(3, "4.50")] * 4)
+        plain = price_index.gather(DEC, self.now)
+        self.item_prices(self.pack, ["0.90"] * 10)
+        found = price_index.gather(DEC, self.now)
+        self.assertEqual(found["headline"], plain["headline"])
+        self.assertEqual(found["method"], price_index.METHOD)
+        # Delivered it is 90% of its RRP, before delivery 18%: a pack is where postage tells.
+        self.assertEqual(found["price_only"], {"index": "18.0", "priced": 1, "from": "2026-12-01"})
+        pack = next(row for row in found["rows"] if row["name"] == "Delta Pack")
+        self.assertEqual((pack["of_rrp"], pack["item_typical"], pack["item_of_rrp"]), ("90.0", "0.90", "18.0"))
+
+    def test_a_product_with_too_few_days_of_it_has_no_price_before_delivery(self):
+        self.item_prices(self.pack, ["0.90"] * 6)            # ITEM_LEAST_DAYS is seven
+        found = price_index.gather(DEC, self.now)
+        self.assertEqual(found["price_only"], {"index": None, "priced": 0, "from": "2026-12-01"})
+
+    def test_the_record_keeps_the_cheapest_shelf_price_even_where_delivery_is_not_known(self):
+        tin = self.product("Delta Tin")
+        make_listing(tin, self.shops[0], price="20.00", delivery="4.00")
+        make_listing(tin, self.shops[1], price="18.00", delivery_known=False)
+        make_listing(tin, self.ebay, price="5.00")           # a marketplace: never counted
+        make_listing(tin, self.shops[2], price="1.00", sanity=Listing.Sanity.EXCLUDED)   # cannot be right: left out
+        today = timezone.localdate()
+        stock_record.sample(today)
+        row = DailyStock.objects.get(product=tin, date=today)
+        # Two shops have it in stock; the one whose charge is not known gives no delivered price, only a shelf price.
+        self.assertEqual((row.in_stock_shops, row.cheapest, row.cheapest_item), (2, Decimal("24.00"), Decimal("18.00")))
+
+    def test_each_rrp_says_where_it_is_from(self):
+        cases = [({"rrp": Decimal("5"), "rrp_note": "Price list"}, ("owner", None, "Price list")),
+                 ({"rrp": None, "shop_rrp": Decimal("5"), "shop_rrp_shops": 4}, ("shops", 4, "")),
+                 ({"rrp": None, "found_rrp": Decimal("5"), "found_rrp_source": "Pokémon",
+                   "found_rrp_url": "https://www.pokemon.com/uk/x"}, ("publisher", None, "Pokémon")),
+                 ({"rrp": None, "found_rrp": Decimal("5"), "found_rrp_source": "Harbour Games",
+                   "found_rrp_url": "https://notpokemon.com/x"}, ("shop", None, "Harbour Games")),
+                 ({"rrp": None}, ("", None, ""))]
+        for fields, expected in cases:
+            found = price_index.rrp_from(Product(**fields))
+            self.assertEqual((found["rrp_from"], found["rrp_shops"], found["rrp_note"]), expected)
+
+    def test_a_kept_month_is_never_worked_out_again_by_a_newer_method(self):
+        report, _made = price_index.publish(DEC, self.now)
+        kept = dict(report.facts)
+        self.item_prices(self.pack, ["0.90"] * 6)
+        with mock.patch.object(price_index, "METHOD", 3):
+            price_index.publish(DEC, self.now + timedelta(days=2))
+        report.refresh_from_db()
+        self.assertEqual(report.facts, kept)
 
 
 class SoFarTests(MonthCase):

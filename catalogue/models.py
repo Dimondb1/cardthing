@@ -584,6 +584,10 @@ class Product(models.Model):
         help_text="The recommended retail price, if you know it. It always wins over the RRP UK shops give. "
         "Leave empty to use theirs.",
     )
+    rrp_note = models.CharField(
+        "where that RRP is from", max_length=120, blank=True,
+        help_text="Where you found the RRP you typed, for example “The publisher's price list, December 2026”. Shown "
+        "in the Fair-Price Index, which says where each RRP comes from.")
     shop_rrp = models.DecimalField("RRP UK shops give", max_digits=8, decimal_places=2, null=True, blank=True,
                                    editable=False)
     shop_rrp_shops = models.PositiveSmallIntegerField("shops giving that RRP", null=True, blank=True, editable=False)
@@ -4630,6 +4634,10 @@ class DailyStock(models.Model):
     in_stock_shops = models.PositiveSmallIntegerField(default=0)
     preorder_shops = models.PositiveSmallIntegerField(default=0)
     cheapest = models.DecimalField("cheapest in stock", max_digits=9, decimal_places=2, null=True, blank=True)
+    # The cheapest price in stock before delivery, at any UK shop, whether or not its charge is known. Kept from 21 Dec
+    # 2026, so earlier days have none (never worked out after the fact).
+    cheapest_item = models.DecimalField("cheapest in stock, before delivery", max_digits=9, decimal_places=2, null=True,
+                                        blank=True)
     samples = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
@@ -4651,6 +4659,8 @@ class IndexProduct(models.Model):
     product = models.OneToOneField(Product, on_delete=models.CASCADE, related_name="index_entry")
     joined = models.DateField(default=timezone.localdate, help_text="It counts from this day.")
     left = models.DateField(null=True, blank=True, help_text="Set a day to take it out from then. Past reports keep it.")
+    why = models.CharField("why it was added or taken out", max_length=200, blank=True,
+                           help_text="Shown on the index's page beside the date, so anyone can see what changed and why.")
     by_rule = models.BooleanField("chosen by the rule", default=False, editable=False)
 
     class Meta:

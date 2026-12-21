@@ -44,12 +44,37 @@
   </section>
   {% endif %}
 
+  <section class="price-list__how" aria-labelledby="means-title">
+    <h2 id="means-title">{% copy "reports.means.title" %}</h2>
+    {% copy "reports.means.body" %}
+  </section>
+
   <section class="price-list__how" aria-labelledby="how-title">
     <h2 id="how-title">{% copy "reports.how.title" %}</h2>
+    <p>{% copy "reports.how.shops" shops=shops %}</p>
+    <p>{% copy "reports.how.marketplaces" %}</p>
+    <p>{% copy "reports.how.basket" least=rule.least_shops each=rule.each_game game_least=rule.game_least %}</p>
     <p>{% copy "reports.how.stock" %}</p>
+    <p>{% copy "reports.how.delivery" %}</p>
     <p>{% copy "reports.how.index" %}</p>
+    <p>{% copy "reports.how.rrp" %}</p>
     <p>{% copy "reports.how.missing" %}</p>
+    <p>{% copy "reports.how.price_only" days=item_days %}</p>
     {% if back %}<p>{% copy "reports.how.back" days=back_days %}</p>{% endif %}
+  </section>
+
+  {% if basket %}
+  <section class="price-list__how" aria-labelledby="basket-title">
+    <h2 id="basket-title">{% copy "reports.basket.title" %}</h2>
+    <p>{{ basket.chosen }}</p>
+    {% for change in basket.changes %}<p>{{ change }}</p>{% empty %}<p>{% copy "reports.basket.none" %}</p>{% endfor %}
+  </section>
+  {% endif %}
+
+  <section class="price-list__how" aria-labelledby="method-title">
+    <h2 id="method-title">{% copy "reports.method.title" %}</h2>
+    <p>{% copy "reports.method.intro" %}</p>
+    {% for line in methods %}<p>{{ line }}</p>{% endfor %}
   </section>
 </div>
 {% endblock %}

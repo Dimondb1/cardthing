@@ -4973,26 +4973,194 @@ ENTRIES = [
           "Given to search engines with the month's figures.", placeholders=("month",)),
     Entry("reports.how.title", H, "Fair-Price Index: how it is worked out", "How the index is worked out",
           "Heading over the method."),
-    Entry("reports.how.shops", T, "Fair-Price Index: the shops",
-          "We compare delivered prices, postage included, at {shops} UK shops. Marketplaces such as eBay and Amazon "
-          "are left out, because their prices come from many sellers rather than one shop.",
-          "The method.", placeholders=("shops",)),
-    Entry("reports.how.basket", T, "Fair-Price Index: the basket",
-          "The basket is a fixed list of popular sealed products in English: booster boxes, Elite Trainer Boxes, "
-          "bundles and booster packs with an RRP, listed by at least {least} UK shops and in stock when chosen, up to "
-          "{each} for each game, the most widely listed first. It stays the same from month to month, so one month "
-          "compares fairly with the next. Any change to it is dated.",
-          "The method.", placeholders=("least", "each")),
-    Entry("reports.how.stock", T, "Fair-Price Index: stock and price",
-          "Every hour we note which UK shops have each product in stock and its cheapest delivered price in stock. A "
-          "day counts as in stock when any of those checks found it in stock. A product's price for the month is the "
-          "middle (median) of its daily cheapest prices on the days it was in stock.",
-          "The method."),
-    Entry("reports.how.index", T, "Fair-Price Index: the index",
-          "The index is the middle (median) of those prices, each as a share of its product's RRP: 100% means the "
-          "middle product cost exactly its RRP. The RRP is the one we hold for the product: the publisher's, or the "
-          "one UK shops agree on.",
-          "The method."),
+    Entry(
+        "reports.how.shops", T, "Fair-Price Index: the shops",
+        "We compare delivered prices, postage included, at every UK shop on RipRaptor that sells the product: "
+        "{shops} shops when these figures were worked out. Whether a shop pays us a commission plays no part.",
+        "The method.",
+        placeholders=("shops",),
+    ),
+    Entry(
+        "reports.how.basket", T, "Fair-Price Index: the basket",
+        "The basket is chosen by a rule, not by hand: sealed products in English (booster boxes, Elite "
+        "Trainer Boxes, bundles and booster packs) with an RRP, listed by at least {least} UK shops and in "
+        "stock on the day it was chosen. The most widely listed come first, up to {each} for each game, and a "
+        "game needs at least {game_least} to join. It then stays the same from month to month, so one month "
+        "compares fairly with the next. Any change is dated and listed.",
+        "The method.",
+        placeholders=("least", "each", "game_least"),
+    ),
+    Entry(
+        "reports.how.stock", T, "Fair-Price Index: stock and price",
+        "Every hour we note, from our latest check of each UK shop, which have each product in stock and the "
+        "cheapest delivered price. A day counts as in stock when any of those checks found it in stock. A "
+        "product's price for the month is the middle (median) of its daily cheapest prices on the days it was "
+        "in stock.",
+        "The method.",
+    ),
+    Entry(
+        "reports.how.index", T, "Fair-Price Index: the index",
+        "The index is the middle (median) of those prices, each as a share of its product's RRP: 100% means "
+        "the middle product cost exactly its RRP, delivered.",
+        "The method.",
+    ),
+    Entry(
+        "reports.how.marketplaces", T, "Reports: why marketplaces are left out",
+        "Amazon and eBay are left out of the index. Their prices come from many different sellers, so the "
+        "cheapest one often belongs to one seller with one box, and Amazon's rules do not let us keep a "
+        "record of its prices.",
+        "How the index is worked out, on every report.",
+    ),
+    Entry(
+        "reports.how.delivery", T, "Reports: delivery charges",
+        "Delivery is each shop's standard UK charge for that one product. Where we could not find a shop's "
+        "charge, the product still counts as in stock there, but its price is not used. Prices that cannot be "
+        "right beside the other shops' are left out.",
+        "How the index is worked out, on every report. Keep it true to catalogue/stock_record.py.",
+    ),
+    Entry(
+        "reports.how.rrp", T, "Reports: where RRPs come from",
+        "Each RRP comes from the first of these we have: one we entered ourselves, one at least two UK shops "
+        "give, or one found on the publisher's own site or a UK shop's page. The table says which for each "
+        "product. Few publishers give a UK price, so many RRPs are what shops say it is, not what the "
+        "publisher has confirmed to us.",
+        "How the index is worked out, on every report. Keep it true to Product.rrp_from and "
+        "price_index.rrp_from.",
+    ),
+    Entry(
+        "reports.how.price_only", T, "Reports: the price before delivery",
+        "The price before delivery is worked out the same way from the cheapest price on the shelf, for "
+        "products with at least {days} days of it in the month. It sits beside the index and is not part of "
+        "it.",
+        "How the index is worked out, on every report.",
+        placeholders=("days",),
+    ),
+    Entry(
+        "reports.how.version", T, "Reports: method version",
+        "Worked out with version {version} of the method.",
+        "At the end of How the index is worked out, on a month's report.",
+        placeholders=("version",),
+    ),
+    Entry(
+        "reports.how.version_link", B, "Reports: method versions link",
+        "What changed in each version",
+        "After the line above. Opens the list of versions on the index's page.",
+    ),
+    Entry(
+        "reports.rrp.owner", T, "Reports: RRP from us",
+        "Entered by RipRaptor",
+        "Under a product's RRP in a report, when it was typed in Admin with no note of where it is from.",
+    ),
+    Entry(
+        "reports.rrp.shops", T, "Reports: RRP from shops",
+        "{count} UK shops agree",
+        "Under a product's RRP in a report.",
+        placeholders=("count",),
+    ),
+    Entry(
+        "reports.rrp.publisher", T, "Reports: RRP from the publisher",
+        "The publisher's site",
+        "Under a product's RRP in a report, when it was found on the publisher's own site.",
+    ),
+    Entry(
+        "reports.rrp.shop", T, "Reports: RRP from one shop",
+        "One shop's page: {source}",
+        "Under a product's RRP in a report, when it was found on one UK shop's page.",
+        placeholders=("source",),
+    ),
+    Entry(
+        "reports.figures.price_only", T, "Reports: price before delivery",
+        "Cheapest price before delivery, against RRP",
+        "A row of the month's figures, under the index's own three.",
+    ),
+    Entry(
+        "reports.month.price_only", T, "Reports: price before delivery, note",
+        "The price before delivery is not part of the index. It counts {priced} products and has been kept "
+        "since {from}.",
+        "Under the month's figures.",
+        placeholders=("priced", "from"),
+    ),
+    Entry(
+        "reports.month.price_only_soon", T, "Reports: price before delivery, not yet",
+        "We have kept prices before delivery since {from}. They are shown once products have {days} days of "
+        "them.",
+        "Under the month's figures until there are enough days.",
+        placeholders=("from", "days"),
+    ),
+    Entry(
+        "reports.means.title", H, "Reports: what the figures mean",
+        "What the figures mean",
+        "Heading on every report, over how to read it.",
+    ),
+    Entry(
+        "reports.means.body", P, "Reports: what the figures mean, text",
+        "The index is not what people spent, nor the average price in shops. It is the best a shopper could "
+        "do: for each product, the lowest delivered price we saw each day, the middle of those for the month, "
+        "then the middle product of the basket.\n\n"
+        "Delivery is in our prices but not in an RRP. A few pounds of postage is a large part of the price of "
+        "one booster pack and a small part of a booster box, so packs look dearer against RRP than boxes. "
+        "That is why the price before delivery is given too.\n\n"
+        "A product needs an RRP to be measured, and shops are more likely to show one when they sell below "
+        "it. So the basket may lean towards products that are good value, and the market as a whole may be a "
+        "little dearer than the index.\n\n"
+        "Read the index with the share of days in stock at or below RRP. The index says how good the best "
+        "price was. The share of days says how often a fair one was there to buy. A low index with few such "
+        "days means a good price that was hard to catch.",
+        "On every report and the index's page. Plain words for anyone quoting the figures.",
+    ),
+    Entry(
+        "reports.basket.title", H, "Reports: changes to the basket",
+        "Changes to the basket",
+        "Heading on the index's page.",
+    ),
+    Entry(
+        "reports.basket.chosen", T, "Reports: when the basket was chosen",
+        "The basket was chosen on {date}, with {count} products.",
+        "On the index's page.",
+        placeholders=("date", "count"),
+    ),
+    Entry(
+        "reports.basket.none", T, "Reports: no change to the basket",
+        "Nothing has been added or taken out since.",
+        "On the index's page, after when the basket was chosen.",
+    ),
+    Entry(
+        "reports.basket.joined", T, "Reports: a product joined",
+        "{date}: {product} joined.",
+        "On the index's page, one line a change. The reason typed in Admin follows.",
+        placeholders=("date", "product"),
+    ),
+    Entry(
+        "reports.basket.left", T, "Reports: a product left",
+        "{date}: {product} left.",
+        "On the index's page, one line a change. The reason typed in Admin follows.",
+        placeholders=("date", "product"),
+    ),
+    Entry(
+        "reports.method.title", H, "Reports: versions of the method",
+        "Versions of the method",
+        "Heading on the index's page.",
+    ),
+    Entry(
+        "reports.method.intro", T, "Reports: versions of the method, text",
+        "If the way the index is worked out ever changes, it gets a new version and a line here. A finished "
+        "month keeps the figures and the version it was published with.",
+        "On the index's page.",
+    ),
+    Entry(
+        "reports.method.1", T, "Reports: method version 1",
+        "Version 1 ({date}): the index, days in stock at or below RRP, and days in stock.",
+        "On the index's page. Describe a new version in a new entry; never edit an old one to mean something "
+        "else.",
+        placeholders=("date",),
+    ),
+    Entry(
+        "reports.method.2", T, "Reports: method version 2",
+        "Version 2 ({date}): the same three figures, worked out the same way. The price before delivery "
+        "and where each RRP comes from were added beside them.",
+        "On the index's page.",
+        placeholders=("date",),
+    ),
     Entry("reports.how.missing", T, "Fair-Price Index: products with no price",
           "A product that was out of stock at every UK shop all month has no price that month, so it is left out of "
           "the index rather than given one.",
@@ -5002,10 +5170,14 @@ ENTRIES = [
           "The method, in a month the record began part way through.", placeholders=("started",)),
     Entry("reports.back.title", H, "Fair-Price Index: since tracking began", "Since tracking began",
           "Heading over the back series: the index's price figure for every month of the daily price record."),
-    Entry("reports.back.intro", T, "Fair-Price Index: the back series",
-          "Our daily record of the cheapest delivered price goes back to {started}. It counts eBay, Amazon and "
-          "pre-orders as well as UK shops, and has no stock figures, so it is shown apart from the index.",
-          "Under the back series' heading.", placeholders=("started",)),
+    Entry(
+        "reports.back.intro", T, "Fair-Price Index: the back series",
+        "Our daily record of the cheapest delivered price goes back to {started}. It counts eBay sellers and "
+        "pre-orders as well as UK shops, and has no stock figures, so it is shown apart from the index. "
+        "Amazon's prices are never in it.",
+        "Under the back series' heading.",
+        placeholders=("started",),
+    ),
     Entry("reports.back.line", T, "Fair-Price Index: the back series this month",
           "On that record, the basket cost {index}% of its RRP in {month}, against {before}% in {before_month}.",
           "The month's figure on the price record, with the month before.",
@@ -5014,17 +5186,24 @@ ENTRIES = [
           "On that record, the basket cost {index}% of its RRP in {month}.",
           "The month's figure on the price record, when it is the record's first month.",
           placeholders=("index", "month")),
-    Entry("reports.back.column", T, "Fair-Price Index: column, price record",
-          "Cheapest delivered price against RRP, all sellers", "A table column."),
+    Entry(
+        "reports.back.column", T, "Fair-Price Index: column, price record",
+        "Cheapest delivered price against RRP, UK shops, eBay and pre-orders",
+        "A table column.",
+    ),
     Entry("reports.back.priced", T, "Fair-Price Index: column, products priced", "Products priced",
           "A table column."),
     Entry("reports.back.download", T, "Fair-Price Index: download the price record",
           "Download the price record (CSV)", "The link to the back series as a spreadsheet file."),
-    Entry("reports.how.back", T, "Fair-Price Index: how the back series is worked out",
-          "The longer price record is the cheapest delivered price we saw each day from any seller, eBay, Amazon and "
-          "pre-orders included. A product counts in a month with at least {days} days of prices: its price is their "
-          "median, as a share of its RRP, and the month's figure is the median across the basket.",
-          "The method.", placeholders=("days",)),
+    Entry(
+        "reports.how.back", T, "Fair-Price Index: how the back series is worked out",
+        "The longer price record is the cheapest delivered price we saw each day at a UK shop or an eBay "
+        "seller, pre-orders included and Amazon left out. A product counts in a month with at least {days} "
+        "days of prices: its price is their median, as a share of its RRP, and the month's figure is the "
+        "median across the basket.",
+        "The method.",
+        placeholders=("days",),
+    ),
     Entry("reports.cite.title", H, "Fair-Price Index: cite this report", "Cite this report",
           "Heading over the citation."),
     Entry("reports.cite.text", T, "Fair-Price Index: the citation",

@@ -19,10 +19,20 @@ Every figure is worked out from what the site already records, never typed in:
 - The back series (back_series; the owner, 14 Dec 2026: "we've been tracking prices for more than a month now. Why
   are you only saying 1 month?"): the daily lowest price (DailyLowestPrice), kept since tracking began, gives the
   index's price figure for every month before the stock record, for the same basket, shown apart from the index and
-  labelled plainly, as it counts eBay, Amazon and pre-orders and has no stock figures. A product needs BACK_LEAST_DAYS
+  labelled plainly, as it counts eBay and pre-orders and has no stock figures (never Amazon: models.AMAZON). A product needs BACK_LEAST_DAYS
   days of prices in a month to count in it.
 - Rises and falls compare each product's price with the last published month's. Sell-outs are spells of whole days
   when no UK shop had it in stock; restocks are the shops' own (catalogue.Restock), which leave marketplaces out too.
+
+- Beside the index, never in it, is the same sum before delivery (price_only): postage is in a delivered price and not
+  in an RRP, so it lifts a pack's share of RRP far more than a box's. It counts from the day the record began to keep
+  it, for a product with ITEM_LEAST_DAYS of such days.
+- Each product's row says where its RRP comes from (rrp_from): the owner, how many UK shops agree, the publisher's own
+  site or a shop's page.
+
+METHODS says what each version of the sums is. A change to them is a new version, never a silent one, and a month kept
+as published keeps the version it was worked out with (facts["method"]). The Geek Native brief, 21 Dec 2026: "Do not
+silently change historical calculations. Any methodological changes must be documented and versioned."
 
 A month is public while it runs, as "so far" (publish_so_far; the owner, 14 Dec 2026: "a December-so-far report
 published now, clearly dated, would be far more useful" than waiting for 1 January, Christmas being peak buying and
@@ -33,6 +43,7 @@ when there is none, keeps the month just ended, then brings the month so far up 
 report yet as a draft.
 """
 
+from collections import Counter
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from statistics import median
@@ -53,6 +64,12 @@ GAME_LEAST = 4        # and a game joins the basket only with this many
 GAME_SHOWN = 3        # a game is shown on its own with at least this many products priced in the month
 MOVES = 5             # rises and falls shown each
 BACK_LEAST_DAYS = 7   # days of prices a product needs in a month to count in the back series
+ITEM_LEAST_DAYS = 7   # days with a price before delivery a product needs to count in the figure without postage
+# The versions of the sums, oldest first, each with the day it was written: described at reports.method.<number>.
+# 1: the index, the fair share and the stock share. 2: the same three, worked out as before, with the price before
+# delivery and the source of each RRP beside them.
+METHODS = ((1, date(2026, 12, 14)), (2, date(2026, 12, 21)))
+METHOD = METHODS[-1][0]
 CENT = Decimal("0.01")
 TENTH = Decimal("0.1")
 
@@ -148,6 +165,27 @@ def spells(rows):
     return found
 
 
+def rrp_from(product):
+    """Where a product's RRP comes from, for its row: {"rrp_from": "owner", "shops", "publisher" or "shop",
+    "rrp_shops": how many agree, "rrp_note": the source's name or the owner's own note, "rrp_url"}."""
+    from urllib.parse import urlsplit
+
+    from .set_judge import DOMAINS
+
+    where = product.rrp_from
+    if where is None:
+        return {"rrp_from": "", "rrp_shops": None, "rrp_note": "", "rrp_url": ""}
+    kind, said = where
+    if kind == "owner":
+        return {"rrp_from": "owner", "rrp_shops": None, "rrp_note": product.rrp_note, "rrp_url": ""}
+    if kind == "shops":
+        return {"rrp_from": "shops", "rrp_shops": said, "rrp_note": "", "rrp_url": ""}
+    host = (urlsplit(product.found_rrp_url).hostname or "").lower()
+    publishers = {name for official, _others in DOMAINS.values() for name in official}
+    own = any(host == name or host.endswith("." + name) for name in publishers)
+    return {"rrp_from": "publisher" if own else "shop", "rrp_shops": None, "rrp_note": said, "rrp_url": product.found_rrp_url}
+
+
 def product_figures(product, rows, restocks):
     """One product's month: its days recorded and in stock, its median cheapest in-stock price and its share of RRP,
     its days in stock at or below RRP, lowest and highest, its sell-out spells and restocks."""
@@ -156,6 +194,8 @@ def product_figures(product, rows, restocks):
     typical = Decimal(median(prices)).quantize(CENT, ROUND_HALF_UP) if prices else None
     fair = sum(1 for row in rows if row.in_stock_shops and row.cheapest is not None and rrp and row.cheapest <= rrp)
     gone = spells(rows)
+    items = [row.cheapest_item for row in rows if row.in_stock_shops and row.cheapest_item is not None]
+    item = Decimal(median(items)).quantize(CENT, ROUND_HALF_UP) if len(items) >= ITEM_LEAST_DAYS else None
     return {
         "pk": product.pk, "name": product.name, "url": product.get_absolute_url(), "game": product.game.display_short,
         "game_slug": product.game.slug, "kind": product.product_type, "kind_name": product.type_name,
@@ -166,8 +206,33 @@ def product_figures(product, rows, restocks):
         "of_rrp": share(typical, rrp) if typical is not None and rrp else None,
         "sold_out_spells": len(gone), "sold_out_days": sum(days for days, _back in gone),
         "came_back": sum(1 for _days, back in gone if back), "back_after": [days for days, back in gone if back],
-        "restocks": restocks,
+        "restocks": restocks, "item_days": len(items), "item_typical": money(item),
+        "item_of_rrp": share(item, rrp) if item is not None and rrp else None, **rrp_from(product),
     }
+
+
+def price_only(rows, by_product):
+    """The index's sum on prices before delivery: {"index", "priced", "from": the first day such prices were kept}. Its
+    own figure beside the index, never part of it."""
+    shares = [Decimal(row["item_of_rrp"]) for row in rows if row["item_of_rrp"] is not None]
+    dates = [day.date for found in by_product.values() for day in found if day.cheapest_item is not None]
+    return {"index": str(Decimal(median(shares)).quantize(TENTH, ROUND_HALF_UP)) if shares else None,
+            "priced": len(shares), "from": min(dates).isoformat() if dates else None}
+
+
+def basket_changes():
+    """What has changed in the basket since it was chosen: {"chosen": the day, "first": how many products, "changes":
+    [{"date", "name", "what": "joined" or "left", "why"}], newest first}, or None before there is one. One query."""
+    entries = list(IndexProduct.objects.select_related("product"))
+    if not entries:
+        return None
+    chosen = min(entry.joined for entry in entries)
+    changes = [{"date": entry.joined, "name": entry.product.name, "what": "joined", "why": entry.why if not entry.left else ""}
+               for entry in entries if entry.joined > chosen]
+    changes += [{"date": entry.left, "name": entry.product.name, "what": "left", "why": entry.why}
+                for entry in entries if entry.left]
+    changes.sort(key=lambda change: (change["date"], change["name"]), reverse=True)
+    return {"chosen": chosen, "first": sum(1 for entry in entries if entry.joined == chosen), "changes": changes}
 
 
 def headline(rows):
@@ -284,11 +349,12 @@ def gather(month, now=None):
                              "of_rrp": share(price, rrp) if rrp else None})
     begun = started()
     return {
-        "month": start.isoformat(), "from": dates[0].isoformat() if dates else None,
+        "month": start.isoformat(), "method": METHOD, "from": dates[0].isoformat() if dates else None,
         "to": dates[-1].isoformat() if dates else None, "days": len(dates), "checked": now.isoformat(),
         "complete": today > end, "stock_from": begun.isoformat() if begun else None,
         "shops": shops_now(), "rule": {"least_shops": LEAST_SHOPS, "each_game": EACH_GAME, "game_least": GAME_LEAST},
-        "headline": top, "games": games,
+        "headline": top, "games": games, "price_only": price_only(recorded, by_product),
+        "rrps": dict(Counter(row["rrp_from"] for row in rows if row["rrp_from"])),
         "before": ({"month": before.month.isoformat(), "index": before.facts.get("headline", {}).get("index"),
                     "fair": before.facts.get("headline", {}).get("fair")} if before is not None else None),
         "change": ({name: points(top[name], before.facts.get("headline", {}).get(name))
@@ -386,7 +452,12 @@ def month_from(text):
 
 CSV_COLUMNS = ("month", "game", "product", "kind", "set", "rrp_gbp", "days_recorded", "days_in_stock",
                "days_in_stock_at_or_below_rrp", "median_cheapest_in_stock_gbp", "percent_of_rrp", "lowest_gbp",
-               "highest_gbp", "days_sold_out_everywhere", "restocks_at_uk_shops", "url")
+               "highest_gbp", "days_sold_out_everywhere", "restocks_at_uk_shops", "url",
+               # From method version 2, after the columns that were there, so a sheet made on them still lines up.
+               "rrp_from", "uk_shops_giving_that_rrp", "rrp_source", "days_with_a_price_before_delivery",
+               "median_cheapest_in_stock_before_delivery_gbp", "percent_of_rrp_before_delivery")
+RRP_WORDS = {"owner": "entered by RipRaptor", "shops": "UK shops agree", "publisher": "the publisher's site",
+             "shop": "one UK shop's page", "": ""}
 
 
 BACK_COLUMNS = ("month", "game", "product", "kind", "rrp_gbp", "days_priced", "median_cheapest_delivered_gbp",
@@ -396,7 +467,9 @@ BACK_COLUMNS = ("month", "game", "product", "kind", "rrp_gbp", "days_priced", "m
 # The index itself, one row a month (index_rows): the figures a citation quotes, apart from the products behind them.
 INDEX_COLUMNS = ("month", "month_complete", "figures_from", "figures_to", "worked_out",
                  "cheapest_delivered_price_percent_of_rrp", "days_in_stock_at_or_below_rrp_percent",
-                 "days_in_stock_at_a_uk_shop_percent", "products_in_basket", "products_priced", "uk_shops", "url")
+                 "days_in_stock_at_a_uk_shop_percent", "products_in_basket", "products_priced", "uk_shops", "url",
+                 "method_version", "price_before_delivery_percent_of_rrp", "products_priced_before_delivery",
+                 "prices_before_delivery_from")
 
 
 def index_rows(reports, site):
@@ -407,11 +480,12 @@ def index_rows(reports, site):
         yield (facts["month"][:7], "no" if report.so_far else "yes", facts.get("from") or "", facts.get("to") or "",
                (facts.get("checked") or "")[:16].replace("T", " "), top.get("index") or "", top.get("fair") or "",
                top.get("stock") or "", top.get("products", 0), top.get("priced", 0), facts.get("shops", 0),
-               site + report.get_absolute_url())
+               site + report.get_absolute_url(), facts.get("method", 1), (facts.get("price_only") or {}).get("index") or "",
+               (facts.get("price_only") or {}).get("priced") or "", (facts.get("price_only") or {}).get("from") or "")
 
 
 def back_rows(facts, site):
-    """The rows of the back series' CSV (the price record, all sellers), one a product a month, after BACK_COLUMNS."""
+    """The rows of the back series' CSV (the price record, UK shops, eBay and pre-orders), one a product a month, after BACK_COLUMNS."""
     for row in (facts.get("back") or {}).get("rows", []):
         yield (row["month"], row["game"], row["name"], row["kind_name"], row["rrp"] or "", row["days"],
                row["typical"], row["of_rrp"], site + row["url"])
@@ -423,4 +497,6 @@ def csv_rows(facts, site):
     for row in facts.get("rows", []):
         yield (month, row["game"], row["name"], row["kind_name"], row["set"], row["rrp"] or "", row["days"],
                row["in_stock_days"], row["fair_days"], row["typical"] or "", row["of_rrp"] or "", row["low"] or "",
-               row["high"] or "", row["sold_out_days"], row["restocks"], site + row["url"])
+               row["high"] or "", row["sold_out_days"], row["restocks"], site + row["url"],
+               RRP_WORDS.get(row.get("rrp_from", ""), ""), row.get("rrp_shops") or "", row.get("rrp_note") or "",
+               row.get("item_days", ""), row.get("item_typical") or "", row.get("item_of_rrp") or "")

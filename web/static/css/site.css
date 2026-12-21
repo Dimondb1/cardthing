@@ -2494,6 +2494,8 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
 .prose-page section { margin-top: var(--rhythm-section); }
 .prose-page h2 { font-size: var(--text-section); margin-bottom: var(--rhythm-title); }
 .prose { color: var(--color-ink-muted); }
+/* A long piece of code to copy, such as a report's citation as a link, breaks rather than widening a phone's page. */
+.prose code { overflow-wrap: anywhere; }
 .prose p + p { margin-top: var(--space-4); }
 /* One block of words after another on a prose page (the Terms page's): the same gap as between a block's own paragraphs. */
 .prose-page .prose + .prose { margin-top: var(--space-4); }

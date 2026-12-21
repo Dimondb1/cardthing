@@ -86,26 +86,26 @@ class PageTests(TestCase):
         Retailer.objects.filter(pk=shop.pk).update(next_read_at=timezone.now() + timedelta(minutes=12))
         html = self.client.get(box.get_absolute_url()).content.decode()
         self.assertIn('<details class="pulse" data-refresh data-next="', html)
-        self.assertIn('data-cycle="3600" data-note="Rechecking stock in {time}." data-now="Rechecking stock now." '
+        self.assertIn('data-cycle="3600" data-note="Stock here refreshes in {time}." data-now="Stock here is refreshing now." '
                       'data-time="{m} min {s} s" data-seconds="{s} s">', html)
         self.assertIn('<summary class="pulse__dots" aria-label="When stock is next rechecked">', html)
         self.assertEqual(html.count('<span class="pulse__dot'), 5)
-        self.assertRegex(html, r'<p class="pulse__note">Rechecking stock in 1[12] min \d+ s\.</p>')
+        self.assertRegex(html, r'<p class="pulse__note">Stock here refreshes in 1[12] min \d+ s\.</p>')
         # The time a shop's read is due: every dot lit and the line says so. Under a minute it is seconds alone.
         Retailer.objects.filter(pk=shop.pk).update(next_read_at=timezone.now() - timedelta(minutes=1))
         html = self.client.get(box.get_absolute_url()).content.decode()
-        self.assertIn('<p class="pulse__note">Rechecking stock now.</p>', html)
+        self.assertIn('<p class="pulse__note">Stock here is refreshing now.</p>', html)
         self.assertEqual(html.count('class="pulse__dot is-on"'), 5)
         Retailer.objects.filter(pk=shop.pk).update(next_read_at=timezone.now() + timedelta(seconds=30))
-        self.assertRegex(self.client.get(box.get_absolute_url()).content.decode(), r"Rechecking stock in (29|30) s\.")
+        self.assertRegex(self.client.get(box.get_absolute_url()).content.decode(), r"Stock here refreshes in (29|30) s\.")
         # Hours overdue (the reader is behind): no dots at all, and nothing says "now".
         Retailer.objects.filter(pk=shop.pk).update(next_read_at=timezone.now() - timedelta(hours=6))
         behind = self.client.get(box.get_absolute_url()).content.decode()
         self.assertNotIn('class="pulse"', behind)
-        self.assertNotIn("Rechecking stock now.", behind)
+        self.assertNotIn("Stock here is refreshing now.", behind)
         # The home page counts to the lists' rebuild.
         home = self.client.get("/").content.decode()
-        self.assertIn('data-cycle="300" data-note="Rechecking stock in {time}."', home)
+        self.assertIn('data-cycle="300" data-note="Stock here refreshes in {time}."', home)
         self.assertEqual(home.count('<span class="pulse__dot'), 5)
         # Under the logo, inside the brand's own box.
         self.assertIn('<div class="brand"><a class="wordmark"', home)

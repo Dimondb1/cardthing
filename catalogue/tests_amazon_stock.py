@@ -65,8 +65,8 @@ class AmazonLikeAnyShopTests(TestCase):
         self.assertIn("Buy on Amazon", row)
         self.assertIn("b=amazon_list", row)
         self.assertIn("Product prices and availability are accurate as of the date/time indicated", row)
-        # No "Price not tracked" row as well.
-        self.assertNotContains(page, "Price not tracked")
+        # No row for a price we do not have as well.
+        self.assertNotContains(page, "Not compared: affiliate link")
 
     def test_a_cheaper_shop_in_stock_leads_and_amazon_follows_in_price_order(self):
         Listing.objects.filter(retailer=self.vault).update(availability=Listing.Availability.IN_STOCK)

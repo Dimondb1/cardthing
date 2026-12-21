@@ -9,4 +9,4 @@ You are getting this because you asked for a price alert on this product at ripr
 Unsubscribe: {{unsubscribe_url}}
 Unsubscribing deletes your email address from RipRaptor at once.
 
-RipRaptor compares UK prices for sealed trading card products and may earn a commission when you buy through its links.
+RipRaptor compares UK prices for sealed trading card products. Some shops pay us a commission when you buy through our links.

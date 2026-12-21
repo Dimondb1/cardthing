@@ -38,6 +38,13 @@ class Dripping:
 
 
 class AddressTests(SimpleTestCase):
+    def setUp(self):
+        # Before any address is opened the list of shops that asked to be left out is looked at (catalogue/opt_out.py),
+        # which is kept in the database: none here.
+        none = mock.patch("catalogue.opt_out.hosts", return_value=frozenset())
+        none.start()
+        self.addCleanup(none.stop)
+
     def test_only_http_and_https_on_the_usual_ports(self):
         for url in ("https://shop.example/", "http://shop.example/a", "https://shop.example:443/b"):
             self.assertEqual(importers.web_address(url), url)

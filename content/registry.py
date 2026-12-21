@@ -298,11 +298,18 @@ ENTRIES = [
     Entry("site.refresh.label", B, "Refresh dots", "When stock is next rechecked",
           "Read out for the five small dots under the logo, which fill as the next stock recheck nears; a tap opens "
           "the line below for five seconds."),
-    Entry("site.refresh.note", T, "Refresh dots: the line", "Rechecking stock in {time}.",
-          "The line a tap on the dots opens, counting down: on a product page to the next read of one of its shops, "
-          "elsewhere to the next five-minute refresh of the page.", placeholders=("time",)),
-    Entry("site.refresh.now", T, "Refresh dots: the line, due", "Rechecking stock now.",
-          "The same line while the recheck is due or under way."),
+    Entry(
+        "site.refresh.note", T, "Refresh dots: the line",
+        "Stock here refreshes in {time}.",
+        "The line a tap on the dots opens, counting down: on a product page to the next read of one of its "
+        "shops, elsewhere to the next five-minute refresh of the page.",
+        placeholders=("time",),
+    ),
+    Entry(
+        "site.refresh.now", T, "Refresh dots: the line, due",
+        "Stock here is refreshing now.",
+        "The same line while the recheck is due or under way.",
+    ),
     Entry("site.refresh.time", T, "Refresh dots: minutes and seconds", "{m} min {s} s",
           "The time in the line, a minute or more.", placeholders=("m", "s")),
     Entry("site.refresh.seconds", T, "Refresh dots: seconds", "{s} s",
@@ -1875,12 +1882,16 @@ ENTRIES = [
     Entry("browse.hub.answer.title", H, "Game page heading", "{game} sealed product prices in the UK",
           "The heading of a game's page, for search engines and screen readers: not shown. {game} is the game's full "
           "name. Says what the page compares, in the words people search with.", placeholders=("game",)),
-    Entry("browse.hub.answer.stock", T, "Game page line: what is in stock",
-          "{products} in stock at {shops}, out of {listed} listed across {sets}. Every price includes UK delivery.",
-          "At the foot of a game's page while a shop has something in stock. {products} is how many of the game's products "
-          "are in stock now (as 1,901 sealed Pokémon products), {shops} the shops with one in stock, {listed} every "
-          "product listed and {sets} its sets. The search engine description and llms.txt quote the same counts.",
-          placeholders=("products", "shops", "listed", "sets")),
+    Entry(
+        "browse.hub.answer.stock", T, "Game page line: what is in stock",
+        "{products} in stock at {shops}, out of {listed} listed across {sets}. Prices include UK delivery "
+        "wherever the shop's charge is known.",
+        "At the foot of a game's page while a shop has something in stock. {products} is how many of the "
+        "game's products are in stock now (as 1,901 sealed Pokémon products), {shops} the shops with one in "
+        "stock, {listed} every product listed and {sets} its sets. The search engine description and llms.txt "
+        "quote the same counts.",
+        placeholders=("products", "shops", "listed", "sets"),
+    ),
     Entry("browse.hub.answer.sets.one", T, "Set count (one)", "1 set", "How many sets a game's line counts."),
     Entry("browse.hub.answer.sets.other", T, "Set count (more than one)", "{count} sets",
           "How many sets a game's line counts.", placeholders=("count",)),
@@ -1913,11 +1924,14 @@ ENTRIES = [
           placeholders=("game", "type", "types", "product", "shop", "price", "checked", "shops")),
     Entry("browse.hub.faq.delivery.q", T, "Game question: delivery", "Do the {game} prices on RipRaptor include delivery?",
           "A question on a game's page.", placeholders=("game",)),
-    Entry("browse.hub.faq.delivery.a", T, "Game answer: delivery",
-          "Yes. Every price is the delivered price to a UK address: the shop's price plus its standard delivery "
-          "charge, with free delivery counted where the order is big enough to get it. A shop whose delivery charge "
-          "is not known is shown as plus delivery and never counts as the cheapest.",
-          "Answers the delivery question. A live example follows it."),
+    Entry(
+        "browse.hub.faq.delivery.a", T, "Game answer: delivery",
+        "Yes, wherever the shop's charge is known. A price is the delivered price to a UK address: the shop's "
+        "price plus its standard delivery charge, with free delivery counted where the order is big enough to "
+        "get it. A shop whose delivery charge is not known is shown as plus delivery and never counts as the "
+        "cheapest.",
+        "Answers the delivery question. A live example follows it.",
+    ),
     Entry("browse.hub.faq.delivery.a_example", T, "Game answer: delivery example",
           "For example, {product} at {shop} is {item} plus {delivery} delivery: {price} delivered.",
           "After the delivery answer, from the cheapest product named on the page, when the shop charges delivery.",
@@ -1928,11 +1942,13 @@ ENTRIES = [
           placeholders=("product", "shop", "item", "delivery", "price")),
     Entry("browse.hub.faq.stock.q", T, "Game question: stock", "How do you know a {game} product is really in stock?",
           "A question on a game's page.", placeholders=("game",)),
-    Entry("browse.hub.faq.stock.a", T, "Game answer: stock",
-          "A product counts as in stock only when the shop's own website said so at its last check, and every price "
-          "shows when that check was. Pre-orders are labelled as pre-orders. Sold-out listings, and listings a shop "
-          "marks as a raffle or ballot, never count as stock.",
-          "Answers the stock question. The live counts follow it."),
+    Entry(
+        "browse.hub.faq.stock.a", T, "Game answer: stock",
+        "A product counts as in stock only when the shop's own website said so at its last check, and each "
+        "product's page shows when that check was. Pre-orders are labelled as pre-orders. Sold-out listings, "
+        "and listings a shop marks as a raffle or ballot, never count as stock.",
+        "Answers the stock question. The live counts follow it.",
+    ),
     Entry("browse.hub.faq.stock.a_now", T, "Game answer: stock now",
           "Right now {in_stock} of the {listed} sealed {game} products listed are in stock.",
           "After the stock answer while something is in stock.", placeholders=("game", "in_stock", "listed")),
@@ -2008,11 +2024,13 @@ ENTRIES = [
           "such as 985 Pokémon booster boxes.", placeholders=("in_stock", "products", "shops")),
     Entry("browse.hub.faq.sells.q", T, "Game question: buying from RipRaptor", "Can I buy {game} products from RipRaptor?",
           "A question on a game's page.", placeholders=("game",)),
-    Entry("browse.hub.faq.sells.a", T, "Game answer: buying from RipRaptor",
-          "No. RipRaptor sells nothing. It compares prices from {all_shops} and links to the shop to buy. It may "
-          "earn a commission when you buy.",
-          "Answers whether RipRaptor sells anything. {all_shops} is every shop compared.",
-          placeholders=("all_shops",)),
+    Entry(
+        "browse.hub.faq.sells.a", T, "Game answer: buying from RipRaptor",
+        "No. RipRaptor sells nothing. It compares prices from {all_shops} and links to the shop to buy. Some "
+        "shops pay us a commission when you buy.",
+        "Answers whether RipRaptor sells anything. {all_shops} is every shop compared.",
+        placeholders=("all_shops",),
+    ),
     # A set's page (the compact layout): the heading of its list of products, for people using a screen reader.
     Entry("browse.hub.set_list", H, "Set page: its list of products heading", "{set} products and prices",
           "Names the list of products on a set's page for screen readers and search engines. Not shown.",
@@ -2026,10 +2044,13 @@ ENTRIES = [
           "report is published (Ben's handover, 14 Dec 2026: link the index from category pages below the grid)."),
     Entry("browse.hub.about.index_link", T, "Hub about: the Fair-Price Index link",
           "Read the UK Sealed Fair-Price Index", "The link after it."),
-    Entry("browse.hub.about.compare", T, "Hub about: how we compare",
-          "Every price here includes UK delivery and says when it was checked.",
-          "In the About section at the foot of a game's page and a kind's page, below the products, before the link "
-          "to the compare page (Ben's brief, 14 Dec 2026: link it below the grid on category pages)."),
+    Entry(
+        "browse.hub.about.compare", T, "Hub about: how we compare",
+        "Prices here include UK delivery wherever the shop's charge is known, and each product's page says "
+        "when they were checked.",
+        "In the About section at the foot of a game's page and a kind's page, below the products, before the "
+        "link to the compare page (Ben's brief, 14 Dec 2026: link it below the grid on category pages).",
+    ),
     Entry("browse.hub.about.compare_link", T, "Hub about: the compare page link",
           "How RipRaptor compares sealed trading card prices", "The link after it."),
     Entry("browse.hub.about.game", T, "Game about: what it is", "RipRaptor compares UK prices for sealed {game} products: {types}.",
@@ -2523,9 +2544,12 @@ ENTRIES = [
     Entry("discord.price_plus", T, "Discord: price, delivery unknown",
           "**{price}** plus delivery, checked {when}.",
           "As the price line, when the shop's delivery charge is not known.", placeholders=("price", "time", "when")),
-    Entry("discord.compare", T, "Discord: compare link", "Compare every UK shop on RipRaptor",
-          "A link under the price in every Discord post, to the product's page. Leave it blank for none.",
-          optional=True),
+    Entry(
+        "discord.compare", T, "Discord: compare link",
+        "Compare UK shops on RipRaptor",
+        "A link under the price in every Discord post, to the product's page. Leave it blank for none.",
+        optional=True,
+    ),
     Entry("discord.price_drop.body", T, "Discord: price drop line",
           "Now **{price}** delivered, was {was} yesterday. Checked {when}.",
           "Under a price drop post's title. {when} is the day, date and time; {time} the time alone.",
@@ -2561,8 +2585,12 @@ ENTRIES = [
     Entry("discord.field.lasted", T, "Discord: last stock box", "Last stock lasted",
           "Name of the box in a back in stock post giving how long that shop's last stock lasted before it sold "
           "out, when we saw both."),
-    Entry("discord.footer", T, "Discord: footer", "RipRaptor may earn a commission. Prices change, so check before you buy.",
-          "Small print under every post to the RipRaptor Discord.", legal=True),
+    Entry(
+        "discord.footer", T, "Discord: footer",
+        "Some shops pay RipRaptor a commission when you buy. Prices change, so check before you buy.",
+        "Small print under every post to the RipRaptor Discord.",
+        legal=True,
+    ),
     Entry("discord.test", T, "Discord: test post",
           "RipRaptor is connected. Restocks, pre-orders, price drops and drop days will appear here. {site}",
           "Posted once by post_discord --test, to check a channel is set up.", placeholders=("site",)),
@@ -2621,9 +2649,13 @@ ENTRIES = [
     Entry("product.share.whatsapp", B, "WhatsApp logo label", "Send on WhatsApp",
           "Read out for the WhatsApp logo in the Share panel, which opens WhatsApp with the product, its price and "
           "the link written."),
-    Entry("product.share.whatsapp_text", T, "WhatsApp message", "{product}: {price}, the cheapest UK price right now.",
-          "What a shared WhatsApp message says before the link, which the visitor can change. {price} is the Reddit "
-          "price line (£49.99 delivered).", placeholders=("product", "price")),
+    Entry(
+        "product.share.whatsapp_text", T, "WhatsApp message",
+        "{product}: {price}, the cheapest at the UK shops RipRaptor checks.",
+        "What a shared WhatsApp message says before the link, which the visitor can change. {price} is the "
+        "Reddit price line (£49.99 delivered).",
+        placeholders=("product", "price"),
+    ),
     Entry("product.share.whatsapp_text_preorder", T, "WhatsApp message, pre-order",
           "{product}: {price}, the cheapest UK pre-order price right now.",
           "As the WhatsApp message, when the cheapest price is a pre-order.", placeholders=("product", "price")),
@@ -2634,20 +2666,27 @@ ENTRIES = [
           "Read out for the Reddit logo in the Share panel, which opens Reddit's post form with the link and title filled in."),
     Entry("product.share.reddit_title", T, "Reddit post title", "{product}: UK prices compared",
           "The title filled in on Reddit's post form, which the visitor can change.", placeholders=("product",)),
-    Entry("product.share.reddit_text", T, "Reddit post text",
-          "Cheapest UK price right now: {price}, checked {when}. The link compares every UK shop's price with "
-          "delivery included.",
-          "The text filled in under the title on Reddit's post form, which the visitor can change. {price} is the "
-          "Reddit price line below; {when} the day, date and time it was checked (Sat 24 Oct, 14:05).",
-          placeholders=("price", "when")),
-    Entry("product.share.reddit_text_preorder", T, "Reddit post text, pre-order",
-          "Cheapest UK pre-order price right now: {price}, checked {when}. The link compares every UK shop's price "
-          "with delivery included.",
-          "As the Reddit post text, when the cheapest price is a pre-order.", placeholders=("price", "when")),
-    Entry("product.share.reddit_text_none", T, "Reddit post text, none in stock",
-          "No UK shop we compare has it in stock right now. The link shows every UK shop's price and stock as it "
-          "changes.",
-          "As the Reddit post text, when no shop has it in stock or on pre-order."),
+    Entry(
+        "product.share.reddit_text", T, "Reddit post text",
+        "Cheapest price at the UK shops RipRaptor checks: {price}, checked {when}. The link compares the UK "
+        "shops RipRaptor checks, delivery included.",
+        "The text filled in under the title on Reddit's post form, which the visitor can change. {price} is "
+        "the Reddit price line below; {when} the day, date and time it was checked (Sat 24 Oct, 14:05).",
+        placeholders=("price", "when"),
+    ),
+    Entry(
+        "product.share.reddit_text_preorder", T, "Reddit post text, pre-order",
+        "Cheapest pre-order at the UK shops RipRaptor checks: {price}, checked {when}. The link compares the "
+        "UK shops RipRaptor checks, delivery included.",
+        "As the Reddit post text, when the cheapest price is a pre-order.",
+        placeholders=("price", "when"),
+    ),
+    Entry(
+        "product.share.reddit_text_none", T, "Reddit post text, none in stock",
+        "No UK shop we compare has it in stock right now. The link shows each one's price and stock as it "
+        "changes.",
+        "As the Reddit post text, when no shop has it in stock or on pre-order.",
+    ),
     Entry("product.share.reddit_price", T, "Reddit price", "{price} delivered",
           "The price in the Reddit post text when the delivery charge is known.", placeholders=("price",)),
     Entry("product.share.reddit_price_plus", T, "Reddit price, delivery unknown", "{price} plus delivery",
@@ -2685,9 +2724,11 @@ ENTRIES = [
           "A line in the caption when the Price check says Good price."),
     Entry("product.share.post_checked", T, "Post caption: when checked", "Checked {when}.",
           "A line in the caption: when the price was last checked, as the Discord posts say it.", placeholders=("when",)),
-    Entry("product.share.post_site", T, "Post caption: the site",
-          "Every UK shop's delivered price, compared at ripraptor.com. Link in bio.",
-          "The caption's last line before the hashtags, with the next entry after it."),
+    Entry(
+        "product.share.post_site", T, "Post caption: the site",
+        "UK shops' delivered prices, compared at ripraptor.com. Link in bio.",
+        "The caption's last line before the hashtags, with the next entry after it.",
+    ),
     Entry("product.share.post_scan", T, "Post caption: the code", "Scan the code in the picture for today's price.",
           "After the site, in the caption: the picture carries a QR code that opens the product page."),
     Entry("product.share.post_image_shops", T, "Post picture: the shops", "Cheapest of {shops} UK shops compared",
@@ -2874,7 +2915,7 @@ ENTRIES = [
     ),
     Entry(
         "product.buy.disclosure", T, "Commission line under Buy now",
-        "We may earn a commission if you buy through our links. It never changes the order of prices.",
+        "Some shops pay us a commission when you buy through our links. It never changes the order of prices.",
         "Under the Buy now button on every product page. The law asks for this where the link is.",
         legal=True,
     ),
@@ -2938,9 +2979,9 @@ ENTRIES = [
     ),
     Entry(
         "product.amazon.note", T, "Amazon note",
-        "We don't track Amazon's price for this yet. Tap to see today's price.",
-        "Under the Check the price on Amazon button in a product page's price box, above the Amazon Associate line. "
-        "Says nothing about Amazon's stock or delivery, which we do not know.",
+        "Not part of our comparison: we have no current Amazon price for this. Tap to see today's.",
+        "Under the Check the price on Amazon button in a product page's price box, above the Amazon Associate "
+        "line. Says nothing about Amazon's stock or delivery, which we do not know.",
         legal=True,
     ),
     Entry(
@@ -3031,16 +3072,21 @@ ENTRIES = [
           "Heading of a shop's scorecard.", placeholders=("shop",)),
     Entry("shops.card.meta_title", T, "Shop scorecard: browser title", "{shop}: how we checked this shop",
           "The scorecard's browser title.", placeholders=("shop",)),
-    Entry("shops.card.intro", T, "Shop scorecard: introduction",
-          "What we hold about {shop}, one of the UK shops we compare. Each fact says when it was checked and where you "
-          "can check it yourself.",
-          "Under the scorecard's heading, and its description.", placeholders=("shop",)),
+    Entry(
+        "shops.card.intro", T, "Shop scorecard: introduction",
+        "What we hold about {shop}, one of the UK shops we compare. Each fact says when it was checked and "
+        "where it comes from.",
+        "Under the scorecard's heading, and its description.",
+        placeholders=("shop",),
+    ),
     Entry("shops.card.reviewed", T, "Shop scorecard: last reviewed", "Last reviewed on {date}.",
           "Under the introduction: the latest day the label or a fact was checked.", placeholders=("date",)),
     Entry("shops.card.label_title", H, "Shop scorecard: our label", "Our label", "Heading over the label."),
-    Entry("shops.card.checked", T, "Shop scorecard: what Checked means",
-          "We have read this shop's public reviews and found nothing that needs a warning.",
-          "Under the Shop checked badge."),
+    Entry(
+        "shops.card.checked", T, "Shop scorecard: what Checked means",
+        "This shop's public reviews met our rules for this label on the day we looked.",
+        "Under the Shop checked badge.",
+    ),
     Entry("shops.card.caution", T, "Shop scorecard: what Caution means",
           "We found something in this shop's public record that shoppers should know before they buy. The reason is "
           "beside the label. Its prices are still compared, but never put forward as a deal.",
@@ -3067,10 +3113,13 @@ ENTRIES = [
           "In place of the facts, for a shop with a label and none approved."),
     Entry("shops.card.reply_title", H, "Shop scorecard: right of reply", "Is something here wrong?",
           "Heading over how a shop replies."),
-    Entry("shops.card.reply_text", T, "Shop scorecard: how a shop replies",
-          "If you run {shop} and something here is wrong or out of date, tell us. We check it again and show your "
-          "reply beside it while we do.",
-          "How a shop replies.", placeholders=("shop",)),
+    Entry(
+        "shops.card.reply_text", T, "Shop scorecard: how a shop replies",
+        "If you run {shop} and something here is wrong or out of date, tell us. A person checks it again, and "
+        "this page says so while they do.",
+        "How a shop replies.",
+        placeholders=("shop",),
+    ),
     Entry("shops.card.rules", B, "Shop scorecard: the rules", "The rules for each label",
           "On a shop's scorecard, after its label. Opens the labels part of the For shops page."),
     Entry("shops.card.looking", T, "Shop scorecard: label questioned",
@@ -3220,9 +3269,11 @@ ENTRIES = [
     Entry("product.ask.busy", T, "Ask Rip: answering someone else",
           "I'm answering someone else. Ask me again in a few seconds.",
           "Shown when another visitor's question is being answered at that moment."),
-    Entry("product.ask.closed", T, "Ask Rip: not answering",
-          "I'm not answering questions right now. The prices on this page are still up to date.",
-          "Shown when a question arrives just as Ask Rip is switched off or reaches its limit."),
+    Entry(
+        "product.ask.closed", T, "Ask Rip: not answering",
+        "I'm not answering questions right now. The prices on this page are shown as usual.",
+        "Shown when a question arrives just as Ask Rip is switched off or reaches its limit.",
+    ),
     Entry("product.ask.empty", T, "Ask Rip: no question", "Type a question first, then tap Ask Rip.",
           "Shown when the box was sent empty."),
     Entry("product.ask.failed", T, "Ask Rip: could not answer now",
@@ -3273,14 +3324,17 @@ ENTRIES = [
           "Under the price list when too many reports came in the last hour."),
     Entry("product.report.reason_missing", T, "Report reason missing", "Choose what is wrong, then send it again.",
           "On the report form when it was sent without a reason."),
-    Entry("product.compare.only_buyable", T, "Under the price list: only stock you can buy",
-          "Only stock anyone can buy online counts. Raffles and members-only, invite-only or collection-only listings "
-          "are never shown as in stock.",
-          "One line under the price list, over the small print: what the comparison leaves out, and why a shop's own "
-          "listing may show as not available here."),
+    Entry(
+        "product.compare.only_buyable", T, "Under the price list: only stock you can buy",
+        "Only stock anyone can buy online counts. Raffles and members-only, invite-only or collection-only "
+        "listings are not shown as in stock.",
+        "One line under the price list, over the small print: what the comparison leaves out, and why a "
+        "shop's own listing may show as not available here.",
+    ),
     Entry(
         "product.small_print", T, "Small print under the price list",
-        "Affiliate links. Prices can change before you pay.",
+        "Some links are affiliate links. Prices and stock can change, so check the shop's page before you "
+        "pay.",
         "One line under the price list, followed by the Terms link.",
         legal=True,
     ),
@@ -3321,8 +3375,8 @@ ENTRIES = [
     ),
     Entry(
         "product.affiliate_note", T, "Commission note",
-        "RipRaptor may earn a commission if you buy through these links. It does not "
-        "change the price you pay or the order of this list.",
+        "Some shops pay RipRaptor a commission when you buy through these links. It does not change the price "
+        "you pay or the order of this list.",
         "Terms page.",
         legal=True,
     ),
@@ -3651,20 +3705,41 @@ ENTRIES = [
     ),
     Entry(
         "about.prices.body", P, "Prices explanation",
-        "The main price you see is the delivered price: the item price plus the "
-        "retailer's standard charge to deliver one item to a UK address.\n\n"
-        "The cheapest delivered price only includes retailers that have the product in "
-        "stock or open for pre-order, and that we have checked in the last {hours} "
-        "hours.\n\n"
-        "When we do not know a retailer's delivery charge, we show the item price "
-        "followed by + delivery. Those prices are listed after confirmed delivered prices, "
-        "never count as the cheapest and never show a saving. Check the total at the shop.\n\n"
-        "A saving compares the cheapest delivered price with the next cheapest shop. "
-        "Very large gaps usually mean two different products were matched, so we do not "
-        "show them.\n\n"
+        "The main price you see is the delivered price: the item price plus the retailer's standard charge to "
+        "deliver one item to a mainland UK address. Delivery to the Highlands, islands or Northern Ireland "
+        "can cost more, so check it at the shop.\n\n"
+        "The cheapest delivered price only includes retailers that have the product in stock or open for "
+        "pre-order, and that we have checked in the last {hours} hours.\n\n"
+        "When we do not know a retailer's delivery charge, we show the item price followed by + delivery. "
+        "Those prices are listed after confirmed delivered prices, never count as the cheapest and never show "
+        "a saving. Check the total at the shop.\n\n"
+        "A saving compares the cheapest delivered price with the next cheapest shop. Very large gaps usually "
+        "mean two different products were matched, so we do not show them.\n\n"
         "Discount codes, loyalty points and membership prices are not included.",
         "Explains the delivered price. Leave a blank line between paragraphs.",
         placeholders=("hours",),
+    ),
+    Entry(
+        "about.matching.title", H, "How listings are matched heading",
+        "How listings are matched",
+        "Heading on the how it works page.",
+    ),
+    Entry(
+        "about.matching.body", P, "How listings are matched",
+        "Shops name the same product in different ways. We match a listing by its barcode where the shop "
+        "gives one, and by its name where it does not, with rules that keep apart different languages, sizes, "
+        "sets and editions.\n\n"
+        "AI helps where the rules cannot settle it. It reads the words of a listing whose price looks wrong, "
+        "checks that a new product is one sealed product before its page goes up, and looks for a product's "
+        "RRP. It does not compare the pictures of two products. What neither the rules nor the AI can settle "
+        "waits for a person.\n\n"
+        "Rules, AI and people all make mistakes. If a product, price or stock level looks wrong, tap Report a "
+        "problem on the product's page. We look at every report, and correct the listing or take it down if "
+        "it is wrong. The shop's own page is always what counts, so check it before you pay.",
+        "On the how it works page, after How prices are worked out. Keep it true to what the site does "
+        "(catalogue/matching.py, catalogue/judge.py, catalogue/new_pages.py): never say that AI is always "
+        "right, or that it compares pictures.",
+        legal=True,
     ),
     Entry(
         "about.money.title", H, "Commission heading",
@@ -3673,14 +3748,14 @@ ENTRIES = [
     ),
     Entry(
         "about.money.body", P, "Commission explanation",
-        "Some links to retailers are affiliate links. If you buy something after "
-        "following one, the retailer may pay RipRaptor a commission. You pay the same "
-        "price either way.\n\n"
-        "Price comparisons are always sorted by delivered price, cheapest first. "
-        "Retailers cannot pay to change that order.\n\n"
-        "The Rip's Deals row on the home page is different: it favours deals at "
-        "retailers that pay us a commission. Every deal in it is still a genuine low "
-        "price or saving.\n\n"
+        "Some links to retailers are affiliate links. When you buy something after following one, the "
+        "retailer pays RipRaptor a commission. You pay the same price either way.\n\n"
+        "Price comparisons put what is in stock first, then the cheapest delivered. Prices whose delivery we "
+        "do not know come after those we do. Retailers cannot pay to change that order. Whether a retailer "
+        "pays us also changes nothing about whether it is listed, its label, the other deals we show or the "
+        "Fair-Price Index.\n\n"
+        "Rip's Deals is the one exception: where we show it, it favours deals at retailers that pay us a "
+        "commission, and says so. Every deal in it is still a genuine low price or saving.\n\n"
         "The Price check rates the cheapest price the same way whether or not the retailer pays us a "
         "commission, High price included.",
         "Affiliate disclosure on the how it works page.",
@@ -3701,9 +3776,13 @@ ENTRIES = [
           "Under the promise's heading. Say only what the site does.", legal=True),
     Entry("about.promise.price.title", T, "Promise: the real price", "The real price",
           "A point's heading in the RipRaptor promise."),
-    Entry("about.promise.price.body", T, "Promise: the real price text",
-          "Every price we compare includes delivery, so the cheapest is the cheapest you will pay.",
-          "A point's text in the RipRaptor promise. Say only what the site does.", legal=True),
+    Entry(
+        "about.promise.price.body", T, "Promise: the real price text",
+        "We compare prices with delivery included wherever we know the shop's charge, so the cheapest shown "
+        "is the least you would pay at the shops we check.",
+        "A point's text in the RipRaptor promise. Say only what the site does.",
+        legal=True,
+    ),
     Entry("about.promise.honest.title", T, "Promise: an honest word on the price", "An honest word on the price",
           "A point's heading in the RipRaptor promise."),
     Entry("about.promise.honest.body", T, "Promise: an honest word on the price text",
@@ -3711,10 +3790,13 @@ ENTRIES = [
           "A point's text in the RipRaptor promise. Say only what the site does.", legal=True),
     Entry("about.promise.shops.title", T, "Promise: shops we have looked at", "Shops we have looked at",
           "A point's heading in the RipRaptor promise."),
-    Entry("about.promise.shops.body", T, "Promise: shops we have looked at text",
-          "We read shops' public reviews and show what we found beside their prices. A shop we mark Caution is "
-          "never featured as a deal.",
-          "A point's text in the RipRaptor promise. True while shops carry labels (Admin, Shop check).", legal=True),
+    Entry(
+        "about.promise.shops.body", T, "Promise: shops we have looked at text",
+        "We read shops' public reviews and show our label beside the prices of those we have looked at. A "
+        "shop we mark Caution is never put forward as a deal.",
+        "A point's text in the RipRaptor promise. True while shops carry labels (Admin, Shop check).",
+        legal=True,
+    ),
     Entry("about.promise.ebay.title", T, "Promise: eBay sellers with a record", "eBay sellers with a record",
           "A point's heading in the RipRaptor promise."),
     Entry("about.promise.ebay.body", T, "Promise: eBay sellers with a record text",
@@ -3747,10 +3829,12 @@ ENTRIES = [
     Entry("about.figure.alerts.alt", T, "Alerts picture: what it shows",
           "Alerts for back in stock, a drop to your price and pre-orders opening. No account is needed.",
           "Read out in place of the picture under Alerts that do the waiting on the how it works page."),
-    Entry("about.figure.money.alt", T, "Money picture: what it shows",
-          "You compare prices on RipRaptor and buy at the shop. The shop may pay RipRaptor a commission. You pay the "
-          "same price either way, and shops cannot pay to change the order of prices.",
-          "Read out in place of the picture in How RipRaptor makes money on the how it works page."),
+    Entry(
+        "about.figure.money.alt", T, "Money picture: what it shows",
+        "You compare prices on RipRaptor and buy at the shop. Some shops pay RipRaptor a commission. You pay "
+        "the same price either way, and shops cannot pay to change the order of prices.",
+        "Read out in place of the picture in How RipRaptor makes money on the how it works page.",
+    ),
     Entry("about.why.title", H, "Why RipRaptor heading", "Why RipRaptor",
           "Heading of the section on the how it works page that sums up what RipRaptor does that a plain price list "
           "does not. The same points are in llms.txt for AI assistants."),
@@ -3758,19 +3842,33 @@ ENTRIES = [
           "Line under the Why RipRaptor heading. Leave empty to hide it.", optional=True),
     Entry("about.why.price.title", T, "Why RipRaptor: The price you will pay", "The price you will pay",
           "A point's heading in the Why RipRaptor section of the how it works page."),
-    Entry("about.why.price.body", T, "Why RipRaptor: The price you will pay text",
-          "Every price includes the shop's standard UK delivery, and every list is sorted on it. When we do not know a shop's delivery yet, its price says + delivery and never counts as the cheapest. Multi-buy offers show the price each, and boxes of different sizes compare by the price per pack and per card.",
-          "A point's text in the Why RipRaptor section of the how it works page and in llms.txt."),
+    Entry(
+        "about.why.price.body", T, "Why RipRaptor: The price you will pay text",
+        "Prices include the shop's standard UK delivery wherever we know it, and lists are sorted on that. "
+        "When we do not know it yet, the price says + delivery and comes after the ones we do know. Multi-buy "
+        "offers show the price each, and boxes of different sizes compare by the price per pack and per card.",
+        "A point's text in the Why RipRaptor section of the how it works page and in llms.txt.",
+    ),
     Entry("about.why.stock.title", T, "Why RipRaptor: Only stock you can buy", "Only stock you can buy",
           "A point's heading in the Why RipRaptor section of the how it works page."),
-    Entry("about.why.stock.body", T, "Why RipRaptor: Only stock you can buy text",
-          "A shop running a draw or raffle is not shown as in stock, and nor is a product kept for members, VIPs or invited customers, or sold for collection only. Pre-orders are spotted from the shop's own wording. Single cards, graded cards and used items are left out, so you only see sealed products.",
-          "A point's text in the Why RipRaptor section of the how it works page and in llms.txt."),
+    Entry(
+        "about.why.stock.body", T, "Why RipRaptor: Only stock you can buy text",
+        "A shop running a draw or raffle is not shown as in stock, and nor is a product kept for members, "
+        "VIPs or invited customers, or sold for collection only. Pre-orders are spotted from the shop's own "
+        "wording. Single cards, graded cards and used items are left out. We go by what each shop says, so "
+        "now and then one slips through: report it and we will look.",
+        "A point's text in the Why RipRaptor section of the how it works page and in llms.txt.",
+    ),
     Entry("about.why.trust.title", T, "Why RipRaptor: Prices you can trust", "Prices you can trust",
           "A point's heading in the Why RipRaptor section of the how it works page."),
-    Entry("about.why.trust.body", T, "Why RipRaptor: Prices you can trust text",
-          "Every price shows when we last checked it, and one we have not been able to check for {hours} hours stops counting. Mistyped prices and listings matched to the wrong product are checked and kept out.",
-          "A point's text in the Why RipRaptor section of the how it works page and in llms.txt.", placeholders=("hours",)),
+    Entry(
+        "about.why.trust.body", T, "Why RipRaptor: Prices you can trust text",
+        "Product pages say when each price was last checked, and product cards say so when that was over a "
+        "day ago. One we have not been able to check for {hours} hours stops counting. A price that looks "
+        "wrong is checked again, and kept out when it cannot be right.",
+        "A point's text in the Why RipRaptor section of the how it works page and in llms.txt.",
+        placeholders=("hours",),
+    ),
     Entry("about.why.deals.title", T, "Why RipRaptor: Honest about deals", "Honest about deals",
           "A point's heading in the Why RipRaptor section of the how it works page."),
     Entry("about.why.deals.body", T, "Why RipRaptor: Honest about deals text",
@@ -3819,14 +3917,21 @@ ENTRIES = [
           "Heading over the questions on the how it works page. They are also given to search engines as an FAQ."),
     Entry("about.faq.compare.q", T, "Question: where to compare", "Where can I compare sealed Pokémon and TCG prices in the UK?",
           "A question on the how it works page."),
-    Entry("about.faq.compare.a", T, "Answer: where to compare",
-          "RipRaptor compares {shops} UK shops for sealed Pokémon and other trading card game products: booster "
-          "boxes, Elite Trainer Boxes, bundles, tins and more. Every price includes UK delivery and says when it was "
-          "checked.", "Its answer.", placeholders=("shops",)),
+    Entry(
+        "about.faq.compare.a", T, "Answer: where to compare",
+        "RipRaptor compares {shops} UK shops for sealed Pokémon and other trading card game products: booster "
+        "boxes, Elite Trainer Boxes, bundles, tins and more. Prices include UK delivery wherever the shop's "
+        "charge is known, and product pages say when each was checked.",
+        "Its answer.",
+        placeholders=("shops",),
+    ),
     Entry("about.faq.free.q", T, "Question: free", "Is RipRaptor free to use?", "A question on the how it works page."),
-    Entry("about.faq.free.a", T, "Answer: free",
-          "Yes. Every price, alert and answer from Rip is free, with no subscription, no paywall and no account. "
-          "RipRaptor may earn a commission from a shop when you buy, as the foot of every page says.", "Its answer."),
+    Entry(
+        "about.faq.free.a", T, "Answer: free",
+        "Yes. Every price, alert and answer from Rip is free, with no subscription, no paywall and no "
+        "account. Some shops pay RipRaptor a commission when you buy, as the foot of every page says.",
+        "Its answer.",
+    ),
     Entry("about.faq.search.q", T, "Question: photo, voice or barcode", "Can I search by photo, voice or barcode?",
           "A question on the how it works page."),
     Entry("about.faq.search.a", T, "Answer: photo, voice or barcode",
@@ -3864,31 +3969,73 @@ ENTRIES = [
           "what is inside and whether it is right for you.", "Its answer. Shown while a guide is published."),
     Entry("about.faq.languages.q", T, "Question: other languages", "Does RipRaptor compare Japanese, Korean and Chinese products?",
           "A question on the how it works page."),
-    Entry("about.faq.languages.a", T, "Answer: other languages",
-          "Yes. Japanese, Korean and Chinese products are listed and kept apart from English ones, so a price is "
-          "only ever compared with the same product in the same language.", "Its answer."),
+    Entry(
+        "about.faq.languages.a", T, "Answer: other languages",
+        "Yes. Japanese, Korean and Chinese products are listed apart from English ones, so a price is "
+        "compared with the same product in the same language. When a shop does not say which language it "
+        "sells we can get it wrong, and you can report it on the product's page.",
+        "Its answer.",
+    ),
     Entry("about.faq.fresh.q", T, "Question: up to date", "Are the prices up to date?",
           "A question on the how it works page."),
-    Entry("about.faq.fresh.a", T, "Answer: up to date",
-          "Every price says when we last checked it. One we have not been able to check for {hours} hours stops "
-          "counting as the cheapest.", "Its answer.", placeholders=("hours",)),
+    Entry(
+        "about.faq.fresh.a", T, "Answer: up to date",
+        "Product pages say when each price was last checked, and product cards say so when that was over a "
+        "day ago. One we have not been able to check for {hours} hours stops counting as the cheapest. Prices "
+        "and stock can change after a check, so look at the shop's own page before you pay.",
+        "Its answer.",
+        placeholders=("hours",),
+    ),
     Entry("about.faq.stock.q", T, "Question: stock you cannot buy",
           "Does RipRaptor show raffle, members-only or invite-only stock as a deal?",
           "A question on the how it works page."),
-    Entry("about.faq.stock.a", T, "Answer: stock you cannot buy",
-          "No. A product sold by a raffle or draw, or kept for a shop's members, VIPs or invited customers, or for "
-          "collection only, is never shown as in stock or as a deal, even when the shop's own button still says "
-          "available. RipRaptor reads each shop's own wording to tell.", "Its answer."),
+    Entry(
+        "about.faq.stock.a", T, "Answer: stock you cannot buy",
+        "No. A product sold by a raffle or draw, or kept for a shop's members, VIPs or invited customers, or "
+        "for collection only, is not shown as in stock or as a deal, even when the shop's own button still "
+        "says available. RipRaptor reads each shop's own wording to tell, so a shop that does not say so can "
+        "catch us out. If you see one, report it on the product's page.",
+        "Its answer.",
+    ),
+    Entry(
+        "about.faq.gather.q", T, "Question: how we get prices",
+        "How does RipRaptor get its prices?",
+        "A question on the how it works page.",
+    ),
+    Entry(
+        "about.faq.gather.a", T, "Answer: how we get prices",
+        "By reading the product pages and lists UK shops publish, or a feed a shop gives us. Our reader "
+        "follows each shop's robots.txt, waits between requests and stops when a shop turns it away. eBay and "
+        "Amazon prices come from those companies' own services. Any shop can ask to come off.",
+        "Answer on the how it works page. The For shops page says more.",
+    ),
+    Entry(
+        "about.faq.wrong.q", T, "Question: a wrong price",
+        "What should I do if a price or stock level is wrong?",
+        "A question on the how it works page.",
+    ),
+    Entry(
+        "about.faq.wrong.a", T, "Answer: a wrong price",
+        "Go by the shop's own page: check the total there before you pay, as RipRaptor sells nothing and "
+        "cannot hold a shop to a price. Then tap Report a problem on the product's page. We look at every "
+        "report, correct the listing or take it down if it is wrong, and keep a record of what we did.",
+        "Answer on the how it works page.",
+    ),
     Entry("about.faq.sells.q", T, "Question: does it sell cards", "Does RipRaptor sell cards?",
           "A question on the how it works page."),
-    Entry("about.faq.sells.a", T, "Answer: does it sell cards",
-          "No. Nothing is sold here: each price links to the shop, where you buy. RipRaptor may earn a commission "
-          "from a shop when you do, and shops cannot pay to change the order of prices.", "Its answer."),
+    Entry(
+        "about.faq.sells.a", T, "Answer: does it sell cards",
+        "No. Nothing is sold here: each price links to the shop, where you buy. Some shops pay RipRaptor a "
+        "commission when you do, and none can pay to change the order of prices.",
+        "Its answer.",
+    ),
     Entry("about.why.independent.title", T, "Why RipRaptor: Independent", "Independent",
           "A point's heading in the Why RipRaptor section of the how it works page."),
-    Entry("about.why.independent.body", T, "Why RipRaptor: Independent text",
-          "Shops cannot pay to change the order of prices, and we say exactly where commission plays a part.",
-          "A point's text in the Why RipRaptor section of the how it works page and in llms.txt."),
+    Entry(
+        "about.why.independent.body", T, "Why RipRaptor: Independent text",
+        "Shops cannot pay to change the order of prices, and we say where commission plays a part.",
+        "A point's text in the Why RipRaptor section of the how it works page and in llms.txt.",
+    ),
     Entry(
         "about.retailers.title", H, "Retailers heading",
         "Shops we compare",
@@ -3896,8 +4043,8 @@ ENTRIES = [
     ),
     Entry(
         "about.retailers.body", T, "Retailers section text",
-        "Every price on RipRaptor names its shop, includes that shop's standard UK delivery and says when we last "
-        "checked it.",
+        "Each price on a product page names its shop and says when we last checked it. It includes that "
+        "shop's standard UK delivery wherever we know the charge.",
         "Text of the Shops section on the how it works page.",
     ),
     Entry(
@@ -3976,8 +4123,11 @@ ENTRIES = [
     Entry("home.partners.title", H, "Partners heading", "Our partners",
           "Heading above the partners' logos at the foot of the home page. The row only shows once a partner is added in "
           "Partners."),
-    Entry("home.partners.note", T, "Partners note", "Shops and brands we work with.",
-          "Under the Our partners heading on the home page."),
+    Entry(
+        "home.partners.note", T, "Partners note",
+        "Shops and brands we work with. Some pay us a commission when you buy.",
+        "Under the Our partners heading on the home page.",
+    ),
     Entry("home.spotlight.hide", B, "Drop spotlight hide button", "Hide",
           "At the top of the drop spotlight: folds it to a slim bar, remembered on this device."),
     Entry("home.spotlight.show", B, "Drop spotlight show button", "Show drop",
@@ -4367,7 +4517,8 @@ ENTRIES = [
         "official services.\n\n"
         "Our reader says who it is: its name is {agent}. It looks at your robots.txt at least once a day and "
         "leaves alone any page that file closes to us. It waits between requests, and for longer if your "
-        "robots.txt asks for it.\n\n"
+        "robots.txt asks for it. We read busier shops, and a few we choose, more often than others. That "
+        "keeps their stock fresher. It does not move their prices up.\n\n"
         "If your site says to slow down, or turns us away, we stop, and wait longer each time it happens. We "
         "do not sign in, get past a password, or work round a block.",
         "On the For shops page. Keep it true to catalogue/robots.py and catalogue/shop_limits.py.",
@@ -4604,10 +4755,12 @@ ENTRIES = [
           "Third step."),
     Entry("about.compare.how.4", T, "Compare page: step 4",
           "Tap through to the shop to buy. RipRaptor does not sell cards itself.", "Fourth step."),
-    Entry("about.compare.how.after", T, "Compare page: after the steps",
-          "Prices include the shop's standard UK delivery, because a cheap shelf price with high postage is not "
-          "cheap. Each product page shows when every price was last checked.",
-          "Under the four steps."),
+    Entry(
+        "about.compare.how.after", T, "Compare page: after the steps",
+        "Prices include the shop's standard UK delivery wherever it is known, because a cheap shelf price "
+        "with high postage is not cheap. Each product page shows when every price was last checked.",
+        "Under the four steps.",
+    ),
     Entry("about.compare.popular", H, "Compare page: popular comparisons heading", "Compare prices now",
           "Heading over the links to the Pokémon category pages, Deals and every game, at the foot of the page."),
     Entry("about.compare.check.title", H, "Compare page: before you buy heading", "What to check before you buy",
@@ -4658,9 +4811,13 @@ ENTRIES = [
           "Its answer. {shops} is the live count of UK shops compared.", placeholders=("shops",)),
     Entry("about.compare.faq.postage.q", T, "Compare page: question 2", "Does RipRaptor include postage in its prices?",
           "A question on the compare page."),
-    Entry("about.compare.faq.postage.a", T, "Compare page: answer 2",
-          "Yes. Every price includes the shop's standard UK delivery, so the cheapest listing is the cheapest total, "
-          "not just the cheapest shelf price.", "Its answer."),
+    Entry(
+        "about.compare.faq.postage.a", T, "Compare page: answer 2",
+        "Yes, wherever the shop's charge is known, so the cheapest listing is the cheapest total, not just "
+        "the cheapest shelf price. Where it is not, the price says plus delivery and is listed after the "
+        "others.",
+        "Its answer.",
+    ),
     Entry("about.compare.faq.sells.q", T, "Compare page: question 3", "Does RipRaptor sell trading cards?",
           "A question on the compare page."),
     Entry("about.compare.faq.sells.a", T, "Compare page: answer 3",
@@ -4672,21 +4829,27 @@ ENTRIES = [
           "packs, booster boxes, Elite Trainer Boxes, tins, decks, bundles and collections.", "Its answer."),
     Entry("about.compare.faq.money.q", T, "Compare page: question 5", "How does RipRaptor make money?",
           "A question on the compare page."),
-    Entry("about.compare.faq.money.a", T, "Compare page: answer 5",
-          "Some links to shops are affiliate links. If you buy after following one, the shop may pay RipRaptor a "
-          "commission, and you pay the same price either way. Price comparisons are always sorted by delivered "
-          "price, cheapest first, and shops cannot pay to change that order. The Rip's Deals row on the home page is "
-          "different: it favours deals at shops that pay a commission, and every deal in it is still a genuine low "
-          "price or saving.",
-          "Its answer: the how it works page's commission wording, kept to what is true.", legal=True),
+    Entry(
+        "about.compare.faq.money.a", T, "Compare page: answer 5",
+        "Some links to shops are affiliate links. When you buy after following one, the shop pays RipRaptor a "
+        "commission, and you pay the same price either way. Price comparisons put what is in stock first, "
+        "then the cheapest delivered, and shops cannot pay to change that order. Rip's Deals is the one "
+        "exception: where we show it, it favours deals at shops that pay a commission, and every deal in it "
+        "is still a genuine low price or saving.",
+        "Its answer: the how it works page's commission wording, kept to what is true.",
+        legal=True,
+    ),
     Entry("about.compare.faq.legit.q", T, "Compare page: question 6", "Is RipRaptor legit?",
           "A question on the compare page."),
-    Entry("about.compare.faq.legit.a", T, "Compare page: answer 6",
-          "RipRaptor is an independent price comparison site for UK buyers, run by RipRaptor Ltd, a UK registered "
-          "company (number 17568644). It does not take payment for cards: you "
-          "always pay the shop you choose, on that shop's own website. Every price says when it was checked, and "
-          "shops cannot pay to change the order.",
-          "Its answer, naming the company that runs the site (the owner, 16 Dec 2026).", legal=True),
+    Entry(
+        "about.compare.faq.legit.a", T, "Compare page: answer 6",
+        "RipRaptor is an independent price comparison site for UK buyers, run by RipRaptor Ltd, a UK "
+        "registered company (number 17568644). It does not take payment for cards: you always pay the shop "
+        "you choose, on that shop's own website. Product pages say when each price was checked, and shops "
+        "cannot pay to change the order.",
+        "Its answer, naming the company that runs the site (the owner, 16 Dec 2026).",
+        legal=True,
+    ),
     Entry("about.compare.guide_tile", T, "Compare page: line on the Guides page", "Live shop count, updated through the day",
           "Under the page's link on the Guides page, where the guides give a reading time."),
 
@@ -4706,14 +4869,15 @@ ENTRIES = [
           "Above the badges of the directories that list RipRaptor, in the footer and on the visitor check page."),
     Entry(
         "footer.line", T, "Footer line",
-        "Prices include UK delivery. RipRaptor may earn a commission when you buy, and Rip's Deals favour shops that pay one.",
+        "Prices include UK delivery where we know it. Some shops pay RipRaptor a commission when you buy. "
+        "Only Rip's Deals favours those shops.",
         "The one line in the footer of every page, followed by the Terms link.",
         legal=True,
     ),
     Entry(
         "footer.affiliate_disclosure", T, "Affiliate disclosure",
-        "RipRaptor may earn a commission if you buy through links on this site. "
-        "This does not change the price you pay.",
+        "Some shops pay RipRaptor a commission when you buy through links on this site. This does not change "
+        "the price you pay.",
         "Terms page.",
         legal=True,
     ),
@@ -4788,11 +4952,13 @@ ENTRIES = [
           "Above the sets released during the week."),
     Entry("weekly.coming.title", H, "Weekly wrap: coming heading", "Coming next week",
           "Above the sets due out in the week after the wrap."),
-    Entry("weekly.wrap.note", T, "Weekly wrap: how it is worked out",
-          "Each price is the cheapest delivered price at the UK shops we check. A drop compares it with the cheapest "
-          "a week earlier, and a low with the 90 days before. A product we no longer list keeps its name here "
-          "without a link.",
-          "Small print at the foot of a wrap."),
+    Entry(
+        "weekly.wrap.note", T, "Weekly wrap: how it is worked out",
+        "Each price is the cheapest delivered price we saw. A drop compares it with the cheapest a week "
+        "earlier, and a low with the 90 days before. A product we no longer list keeps its name here without "
+        "a link.",
+        "Small print at the foot of a wrap.",
+    ),
     Entry("weekly.older", B, "Weekly wrap: previous", "Previous wrap: {date}",
           "Link at the foot of a wrap to the one before.", placeholders=("date",)),
     Entry("weekly.newer", B, "Weekly wrap: next", "Next wrap: {date}",
@@ -5013,9 +5179,9 @@ ENTRIES = [
     ),
     Entry(
         "reports.how.delivery", T, "Reports: delivery charges",
-        "Delivery is each shop's standard UK charge for that one product. Where we could not find a shop's "
-        "charge, the product still counts as in stock there, but its price is not used. Prices that cannot be "
-        "right beside the other shops' are left out.",
+        "Delivery is each shop's standard charge to send that one product to a mainland UK address. Where we "
+        "could not find a shop's charge, the product still counts as in stock there, but its price is not "
+        "used. Prices that cannot be right beside the other shops' are left out.",
         "How the index is worked out, on every report. Keep it true to catalogue/stock_record.py.",
     ),
     Entry(
@@ -6161,14 +6327,16 @@ ENTRIES = [
           "No UK shop has a genuine price drop on this page today.", "Answer when there are none."),
     Entry("blackfriday.faq.how.q", T, "Black Friday question: how", "How does RipRaptor identify genuine price drops?",
           "Asked on every Black Friday page."),
-    Entry("blackfriday.faq.how.a", T, "Black Friday answer: how",
-          "We record the cheapest delivered price at a UK shop for every product each day. A product is listed here "
-          "only when it is in stock, today's price is at least {drop}% under its average over the last {month} days, "
-          "we have at least {days} days of prices in that time, at least {shops} UK shops list it, and our Price "
-          "check, which also looks at the whole year, calls it a good price. Being cheaper than the next shop is "
-          "shown apart, as a difference between shops, not a price drop.",
-          "How a deal is chosen (web/black_friday.py). Change it only with the rules.",
-          placeholders=("drop", "month", "days", "shops")),
+    Entry(
+        "blackfriday.faq.how.a", T, "Black Friday answer: how",
+        "We record the cheapest delivered price for every product each day, at UK shops and eBay sellers. A "
+        "product is listed here only when it is in stock, today's price is at least {drop}% under its average "
+        "over the last {month} days, we have at least {days} days of prices in that time, at least {shops} UK "
+        "shops list it, and our Price check, which also looks at the whole year, calls it a good price. Being "
+        "cheaper than the next shop is shown apart, as a difference between shops, not a price drop.",
+        "How a deal is chosen (web/black_friday.py). Change it only with the rules.",
+        placeholders=("drop", "month", "days", "shops"),
+    ),
     Entry("blackfriday.faq.cyber.q", T, "Black Friday question: Cyber Monday", "When is Cyber Monday {year}?",
           "Asked on every Black Friday page. The dates are worked out each year.", placeholders=("year",)),
     Entry("blackfriday.faq.cyber.a", T, "Black Friday answer: Cyber Monday",
@@ -6369,9 +6537,11 @@ ENTRIES = [
           "site's own UK prices.\n\nIt is free, there is nothing to sign up for, and you can ask {count} questions a "
           "day.",
           "Under the heading of the Ask Rip page.", placeholders=("count",)),
-    Entry("askrip.closed", T, "Ask Rip page: not answering now",
-          "Rip is not answering questions right now. The prices on every product page are still up to date.",
-          "Under the introduction while Ask Rip is switched off or has reached its limit."),
+    Entry(
+        "askrip.closed", T, "Ask Rip page: not answering now",
+        "Rip is not answering questions right now. The prices on every product page are shown as usual.",
+        "Under the introduction while Ask Rip is switched off or has reached its limit.",
+    ),
     Entry("askrip.shop.title", H, "Ask Rip page: how he helps you shop", "How Rip helps you shop",
           "Heading of the part on what Rip does across the site, above the product questions. The same points open "
           "the Ask Rip part of llms.txt, for AI tools."),
@@ -6478,9 +6648,13 @@ ENTRIES = [
           placeholders=("count",)),
     Entry("askrip.faq.source.q", T, "Ask Rip FAQ: source, question", "Where does Rip get his answers?",
           "A question on the Ask Rip page."),
-    Entry("askrip.faq.source.a", T, "Ask Rip FAQ: source, answer",
-          "From the product page you are on: the UK shops' delivered prices and stock, when each was checked, the Price "
-          "check and the price record. Nothing else.", "Its answer."),
+    Entry(
+        "askrip.faq.source.a", T, "Ask Rip FAQ: source, answer",
+        "From the product page you are on: the shops' delivered prices and stock, when each was checked, the "
+        "Price check, the price record, the RRP, what is inside, the rest of the set and an eBay seller's "
+        "rating. Not from what an AI model remembers.",
+        "Its answer.",
+    ),
     Entry("askrip.faq.price.q", T, "Ask Rip FAQ: good price, question", "Can Rip tell me if a price is good?",
           "A question on the Ask Rip page."),
     Entry("askrip.faq.price.a", T, "Ask Rip FAQ: good price, answer",
@@ -6810,9 +6984,12 @@ ENTRIES = [
     Entry("errors.offline.raptor", T, "No connection: the raptor's line", "Lost the scent for a moment.",
           "Beside the raptor head on the page shown when the site could not be reached, in its own words. Empty hides "
           "it.", optional=True),
-    Entry("errors.offline.body", P, "No connection text",
-          "Check your connection, then try again. Prices are always fetched fresh, so none can be shown offline.",
-          "Text on the page shown when the site could not be reached, above the Try again button."),
+    Entry(
+        "errors.offline.body", P, "No connection text",
+        "Check your connection, then try again. We show no saved prices here, as an old one could mislead "
+        "you.",
+        "Text on the page shown when the site could not be reached, above the Try again button.",
+    ),
     Entry("errors.offline.button", B, "No connection button", "Try again",
           "The button on the page shown when the site could not be reached: it loads the page again."),
     Entry(
@@ -8133,11 +8310,13 @@ ENTRIES = [
           "In stock means a shop can post it now. A pre-order is a price for a product that is not out yet, so you "
           "wait for it. A raffle or ballot is a chance to buy, not a price you can pay today.",
           "The short answer to the stock question."),
-    Entry("guides.compare.stock.body", T, "Comparing guide: stock detail",
-          "Every price on RipRaptor carries its state and when it was checked. Pre-orders are labelled and never "
-          "shown as the cheapest in stock. Before you pre-order, check the release date and when the shop takes "
-          "payment.",
-          "Under the short answer."),
+    Entry(
+        "guides.compare.stock.body", T, "Comparing guide: stock detail",
+        "Every price on a product's page says whether it is in stock or a pre-order, and when it was checked. "
+        "Pre-orders are labelled and never shown as the cheapest in stock. Before you pre-order, check the "
+        "release date and when the shop takes payment.",
+        "Under the short answer.",
+    ),
     Entry("guides.compare.stock.numbers", T, "Comparing guide: stock counts",
           "Right now {in_stock} of the {listed} sealed products RipRaptor lists are in stock, and {preorder} more "
           "can only be pre-ordered.",
@@ -8437,9 +8616,12 @@ ENTRIES = [
     Entry("guides.sources", H, "Sources heading", "Sources", "Over the list of sources at the end of a guide."),
     Entry("guides.source_read", T, "Source date", "read {day}", "After each source.", placeholders=("day",)),
     Entry("guides.source_note", T, "Source link label", "Source", "Before the links under a question that states facts."),
-    Entry("guides.commission", T, "Guide commission line",
-          "We may earn a commission if you buy through a shop link. The cheapest price is shown first, whoever pays us.",
-          "At the end of every guide, after its sources."),
+    Entry(
+        "guides.commission", T, "Guide commission line",
+        "Some shops pay us a commission when you buy through a shop link. The cheapest price is shown first, "
+        "whoever pays us.",
+        "At the end of every guide, after its sources.",
+    ),
     Entry("guides.share", H, "Share heading", "Share or save this guide", "Over the share links on a guide."),
     Entry("guides.share.whatsapp", B, "Share on WhatsApp", "Send on WhatsApp", "Share link on a guide."),
     Entry("guides.share.copy", B, "Copy link", "Copy link", "Share button on a guide. Shown when JavaScript is on."),
@@ -8512,9 +8694,12 @@ ENTRIES = [
     Entry("guides.checker.stock.other", T, "In stock", "In stock at {count} UK shops we track.", "In the verdict.",
           placeholders=("count",)),
     Entry("guides.checker.sold_out", T, "Sold out", "Sold out at every UK shop we track.", "In the verdict."),
-    Entry("guides.checker.usual.record", T, "Usual price from our record",
-          "Usual price: {price}, the average delivered price at UK shops we track over {days} days.",
-          "In the verdict.", placeholders=("price", "days")),
+    Entry(
+        "guides.checker.usual.record", T, "Usual price from our record",
+        "Usual price: {price}, the average of the cheapest delivered price we saw each day over {days} days.",
+        "In the verdict.",
+        placeholders=("price", "days"),
+    ),
     Entry("guides.checker.usual.market", T, "Usual price from Cardmarket",
           "Usual price: {price}, the going rate on Cardmarket, a large European card marketplace, before postage to "
           "the UK.", "In the verdict.",
@@ -8864,27 +9049,26 @@ ENTRIES = [
     Entry("play.listing.short", T, "Play listing: short description",
           "Compare delivered UK prices for sealed Pokémon, Magic, One Piece and Yu-Gi-Oh.",
           "The line under the app's name on Google Play. Play allows 80 characters."),
-    Entry("play.listing.full", P, "Play listing: full description",
-          "RipRaptor compares UK prices for sealed trading card game products, so you can see the cheapest delivered "
-          "price before you buy.\n\n"
-          "Search for a booster box, Elite Trainer Box, bundle, collection box or deck. Each product page lists every "
-          "UK shop we check with its price, delivery, stock and when we last checked it, cheapest first. Tap a shop "
-          "to buy from it. Nothing is sold in the app.\n\n"
-          "What you get:\n"
-          "• Delivered prices. Every price includes the shop's standard UK delivery.\n"
-          "• Stock you can buy. Raffles, members-only and collection-only listings are not shown as in stock.\n"
-          "• More than 100 UK shops, with eBay and Amazon beside them.\n"
-          "• Pokémon, Magic: The Gathering, One Piece, Yu-Gi-Oh, Lorcana, Dragon Ball, Digimon and more.\n"
-          "• Price history, and a Price check that says when a price is a good one.\n"
-          "• Deals and price drops, checked against 30 days of prices.\n"
-          "• Drops: what is coming out, and when.\n"
-          "• Back in stock and price alerts by email, and as notifications on your phone.\n"
-          "• A watchlist, and a shopping list that finds the cheapest way to buy several products.\n"
-          "• Ask Rip, an AI shopping assistant, to find products and check prices.\n\n"
-          "Sealed products only: no single cards, graded cards or used items.\n\n"
-          "RipRaptor is independent and sells nothing. It may earn a commission when you buy from a shop it links "
-          "to. As an Amazon Associate, RipRaptor earns from qualifying purchases.",
-          "The long description on Google Play. Plain text, as Play shows it. Play allows 4,000 characters."),
+    Entry(
+        "play.listing.full", P, "Play listing: full description",
+        "RipRaptor compares UK prices for sealed trading card game products, so you can see the cheapest "
+        "delivered price before you buy.\n\n"
+        "Search for a booster box, Elite Trainer Box, bundle, collection box or deck. Each product page lists "
+        "the UK shops we check with their price, delivery, stock and when we last checked them, cheapest "
+        "first. Tap a shop to buy from it. Nothing is sold in the app.\n\n"
+        "What you get: • Delivered prices. Prices include the shop's standard UK delivery wherever it is "
+        "known. • Stock you can buy. Raffles, members-only and collection-only listings are not shown as in "
+        "stock. • More than 100 UK shops, with eBay and Amazon beside them. • Pokémon, Magic: The Gathering, "
+        "One Piece, Yu-Gi-Oh, Lorcana, Dragon Ball, Digimon and more. • Price history, and a Price check that "
+        "says when a price is a good one. • Deals and price drops, checked against 30 days of prices. • "
+        "Drops: what is coming out, and when. • Back in stock and price alerts by email, and as notifications "
+        "on your phone. • A watchlist, and a shopping list that finds the cheapest way to buy several "
+        "products. • Ask Rip, an AI shopping assistant, to find products and check prices.\n\n"
+        "Sealed products only: no single cards, graded cards or used items.\n\n"
+        "RipRaptor is independent and sells nothing. Some shops pay us a commission when you buy through our "
+        "links. As an Amazon Associate, RipRaptor earns from qualifying purchases.",
+        "The long description on Google Play. Plain text, as Play shows it. Play allows 4,000 characters.",
+    ),
 ]
 
 REGISTRY = {entry.key: entry for entry in ENTRIES}

@@ -57,7 +57,7 @@ class ProductPageTests(LeftOutCase):
         line = REGISTRY["product.compare.only_buyable"].default
         self.assertIn(f'<p class="small-print">{line}</p>', html)
         self.assertIn("invite-only", line)
-        self.assertLess(html.index(line), html.index("Affiliate links."))
+        self.assertLess(html.index(line), html.index("Some links are affiliate links."))
         self.assertIn('<span class="stock-inline stock-inline--out_of_stock">Invite only</span>', html)
         self.assertIn('<span class="stock-inline stock-inline--out_of_stock">Shop members only</span>', html)
         # The cheapest it names is one anyone can buy, never the invite-only box's lower price.

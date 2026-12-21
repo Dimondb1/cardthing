@@ -311,7 +311,7 @@ class GuidePageTests(PageCase):
         html = self.page()
         foot = html[html.index('class="guide-foot"'):]
         self.assertIn("Citizens Advice: changing your mind</a>, read 27 Oct 2026", foot)
-        self.assertIn("We may earn a commission if you buy through a shop link. The cheapest price is shown first, "
+        self.assertIn("Some shops pay us a commission when you buy through a shop link. The cheapest price is shown first, "
                       "whoever pays us.", foot)
         self.assertIn("Shop prices change often, so check again before you buy.", foot)
         self.assertIn("https://wa.me/?text=", foot)
@@ -519,7 +519,7 @@ class CheckerTests(PageCase):
         self.assertIn("That is 2.4 times the usual price.", html)
         self.assertIn('<span class="fair__rex"></span>', html)
         self.assertIn("A UK shop we track sells it for £53.98 today, delivery included. That is £66.02 less.", html)
-        self.assertIn("Usual price: £50.00, the average delivered price at UK shops we track over 20 days.", html)
+        self.assertIn("Usual price: £50.00, the average of the cheapest delivered price we saw each day over 20 days.", html)
         self.assertIn("Scalpers buy up new stock and resell it at prices like this.", html)
         self.assertIn("Do not pay this. Watch the price and we will email you if a UK shop sells it for less.", html)
         self.assertIn(f'href="{self.etb.get_absolute_url()}#track"', html)

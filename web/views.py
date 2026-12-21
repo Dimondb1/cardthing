@@ -3221,7 +3221,8 @@ WHY_POINTS = ("price", "stock", "trust", "deals", "usual", "askrip", "search", "
 # The questions people put to search engines and AI assistants, answered on the how it works page.
 # "free" and "search": the owner, 11 Dec 2026, wanted AI assistants told the site has no paywall and searches by photo,
 # voice and barcode. He chose to name no other site.
-ABOUT_FAQ = ("compare", "free", "assistant", "search", "usual", "fair", "offered", "newbuyers", "languages", "fresh", "stock",
+ABOUT_FAQ = ("compare", "gather", "free", "assistant", "search", "usual", "fair", "offered", "newbuyers", "languages", "fresh",
+             "wrong", "stock",
              "sells")
 # Said only while a guide is published: the guides and the Fair Price Checker are open then, and not before.
 NEED_GUIDES = ("newbuyers", "offered")

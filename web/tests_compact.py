@@ -436,7 +436,7 @@ class GamePageTests(CompactCase):
         # product listed and its sets. The owner, 15 Nov 2026: "only the necessary really needed".
         self.assertIn('<h1 class="visually-hidden">Pokémon sealed product prices in the UK</h1>', html)
         self.assertIn('<p class="cx-facts">3 sealed Pokémon products in stock at 2 UK shops, out of 5 listed '
-                      'across 2 sets. Every price includes UK delivery.</p>', html)
+                      'across 2 sets. Prices include UK delivery wherever the shop&#x27;s charge is known.</p>', html)
         self.assertRegex(html, r'<p class="cx-status"><span class="cx-checked__dot" aria-hidden="true"></span>4 prices in stock at 2 '
                                r'UK shops<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>'
                                r'<span data-checked="20[^"]+" data-checked-words="Latest check \{ago\}">Latest check 1 hour '

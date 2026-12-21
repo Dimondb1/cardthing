@@ -109,7 +109,7 @@ class GameAnswerTests(AnswersCase):
         # Five products are in stock (the Japanese box too), at three UK shops (eBay is not one), six are listed, in
         # one set: said at the foot, after the listings, not under a heading.
         self.assertIn('<p class="cx-facts">5 sealed Pokémon products in stock at 3 UK shops, out of 6 listed across '
-                      '1 set. Every price includes UK delivery.</p>', html)
+                      '1 set. Prices include UK delivery wherever the shop&#x27;s charge is known.</p>', html)
         self.assertGreater(html.index('class="cx-facts"'), html.index('class="cx-sets"'))
         self.assertNotIn("cx-hero__lead", html)
 
@@ -177,7 +177,7 @@ class GameAnswerTests(AnswersCase):
             "Surging Sparks Booster Pack at £4.50 delivered from Harbour Games.")
         self.assertEqual(shown["Can I buy Pokémon products from RipRaptor?"],
                          "No. RipRaptor sells nothing. It compares prices from 3 UK shops and links to the shop to buy. "
-                         "It may earn a commission when you buy.")
+                         "Some shops pay us a commission when you buy.")
 
     def test_the_faq_structured_data_matches_the_page_word_for_word(self):
         html = self.page(self.pokemon.get_absolute_url())

@@ -69,8 +69,8 @@ class PictureTests(Base):
 
     def test_the_page_words_are_all_still_there(self):
         html = self.page()
-        for words in ("Some links to retailers are affiliate links.", "Price comparisons are always sorted by delivered price",
-                      "The Rip&#x27;s Deals row on the home page is different",
+        for words in ("Some links to retailers are affiliate links.", "Price comparisons put what is in stock first, then the cheapest delivered.",
+                      "Rip&#x27;s Deals is the one exception",
                       "The Price check rates the cheapest price the same way whether or not the retailer pays us"):
             self.assertIn(words, html)
         self.assertEqual(html.count("Some links to retailers are affiliate links."), 1)

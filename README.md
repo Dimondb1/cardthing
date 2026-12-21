@@ -7661,7 +7661,7 @@ The owner chose UK shops only: eBay and Amazon are left out (`catalogue/price_in
   than a month now. Why are you only saying 1 month?"). The daily lowest price record (`DailyLowestPrice`) is kept
   since tracking began, so each report also gives the index's price figure for every month of it, for the same
   basket: each product's median daily lowest price as a share of RRP, when it has at least 7 days of prices in the
-  month, and the median across the basket. It counts eBay, Amazon and pre-orders and has no stock figures, so it is
+  month, and the median across the basket. It counts eBay and pre-orders (never Amazon) and has no stock figures, so it is
   shown apart from the index, said so in words, in its own table on the report and the index page and its own CSV
   (`.../<YYYY-MM>/price-record.csv`).
 - **Public as the month runs, kept once it is over** (`catalogue.FairPriceReport`). The owner, 14 Dec 2026: "a
@@ -7689,6 +7689,23 @@ The owner chose UK shops only: eBay and Amazon are left out (`catalogue/price_in
   staff, who see the month so far as a draft: never
   indexed, never kept, as these views do not use the page cache. All wording is under Reports in Site text. The
   pages use the shared table of figures (`price-table`), so they add no styles.
+
+**The method, and its versions** (the Geek Native brief, 21 Dec 2026). `price_index.METHODS` numbers each version of the
+sums, a report keeps the one it was worked out with (`facts["method"]`), and the index's page lists them
+(`reports.method.*`). Changing the sums means a new number and a new entry, never an edited one; a finished month is
+never worked out again. Version 2 left the index, the fair share and the stock share exactly as they were and added,
+beside them:
+
+- **The price before delivery** (`DailyStock.cheapest_item`, `price_index.price_only`): the same sum on the cheapest
+  shelf price at any UK shop. Kept from the update that brought it, never filled in for earlier days, and shown once
+  products have seven days of it.
+- **Where each RRP comes from** (`price_index.rrp_from`): typed in Admin, how many UK shops agree, the publisher's own
+  site, or one shop's page. **Where that RRP is from** on a product in Admin says where you found one you typed.
+- **Changes to the basket**, dated, with the reason typed beside the product in Admin. A product can no longer be
+  deleted from the basket, only given a day it left, so the list is complete.
+
+The new CSV columns come after the old ones. The pages also say what the figures do not mean, and how postage and
+needing an RRP each lean them.
 
 ## Weekly price wrap
 
@@ -13647,8 +13664,9 @@ From the Geek Native brief. `web/tests_honest_prices.py` and `web/tests_affiliat
 - **A shop closed behind its password page** sells nothing: `Listing.is_stale` and `is_buyable` say so, as the lists'
   `fresh()` already did. Before, it could lead a product page with Buy now for up to 72 hours.
 - **An older check says so.** A price last checked over a day ago (`Listing.CHECK_IS_RECENT`) says how long ago on
-  every card and row (`web/includes/price_age.html`) and that it may have changed in the price box. Nothing is added
-  to a recent one. Past 72 hours (24 on eBay) it stops counting, as before.
+  every card and row (`web/includes/price_age.html`) and that it may have changed in the price box, and is not put
+  forward as a deal (`offers.Summary.is_deal`). Nothing is added to a recent one. Past 72 hours (24 on eBay) it stops
+  counting, as before.
 - **Not knowing is not sold out.** When a shop had the product at its last read but no price is recent enough, the page
   says "No price we can confirm right now", not "Out of stock at every retailer we check".
 - **An unusual price** (`Listing.Sanity.DOUBTFUL`) says so in its row, and under the main price when it leads. One
@@ -13658,3 +13676,8 @@ From the Geek Native brief. `web/tests_honest_prices.py` and `web/tests_affiliat
   game, set, home, Deals, per card, prices, search, swipe and drops pages, and works out the shopping list, weekly
   figures, index basket and alerts, with no shop paying, with each alone, and with all: each comes out the same. The
   stockist finder no longer asks paying shops first. The commission line is under Buy now as well as in the footer.
+- **The public wording was read against the code.** "Every price includes delivery" and "every price says when it was
+  checked" are now said only where they are true, delivery is to a mainland UK address, the older price record is UK
+  shops and eBay (never Amazon), and the How it works page says how listings are matched, where AI helps, that it can be
+  wrong and what to do then (`about.matching.*`, `about.faq.gather.*`, `about.faq.wrong.*`). Wording you have edited in
+  Admin is yours and was not changed: compare it with the new default under Site wording.

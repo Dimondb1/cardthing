@@ -550,7 +550,7 @@ class TermsAndRefreshTests(PageTestCase):
 
     def test_footer_is_one_line_with_a_terms_link(self):
         html = self.client.get(reverse("web:home")).content.decode()
-        self.assertIn("Prices include UK delivery.", html)
+        self.assertIn("Prices include UK delivery where we know it.", html)
         self.assertIn(reverse("web:terms"), html)
         self.assertNotIn("Product names and trademarks", html)
 
@@ -677,7 +677,8 @@ class SeoAndEdgeCaseTests(PageTestCase):
 
         Listing.objects.filter(product=self.etb).update(last_checked=timezone.now() - timedelta(days=10))
         response = self.client.get(self.etb.get_absolute_url())
-        self.assertContains(response, "Out of stock at every retailer we check")
+        self.assertContains(response, "No price we can confirm right now")
+        self.assertNotContains(response, "Out of stock at every retailer we check")   # not known is not sold out
         self.assertContains(response, "Not checked since")
 
 
@@ -726,7 +727,7 @@ class AwinTagTests(PageTestCase):
 
 
 class AmazonLinkTests(PageTestCase):
-    ROW = "Price not tracked"
+    ROW = "Not compared: affiliate link"
 
     def test_no_link_without_a_tracking_tag(self):
         response = self.client.get(self.etb.get_absolute_url())
@@ -797,7 +798,7 @@ class AmazonPlacingTests(PageTestCase):
         self.assertLess(box.index('class="compare-jump"'), box.index('class="amazon-cta"'))
         self.assertIn('<span class="amazon-cta__label">Check the price on Amazon</span>', box)
         self.assertIn('target="_blank" rel="sponsored nofollow noopener"', box[box.index('class="amazon-cta"'):])
-        self.assertIn("We don&#x27;t track Amazon&#x27;s price for this yet. Tap to see today&#x27;s price.", box)
+        self.assertIn("Not part of our comparison: we have no current Amazon price for this. Tap to see today&#x27;s.", box)
         self.assertIn("As an Amazon Associate, RipRaptor earns from qualifying purchases.", box)
         # Under the button, not inside it, so the button says only what it does.
         button = box[box.index('class="amazon-cta"'):box.index("</a>", box.index('class="amazon-cta"'))]
@@ -1256,7 +1257,7 @@ class AmazonLeadTests(PageTestCase):
             sold = self.client.get(self.sold_out.get_absolute_url()).content.decode()
             priced = self.client.get(self.etb.get_absolute_url()).content.decode()
         self.assertIn("buybox__amazon--lead", sold)
-        self.assertIn("Sold out at the shops we check. We do not check prices on Amazon or eBay", sold)
+        self.assertIn("Sold out at the shops we check. We have no current Amazon or eBay price for it either", sold)
         # A search of Amazon or eBay is a quiet button: a filled one beside an old price read as an offer at that price.
         lead = sold[sold.index("buybox__amazon--lead"):sold.index("buybox__save")]
         self.assertIn('class="button button--quiet buybox__amazon-button"', lead)
@@ -1306,7 +1307,7 @@ class FeaturedAndMarketplaceTests(TestCase):
         self.assertEqual([earns(s.best) for _, s in featured][:4], [True, True, True, False])
         body = self.client.get(reverse("web:home")).content.decode()
         self.assertIn("Rip&#x27;s Deals", body)
-        self.assertIn("Rip&#x27;s Deals favour shops that pay one", body)
+        self.assertIn("Only Rip&#x27;s Deals favours those shops", body)
         self.assertContains(self.client.get(reverse("web:terms")), "We favour shops that pay us a commission")
 
     def test_featured_fills_from_the_other_side_when_one_is_short(self):
@@ -1331,7 +1332,7 @@ class FeaturedAndMarketplaceTests(TestCase):
         # The buttons go through /go/search/, so the page itself never carries the campaign or the tag.
         self.assertNotIn("campid=", body)
         self.assertNotIn("tag=ripraptor-21", body)
-        self.assertIn("We do not check prices on Amazon or eBay", body)
+        self.assertIn("We have no current Amazon or eBay price for it either", body)
         found = re.findall(r'<a[^>]+href="/go/search/30th-bundle/(?:ebay|amazon)/\?b=(?:ebay|amazon_box|amazon_list)"[^>]+>',
                            body)
         self.assertEqual(len(found), 3)   # Amazon and eBay in the price box, Amazon again as the last price row
@@ -1572,7 +1573,8 @@ class DealsAndAliasTests(PageTestCase):
         html = response.content.decode()
         savings = html[html.index('aria-labelledby="savings-title"'):]
         savings = savings[:savings.index("</section>")]
-        self.assertIn('<p class="small-print">Affiliate links. Prices can change before you pay. '
+        self.assertIn('<p class="small-print">Some links are affiliate links. Prices and stock can change, so check the '
+                      'shop&#x27;s page before you pay. '
                       '<a href="/terms/">', savings)
         self.assertLess(savings.index("saving__buy"), savings.index('<p class="small-print">'))
 
@@ -1583,7 +1585,7 @@ class DealsAndAliasTests(PageTestCase):
         html = self.client.get(reverse("web:deals")).content.decode()
         self.assertIn('<h1 class="visually-hidden">Today&#x27;s best sealed TCG deals in the UK</h1>', html)
         top = html[html.index('<div class="page-head">'):html.index("</div>", html.index('<div class="page-head">'))]
-        self.assertIn('<p class="page-head__line">Delivered prices, checked ', top)
+        self.assertIn('<p class="page-head__line">Delivered prices. Latest check ', top)
         self.assertIn(f'<a href="{reverse("web:per_card")}">Cheapest per card</a>', top)
         # Black Friday's deals are linked all year (web/black_friday.py, the address kept for every year's): at the top
         # only in its season, and at the foot the rest of the year (a test of the site, 15 Dec 2026: "Black Friday

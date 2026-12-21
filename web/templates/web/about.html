@@ -31,6 +31,11 @@
     <div class="prose">{% copy "about.prices.body" hours=stale_hours %}</div>
   </section>
 
+  <section aria-labelledby="matching-title" id="matching">
+    <h2 id="matching-title">{% copy "about.matching.title" %}</h2>
+    <div class="prose">{% copy "about.matching.body" %}</div>
+  </section>
+
   <section aria-labelledby="money-title">
     <h2 id="money-title">{% copy "about.money.title" %}</h2>
     {# The picture goes after the first paragraph, which it shows (you pay the same price either way). #}
@@ -54,7 +59,7 @@
   <section aria-labelledby="listshop-title">
     <h2 id="listshop-title">{% copy "listshop.title" %}</h2>
     <p>{% copy "about.listshop" %}</p>
-    <p class="button-row"><a class="button button--quiet" href="{% url 'web:list_shop' %}">{% copy "site.nav.listshop" %}</a> <a class="button button--quiet" href="{% url 'web:remove_shop' %}" rel="nofollow">{% copy "site.nav.removeshop" %}</a></p>
+    <p class="button-row"><a class="button button--quiet" href="{% url 'web:for_shops' %}">{% copy "site.nav.forshops" %}</a> <a class="button button--quiet" href="{% url 'web:list_shop' %}">{% copy "site.nav.listshop" %}</a> <a class="button button--quiet" href="{% url 'web:remove_shop' %}" rel="nofollow">{% copy "site.nav.removeshop" %}</a></p>
   </section>
 </div>
 {% endblock %}

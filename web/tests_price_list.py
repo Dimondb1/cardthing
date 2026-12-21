@@ -75,7 +75,7 @@ class PriceListTests(Base):
         self.assertIn("Pokémon: usual UK prices", html)
         self.assertIn('<td class="price-table__usual" data-label="Usual UK price">£59.50</td>', html)
         self.assertIn('<td class="price-table__today" data-label="Cheapest today">£52.00</td>', html)
-        self.assertIn("Today&#x27;s prices checked", html)
+        self.assertIn("Today&#x27;s prices. Latest check", html)
         self.assertIn("over the last 365 days", html)
         self.assertIn("at least 2 UK shops list it and we have 14 days of its prices", html)
 

@@ -745,7 +745,7 @@ class NeverComparedTests(TestCase):
         page = self.client.get(self.box.get_absolute_url())
         self.assertIsNone(page.context["amazon_offer"])
         self.assertNotContains(page, "offer--amazon-priced")
-        self.assertContains(page, "Price not tracked")
+        self.assertContains(page, "Not compared: affiliate link")
 
     def invite_only(self):
         Listing.objects.filter(pk=self.on_amazon.pk).update(availability=Listing.Availability.OUT_OF_STOCK,

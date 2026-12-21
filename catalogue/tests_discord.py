@@ -159,7 +159,7 @@ class DiscordTests(TestCase):
         self.assertEqual(embed["title"], "Prismatic Evolutions Elite Trainer Box")
         self.assertEqual(embed["description"],
                          f"**£50.00** delivered, checked {discord.when_words(fresh.at)}.\n"
-                         f"[Compare every UK shop on RipRaptor →]({page})")
+                         f"[Compare UK shops on RipRaptor →]({page})")
         self.assertEqual(embed["url"], page)
         self.assertEqual(embed["color"], 0xE5470E)
         # Only one UK shop lists it here, so the Price check box says its price has nothing to be compared with,

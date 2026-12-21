@@ -9,7 +9,8 @@
   <section class="price-list__how" aria-labelledby="reading">
     <h2 id="reading">{% copy "forshops.reading.title" %}</h2>
     {% copy "forshops.reading.body" agent=fig.agent %}
-    <p>{% copy "forshops.reading.block" %} <code>User-agent: {{ fig.agent }}</code> <code>Disallow: /</code></p>
+    <p>{% copy "forshops.reading.block" %}</p>
+    <p><code>User-agent: {{ fig.agent }}</code><br><code>Disallow: /</code></p>
   </section>
 
   <section class="price-list__how" aria-labelledby="chosen">

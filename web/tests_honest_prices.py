@@ -9,7 +9,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogue.models import Listing, Retailer
+from catalogue import offers
+from catalogue.models import Listing, Product, Retailer
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 
 
@@ -48,8 +49,23 @@ class HonestPriceTests(TestCase):
             html = self.page(url)
             self.assertIn('<span class="price-age">', html, url)
             self.assertIn(recent, html, url)
+            # A hidden part would escape the rows that scroll sideways, and the whole page would scroll with it.
+            note = html[html.index('<span class="price-age">'):]
+            self.assertNotIn("visually-hidden", note[:note.index("</span>")])
         api = self.client.get(reverse("web:product_prices_api", args=[self.box.slug])).json()
         self.assertIn(old, [row["checked_line"] for row in api["listings"]])
+
+    def test_a_price_checked_over_a_day_ago_is_not_put_forward_as_a_deal(self):
+        def deal():
+            cache.clear()
+            product = Product.objects.for_lists().prefetch_related(offers.buyable_prefetch()).get(pk=self.box.pk)
+            return offers.summarise(product).is_deal
+
+        Listing.objects.filter(pk=self.dear.pk).update(price="110.00")
+        self.assertTrue(deal())
+        self.checked(self.cheap, hours=30)
+        self.assertFalse(deal())                      # still listed and compared, and still the cheapest
+        self.assertIn("£80.00 (opens in a new tab)", self.page())
 
     def test_not_knowing_is_not_sold_out(self):
         for listing in (self.cheap, self.dear):
@@ -74,7 +90,7 @@ class HonestPriceTests(TestCase):
 
     def test_the_commission_line_is_under_buy_now(self):
         html = self.page()
-        said = "We may earn a commission if you buy through our links. It never changes the order of prices."
+        said = "Some shops pay us a commission when you buy through our links. It never changes the order of prices."
         self.assertEqual(html.count(said), 1)
         self.assertLess(html.index("data-buy-now"), html.index(said))
         self.assertLess(html.index(said), html.index('id="offers-title"'))

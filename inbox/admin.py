@@ -327,7 +327,7 @@ class CorrectionAdmin(admin.ModelAdmin):
     fields = ("kind", "reason_words", "look_at", "shown", "name", "shop_url", "email", "email_check", "page", "message",
               "created_at", "retailer", "status", "outcome", "decided_at", "decided_by")
 
-    @admin.display(description="About")
+    @admin.display(description="Product or shop")
     def about(self, obj):
         return " at ".join(str(part) for part in (obj.product, obj.retailer or obj.domain) if part) or "RipRaptor"
 

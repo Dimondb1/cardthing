@@ -37,7 +37,7 @@ class ShopFormTests(TestCase):
     def test_the_page_gives_the_rules_the_code_uses_and_how_to_be_left_alone(self, owner):
         html = self.client.get(PAGE).content.decode()
         for words in ("Our reader says who it is: its name is RipRaptor", "at least once a day",
-                      "<code>User-agent: RipRaptor</code> <code>Disallow: /</code>",
+                      "<code>User-agent: RipRaptor</code><br><code>Disallow: /</code>",
                       "averaged 4 stars or more from at least 20 reviews", "an average under 3 stars from at least 5 reviews",
                       "It is not an endorsement, an accreditation or a guarantee", "at least every 6 months",
                       "We aim to answer within 5 working days", "within 2 working days of knowing the request is yours",

@@ -162,9 +162,10 @@ class PromiseTests(Base):
     def test_each_point_is_something_the_site_does(self):
         said = dict(self.points(self.page())[1])
         self.assertEqual(said["The real price"],
-                         "Every price we compare includes delivery, so the cheapest is the cheapest you will pay.")
+                         "We compare prices with delivery included wherever we know the shop&#x27;s charge, so the cheapest "
+                         "shown is the least you would pay at the shops we check.")
         self.assertIn("When a price is high, we say so.", said["An honest word on the price"])
-        self.assertIn("A shop we mark Caution is never featured as a deal.", said["Shops we have looked at"])
+        self.assertIn("A shop we mark Caution is never put forward as a deal.", said["Shops we have looked at"])
         self.assertIn("sellers whose feedback meets our minimum", said["eBay sellers with a record"])
         # The eBay point rests on the least feedback and ratings the owner sets (Admin, eBay settings).
         from catalogue.models import EbaySettings

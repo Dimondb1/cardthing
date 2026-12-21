@@ -24,16 +24,16 @@ class ShareTests(TestCase):
     def test_the_reddit_post_has_text_under_its_title(self):
         # The owner, 28 Oct 2026: "include some text in the body ... so it looks like a reddit post".
         when = when_words(self.listing.last_checked)
-        self.assertEqual(self.reddit_text(), f"Cheapest UK price right now: £7.98 delivered, checked {when}. "
-                                             "The link compares every UK shop's price with delivery included.")
+        self.assertEqual(self.reddit_text(), f"Cheapest price at the UK shops RipRaptor checks: £7.98 delivered, checked {when}. "
+                                             "The link compares the UK shops RipRaptor checks, delivery included.")
         self.assertNotIn("Harbour", self.reddit_text())   # the page compares every shop; the post names none
         Listing.objects.filter(pk=self.listing.pk).update(delivery_known=False)
-        self.assertIn("Cheapest UK price right now: £4.99 plus delivery, checked", self.reddit_text())
+        self.assertIn("Cheapest price at the UK shops RipRaptor checks: £4.99 plus delivery, checked", self.reddit_text())
         Listing.objects.filter(pk=self.listing.pk).update(delivery_known=True, availability=Listing.Availability.PREORDER)
-        self.assertIn("Cheapest UK pre-order price right now: £7.98 delivered, checked", self.reddit_text())
+        self.assertIn("Cheapest pre-order at the UK shops RipRaptor checks: £7.98 delivered, checked", self.reddit_text())
         Listing.objects.filter(pk=self.listing.pk).update(availability=Listing.Availability.OUT_OF_STOCK)
-        self.assertEqual(self.reddit_text(), "No UK shop we compare has it in stock right now. The link shows every UK "
-                                             "shop's price and stock as it changes.")
+        self.assertEqual(self.reddit_text(), "No UK shop we compare has it in stock right now. The link shows each "
+                                             "one's price and stock as it changes.")
 
     def whatsapp_text(self):
         share = self.client.get(self.product.get_absolute_url()).context["share"]
@@ -46,7 +46,7 @@ class ShareTests(TestCase):
         link = ("http://testserver/games/pokemon/booster-packs/30th-pack/?utm_source=whatsapp&utm_medium=social"
                 "&utm_campaign=product_share")
         self.assertEqual(self.whatsapp_text(),
-                         f"30th Celebration Booster Pack: £7.98 delivered, the cheapest UK price right now. {link}")
+                         f"30th Celebration Booster Pack: £7.98 delivered, the cheapest at the UK shops RipRaptor checks. {link}")
         self.assertNotIn("Harbour", self.whatsapp_text())      # the page compares every shop; the message names none
         Listing.objects.filter(pk=self.listing.pk).update(availability=Listing.Availability.PREORDER)
         self.assertIn("£7.98 delivered, the cheapest UK pre-order price right now.", self.whatsapp_text())
@@ -127,8 +127,8 @@ class CardShareTests(TestCase):
                 # Each card carries its own post text, the product page's words for its cheapest price.
                 when = when_words(self.listing.last_checked)
                 self.assertContains(page, 'data-card-reddit="' + escape(
-                    f"Cheapest UK price right now: £7.98 delivered, checked {when}. The link compares every UK "
-                    "shop's price with delivery included.") + '"')
+                    f"Cheapest price at the UK shops RipRaptor checks: £7.98 delivered, checked {when}. "
+                    "The link compares the UK shops RipRaptor checks, delivery included.") + '"')
 
     def test_without_script_the_icon_opens_the_product_page_share_panel(self):
         page = self.client.get("/games/pokemon/booster-packs/30th-pack/")
@@ -161,7 +161,7 @@ class PostTests(TestCase):
         self.assertEqual(found["caption"], (
             "Surging Sparks Booster Box\n\n"
             f"£87.00 delivered today, the cheapest of 2 UK shops we compare. Checked {when}.\n\n"
-            "Every UK shop's delivered price, compared at ripraptor.com. Link in bio. Scan the code in the picture for "
+            "UK shops' delivered prices, compared at ripraptor.com. Link in bio. Scan the code in the picture for "
             "today's price.\n\n"
             "#pokemontcg #pokemoncards #tcg #sealedproduct #ukcollectors"))
         self.assertEqual(found["image"], f"http://testserver/products/{self.product.slug}/post.png")

@@ -184,8 +184,9 @@ class Summary:
     @property
     def is_deal(self):
         """Evidence that today's price is a good one: a 30-day low under the average, or a credible saving. Never
-        when that price is at a shop marked Caution."""
-        return not self.held_back and (self.low_deal or (self.percent or 0) >= DEAL_PERCENT)
+        when that price is at a shop marked Caution, nor when it was last checked over a day ago: a deal put forward
+        as today's must be one."""
+        return not self.held_back and not (self.best and self.best.check_is_old) and (self.low_deal or (self.percent or 0) >= DEAL_PERCENT)
 
     @property
     def strength(self):

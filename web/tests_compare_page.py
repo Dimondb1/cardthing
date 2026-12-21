@@ -113,7 +113,7 @@ class ComparePageTests(TestCase):
         # The money answer is the site's own disclosure: affiliate links, the order shops cannot buy, and Rip's Deals.
         money = answers["How does RipRaptor make money?"]
         for words in ("affiliate links", "you pay the same price either way", "shops cannot pay to change that order",
-                      "Rip's Deals row on the home page is different"):
+                      "Rip's Deals is the one exception"):
             self.assertIn(words, money)
         # The company is the one the owner gave on 16 Dec 2026, with its number, and nothing more is claimed of it.
         self.assertIn("run by RipRaptor Ltd, a UK registered company (number 17568644)", answers["Is RipRaptor legit?"])

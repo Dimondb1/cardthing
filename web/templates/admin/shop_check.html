@@ -90,6 +90,18 @@
   </section>
   {% endif %}
 
+  {% if look_again %}
+  <section id="look-again">
+    <h2>Labels to look at again ({{ look_again|length }})</h2>
+    <p class="note">The rules for each label are on the site, at <a href="{% url 'web:for_shops' %}#labels">For shops</a>. These may not meet them, or have not been looked at for a while. Open the reviews, then confirm the label again, change it or take it off. Until you do, each stays as it is on the site.</p>
+    <ul class="checks">
+      {% for shop in look_again %}
+      {% include "admin/_shop_check_label.html" %}
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   {% if bare %}
   <section id="not-looked-up">
     <h2>Not looked up yet</h2>
@@ -141,18 +153,6 @@
     {% endif %}
     {% if again %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="look_again"><p><button type="submit" class="button">Check these {{ again }} again</button></p></form>{% endif %}
     {% if off %}<p class="note">Switched off, so not read: {% for shop in off %}{{ shop.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
-  </section>
-  {% endif %}
-
-  {% if look_again %}
-  <section id="look-again">
-    <h2>Labels to look at again ({{ look_again|length }})</h2>
-    <p class="note">The rules for each label are on the site, at <a href="{% url 'web:for_shops' %}#labels">For shops</a>. These may not meet them, or have not been looked at for a while. Open the reviews, then confirm the label again, change it or take it off. Until you do, each stays as it is on the site.</p>
-    <ul class="checks">
-      {% for shop in look_again %}
-      {% include "admin/_shop_check_label.html" %}
-      {% endfor %}
-    </ul>
   </section>
   {% endif %}
 

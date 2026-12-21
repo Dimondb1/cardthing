@@ -1113,7 +1113,7 @@ class CautionTests(ShopSaleTests):
     def caution(self, shop):
         from catalogue import shop_check
 
-        shop_check.confirm(shop, "caution", "Mostly negative public reviews.", "")
+        shop_check.confirm(shop, "caution", "Mostly negative public reviews.", "https://reviews.example/shop")
 
     def test_a_drop_to_its_price_is_no_deal_and_a_dearer_shops_label_changes_nothing(self):
         self.assertEqual(len(self.deals()), 3)

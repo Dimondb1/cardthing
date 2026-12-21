@@ -78,7 +78,7 @@ class PolicyTableTests(PolicyBase):
             (doubtful, answer("different", differences=["price"]), None, "check"),
             (doubtful, answer("unsure"), None, careful),
             (doubtful, answer("same", "low"), None, careful),
-            (doubtful, answer("unsure", careful=True), None, "check"),
+            (doubtful, answer("unsure", careful=True), None, judge.UNSURE_PRICE),
             (cheaper, answer("same"), same, "check"),
             (cheaper, answer("different", differences=["kind"]), None, "hide"),
             (cheaper, answer("unsure"), None, careful),
@@ -87,7 +87,7 @@ class PolicyTableTests(PolicyBase):
             (dearer, answer("different", differences=["kind"]), same, "hide"),
             (dearer, answer("different", differences=["kind"]), answer("unsure"), judge.PARTNER_FIRST),
             (dearer, answer("different", differences=["kind"]), answer("unsure", careful=True), "hide"),
-            (dearer, answer("unsure", careful=True), same, "check"),
+            (dearer, answer("unsure", careful=True), same, judge.UNSURE_PRICE),
             (page, answer("same"), None, "link"),
             (page, answer("same", "medium"), None, "link"),
             (page, answer("different", "medium", ["condition"]), None, "refuse"),
@@ -142,14 +142,14 @@ class SafeChoiceTests(PolicyBase):
         client, _ = self.ask(lambda key, params: reply(key, "unsure", confidence="medium"))
         self.assertEqual({params["output_config"]["effort"] for _, params in client.sent}, {"high"})
 
-    def test_a_doubtful_price_stays_as_shown_with_no_saving_claimed(self):
+    def test_a_doubtful_price_waits_for_the_owner_as_shown_with_no_saving_claimed(self):
+        # Marked checked, and off his list, until 21 Dec 2026, though nobody had been able to tell.
         cheap = self.doubtful()
         self.unsure_twice()
-        [checked] = self.answers()
-        self.assertEqual((checked.kind, checked.listing), (Kind.CHECKED, cheap))
+        self.assertEqual(self.answers(), [])
         cheap.refresh_from_db()
         self.assertEqual((cheap.is_active, cheap.sanity, cheap.trusted_price), (True, Listing.Sanity.DOUBTFUL, None))
-        self.assertEqual(checks.doubtful_count(), 0)
+        self.assertEqual(checks.doubtful_count(), 1)
 
     def test_the_cheaper_price_of_a_wrong_match_is_taken_off_and_the_dearer_stays(self):
         best, second = self.wrong()

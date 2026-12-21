@@ -581,8 +581,9 @@ class RedFlagTests(AskRipCase):
     def test_the_owners_label_for_a_shop_is_a_sign_rip_is_told(self):
         from catalogue import shop_check
 
-        shop_check.confirm(self.harbour, "checked", "Mostly positive public reviews.", "")
-        shop_check.confirm(self.kestrel, "caution", "Mostly negative public reviews, with refunds of £40 unpaid.", "")
+        shop_check.confirm(self.harbour, "checked", "Mostly positive public reviews.", "https://reviews.example/harbour")
+        shop_check.confirm(self.kestrel, "caution", "Mostly negative public reviews, with refunds of £40 unpaid.",
+                           "https://reviews.example/kestrel")
         found, _amounts, _checked = askrip.facts(self.box)
         offers = {offer["shop"]: offer for offer in found["offers"]}
         self.assertIn("RipRaptor has read this shop's public reviews and marks it Shop checked",

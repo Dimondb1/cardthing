@@ -102,7 +102,7 @@ class ListTests(Base):
     def test_a_deal_at_a_shop_marked_caution_is_never_offered_for_a_story(self):
         from catalogue import shop_check
 
-        shop_check.confirm(self.harbour, "caution", "Mostly negative public reviews.", "")
+        shop_check.confirm(self.harbour, "caution", "Mostly negative public reviews.", "https://reviews.example/shop")
         # Harbour Games leads shop-deal and ebay-beaten; the eBay seller's own deal is untouched.
         self.assertEqual(self.slugs(**{"from": "all"}), ["ebay-deal"])
 

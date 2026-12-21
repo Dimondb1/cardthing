@@ -55,8 +55,8 @@ class ShopsPageGoneTests(ShopsCase):
                 self.assertNotIn("Shops we compare</a>", html)
         about = self.client.get(reverse("web:about"))
         self.assertContains(about, "Today that means 5 UK shops, checked through the day.")
-        self.assertContains(about, "Every price on RipRaptor names its shop, includes that shop&#x27;s standard UK "
-                                   "delivery and says when we last checked it.")
+        self.assertContains(about, "Each price on a product page names its shop and says when we last checked it. It "
+                                   "includes that shop&#x27;s standard UK delivery wherever we know the charge.")
 
 
 class WhyRipRaptorTests(TestCase):
@@ -78,7 +78,7 @@ class WhyRipRaptorTests(TestCase):
             # Each heading follows its icon (web/tests_about_graphics.py).
             self.assertRegex(html, rf'<dt><span class="why__mark" aria-hidden="true"><svg [^>]*>.*?</svg></span>{point}</dt>')
         self.assertIn("We compare 5 UK shops, each named beside its price", html)
-        self.assertIn("one we have not been able to check for 72 hours stops counting", html)
+        self.assertIn("One we have not been able to check for 72 hours stops counting", html)
         self.assertIn("A shop running a draw or raffle is not shown as in stock", html)
         # Before How prices are worked out: the first thing after the introduction.
         self.assertLess(html.index('id="why-title"'), html.index('id="prices-title"'))
@@ -86,5 +86,5 @@ class WhyRipRaptorTests(TestCase):
     def test_ai_assistants_read_the_same_points(self):
         text = self.client.get("/llms.txt").content.decode()
         self.assertIn("## Why RipRaptor", text)
-        self.assertIn("- The price you will pay: Every price includes the shop's standard UK delivery", text)
+        self.assertIn("- The price you will pay: Prices include the shop's standard UK delivery wherever we know it", text)
         self.assertIn("- UK shops side by side: We compare 5 UK shops", text)

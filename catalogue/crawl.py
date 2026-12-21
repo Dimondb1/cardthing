@@ -147,10 +147,12 @@ def read_now(shop, now=None):
     shop.backoff_until = None
     shop.error_streak = 0
     shop.save(update_fields=["next_read_at", "backoff_until", "error_streak"])
-    # The owner's Read now ends a cooldown the shop was in after a 429 or 403 (catalogue/shop_limits.py).
-    from . import shop_limits
+    # The owner's Read now ends a cooldown the shop was in after a 429 or 403 (catalogue/shop_limits.py), and its
+    # robots.txt is read afresh, as the shop may just have changed it for us (catalogue/robots.py).
+    from . import robots, shop_limits
 
     shop_limits.forget(shop)
+    robots.forget(shop.source_url)
 
 
 # The priority list: the shops of High reading priority. The owner, 16 Dec 2026: "Add zatu games to a priority list
@@ -240,8 +242,8 @@ def http_status(error):
 # moves between the groups by itself (the owner, 15 Dec 2026: "Can the crawler health page dynamically place shops into
 # categories based on rejection error messages"). (key, the group's name, what it means and what to do about it), in
 # the order the page lists them: what a shop said first, then what is ours.
-SLOW_DOWN, BLOCKED, SHUT, GONE, SHOP_ERROR, UNREACHABLE, TOO_LONG, OTHER, PAUSED, NEVER, IN_LINE = (
-    "slow-down", "blocked", "shut", "gone", "shop-error", "unreachable", "too-long", "other", "paused", "never",
+SLOW_DOWN, BLOCKED, ROBOTS, SHUT, GONE, SHOP_ERROR, UNREACHABLE, TOO_LONG, OTHER, PAUSED, NEVER, IN_LINE = (
+    "slow-down", "blocked", "robots", "shut", "gone", "shop-error", "unreachable", "too-long", "other", "paused", "never",
     "in-line")
 CAUSES = (
     (SLOW_DOWN, "Asked us to slow down (HTTP 429)",
@@ -250,6 +252,9 @@ CAUSES = (
     (BLOCKED, "Refuses our reader (HTTP 403)",
      "The shop's website turns our reader away, usually its bot protection. Ask the shop to allow RipRaptor, or set "
      "it aside. We never get round a refusal."),
+    (ROBOTS, "Its robots.txt says no",
+     "The shop's robots.txt asks robots not to read its products, so we do not. It is looked at again once a day. Ask the "
+     "shop for a product feed, or for its permission: write who gave it on the shop in Retailers, then tap Read now."),
     (SHUT, "Closed behind a password (HTTP 401)",
      "The shop's own website is shut behind its password page. It is looked at once a day and comes back by itself."),
     (GONE, "Address not found (HTTP 404 or 410)",
@@ -281,6 +286,8 @@ def cause_of(retailer, light, now, everything_paused=False):
         return ""
     if everything_paused or retailer.reading_paused:
         return PAUSED
+    if is_robots(retailer):
+        return ROBOTS
     waiting = retailer.backoff_until is not None and retailer.backoff_until > now
     if retailer.error_streak or waiting:
         error = retailer.last_error or ""
@@ -324,10 +331,12 @@ def finish_read(item, run, began, seconds, since=None, now=None):
     # The owner may have changed the cadence while the shop was being read.
     item.refresh_from_db(fields=["read_every_minutes", "error_streak", "failing_since"])
     if run.error:
-        from .importers import SHOP_CLOSED
+        from .importers import ROBOTS_NO, SHOP_CLOSED
 
         if run.error.startswith(SHOP_CLOSED):
             item.closed_for_now(now, run.error)
+        elif run.error.startswith(ROBOTS_NO):
+            item.robots_refused(now, run.error)
         elif Retailer.NOT_ELIGIBLE in run.error and item.source_type == Retailer.Source.AMAZON:
             item.waiting_for_access(now, run.error)
         else:
@@ -435,6 +444,14 @@ def is_closed(retailer):
     return (retailer.last_error or "").startswith(SHOP_CLOSED)
 
 
+def is_robots(retailer):
+    """Whether the shop's last read was stopped by its own robots.txt (catalogue/robots.py). The first read that works
+    clears it (Retailer.read_ok)."""
+    from .importers import ROBOTS_NO
+
+    return (retailer.last_error or "").startswith(ROBOTS_NO)
+
+
 def spans(target=None):
     """(up to date for, late for) with the owner's target (Crawler settings, Read every shop at least every, in
     minutes): up to date until the target and TURN_ROOM have passed, late until twice the target. Never shorter than
@@ -477,6 +494,8 @@ def light_for(retailer, now, everything_paused, every=None, target=None):
     if is_closed(retailer):
         return CLOSED, ("Its website is behind its own password page"
                         + (f"; last open {timezone.localtime(ok_at):%-d %b}" if ok_at else ""))
+    if is_robots(retailer):
+        return STOPPED, "Its robots.txt asks robots not to read it"
     resting = ""
     if retailer.backoff_until is not None and retailer.backoff_until > now:
         tries = retailer.error_streak

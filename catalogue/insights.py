@@ -17,7 +17,7 @@ from django.db.models import Count, F, Max, Q, Sum
 from django.utils import timezone
 
 from . import checks, geo
-from .importers import SHOP_CLOSED, STOPPED, section_handles
+from .importers import ROBOTS_NO, SHOP_CLOSED, STOPPED, section_handles
 from . import online
 from .pricing import drop_if_locked, retry_locked
 from .models import (
@@ -826,6 +826,8 @@ def reading_state(retailer, now, error_shown=False):
         return f"Paused: {retailer.paused_note}" if retailer.paused_note else "Paused"
     if retailer.backoff_until and retailer.backoff_until > now and retailer.last_error.startswith(SHOP_CLOSED):
         return f"{SHOP_CLOSED}, looked at again {clock(retailer.backoff_until, now)}"
+    if retailer.backoff_until and retailer.backoff_until > now and retailer.last_error.startswith(ROBOTS_NO):
+        return f"Not read: its robots.txt asks robots not to, looked at again {clock(retailer.backoff_until, now)}"
     if retailer.awaiting_access:
         again = f", asked again {clock(retailer.backoff_until, now)}" if retailer.backoff_until and \
             retailer.backoff_until > now else ""

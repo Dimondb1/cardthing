@@ -43,6 +43,20 @@ def refusing(code):
 
 
 class LookTests(TestCase):
+    def setUp(self):
+        from . import robots
+
+        # Its robots.txt, looked at today, closes nothing.
+        robots.note(f"{robots.origin_of(DEAD)}/robots.txt", b"")
+
+    def test_a_picture_the_shops_robots_txt_closes_is_not_asked_for(self):
+        from . import robots
+
+        robots.note(f"{robots.origin_of(DEAD)}/robots.txt", b"User-agent: *\nDisallow: /\n")
+        with mock.patch("catalogue.importers.open_public") as opened:
+            self.assertEqual(pictures.look(DEAD), pictures.UNKNOWN)
+        opened.assert_not_called()
+
     def look(self, urlopen):
         with mock.patch("catalogue.importers.open_public", urlopen):
             return pictures.look(DEAD)

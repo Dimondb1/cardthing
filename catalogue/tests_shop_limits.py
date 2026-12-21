@@ -19,7 +19,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import crawl, finder, importers, shop_limits
+from . import crawl, finder, importers, robots, shop_limits
 from .importers import CoolingDown, HttpRefused, ImportError_, run_import
 from .models import Listing, Retailer
 from .testing import make_game, make_listing, make_product, make_retailer, make_set
@@ -55,6 +55,8 @@ class LimitsCase(TestCase):
         cache.clear()
         self.addCleanup(cache.clear)
         self.shop = make_retailer("Busy Shop", source_type=Retailer.Source.SHOPIFY, source_url="https://busy-shop.example/")
+        for host in ("busy-shop.example", "www.busy-shop.example"):
+            robots.note(f"https://{host}/robots.txt", b"")      # looked at today, and closing nothing
 
     def answers(self, *steps):
         """Patch the opener to give ``steps`` in turn (an exception is raised); returns the list of requests."""
@@ -200,9 +202,18 @@ class PaceTests(LimitsCase):
         other = make_retailer("Quick Shop")   # no gap of its own: never waits here
         shop_limits.pace(other, sleep=waits.append, clock=lambda: now[0])
         self.assertEqual(waits, [2.5, 5.0])
-        # The importer's own fetch for the shop is paced; one without a gap is the plain fetch.
-        self.assertIsNot(importers.retailer_fetch(self.shop), importers.fetch)
-        self.assertIs(importers.retailer_fetch(other), importers.fetch)
+        # Nor a shop whose robots.txt asks for a wait of its own, when that is the longer (catalogue/robots.py).
+        robots.note("https://busy-shop.example/robots.txt", b"User-agent: *\nCrawl-delay: 10\n")
+        self.assertEqual(shop_limits.gap_for(self.shop), 10.0)
+        robots.note("https://busy-shop.example/robots.txt", b"User-agent: *\nCrawl-delay: 1\n")
+        self.assertEqual(shop_limits.gap_for(self.shop), 2.5)
+        self.assertEqual(shop_limits.gap_for(other), 0)
+        # The importer's own fetch for a shop is paced (retailer_fetch).
+        with mock.patch.object(importers, "fetch", return_value=b"ok") as fetched, \
+                mock.patch.object(shop_limits, "pace") as paced:
+            self.assertEqual(importers.retailer_fetch(self.shop)(BUSY_URL), b"ok")
+        self.assertEqual(paced.call_args.args[0], self.shop)
+        fetched.assert_called_once_with(BUSY_URL)
 
 
 def products(*items):

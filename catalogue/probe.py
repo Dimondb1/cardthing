@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit, urlunsplit
 
 from django.utils import timezone
 
-from . import importers, pricing
+from . import importers, pricing, shop_limits
 from .importers import ImportError_, money, page_offer
 from .models import Listing, Product, Retailer
 
@@ -70,7 +70,10 @@ def ask(listing, fetch=None, today=None):
     """
     if listing.retailer.source_type in NOT_PROBED:
         return None
-    fetch = fetch or importers.fetch
+    if fetch is None:
+        # Asked on its own, not by the reader, whose fetch keeps the shop's wait already (worker.fetch_for).
+        shop_limits.pace(listing.retailer)
+        fetch = importers.fetch
     if listing.retailer.source_type == Retailer.Source.SHOPIFY and "/products/" in listing.url:
         try:
             data = json.loads(fetch(shopify_js_url(listing.url)))

@@ -1333,9 +1333,10 @@ class SessionFetchTests(TestCase):
             fetch(f"{base}/product-two")
         finally:
             server.shutdown()
-        self.assertEqual(seen[0][0], "/changecurrency/3?returnUrl=%2F")
-        self.assertEqual(seen[1], ("/product-one", "currency=GBP"))
-        self.assertEqual(seen[2], ("/product-two", "currency=GBP"))
+        # The shop's robots.txt first, once (catalogue/robots.py), then the session address, then each page with its cookie.
+        self.assertEqual([path for path, _cookie in seen],
+                         ["/robots.txt", "/changecurrency/3?returnUrl=%2F", "/product-one", "/product-two"])
+        self.assertEqual([cookie for _path, cookie in seen[2:]], ["currency=GBP", "currency=GBP"])
 
     def test_a_retailer_with_a_session_address_is_read_through_it(self):
         from .importers import retailer_fetch
@@ -1344,8 +1345,13 @@ class SessionFetchTests(TestCase):
         session = make_retailer("Session", source_type=Retailer.Source.WEBSITE, source_url="https://b.example/", session_url="https://b.example/changecurrency/3")
         from . import importers
 
-        self.assertIs(retailer_fetch(plain), importers.fetch)
-        self.assertIsNot(retailer_fetch(session), importers.fetch)
+        with mock.patch.object(importers, "fetch", return_value=b"plain") as fetched, \
+                mock.patch.object(importers, "session_fetch", return_value=lambda url: b"session") as opened:
+            self.assertEqual(retailer_fetch(plain)("https://a.example/x"), b"plain")
+            opened.assert_not_called()
+            self.assertEqual(retailer_fetch(session)("https://b.example/x"), b"session")
+        fetched.assert_called_once_with("https://a.example/x")
+        opened.assert_called_once_with("https://b.example/changecurrency/3")
         self.assertIs(retailer_fetch(session, fetch=len), len)
 
 

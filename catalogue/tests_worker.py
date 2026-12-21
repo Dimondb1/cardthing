@@ -22,7 +22,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
-from . import heat, importers, insights, mail, notify, probe, worker
+from . import heat, importers, insights, mail, notify, probe, robots, worker
 from .importers import STOPPED, ImportError_
 from .models import (
     CrawlerSettings, DailyPageView, ImportRun, Listing, Product, ReadPriority, Retailer, StockAlert, WorkerState,
@@ -1077,7 +1077,9 @@ class SlowShopTests(WorkerTestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         self.addCleanup(stopped.set)
-        return f"http://127.0.0.1:{server.server_address[1]}/products/box.js"
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        robots.note(f"{base}/robots.txt", b"")      # looked at today, and closing nothing
+        return f"{base}/products/box.js"
 
     def test_a_dripping_answer_is_given_up_at_the_deadline(self):
         import time

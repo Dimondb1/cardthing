@@ -875,6 +875,16 @@ class Retailer(models.Model):
         help_text="Every request to this shop waits at least this long after the last one began. 0: the usual for its "
         "kind (a Shopify shop, one a second). Set more for a shop that asked us to go slower.",
     )
+    # A shop whose robots.txt asks robots to stay out, and whose owner told us in words that we may read it
+    # (catalogue/robots.py permitted). Who and when is written down, so it is clear why it is read.
+    read_permission = models.CharField(
+        "permission to read it, given by",
+        max_length=200,
+        blank=True,
+        help_text="Only for a shop whose robots.txt asks robots to stay out and who has told you RipRaptor may read its "
+        "prices: who said so, and when. While anything is written here its robots.txt no longer stops us; then tap Read "
+        "now on Crawl health. Empty: its robots.txt is obeyed.",
+    )
     collection = models.CharField(
         "Shopify collections",
         max_length=300,
@@ -1008,6 +1018,9 @@ class Retailer(models.Model):
     ACCESS_WAIT = timedelta(hours=3)
     NOT_ELIGIBLE = "AssociateNotEligible"
     CLOSED_WAIT = timedelta(hours=24)
+    # A shop whose robots.txt asks us not to read its products is looked at again this much later (robots_refused),
+    # when its robots.txt is read afresh (robots.KEEP).
+    ROBOTS_WAIT = timedelta(hours=24)
 
     class Meta:
         ordering = ["name"]
@@ -1164,6 +1177,16 @@ class Retailer(models.Model):
         self.last_error = error[:300]
         self.save(update_fields=["backoff_until", "next_read_at", "error_streak", "failing_since", "closed_since",
                                  "last_error"])
+
+    def robots_refused(self, now, error):
+        """Record a shop whose robots.txt asks us not to read its products (importers.RobotsRefused): nothing is asked
+        of it until its robots.txt is looked at again ROBOTS_WAIT later. Not counted as failing: nothing is broken, on
+        either side. A read that works clears it."""
+        self.backoff_until = self.next_read_at = now + self.ROBOTS_WAIT
+        self.error_streak = 0
+        self.failing_since = None
+        self.last_error = error[:300]
+        self.save(update_fields=["backoff_until", "next_read_at", "error_streak", "failing_since", "last_error"])
 
     @property
     def awaiting_access(self):

@@ -27,14 +27,13 @@ import re
 import time
 import urllib.error
 import urllib.request
-import urllib.robotparser
 from urllib.parse import urlsplit
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.text import slugify
 
-from . import importers
+from . import importers, robots
 from .models import RemovedShop, Retailer, ShopToAdd
 
 logger = logging.getLogger(__name__)
@@ -182,15 +181,13 @@ def retailer_for(host):
 
 
 def robots_for(base, get):
-    """The shop's robots.txt rules, or None when it turns us away. A missing file allows everything."""
-    rules = urllib.robotparser.RobotFileParser()
+    """The shop's robots.txt rules (robots.Rules), or None when it turns us away. A missing file allows everything."""
     try:
-        rules.parse(get(f"{base}/robots.txt")[:importers.ROBOTS_BYTES].decode("utf-8", "replace").splitlines())
+        return robots.parse(get(f"{base}/robots.txt")[:importers.ROBOTS_BYTES].decode("utf-8", "replace"))
     except importers.ImportError_ as exc:
         if re.search(r"\b(401|403|429)\b", str(exc)):
             return None
-        rules.parse([])
-    return rules
+        return robots.Rules()
 
 
 def sealed(title, kind=""):

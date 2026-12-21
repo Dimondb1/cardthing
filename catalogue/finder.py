@@ -53,7 +53,8 @@ from django.utils import timezone
 from . import crawl, importers
 from .classify import classify
 from .importers import (
-    Catalogue, ImportError_, LinkIndex, apply_offers, described, ean_key, link_key, money, page_key, product_offers,
+    Catalogue, ImportError_, LinkIndex, RobotsRefused, apply_offers, described, ean_key, link_key, money, page_key,
+    product_offers,
 )
 from .classify import TYPES, label_kind
 from .matching import AUTO_LINK, SUGGEST, TYPE_WORDS, contradiction, covers, key_words, shop_title
@@ -445,6 +446,9 @@ class NoBudget(Exception):
         self.whole_batch = whole_batch
 
 
+NOT_FOR_ROBOTS = "robots"      # AskFailed's status for a page the shop's robots.txt closes to us
+
+
 class AskFailed(Exception):
     def __init__(self, status, message):
         super().__init__(message)
@@ -652,6 +656,9 @@ class Finder:
             self.fetches[shop.pk] = self.fetch_for(shop)
         try:
             body = self.fetches[shop.pk](url)
+        except RobotsRefused as exc:
+            # Nothing was sent, so nothing failed: the shop closes this page to robots.
+            raise AskFailed(NOT_FOR_ROBOTS, str(exc)) from exc
         except ImportError_ as exc:
             status = crawl.http_status(str(exc))
             self.errors[shop.pk] = self.errors.get(shop.pk, 0) + 1
@@ -710,8 +717,9 @@ class Finder:
             try:
                 raw = self.ask(shop, suggest_url(base, query))
             except AskFailed as exc:
-                if exc.status in (404, 429):
-                    # No search, or one behind a bot check: only the shop's last read is used for a week.
+                if exc.status in (404, 429, NOT_FOR_ROBOTS):
+                    # No search, one behind a bot check, or one the shop's robots.txt closes (catalogue/robots.py):
+                    # only the shop's last read is used for a week.
                     self.suggest_failed(shop)
                 raise
             try:

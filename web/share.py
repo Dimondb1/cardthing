@@ -186,7 +186,7 @@ def photo_bytes(product):
     address, redirects held to the same, and here no more than PHOTO_FETCH_BYTES."""
     import time
 
-    from catalogue import importers
+    from catalogue import importers, robots
     from catalogue.importers import ImportError_, web_image
 
     if product.image:
@@ -199,7 +199,10 @@ def photo_bytes(product):
     if not url:
         return None
     try:
-        return importers.fetch(url, retries=0, deadline=time.monotonic() + POST_FETCH_SECONDS, limit=PHOTO_FETCH_BYTES)
+        # Someone asked for this one picture, as a browser shows it: not a robot reading the shop.
+        with robots.agreed():
+            return importers.fetch(url, retries=0, deadline=time.monotonic() + POST_FETCH_SECONDS,
+                                   limit=PHOTO_FETCH_BYTES)
     except (ImportError_, OSError, ValueError, TimeoutError):
         return None
 

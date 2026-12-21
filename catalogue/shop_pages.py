@@ -41,14 +41,13 @@ import socket
 import time
 import urllib.error
 import urllib.request
-import urllib.robotparser
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 
 from django.core.cache import cache
 from django.utils import timezone
 
-from . import autopilot, crawl, crawl_gate, importers, languages
+from . import autopilot, crawl, crawl_gate, importers, languages, robots
 from .classify import PACK_COUNT
 from .importers import JSON_LD, META, TITLE, ImportError_, clean_ean, listing_page, money, page_offer
 from .models import ImportRun, Retailer
@@ -387,7 +386,7 @@ class Reader:
     def robots_why(self, url, retailer):
         """Why the shop's robots.txt keeps the site's robot from ``url``, or "" when it may read it.
 
-        As the robots convention (and urllib.robotparser) has it: no robots.txt (404 or 410) allows
+        As the robots convention has it (catalogue/robots.py reads the rules): no robots.txt (404 or 410) allows
         everything and a 401 or 403 forbids everything, each kept a day per shop. A robots.txt that could
         not be read (5xx, 429, a timeout, a refused redirect) means no page of that shop is read: that is
         kept only FAILED_CACHE_FOR, so robots.txt is asked again in the next run after it."""
@@ -412,9 +411,7 @@ class Reader:
             cache.set(key, kept, int(keep_for.total_seconds()))
         if kept.get("unreadable"):
             return "the shop's robots.txt could not be read"
-        parser = urllib.robotparser.RobotFileParser()
-        parser.parse(kept["rules"].splitlines())
-        if parser.can_fetch(importers.USER_AGENT, url):
+        if robots.parse(kept["rules"]).allows(url) or robots.permitted(robots.origin_of(url)):
             return ""
         return "the shop's robots.txt asks robots not to read this page"
 

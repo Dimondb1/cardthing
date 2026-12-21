@@ -1233,6 +1233,8 @@ class Worker:
         ok = crawl.finish_read(shop, run, began, seconds, since=job.started, now=now)
         if not ok and run.error.startswith(importers.SHOP_CLOSED):
             logger.warning("%s: %s; looked at again tomorrow", shop, importers.SHOP_CLOSED)
+        elif not ok and run.error.startswith(importers.ROBOTS_NO):
+            logger.warning("%s: %s", shop, run.error)
         elif not ok and shop.awaiting_access:
             logger.info("Amazon: not sharing its prices with this account yet (%s); asked again in %d hours",
                         Retailer.NOT_ELIGIBLE, Retailer.ACCESS_WAIT.total_seconds() // 3600)
@@ -1254,7 +1256,7 @@ class Worker:
         run = helper.apply(read)
         now = self.clock()
         ok = crawl.finish_read(shop, run, began, read.fetch_seconds or 0, since=read.claimed_at, now=now)
-        if not ok and not run.error.startswith(importers.SHOP_CLOSED):
+        if not ok and not run.error.startswith((importers.SHOP_CLOSED, importers.ROBOTS_NO)):
             logger.error("%s (read by %s): %s", shop, read.helper, run.error)
         return ok
 
@@ -1279,6 +1281,12 @@ class Worker:
             status = None
             try:
                 result = probe.ask(listing, fetch=fetch)
+            except importers.RobotsRefused:
+                # Nothing was asked, as the shop's robots.txt wants: its listing keeps its last state, and the next
+                # listing is tried.
+                with self.lock:
+                    self.probe_failed[pk] = now
+                continue
             except importers.ImportError_ as exc:
                 result, status = None, crawl.http_status(str(exc))
                 in_a_row = 0 if status in GONE else in_a_row + 1

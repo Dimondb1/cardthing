@@ -1381,6 +1381,37 @@ reports whether the shop publishes Shopify product data, how many products
 carry barcodes, and how many look like sealed TCG. If it is not Shopify, ask
 the retailer or your affiliate network for a CSV feed instead.
 
+**robots.txt, obeyed on every read** (`catalogue/robots.py`; the owner, 21 Dec 2026: "How does the ripraptor
+crawler respect robots.txt", then "Check every read"). Until then a shop's robots.txt was looked at when it was added,
+before Claude opened a page and before a Trustpilot link was looked for, and never again.
+
+- Every request to a shop asks it first (`importers.open_with_retries`): whole reads, single stock checks, pre-order
+  looks, the stockist finder, barcodes, delivery pages and picture checks. A closed page is never sent for.
+- The file is read once a day for each address and kept in the shared cache. The group naming `RipRaptor` is
+  followed, else the one for every robot; the longest rule wins, and `*` and `$` in a rule are understood. No file
+  (404) allows everything. A 401 or 403 is the shop turning us away. A file that cannot be read is tried again after
+  15 minutes, with the last rules (up to a week old) used meanwhile; with none, the shop is not read.
+- A `Crawl-delay` is waited between requests, up to 30 seconds, when it is longer than the shop's own wait. A website
+  shop that asks for one has fewer pages read at a time.
+- A shop that closes its product list is not read. Its stock is left as it was and its prices leave the site when they
+  reach the usual age limit. Crawl health files it under **Its robots.txt says no**, and it is looked at again once a
+  day. It is not counted as failing. Read now looks at the file afresh.
+- To read such a shop, ask it for a product feed (Approved product feed), or for its permission: write who gave it and
+  when in **permission to read it, given by** on the shop in Retailers, then tap Read now. A shop can also add
+  `User-agent: RipRaptor` and `Allow: /` to its robots.txt.
+- A laptop helper is given a shop only once the server has looked at its robots.txt that day, and only the pages it
+  leaves open. The helper's own script is unchanged. An update empties the kept rules, so for a while after one the
+  laptop's window may say shops wait for the server to look at their robots.txt first.
+- Not asked: a feed a shop approved for us, and a picture someone asks to share. **Not covered:** the delivery check's
+  test basket (`delivery.CartSession`), which most Shopify shops' robots.txt closes. The owner was asked about it
+  separately and has not decided.
+
+Checked on 21 Dec 2026 against the 139 Shopify and website shops in `setup_shops`: 129 gave their robots.txt, and none
+of those closes its product list or product pages. One closes its collections (its pre-orders are then known only by
+their own words) and four their search (the stockist finder uses the last read instead). Eight answered 403 and two did
+not answer, from a development machine, which says nothing of what they answer the live server. Not verified: shops
+added since on Add shops, which were checked when they were added.
+
 **Where a shop's reads may go.** Every address a shop gives (its feed, robots.txt and sitemaps, the pages they
 list, its redirects, its pictures) is read only over http or https, on ports 80 and 443, from an address on the
 public internet: never a file on the server, the server itself or a private network (`importers.web_address`,

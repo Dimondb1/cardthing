@@ -114,9 +114,14 @@ def chosen(counts, total):
 
 
 def fetch(url, timeout=TIMEOUT):
-    """The bytes of a shop's picture at ``url``, as every shop read asks (importers.open_public)."""
-    from . import importers
+    """The bytes of a shop's picture at ``url``, as every shop read asks (importers.open_public), when its robots.txt
+    allows it."""
+    from . import importers, robots
 
+    try:
+        robots.check(url)
+    except importers.ImportError_ as exc:
+        raise OSError(str(exc)) from exc
     request = urllib.request.Request(importers.safe_url(url), headers={"User-Agent": importers.USER_AGENT})
     with importers.open_public(request, timeout) as response:
         data = response.read(MAX_BYTES + 1)

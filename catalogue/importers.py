@@ -170,6 +170,18 @@ class HttpRefused(ImportError_):
         self.status, self.retry_after = status, retry_after
 
 
+# How a request not sent because the shop's robots.txt closes the page is worded. A read that ends on one starts with it,
+# and Crawl health files the shop under it (crawl.is_robots).
+ROBOTS_NO = "The shop's robots.txt asks us not to read this page"
+
+
+class RobotsRefused(ImportError_):
+    """A request not sent: the shop's robots.txt closes the page to us (catalogue/robots.py)."""
+
+    def __init__(self, url):
+        super().__init__(f"{ROBOTS_NO}: {url}")
+
+
 def unmatched_text(lines):
     """The unmatched lines a run keeps, every one: the stockist finder searches the latest list in full.
     The list stays small on disk because only each shop's latest good read keeps it (housekeeping.prune_runs)."""
@@ -495,9 +507,14 @@ def log_refusal(url, exc):
 
 def open_with_retries(open_once, url, retries, deadline, limit):
     """The body of ``url``, read with ``open_once(timeout)`` and tried again as the notes above say. Nothing is sent
-    to a shop cooling down (shop_limits); a 429, a 403 or a Retry-After too long to wait out starts its cooldown."""
-    from . import shop_limits
+    to a shop cooling down (shop_limits); a 429, a 403 or a Retry-After too long to wait out starts its cooldown. Nor
+    is a page its robots.txt closes to us ever sent for (robots.check, RobotsRefused): every read of a shop comes
+    through here."""
+    from . import robots, shop_limits
 
+    spent = robots.check(url)
+    if deadline is not None:
+        deadline += spent      # reading the shop's robots.txt first, once a day, never costs a check its own time
     last = None
     for attempt in range(retries + 1):
         cooling = shop_limits.cooling(url)
@@ -506,7 +523,9 @@ def open_with_retries(open_once, url, retries, deadline, limit):
                               f"{timezone.localtime(cooling['until']):%H:%M} after HTTP Error {cooling['status']}")
         try:
             with open_once(socket_timeout(deadline)) as response:
-                return read_body(response, deadline, limit)
+                body = read_body(response, deadline, limit)
+            robots.note(url, body)
+            return body
         except urllib.error.HTTPError as exc:
             retry_after = retry_after_seconds(exc.headers)
             if exc.code in LOGGED_STATUSES:
@@ -631,6 +650,10 @@ def session_fetch(session_url, timeout=None):
             state["ready"] = True
             try:
                 fetch_with_cookies(session_url, retries=retries, deadline=deadline)
+            except RobotsRefused:
+                # Without its cookie the shop's prices may be in another currency, so nothing is read at all.
+                state["ready"] = False
+                raise
             except ImportError_:
                 pass
         address = web_address(safe_url(url))
@@ -652,7 +675,7 @@ def retailer_fetch(retailer, fetch=None):
     if fetch is not None:
         return fetch
     base = session_fetch(retailer.session_url) if retailer.session_url else globals()["fetch"]
-    return shop_limits.wrap(retailer, base) if retailer.request_gap_seconds else base
+    return shop_limits.wrap(retailer, base)
 
 
 def shop_currency(base, fetch=fetch):
@@ -1541,7 +1564,7 @@ def poll_collections(retailer, fetch=fetch, now=None, pause=0.0, stop=None):
             raise ValueError("no collections")
     except ImportError_ as exc:
         pulse.error, pulse.status = str(exc)[:300], status_of(exc)
-        if pulse.status in (404, 410):
+        if pulse.status in (404, 410) or isinstance(exc, RobotsRefused):
             has_list(False)
         return pulse
     except (ValueError, UnicodeDecodeError, AttributeError):
@@ -1655,6 +1678,7 @@ MAX_PAGES = 3000   # pages of one shop kept in its index, the ones worth fetchin
 # every hour"). A 3,000 page shop is read through in ten reads, well inside RECHECK_UNCHANGED. It was 600, twenty
 # minutes, and a website shop was read about every two hours or less often.
 PAGES_PER_READ = 300
+READ_SECONDS = 600      # and the time that is meant to take, for a shop whose robots.txt asks for a longer wait
 # A page unread this long is read before any page the sitemap says has changed, and a page the
 # sitemap dates as unchanged is read again once it is this old. Its listing then never nears the
 # 72 hour stale cutoff, even when a shop dates hundreds of pages as changed on every read, and a
@@ -1696,15 +1720,19 @@ def sitemap_pages(base, fetch=fetch, limit=MAX_PAGES, must_answer=False):
 
     lastmod is None when the sitemap does not date the page. With ``must_answer``, a site that
     answered neither robots.txt nor any sitemap raises ImportError_, so a shop that cannot be reached
-    counts as a failed read instead of a read that found nothing.
+    counts as a failed read instead of a read that found nothing. So does one whose robots.txt closes every
+    sitemap to us (RobotsRefused).
     """
+    from . import robots
+
     found, seen, queue = {}, set(), [f"{base}/sitemap.xml", f"{base}/sitemap_index.xml", f"{base}/xmlsitemap.php"]
-    answered, failed = [], []
+    answered, failed, sitemaps = [], [], []
     try:
-        robots = fetch(f"{base}/robots.txt")[:ROBOTS_BYTES].decode("utf-8", "replace")
+        rules = fetch(f"{base}/robots.txt")[:ROBOTS_BYTES].decode("utf-8", "replace")
+        robots.prepare(base)
         answered.append(True)
         # Only sitemaps on the shop's own site: a robots.txt cannot send the reader elsewhere.
-        listed = [line.split(":", 1)[1].strip() for line in robots.splitlines() if line.lower().startswith("sitemap:")]
+        listed = [line.split(":", 1)[1].strip() for line in rules.splitlines() if line.lower().startswith("sitemap:")]
         queue = [url for url in listed if same_site(url, base)] + queue
     except ImportError_ as exc:
         failed.append(exc)
@@ -1719,6 +1747,7 @@ def sitemap_pages(base, fetch=fetch, limit=MAX_PAGES, must_answer=False):
             failed.append(exc)
             return ""
         answered.append(True)
+        sitemaps.append(url)
         return text
 
     with ThreadPoolExecutor(max_workers=SITEMAP_WORKERS) as pool:
@@ -1745,6 +1774,9 @@ def sitemap_pages(base, fetch=fetch, limit=MAX_PAGES, must_answer=False):
                             found[loc] = lastmod
     if must_answer and not answered and failed:
         raise ImportError_(str(failed[-1]))
+    refused = [exc for exc in failed if isinstance(exc, RobotsRefused)]
+    if must_answer and not sitemaps and refused:
+        raise refused[0]      # its robots.txt closes its sitemaps to us: not a shop with nothing in it
     found = [(u, lastmod) for u, lastmod in found.items() if not u.lower().endswith((".jpg", ".png", ".webp", ".pdf"))]
     ranked = [(rank, i, page) for i, page in enumerate(found) if (rank := page_rank(page[0])) is not None]
     ranked.sort(key=lambda row: row[:2])
@@ -2134,8 +2166,24 @@ def website_offers(retailer, fetch=fetch, pause=0.5, limit=PAGES_PER_READ):
     Every page is indexed as a ShopPage, and each fetch is stamped on its page, so the next read
     carries on where this one stopped.
     """
+    from . import robots
+
     base = retailer.source_url.rstrip("/")
-    for page_pk, url in pages_to_read(retailer, sitemap_pages(base, fetch=fetch, must_answer=True), limit=limit):
+    listed = sitemap_pages(base, fetch=fetch, must_answer=True)
+    # A page the shop's robots.txt closes to us is never sent for (open_with_retries), so it is left out here too, or
+    # it would stand at the front of every read and take a page's place.
+    shut = robots.closed(url for url, _lastmod in listed)
+    pages = [page for page in listed if page[0] not in shut]
+    if listed and not pages:
+        raise RobotsRefused(listed[0][0])
+    if len(pages) < len(listed):
+        logger.info("%s: %d of its %d pages are left out, as its robots.txt asks", retailer.name,
+                    len(listed) - len(pages), len(listed))
+    # A shop that asks for a long wait between requests has fewer pages read at a time, so a read still ends.
+    waited = robots.delay_for(base)
+    if waited:
+        limit = min(limit, max(1, int(READ_SECONDS / waited)))
+    for page_pk, url in pages_to_read(retailer, pages, limit=limit):
         try:
             html = fetch(url).decode("utf-8", "replace")
         except ImportError_:
@@ -3409,13 +3457,17 @@ def closed_behind_password(retailer, error):
 
 
 def _run_import(run, retailer, feed_path, fetch, page_pause):
+    from . import robots
+
     fetch = retailer_fetch(retailer, fetch)
     short = []   # pages of the shop that could not be read, filled in as the offers come
     covered = None   # the products an Amazon read asked about (amazon_offers, asked)
     try:
         if retailer.feed_url and retailer.source_type in APPROVED_FEED_SOURCES:
-            # The feed the shop approved for us, instead of its own pages (Retailer.feed_url): its whole range.
-            offers = feed_offers(fetch(retailer.feed_url).decode("utf-8-sig"))
+            # The feed the shop approved for us, instead of its own pages (Retailer.feed_url): its whole range. Its
+            # approval is the shop's word, so no robots.txt is asked about it.
+            with robots.agreed():
+                offers = feed_offers(fetch(retailer.feed_url).decode("utf-8-sig"))
         elif retailer.source_type == Retailer.Source.SHOPIFY:
             if not retailer.source_url:
                 raise ImportError_("Set the shop address on the retailer first.")
@@ -3428,7 +3480,8 @@ def _run_import(run, retailer, feed_path, fetch, page_pause):
             if feed_path:
                 text = open(feed_path, encoding="utf-8-sig").read()
             elif retailer.source_url:
-                text = fetch(retailer.source_url).decode("utf-8-sig")
+                with robots.agreed():      # a feed is given to us to read
+                    text = fetch(retailer.source_url).decode("utf-8-sig")
             else:
                 raise ImportError_("Set the feed address on the retailer or pass a file.")
             offers = feed_offers(text)
@@ -3476,6 +3529,9 @@ def _run_import(run, retailer, feed_path, fetch, page_pause):
             run.error = f"{SHOP_CLOSED} ({exc})"[:500]
             logger.warning("%s: %s; its prices are off the site until it reopens, their stock left as it was",
                            retailer, SHOP_CLOSED)
+        elif isinstance(exc, RobotsRefused):
+            run.error = str(exc)[:500]
+            logger.warning("%s: %s; not read, and its robots.txt is looked at again tomorrow", retailer, exc)
         else:
             run.error = str(exc)
             logger.error("Import for %s failed: %s", retailer, exc)

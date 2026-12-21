@@ -510,6 +510,9 @@ class LightTests(TestCase):
                               self.shop("Resting", last_ok_at=old, backoff_until=soon)],
             crawl.BLOCKED: [self.shop("Blocked", last_ok_at=old, error_streak=3,
                                       last_error="Could not fetch https://c.example/products.json: HTTP Error 403: Forbidden")],
+            crawl.ROBOTS: [self.shop("Says No", last_ok_at=old, backoff_until=self.now + timedelta(hours=20),
+                                     last_error="The shop's robots.txt asks us not to read this page: "
+                                                "https://n.example/products.json?limit=250&page=1")],
             crawl.SHUT: [self.shop("Shut", last_ok_at=old, error_streak=1,
                                    last_error="Checking single listings: Could not fetch https://d.example/p.js: HTTP Error 401: Unauthorized")],
             crawl.GONE: [self.shop("Gone", last_ok_at=old, error_streak=1,

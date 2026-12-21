@@ -23,7 +23,11 @@ A read goes in three steps, so that the helper asks a shop for exactly the pages
    is a page the read could not read: the products it would have shown keep their last state
    (importers.apply_offers), as for any page that fails.
 
-Each shop is asked one page at a time, no faster than one a second or its own wait (Retailer.request_gap_seconds),
+A shop's robots.txt is obeyed as the server's own reads obey it (catalogue/robots.py). It is the server that reads the
+file: a helper is given a shop only while its rules are kept here from the last day (readable), and only the pages they
+allow (first_pages, page_plan). A shop whose rules are not known yet is the server's until its next request to it.
+
+Each shop is asked one page at a time, no faster than one a second or its own wait (shop_limits.gap_for),
 with the importer's backoff and Retry-After rules. A shop that refuses (403, 429, or a Retry-After longer than a
 read waits) is asked nothing more: the helper sends what it has, and the shop cools down here (shop_limits.start)
 exactly as if the server had been refused. A helper that cannot reach a shop at all hands the read back (hand_back)
@@ -49,7 +53,7 @@ from django.core.cache import cache
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 
-from . import crawl, importers, shop_limits
+from . import crawl, importers, robots, shop_limits
 from .models import Helper, HelperRead, Retailer
 
 logger = logging.getLogger(__name__)
@@ -95,6 +99,7 @@ RUN_RE = re.compile(r"^(\d{10,16})-[0-9a-f]{4,32}$")
 OTHER_WINDOW = ("A newer RipRaptor helper window is running with this key, so this one has stopped. Close this "
                 "window. For a second computer, make another helper in Admin.")
 WAIT_BUSY = 5
+LOOK_PAST = 60    # due shops looked past for one whose robots.txt rules are known (readable)
 SHORT, EMPTY = "short", "empty"          # a listing ends at a page of fewer than 250, or at an empty page
 COLLECTION_PAGES = 20                    # importers.collection_handles' limit
 JS_PRODUCT = re.compile(r"/products/([^/?#]+)\.js$")
@@ -206,7 +211,15 @@ def waiting_for(helper):
 
 def gap_for(shop):
     """Seconds between two requests to the shop: at least LEAST_GAP, or its own wait."""
-    return max(LEAST_GAP, float(shop.request_gap_seconds or 0))
+    return max(LEAST_GAP, shop_limits.gap_for(shop))
+
+
+def readable(shop):
+    """Whether a helper may be given the shop, by the robots.txt rules kept here: they are known, and leave open its
+    product list (or it is read by its sections, page_plan) and one of its first pages. Never asks the shop."""
+    base = shop.source_url.rstrip("/")
+    products = robots.may_read(f"{base}/products.json?limit=250&page=1")
+    return products is not None and (products or bool(importers.section_handles(shop))) and bool(first_pages(shop))
 
 
 def claim(helper, want, now=None, version="", holding=None):
@@ -231,10 +244,10 @@ def claim(helper, want, now=None, version="", holding=None):
     if not room or waiting_for(helper) >= WAITING_MOST:
         return []
     taken = []
-    for shop in eligible(now, helper)[:room * 3]:
+    for shop in eligible(now, helper)[:room * 3 + LOOK_PAST]:
         if len(taken) >= room:
             break
-        if shop_limits.cooling(shop.source_url, now) is not None:
+        if shop_limits.cooling(shop.source_url, now) is not None or not readable(shop):
             continue
         moved = Retailer.objects.filter(due_now(now), pk=shop.pk).update(
             next_read_at=now + timedelta(minutes=shop.every_minutes))
@@ -278,12 +291,13 @@ def idle_words(helper, now=None):
                 "date unsaved.")
     rows = (Retailer.objects.filter(is_active=True, reading_paused=False, source_type=Retailer.Source.SHOPIFY,
                                     session_url="", feed_url="", closed_since__isnull=True)
-            .exclude(source_url="").values_list("pk", "error_streak", "last_ok_at", "backoff_until", "next_read_at"))
+            .exclude(source_url="")
+            .values_list("pk", "error_streak", "last_ok_at", "backoff_until", "next_read_at", "source_url"))
     kept_from = set(barred(helper, now))
     held = set(HelperRead.objects.filter(status__in=HelperRead.OPEN).values_list("retailer_id", flat=True))
-    servers = saving = fresh = due = 0
+    servers = saving = fresh = due = unknown = 0
     soonest = None
-    for pk, streak, last_ok, backoff, next_read in rows:
+    for pk, streak, last_ok, backoff, next_read, address in rows:
         if pk in held:
             saving += 1
         elif streak or last_ok is None or (backoff is not None and backoff > now) or pk in kept_from:
@@ -291,9 +305,11 @@ def idle_words(helper, now=None):
         elif next_read is not None and next_read > now:
             fresh += 1
             soonest = next_read if soonest is None else min(soonest, next_read)
+        elif robots.may_read(f"{address.rstrip('/')}/products.json") is None:
+            unknown += 1
         else:
             due += 1
-    if not (servers or saving or fresh or due):
+    if not (servers or saving or fresh or due or unknown):
         return "Nothing for this computer to read: RipRaptor has no Shopify shop a helper can read."
     parts = []
     if fresh:
@@ -305,6 +321,9 @@ def idle_words(helper, now=None):
     if servers:
         parts.append(f"{servers} {'is' if servers == 1 else 'are'} left to the server (resting after a 429 or an "
                      f"error, or not read yet)")
+    if unknown:
+        parts.append(f"{unknown} {'waits' if unknown == 1 else 'wait'} for the server to look at "
+                     f"{'its' if unknown == 1 else 'their'} robots.txt first")
     if due:
         parts.append(f"{due} {'is' if due == 1 else 'are'} due and will be given in a moment")
     return "Nothing for this computer to read right now: " + "; ".join(parts) + "."
@@ -319,6 +338,22 @@ def in_hand_words(helper, count):
             + ". Any left behind by a window that was closed go back 30 minutes after they were taken.")
 
 
+def first_pages(shop):
+    """The first pages of a read, those the shop's robots.txt leaves open."""
+    base = shop.source_url.rstrip("/")
+    # The importer asks for collections.json?limit=250 and, when it picks sealed sections, page by page: one listing
+    # serves both (Replay).
+    return open_to_us([page(f"{base}/meta.json"),
+                       listing(f"{base}/collections.json", "collections", importers.SECTION_LIST_PAGES, SHORT)])
+
+
+def open_to_us(asked):
+    """``asked`` (page and listing entries) without those the shop's robots.txt closes."""
+    urls = {id(entry): entry.get("url") or f"{entry['listing']}?limit=250&page=1" for entry in asked}
+    shut = robots.closed(urls.values())
+    return [entry for entry in asked if urls[id(entry)] not in shut]
+
+
 def job(read):
     """What a helper needs to start a read: the shop, its pace, and its first pages."""
     shop = read.retailer
@@ -329,10 +364,7 @@ def job(read):
         "base": base,
         "gap": gap_for(shop),
         "lease": int(LEASE.total_seconds()),
-        # The importer asks for collections.json?limit=250 and, when it picks sealed sections, page by page: one
-        # listing serves both (Replay).
-        "first": [page(f"{base}/meta.json"),
-                  listing(f"{base}/collections.json", "collections", importers.SECTION_LIST_PAGES, SHORT)],
+        "first": first_pages(shop),
     }
 
 
@@ -376,7 +408,7 @@ def page_plan(shop, fetch, now=None):
         sections = list(dict.fromkeys(sections + importers.sealed_sections(base, fetch=fetch)))
     if not sections:
         listings.append(listing(f"{base}/products.json", "products", importers.MAX_SHOPIFY_PAGES, EMPTY))
-        return {"listings": listings, "extras": []}
+        return {"listings": open_to_us(listings), "extras": []}
     listings += [listing(f"{base}/collections/{name}/products.json", "products", importers.MAX_SHOPIFY_PAGES,
                          EMPTY, seen=True) for name in sections]
     listings.append(listing(f"{base}/products.json", "products", importers.NEWEST_PAGES, EMPTY, seen=True))
@@ -384,7 +416,9 @@ def page_plan(shop, fetch, now=None):
     if not own:
         kept = [h for h in importers.known_handles(shop) if h not in kept] + kept
     extras = list(dict.fromkeys(kept))[-importers.MAX_EXTRA_PRODUCTS:]
-    return {"listings": listings, "extras": [f"{base}/products/{handle}.js" for handle in extras]}
+    extras = [f"{base}/products/{handle}.js" for handle in extras]
+    shut = robots.closed(extras)
+    return {"listings": open_to_us(listings), "extras": [url for url in extras if url not in shut]}
 
 
 # What a helper sends ---------------------------------------------------------------------------------------------
@@ -666,7 +700,8 @@ class Replay:
     - A single product (``products/<handle>.js``) the helper did not ask for, because the shop's newest products
       showed it, is served from that same answer (as_js): the importer asks for it only when it is not one of ours.
     - A page the helper did not read raises as a page that could not be read; after the shop refused the helper,
-      as a shop cooling down (importers.CoolingDown)."""
+      as a shop cooling down (importers.CoolingDown). One it was not given, as the shop's robots.txt closes it, raises
+      as the server's own request for it would (importers.RobotsRefused)."""
 
     def __init__(self, base, records):
         self.base = base
@@ -707,6 +742,8 @@ class Replay:
         if self.refused is not None:
             raise importers.CoolingDown(f"Not asked for {url}: {REFUSED} with HTTP Error "
                                         f"{self.refused['status']}")
+        if robots.closed([url]):
+            raise importers.RobotsRefused(url)
         raise importers.ImportError_(f"Could not fetch {url}: the helper did not read it")
 
 

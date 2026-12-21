@@ -60,12 +60,18 @@ OK, GONE, UNKNOWN = "ok", "gone", "unknown"
 
 def look(url, timeout=TIMEOUT):
     """OK, GONE or UNKNOWN for the picture at ``url``: a HEAD request, or the first byte where a server refuses
-    HEAD. GONE only for 404, 410, or a page sent in place of a picture."""
-    from . import importers
+    HEAD. GONE only for 404, 410, or a page sent in place of a picture. One the shop's robots.txt closes to us is not
+    asked for, so nothing is known of it."""
+    from . import importers, robots
 
     if not url.lower().startswith(("http://", "https://")):
         return UNKNOWN
     address = importers.safe_url(url)
+    try:
+        robots.check(address)
+    except importers.ImportError_ as exc:
+        logger.info("Picture check: not asked for %s (%s)", url, exc)
+        return UNKNOWN
     for method, headers in (("HEAD", {}), ("GET", {"Range": "bytes=0-0"})):
         request = urllib.request.Request(address, method=method,
                                          headers={"User-Agent": importers.USER_AGENT, **headers})

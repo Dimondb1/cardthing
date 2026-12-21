@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from web import bot_limit, botcheck
 
-from . import helper, importers, reader_panel, shop_limits, worker
+from . import helper, importers, reader_panel, robots, shop_limits, worker
 from .models import Helper, HelperRead, ImportRun, Listing, Retailer
 from .testing import make_game, make_listing, make_product, make_retailer, make_set
 
@@ -134,7 +134,10 @@ class HelperCase(TestCase):
         kwargs.setdefault("source_type", Retailer.Source.SHOPIFY)
         kwargs.setdefault("source_url", f"https://{slug}.example/")
         kwargs.setdefault("last_ok_at", self.now - timedelta(hours=1))
-        return make_retailer(name, **kwargs)
+        shop = make_retailer(name, **kwargs)
+        # Its robots.txt, looked at by the server today, closes nothing (catalogue/robots.py; tests_robots has the rest).
+        robots.note(f"{shop.source_url.rstrip('/')}/robots.txt", b"")
+        return shop
 
     def laptop_shop(self, read, fake, part_bytes=helper.PART_BYTES):
         server = ClientServer(self.client, self.key)

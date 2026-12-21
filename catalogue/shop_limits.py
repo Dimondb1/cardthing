@@ -1,8 +1,9 @@
 """
 How hard RipRaptor may ask each shop, beyond the reader's own buckets for each kind of shop (worker.RATES).
 
-- **A wait between requests of the shop's own** (Retailer.request_gap_seconds), for a shop that asked for one: every
-  request to it waits until that long after the last one started (wrap, around the fetch a read or check uses).
+- **A wait between requests of the shop's own** (Retailer.request_gap_seconds), for a shop that asked for one, or the
+  Crawl-delay its robots.txt asks for (catalogue/robots.py), whichever is longer (gap_for): every request to it waits
+  until that long after the last one started (wrap, around the fetch a read or check uses).
 - **A cooldown** starts the moment a shop's own address (or its approved feed's) throttles a request (429), refuses
   one (403), or asks to be left longer than a read waits (Retry-After over importers.INLINE_WAIT_MOST): for its Retry-After when it gave one, else
   COOLDOWN for the status, doubled for each failed read in a row before it (Retailer.error_streak), between
@@ -116,11 +117,20 @@ def forget(retailer):
         cache.delete(KEY.format(host))
 
 
+def gap_for(retailer):
+    """The seconds between two requests to the shop: its own wait, or the one its robots.txt asks for when longer."""
+    from . import robots
+
+    return max(float(getattr(retailer, "request_gap_seconds", 0) or 0), robots.delay_for(retailer.source_url))
+
+
 def pace(retailer, sleep=time.sleep, clock=time.monotonic):
-    """Wait until the shop's own gap since its last request has passed (Retailer.request_gap_seconds). Requests from
-    threads in this process queue in turn."""
-    gap = float(getattr(retailer, "request_gap_seconds", 0) or 0)
-    if gap <= 0 or retailer.pk is None:
+    """Wait until the shop's own gap since its last request has passed (gap_for). Requests from threads in this
+    process queue in turn."""
+    if retailer.pk is None:
+        return
+    gap = gap_for(retailer)
+    if gap <= 0:
         return
     with _lock:
         now = clock()

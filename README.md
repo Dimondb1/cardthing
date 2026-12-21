@@ -4176,6 +4176,75 @@ on a buy link to check after any change; Trusted Types; smaller search and bag
 icons (the 96px masks are what sharp phone screens need). Not verified: the
 real visitors' figures, which Google reports over 28 days.
 
+### Nobody waits for a page, and updates that do not stall the site (21 Dec 2026)
+
+The owner, of the live site: "it feels like it runs like shit", then "still
+running a bit choppy, slow loading, not responding". His Server health log of
+that day showed five things, each fixed here.
+
+- **Kept pages ran out before the next visit.** The home page was opened less
+  than once a minute and its copy was good for two minutes, so most visitors
+  had it built for them: 0.4 to 1.1 seconds on the live server, a list page
+  0.75. Now a copy past its time is still given at once and a fresh one is
+  built behind the visitor, in a thread of the same web worker
+  (`pagecache.refresh_behind`), for the next. A copy is never given older
+  than 12 minutes (`pagecache.OLDEST` of `RIPRAPTOR_PAGE_CACHE_SECONDS`).
+  Only a person's visit starts a build, one at a time in a worker and one at
+  a time for a page; a bot is given the copy and no more. The jobs now warm
+  the home page and Deals as well and build each warmed page again from 8
+  minutes (`pagecache.due`), so those never run out. The owner chose it,
+  told that prices on these pages can be about ten minutes behind our
+  records; a product's page is never kept. `RIPRAPTOR_PAGE_REFRESH_BEHIND`
+  turns it off; the tests run with it off.
+- **Every cache write listed the whole cache folder.** Django's file cache
+  lists its folder before each write, to see whether it is full, and deletes
+  an entry that has run out only when it is read again. Most of this site's
+  entries never are, so the folder sat at its 20,000 and each write cost
+  about 20 ms on a development machine: a Page not found, which asks the
+  database nothing, took 116 ms on the live server. Now a process looks at
+  how full the folder is at most once a minute, and `warm_pages` deletes
+  what has run out every ten minutes (`ripraptor/filecache.py`). A write
+  costs about 0.1 ms whatever the folder holds. Server health's log now says
+  how many entries the folder holds.
+- **Addresses that do not exist built the whole page.** 14.7 a minute, a
+  tenth of the website's time. The Page not found for an address the site
+  has nothing like is now kept and given as a copy (`web/errors.py`). A
+  product or set that has gone still gets its own helpful page, as before.
+- **Searches were a third of the website's time**, 4.1 a minute at 1.3
+  seconds, most by scripts passing as browsers. A search's page is now kept
+  like a game's (`views.search_kept`), and each person given the copy still
+  counts once: the copy's token is swapped for one of their own
+  (`pagecache.own_search`). Rip's own lists, a page fetched ahead of a tap
+  and the signed-in owner's are built as before.
+- **Each update stalled the site for twenty minutes.** New code must never
+  read what old code kept, so an update restarted the site, emptied the
+  cache and only then built every list and page again, with visitors
+  waiting on two web workers. Now each update keeps its entries in a folder
+  of its own (`ripraptor/caching.py`, `releases/<name>` in the cache
+  folder). `install.sh` builds the new version's lists and pages there
+  first, at low priority, while the old version still answers from its own;
+  then names the release (`manage.py cache_release use`), restarts the web
+  server and deletes what the old version kept (`cache_release prune`). If
+  the release cannot be named the update empties and fills the cache as it
+  did before.
+
+Measured on the large test copy, on a development machine (the live server is
+several times slower): the first visits after an update took 4.4 s (home),
+3.0 s (Deals), 2.7 s (Drops) and 1.1 s (a game) the old way, and 0.01 s each
+the new way, with the old version answering in 0.01 s throughout the build.
+A person's visit to a copy past its time was answered in 0.03 s and the copy
+was fresh within four seconds. A repeated search fell from 0.84 s to 0.015 s,
+a repeated Page not found from 0.06 s to 0.006 s.
+
+Not done: the query that sorts a search's matches by price is still the slow
+part of a first search (it reads every shop's price of every match), and a
+script that never asks for the same words twice is not helped by a kept
+page. Stopping scripts searching at all needs a check that only a real
+browser passes, which is the owner's call. The update's other steps still
+use a processor for some minutes, so the bot limit can turn bots away while
+one runs. Not verified: the live server's own figures, until the owner sends
+Server health's log after the update.
+
 ### Lists that answer at once (20 Dec 2026)
 
 The owner, with phone screenshots of the switches and type bubbles above a
@@ -6272,7 +6341,9 @@ The background jobs that build the lists again (`web/warming.py`):
   finish;
 - cron runs `python manage.py warm_pages --due` every five minutes on its
   own lock, the floor for when the reader is not running;
-- `install.sh` runs `python manage.py warm_pages` after emptying the cache.
+- `install.sh` runs `python manage.py warm_pages` for the new version's own
+  cache folder before the site switches to it (since 21 Dec 2026; it ran
+  after emptying the cache before).
 
 Visitors' requests never build a list in the background. The site runs two
 gunicorn sync workers on a small server: a build is seconds of Python, and a
@@ -6312,6 +6383,8 @@ index.
 | `RIPRAPTOR_CHECK_PICTURES`     | on      | Ask shops every hour whether product pictures are still there, and take gone ones off (off in the tests). |
 | `RIPRAPTOR_HOME_CACHE_SECONDS` | 300     | How long a feed is kept, and how old a cached page list nothing cleared may grow before the background jobs build it again, when that is longer than `RIPRAPTOR_LIST_REBUILD_SECONDS`. |
 | `RIPRAPTOR_PAGE_CACHE_SECONDS` | 600     | How long a built game or set page (each tab and set of filters under its own address) is served whole from the shared cache. 0 turns it off. |
+| `RIPRAPTOR_PAGE_REFRESH_BEHIND` | on | While on, a kept page past its time is still given to the visitor at once and built again behind them, and no copy older than 1.2 times `RIPRAPTOR_PAGE_CACHE_SECONDS` is given. Off: a page past its time is built for the visitor who asks. Always off in the tests. |
+| `RIPRAPTOR_CACHE_RELEASE` | unset | The update's own name for the cache entries it builds before the site switches to them (`deploy/install.sh`). Leave it unset in `.env`: every other process reads the name from the `release` file in `RIPRAPTOR_CACHE_DIR`, which `manage.py cache_release use` writes. |
 | `RIPRAPTOR_BROWSER_CACHE_SECONDS` | 60 | How long a visitor's own browser may reuse a page served from that cache without asking again (`Cache-Control: private, max-age`). 0 says nothing. |
 | `RIPRAPTOR_LIST_REBUILD_SECONDS` | 600 | A cached page list is built again once its copy is this old, and no sooner, whether background work changed it (a shop read, a stock check, a tidy) or not. Lower shows price changes on the lists sooner and costs the reader processor time it would spend reading shops; the owner's own edits are never held to it. |
 | `RIPRAPTOR_WORKER_CPU_PERCENT` | 50 | The most of one processor the background reader may use, as a whole number (10 to 400). `deploy/install.sh` writes it into the reader's service as `CPUQuota` at each update. |
@@ -9964,13 +10037,16 @@ explain cache strategy"):
   |---|---|
   | A game's, a set's and a price list's pages, Games, Drops, the weekly pages, Black Friday, the gift lists | `RIPRAPTOR_PAGE_CACHE_SECONDS` (10 minutes) |
   | The home page and Deals, which put a price beside a Buy button | `pagecache.MONEY_SECONDS` (2 minutes) |
-  | A product's page, a search, the watchlist, every form, any page that sets a cookie | never |
+  | A search's page, since 21 Dec 2026 (each visitor of the copy is still counted once) | `RIPRAPTOR_PAGE_CACHE_SECONDS` |
+  | A product's page, the watchlist, Rip's own lists, every form, any page that sets a cookie | never |
 
   The reader builds each game's page, Games and Drops ahead of a visit
   (`pagecache.site_paths`, `web.warming`), and since 19 Dec 2026 each game's
   All products page and its pages of one kind (`pagecache.type_paths`,
-  Snappier browsing below); the home page and Deals build in
-  a twentieth of a second from the kept lists, so they are not warmed. A
+  Snappier browsing below); the home page and Deals were thought to build
+  in a twentieth of a second from the kept lists and were not warmed until
+  21 Dec 2026, when the live server showed them taking 0.4 to 1.1 seconds
+  (Nobody waits for a page, above). A
   copy is thrown away when the owner changes something in Admin
   (`listcache.mark_stale(hard=True)`), and a staff preview (`?look=`,
   `?theme=`) is never kept. On the large test copy the second ask of each
@@ -9983,9 +10059,10 @@ explain cache strategy"):
   Before this no public page said anything, so each was fetched again on
   every visit; only the visitor check says `no-store`, and still does. A
   page view answered by the browser is not counted in Insights.
-- **Search is not shared**, because each search is counted once its page is
-  shown (`insights.hold_search`), and a shared copy would lose the count.
-  Its own cost fell instead: "did anything match" is asked once and kept,
+- **Search was not shared** until 21 Dec 2026, because each search is
+  counted once its page is shown (`insights.hold_search`), and a shared copy
+  would lose the count; a kept search page now gives each visitor a token of
+  their own (`pagecache.own_search`). Its own cost fell first: "did anything match" is asked once and kept,
   and that and the list's count are asked bare (`views.bare`), where each
   worked out every figure of every match first. A broad word ("booster",
   4,504 matches on the large test copy): 1,185 ms to 798 ms.

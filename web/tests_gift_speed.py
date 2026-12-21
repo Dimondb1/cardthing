@@ -67,15 +67,21 @@ class GiftListCacheTests(TestCase):
         self.get(flicked)
         self.assertEqual(self.get(flicked)[pagecache.HEADER], "cached")
 
-    def test_words_searched_and_what_rip_heard_are_never_kept(self):
-        for url in ("/search/?q=journey", "/search/?q=journey&gift=under-10", f"{self.under_10}&said=packs",
-                    f"{self.under_10}&asked=packs+for+my+son", "/search/?type=booster_pack"):
+    def test_what_rip_heard_or_was_asked_is_never_kept(self):
+        for url in (f"{self.under_10}&said=packs", f"{self.under_10}&asked=packs+for+my+son"):
             with self.subTest(url=url):
                 self.get(url)
                 self.assertNotIn(pagecache.HEADER, self.get(url))
+
+    def test_words_searched_and_a_type_on_its_own_are_kept_like_a_gift_list(self):
+        # Since 21 Dec 2026 (views.search_kept): until then only a gift list's page was kept, and every search was
+        # built for its visitor, a third of the website's time on the owner's server log of that day.
         self.assertIsNone(gifts.get("nonsense"))
-        self.get("/search/?gift=nonsense")
-        self.assertNotIn(pagecache.HEADER, self.get("/search/?gift=nonsense"))
+        for url in ("/search/?q=journey", "/search/?q=journey&gift=under-10", "/search/?type=booster_pack",
+                    "/search/?gift=nonsense"):
+            with self.subTest(url=url):
+                self.assertNotIn(pagecache.HEADER, self.get(url))
+                self.assertEqual(self.get(url)[pagecache.HEADER], "cached")
 
     def test_the_home_pages_tiles_are_built_before_a_tap_while_christmas_shows(self):
         with on_day(CHRISTMAS):

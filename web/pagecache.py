@@ -15,11 +15,25 @@ explain cache strategy"):
 - A game's, a set's and a price list's pages, Games, Drops, the weekly pages, Black Friday and the gift lists:
   RIPRAPTOR_PAGE_CACHE_SECONDS (ten minutes).
 - The home page and Deals: MONEY_SECONDS (two minutes), since each puts a price beside a Buy button.
-- A product's page, a search, the watchlist, every form and every page that sets a cookie: never.
+- A search's page (views.search_kept), since 21 Dec 2026: RIPRAPTOR_PAGE_CACHE_SECONDS, each visitor of the copy
+  given their own token to count the search with (own_search).
+- A product's page, the watchlist, Rip's own lists, every form and every page that sets a cookie: never.
 - The visitor's own browser may reuse any page kept here for RIPRAPTOR_BROWSER_CACHE_SECONDS (a minute).
+
+Nobody waits for a page to be built again (the owner's server log, 21 Dec 2026: the home page took 0.4 to 1.1 seconds
+on the live server, since at under one visit a minute its two-minute copy had nearly always run out, so most visitors
+had it built for them; a list page 0.75). While RIPRAPTOR_PAGE_REFRESH_BEHIND is on, a copy past its time above is
+still given to the visitor at once, and a fresh one is built behind them in this process (refresh_behind), for the
+next. A copy is never given older than OLDEST of RIPRAPTOR_PAGE_CACHE_SECONDS (twelve minutes), and a list's copy is
+built again from half its time, so a page opened at least every eleven minutes never makes anyone wait. Only a
+person's visit starts a build; a bot is given the copy and no more. The owner chose it, told the prices on these
+pages can be about ten minutes behind our records, which are themselves read from each shop every three hours; a
+product's page is never kept.
 """
 
 import hashlib
+import logging
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -34,6 +48,8 @@ from django.urls import resolve
 from ripraptor import csp
 
 from . import look, seasons
+
+logger = logging.getLogger(__name__)
 
 HEADER = "X-RipRaptor-Page"   # "cached" on a copy from the cache, so a check can tell
 # Bumped by forget(): every page kept before it is then a miss, without a key to find and delete.
@@ -102,9 +118,126 @@ def has(path):
     return cache.has_key(page_key(path, host, scheme))
 
 
-# The home page and Deals put a price beside a Buy button, so their copy is kept a fifth as long as a list's: a
-# price there is never more than two minutes behind our records. Both are quick to build from the kept lists
-# (web.listcache), so no visitor waits for the rebuild.
+# A copy is given to visitors until it is this much of RIPRAPTOR_PAGE_CACHE_SECONDS old (twelve minutes), while one
+# past its time is being built again behind them; the jobs build a warmed page again from WARM_AT of it (eight
+# minutes), which at a run every five minutes is every other run, as before, with the copy never running out between.
+OLDEST = 1.2
+WARM_AT = 0.8
+BUSY_SECONDS = 90        # how long one build behind a visitor may hold its mark before another may start
+
+
+def behind():
+    """Whether a copy past its time is still served while it is built again (off in the tests, where a page is built
+    in the request that asks, as before)."""
+    return bool(getattr(settings, "RIPRAPTOR_PAGE_REFRESH_BEHIND", False))
+
+
+def kept_for(period=None):
+    """Seconds a page's copy is good for: RIPRAPTOR_PAGE_CACHE_SECONDS, or its own ``period`` when shorter."""
+    return min(period, seconds()) if period else seconds()
+
+
+def refresh_at(period=None):
+    """The age from which a visit has the page built again behind it: its time, or half a list's, whichever is less."""
+    return min(kept_for(period), seconds() / 2)
+
+
+def oldest():
+    return seconds() * OLDEST
+
+
+def age_of(found, now=None):
+    """Seconds since a kept copy was built (one kept before copies carried the time counts as just built)."""
+    return max(0.0, (time.time() if now is None else now) - found.get("at", time.time()))
+
+
+def due(path):
+    """Whether the jobs should build the page at ``path`` now (web.warming): none is kept, or the copy is WARM_AT of
+    the page seconds old or more, so it is replaced before it runs out."""
+    host, scheme = warm_host()
+    found = cache.get(page_key(path, host, scheme))
+    return found is None or age_of(found) >= seconds() * WARM_AT
+
+
+def keep(key, response, nonce, period=None):
+    """Keep a built page under ``key``: only a 200, never with cookies to set. Returns whether it was kept."""
+    if response.status_code != 200 or response.cookies or getattr(response, "streaming", False):
+        return False
+    headers = [(name, value) for name, value in response.items() if name.lower() != "set-cookie"]
+    found = {"body": response.content, "headers": headers, "nonce": nonce, "at": time.time()}
+    search = getattr(response, "kept_search", None)
+    if search:
+        found["search"] = search      # a search's page: the token it was built with (own_search)
+    cache.set(key, found, oldest() if behind() else kept_for(period))
+    return True
+
+
+def own_search(found, body, request):
+    """A kept search page for this visitor: the token the copy was built with (catalogue.insights.hold_search) is
+    replaced by one of their own, so the page's report that it was shown counts their search once, as when every
+    search was built for its visitor. A bot runs no script and reports nothing, so it is handed the copy as it is."""
+    search = found.get("search")
+    if not search or not by_a_person(request):
+        return body
+    from catalogue import insights
+
+    token = insights.hold_search(search["query"], search["results"])
+    return body.replace(search["token"].encode(), token.encode()) if token else body
+
+
+def by_a_person(request):
+    """Whether the request names a browser (catalogue.response_times.caller_of): a bot, a script that says it is one
+    and the jobs' own builds never start a page's build behind them."""
+    from catalogue import response_times
+
+    return response_times.caller_of(request.META.get("HTTP_USER_AGENT", "")) == response_times.BROWSER
+
+
+_building = threading.Lock()     # one page at a time in this process, so a run of visits never piles builds up
+
+
+def spawn(work):
+    """Run ``work`` off the visitor's back. The tests swap this for a call in place."""
+    threading.Thread(target=work, name="page-refresh", daemon=True).start()
+
+
+def refresh_behind(view, request, args, kwargs, key, period=None):
+    """Build the page the visitor was just given a kept copy of again, in a thread of this process, and keep it for
+    the next visitor. One at a time in a process, and one at a time for a page across processes (a mark in the shared
+    cache); a build that fails is logged and the copy stays until it runs out. The page is built for a visitor with
+    nothing of their own, as the jobs build it (warm). Returns whether a build was started."""
+    if not _building.acquire(blocking=False):
+        return False
+    mark = key + ":again"
+    if not cache.add(mark, 1, BUSY_SECONDS):
+        _building.release()
+        return False
+    path, host, secure, match = request.get_full_path(), request.get_host(), request.is_secure(), request.resolver_match
+
+    def work():
+        from django.db import connections
+
+        try:
+            again = RequestFactory(HTTP_HOST=host).get(path, secure=secure)
+            again.user = AnonymousUser()
+            again.csp_nonce = csp.nonce()
+            again.resolver_match = match
+            keep(key, view(again, *args, **kwargs), again.csp_nonce, period)
+        except Exception:  # noqa: BLE001 - the visitor has their page; the next visit, or the jobs, try again
+            logger.exception("Could not build %s again behind a visitor", path)
+        finally:
+            cache.delete(mark)
+            connections.close_all()      # this thread's own connection to the database
+            _building.release()
+
+    spawn(work)
+    return True
+
+
+# The home page and Deals put a price beside a Buy button, so their copy's time is a fifth of a list's: a visit two
+# minutes or more after it was built has it built again (behind the visitor, who is given the copy: see the top of
+# this file). They were thought quick to build from the kept lists; on the live server the home page took 0.4 to 1.1
+# seconds (21 Dec 2026), so both are warmed by the jobs as well (site_paths).
 MONEY_SECONDS = 120
 
 
@@ -136,24 +269,25 @@ def cached_page(view=None, *, period=None):
                 or not keepable(request)):
             return view(request, *args, **kwargs)
         key = page_key(request.get_full_path(), request.get_host().lower(), request.scheme)
-        found = cache.get(key)
+        # The jobs' own build (warm) replaces the copy: they ask because it is due, not to be handed it back.
+        found = None if getattr(request, "page_rebuild", False) else cache.get(key)
         # The nonce on the page's scripts (ripraptor/csp.py) is this response's own: a kept page is served with a
         # fresh one written in where the one it was built with was.
         fresh = getattr(request, "csp_nonce", "")
-        if found is not None:
+        if found is not None and (not behind() or age_of(found) <= oldest()):
             body = found["body"]
             if found.get("nonce") and fresh:
                 body = body.replace(found["nonce"].encode(), fresh.encode())
-            response = HttpResponse(body)
+            response = HttpResponse(own_search(found, body, request))
             for name, value in found["headers"]:
                 response[name] = value
             response[HEADER] = "cached"
+            # Past its time: this visitor has the copy now, and the next has a fresh one (refresh_behind).
+            if behind() and age_of(found) > refresh_at(period) and by_a_person(request):
+                refresh_behind(view, request, args, kwargs, key, period)
             return for_browser(response)
         response = view(request, *args, **kwargs)
-        if response.status_code == 200 and not response.cookies and not getattr(response, "streaming", False):
-            headers = [(name, value) for name, value in response.items() if name.lower() != "set-cookie"]
-            kept_for = min(period, seconds()) if period else seconds()
-            cache.set(key, {"body": response.content, "headers": headers, "nonce": fresh}, kept_for)
+        if keep(key, response, fresh, period):
             for_browser(response)
         return response
 
@@ -180,6 +314,7 @@ def warm(path):
     request.user = AnonymousUser()
     request.csp_nonce = csp.nonce()
     request.resolver_match = match = resolve(urlsplit(path).path)   # its query is read by the view (request.GET)
+    request.page_rebuild = True     # built now and kept in place of any copy (cached_page)
     response = match.func(request, *match.args, **match.kwargs)
     return response.status_code == 200 and response.get(HEADER) != "cached"
 
@@ -252,13 +387,12 @@ def type_paths():
 
 
 def site_paths():
-    """The pages every visit starts from or passes, kept warm like a game's page: Games (every game and its
-    sets) and Drops (every set to come and just out), each a good part of a second to build. The home page and
-    Deals are kept too (MONEY_SECONDS) but not warmed: they build in a twentieth of a second from the kept lists.
-    None while off."""
+    """The pages every visit starts from or passes, kept warm like a game's page: the home page, Deals, Games (every
+    game and its sets) and Drops (every set to come and just out), each a good part of a second to build. The home
+    page and Deals joined them on 21 Dec 2026 (the top of this file). None while off."""
     from django.urls import reverse
 
-    return [reverse("web:games"), reverse("web:drops")] if on() else []
+    return [reverse("web:home"), reverse("web:deals"), reverse("web:games"), reverse("web:drops")] if on() else []
 
 
 def warm_paths(games):

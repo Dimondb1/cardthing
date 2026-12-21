@@ -918,7 +918,12 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     if structured is not None:
         canonical = hub_is_canonical(request, page, opening, clean_page=page_number is not None)
         context["structured_json"] = ld_json(structured(page, canonical=canonical))
-    return render(request, template, context)
+    response = render(request, template, context)
+    if search_note:
+        # A search's page kept whole (search_kept) hands each visitor a token of their own for this search, so each
+        # is counted once: what the copy was built with, for the page cache to write the next over.
+        response.kept_search = {"token": search_note, "query": query, "results": paginator.count}
+    return response
 
 
 QUICK_TYPES = 3   # product types a search's quick filters offer: the commonest in its results
@@ -1726,7 +1731,24 @@ def search(request):
     three and a half seconds to answer: each tap sorted every product on the site, best value first, for 24 rows."""
     if gifts.is_list(request):
         return search_gift(request)
+    if search_is_kept(request):
+        return search_kept(request)
     return search_page(request)
+
+
+# What Rip adds to a search's address (what he heard, was asked or saw, and whether the words missed): each such page
+# is one visitor's own, so it is built for them and never kept.
+RIPS_OWN = {"said", "asked", "seen", "missed"}
+
+
+def search_is_kept(request):
+    """Whether this search's page is kept whole like a game's (search_kept): the same for everyone who asks for the
+    same words, type, filters and order. Never Rip's own lists, a page the browser fetched ahead (it carries no token
+    to count the search with, so its copy would count nobody's), or the owner's, signed in to Admin, whose page links
+    a missed barcode to Add a barcode. The owner's server log, 21 Dec 2026: 4.1 searches a minute, most by scripts,
+    each built from nothing at 1.3 seconds, a third of all the website's time."""
+    return (not RIPS_OWN & set(request.GET) and not clicks.prefetching(request)
+            and settings.SESSION_COOKIE_NAME not in request.COOKIES)
 
 
 # What a search's address may carry and still be only the words: the words, and the box they came from.
@@ -1786,8 +1808,11 @@ def search_page(request):
     )
 
 
-# A gift list's page, kept whole by its address (web.pagecache) as a game's page is. Words searched never come here.
+# A gift list's page, kept whole by its address (web.pagecache) as a game's page is.
 search_gift = cached_page(search_page)
+# And a search's, since 21 Dec 2026 (search_is_kept): the page cache gives each visitor of the copy their own token
+# for the search (pagecache.own_search), so searches are counted as before.
+search_kept = cached_page(search_page)
 
 
 def type_heading(kind):

@@ -58,14 +58,15 @@ def missing(games=None):
 
 
 def due(games=None, patient=False):
-    """The keys of cached_keys the jobs should build again now (web.listcache.is_due), and the game pages not
-    kept (web.pagecache): a page is due once its copy has gone. ``patient`` as for listcache.entry_due."""
+    """The keys of cached_keys the jobs should build again now (web.listcache.is_due), and the warmed pages that are
+    due (web.pagecache.due): none kept, or a copy near enough its end that it is replaced before it runs out, so no
+    visitor is ever the one a warmed page is built for. ``patient`` as for listcache.entry_due."""
     from web import pagecache
 
     games = active_games() if games is None else games
     now, marks = time.time(), listcache.cleared()
     return ([key for key in cached_keys(games) if listcache.is_due(key, now=now, marks=marks, patient=patient)]
-            + [f"page:{path}" for path in pagecache.warm_paths(games) if not pagecache.has(path)])
+            + [f"page:{path}" for path in pagecache.warm_paths(games) if pagecache.due(path)])
 
 
 def warm_pages(fresh=False, only=None, patient=False, progress=None):
@@ -147,7 +148,7 @@ def warm_pages(fresh=False, only=None, patient=False, progress=None):
     paths = (pagecache.game_paths(games) + pagecache.site_paths() + pagecache.type_paths() + events
              + pagecache.gift_paths())
     for path in paths:
-        if (only is not None and f"page:{path}" not in only) or (not fresh and pagecache.has(path)):
+        if (only is not None and f"page:{path}" not in only) or (not fresh and not pagecache.due(path)):
             continue
         started = time.monotonic()
         if path in events:

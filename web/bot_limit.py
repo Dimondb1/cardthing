@@ -8,7 +8,7 @@ two rules, set in Crawler settings (catalogue.CrawlerSettings, "Bots on the webs
 
 - Its share. Search engines (SEARCH_ENGINES) together may use at most ``bots_search_share`` per cent of the processors'
   time over the last minute; every other bot and script together, ``bots_other_share``. Measured as the processor time
-  each of their requests took in the website (time.process_time), added up in a small file in the cache folder that
+  each of their requests took in the website (time.thread_time), added up in a small file in the cache folder that
   both website processes write to under a lock (spend, spent).
 - The server's load. While the processors are ``bots_search_busy`` per cent busy or more over the last 30 seconds,
   search engines wait; other bots wait from ``bots_other_busy``. Each website process looks at /proc/stat at most
@@ -276,8 +276,10 @@ class BotLimitMiddleware:
         if reason is not None:
             request.bot_turned_away = reason
             return come_back_later()
-        started = time.process_time()
+        # This thread's own processor time: a page being built again behind a visitor (web/pagecache.py), in another
+        # thread of this process, is not the bot's.
+        started = time.thread_time()
         try:
             return self.get_response(request)
         finally:
-            spend(group, time.process_time() - started)
+            spend(group, time.thread_time() - started)

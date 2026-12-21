@@ -7,7 +7,8 @@ Build the cached lists the home, Deals, drops and game pages read, so the next v
 
 Each list is replaced in place, so a visitor is served the old copy while the new one is built. The background
 reader, tidy_all, import_prices and watch_stock already do this after they change prices (web/warming.py); cron
-runs --due every five minutes for when the reader is not running. The installer runs it after emptying the cache.
+runs --due every five minutes for when the reader is not running. The installer runs it for the new version's own
+cache folder before the site switches to it (ripraptor/caching.py).
 It also builds the sitemaps' kept copies when due (web/sitemap_files.py), every half hour.
 """
 
@@ -44,6 +45,14 @@ class Command(BaseCommand):
         built = sitemap_files.refresh(force=not due and not missing)
         if built is not None:
             took = {**took, "sitemaps": built}
+        # What has run out of the shared cache is deleted (ripraptor/filecache.py), at most every ten minutes, so no
+        # write ever pays for a folder of entries nobody will read again.
+        from django.core.cache import cache
+
+        sweep = getattr(cache, "sweep_if_due", None)
+        swept = sweep() if sweep is not None else None
+        if swept is not None:
+            self.stdout.write(f"Cache: {swept[0]} entries that had run out deleted, {swept[1]} kept.")
         for name, seconds in took.items():
             self.stdout.write(f"{name}: {seconds:.2f} s")
         self.stdout.write(f"{len(took)} page lists ready in {sum(took.values()):.1f} s.")

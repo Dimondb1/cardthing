@@ -291,9 +291,31 @@ def state_for(latest, busy, now, controls):
     return "ok"
 
 
+def cache_folder():
+    """(entries, megabytes) of the shared cache's folder now, or None where the cache is not a folder (the tests, a
+    development machine without one). The owner's log of 21 Dec 2026 could not say how full it was, and that is what
+    made every write slow (ripraptor/filecache.py)."""
+    import os
+
+    from django.core.cache import cache
+
+    folder = getattr(cache, "_dir", None)
+    if not folder:
+        return None
+    entries = size = 0
+    try:
+        for entry in os.scandir(folder):
+            if entry.name.endswith(".djcache"):
+                entries += 1
+                size += entry.stat().st_size
+    except OSError:
+        return None
+    return entries, size / 1048576
+
+
 def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=(), tidy=None, asked=None,
-             jobs_using=()):
-    """Everything on the page as plain text, to paste into a message."""
+             jobs_using=(), kept=None):
+    """Everything on the page as plain text, to paste into a message. ``kept`` is cache_folder()."""
     lines = [f"Server health at {timezone.localtime(now):%d %b %Y %H:%M} (UK time)", f"State: {state}",
              f"Crawler settings: {controls.summary()}"]
     if reader:
@@ -305,6 +327,8 @@ def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=
                      f"{latest.jobs} job{'s' if latest.jobs != 1 else ''} running, {latest.shop_requests} requests to "
                      f"shops in the minute, new jobs {'held' if latest.held else 'not held'}, {latest.pages} pages"
                      + (f" at {latest.page_ms} ms on average" if latest.page_ms is not None else ""))
+    if kept is not None:
+        lines.append(f"Cache folder: {kept[0]:,} entries, {kept[1]:.0f} MB")
     if busy is not None:
         lines.append(f"Busy for {busy.minutes} minutes, since {clock(busy.since, now)}")
     if using:
@@ -413,7 +437,8 @@ def server_page(request):
         "busy_percent": server_health.BUSY_PERCENT,
         "busy_minutes": int(server_health.BUSY_FOR.total_seconds() // 60),
         "keep_days": server_health.KEEP_DAYS,
-        "log": log_text(now, state, latest, busy, using, day_slots, controls, reader, work, tidy, asked, jobs_using),
+        "log": log_text(now, state, latest, busy, using, day_slots, controls, reader, work, tidy, asked, jobs_using,
+                        kept=cache_folder()),
     })
     response["Cache-Control"] = "private, no-store"
     response["X-Robots-Tag"] = "noindex, nofollow"

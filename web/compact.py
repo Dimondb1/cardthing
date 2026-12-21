@@ -503,11 +503,13 @@ def game_page(request, game, extra, answer):
     every = request.GET.get("sets") == EVERY_SET
     sets = with_covers(found if every else found[:SETS_SHOWN])
     deals = strip(game)
-    # Every product of the game: its own page, a clean address with its list in the page (type_pages.all_url). The
-    # Sports filter still narrows the search page's list.
-    all_url = type_pages.all_url(game)
-    searched = f"{reverse('web:search')}?game={game.slug}"
     words, stats, facts, page_url = answer["words"], answer["stats"], answer["facts"], answer["page_url"]
+    # Every product of the game: its own page, a clean address with its list in the page (type_pages.all_url). The
+    # Sports filter still narrows the search page's list. A game with no product on the site yet has no such page (it
+    # answers not found, and the sitemap leaves it out), so its links stay on the game's own page: a crawl of a copy of
+    # the site, 21 Dec 2026, found four games' pages linking to an all-products address that answered 404.
+    all_url = type_pages.all_url(game) if stats.products else game.get_absolute_url()
+    searched = f"{reverse('web:search')}?game={game.slug}"
     faq = answers.game_faq(words, game, stats, facts, len(found))
     # The owner's own words for the game's page (content/category_text.py): an About after the cheapest, and their
     # questions after the page's own, in its FAQ data too.

@@ -2260,7 +2260,7 @@ def set_detail(request, game_slug, set_slug, type_code=None):
     page_path = type_pages.set_kind_url(product_set, type_code, game.slug) if type_code else product_set.get_absolute_url()
     page_url = request.build_absolute_uri(page_path)
     trail = [(game.name, game.get_absolute_url()), (product_set.name, product_set.get_absolute_url())]
-    if type_code:
+    if type_code and page_path != product_set.get_absolute_url():   # a kind that is all the set holds is the set's page
         trail.append((heading, page_path))
     crumbs = breadcrumbs_json(request, trail, page_url=page_url)
     # A released set nobody has in stock or on pre-order: the closest products that are in stock, so a visitor

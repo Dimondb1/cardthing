@@ -4036,6 +4036,45 @@ prices.
 Not done yet: mini tin artworks and other cosmetic variants are still one
 result each. Grouping them needs a "variant of" link between products.
 
+### Search Console coverage, checked against a crawl (21 Dec 2026)
+
+The owner's coverage export of 21 Dec (data to 18 Dec): 19,033 indexed, 13,318
+not. It held counts only, no addresses, and the server's logs are not readable
+from a development machine, so a copy of the site was crawled the way Google
+reads it: every sitemap address and every link Google may follow, as
+Googlebot, in-process with the site's own check mark (22,231 pages).
+
+What the crawl found:
+
+- Every sitemap page answered 200, named itself as its canonical address, had
+  no noindex and was not kept out by robots.txt. Product pages showed prices.
+  No page answered a server error, and no link on the site led to a redirect.
+- **Twin pages** (fixed). A set whose products are all of one kind had a page
+  of that kind listing exactly what the set's own page lists, both in the
+  sitemap, each naming itself: 1,395 of the 3,333 set and kind pages. Google
+  chooses between such twins ("Duplicate, Google chose different canonical
+  than user", 172). That kind's address is now the set's own page
+  (`web/type_pages.py` `one_kind_sets`, `set_kind_url`): every link to it, its
+  canonical address and the sitemap name the set's page (set and kind sitemap
+  3,333 to 1,951 on the copy). The kind's page still answers for a link someone
+  kept, naming the set's page as its canonical address. A set with an Other
+  product as well keeps its kind pages, as their lists differ.
+- **A broken link** (fixed). A game with no product on the site linked to its
+  page of every product, which answers 404 (`web/compact.py`).
+
+Left alone, as meant: robots.txt keeps out filtered and sorted lists, search,
+the watchlist, shop links and the report link on product pages (most of the
+6,356 blocked); old addresses redirect (2,980); the embed boxes and the photo
+search say noindex; `/deals/?game=` and `/cheapest-per-card/?type=` name the
+plain page as canonical; `/en/` answers 410 (live, checked 21 Dec).
+
+Not verified: which 37 addresses answered 5xx and which 1,142 answered 404.
+The site answers search engines 503 by design while the processors are 85%
+busy or more (`web/bot_limit.py`) and while a search engine's address cannot be
+confirmed in 2 seconds (`web/botcheck.py`); an update's restart and a locked
+database answer errors for a moment too. Search Console's export of each
+issue's addresses would show which.
+
 ### A product off the site for now says so (21 Dec 2026)
 
 The owner tapped two products on Cheapest per card (Booster Double Diamond BT06

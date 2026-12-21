@@ -246,8 +246,9 @@ class FilterTests(HubLayoutTestCase):
 
     def test_a_chosen_filter_or_sort_shows_the_panel_closed_naming_it_whatever_the_length(self):
         self.fill(2)
-        # The type is the set's page of that kind now, an address of its own, not a filter (the owner, 12 Dec 2026).
-        self.assertEqual(self.client.get(self.url + "?type=booster_box")["Location"], self.url + "booster-boxes/")
+        # The type is the set's page of that kind now, an address of its own, not a filter (the owner, 12 Dec 2026);
+        # for a set that holds booster boxes alone, its own page (type_pages.one_kind_sets, 21 Dec 2026).
+        self.assertEqual(self.client.get(self.url + "?type=booster_box")["Location"], self.url)
         for query, named in (("?sort=price", "Lowest price"), ("?compared=on", "Newest first · 2+ shops"),
                              ("?lang=en", "Newest first · English")):
             with self.subTest(query=query):
@@ -367,9 +368,10 @@ class GameSetRowTests(HubLayoutTestCase):
         # Nothing chosen: plain addresses.
         self.assertEqual({href for href, _ in self.sets()},
                          {self.english.get_absolute_url(), self.korean.get_absolute_url()})
-        # On the game's page of booster boxes, each set's own page of them, a clean address (the owner, 12 Dec 2026).
+        # On the game's page of booster boxes, each set's own page of them, a clean address (the owner, 12 Dec 2026);
+        # the Korean set holds booster boxes alone, so that is its own page (type_pages.one_kind_sets, 21 Dec 2026).
         [(href, name)] = self.sets("booster-boxes/?lang=ko&sort=price&price=50-100&compared=on&page=1")
-        self.assertEqual(href, self.korean.get_absolute_url() + "booster-boxes/?lang=ko&amp;sort=price")
+        self.assertEqual(href, self.korean.get_absolute_url() + "?lang=ko&amp;sort=price")
         # A value the form does not take is not passed on.
         [(href, _)] = self.sets("?lang=ko&sort=nonsense")
         self.assertEqual(href, self.korean.get_absolute_url() + "?lang=ko")

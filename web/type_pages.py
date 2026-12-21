@@ -15,7 +15,10 @@ type tiles on a game's page and its list of one kind link here; ?type= on the ga
 page as its canonical address. The pages with PAGE_LEAST products or more are in the sitemap.
 """
 
-from django.db.models import Count
+import time
+
+from django.db.models import Count, Min
+from django.db.models.signals import post_delete, post_save
 from django.urls import reverse
 from django.utils.text import slugify
 
@@ -83,11 +86,44 @@ def all_url(game, page=None):
     return reverse("web:set", args=[game.slug, ALL_SLUG])
 
 
-def set_kind_url(product_set, code, game_slug=None):
+# A set whose products on the site are all of one kind has a page of that kind listing exactly what the set's own page
+# lists. The owner's Search Console coverage of 21 Dec 2026 counted 172 pages as "Duplicate, Google chose different
+# canonical than user"; a crawl of a copy of the site that day found 1,395 of the 3,333 set and kind pages in the
+# sitemap were such twins, each naming itself as the page. So that kind's address is the set's own page: the links to
+# it, its canonical address and the sitemap all name the set's page, and the kind's page itself, still answering for a
+# link someone kept, names the set's page as its canonical address.
+ONE_KIND_FRESH = 300   # seconds the sets of one kind are kept in memory
+_one_kind = {"at": 0.0, "sets": None}
+
+
+def forget_one_kind(**_kwargs):
+    """A product was saved or deleted: the sets of one kind are worked out afresh."""
+    _one_kind.update(at=0.0, sets=None)
+
+
+post_save.connect(forget_one_kind, sender="catalogue.Product", dispatch_uid="type_pages_one_kind_saved")
+post_delete.connect(forget_one_kind, sender="catalogue.Product", dispatch_uid="type_pages_one_kind_deleted")
+
+
+def one_kind_sets():
+    """{set id: kind} for every set whose products on the site are all of one kind (Other counts as a kind of its
+    own). One query at most every ONE_KIND_FRESH seconds."""
+    now = time.monotonic()
+    if _one_kind["sets"] is None or now - _one_kind["at"] > ONE_KIND_FRESH:
+        rows = (Product.objects.active().exclude(product_set=None).order_by().values("product_set_id")
+                .annotate(kinds=Count("product_type", distinct=True), kind=Min("product_type")).filter(kinds=1)
+                .values_list("product_set_id", "kind"))
+        _one_kind.update(at=now, sets=dict(rows))
+    return _one_kind["sets"]
+
+
+def set_kind_url(product_set, code, game_slug=None, one_kind=None):
     """The page of one kind of product in one set, /games/<game>/<set>/<kind>/ (the owner, 12 Dec 2026: "Create a clean
     address for set plus product type ... instead of /games/pokemon/ascended-heroes/?type=booster_box"), or "" for a
-    kind with no address, or a set whose own slug is a kind's (its third step would read as a product's kind). It does
-    not look whether the set holds the kind: set_kinds does. No query when the set's game is loaded or remembered."""
+    kind with no address, or a set whose own slug is a kind's (its third step would read as a product's kind). The
+    set's own page when that kind is all the set holds (``one_kind``, as one_kind_sets gives it, which is read when
+    not given). It does not look whether the set holds the kind: set_kinds does. No query when the set's game is loaded
+    or remembered and the sets of one kind are known."""
     from catalogue.product_urls import game_slug as remembered
 
     game_slug = game_slug or (product_set.game.slug if "game" in product_set._state.fields_cache
@@ -95,6 +131,8 @@ def set_kind_url(product_set, code, game_slug=None):
     slug = slug_for(game_slug, code)
     if not slug or code_for(game_slug, product_set.slug):
         return ""
+    if (one_kind_sets() if one_kind is None else one_kind).get(product_set.pk) == code:
+        return reverse("web:set", args=[game_slug, product_set.slug])
     return reverse("web:product", args=[game_slug, product_set.slug, slug])
 
 

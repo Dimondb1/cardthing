@@ -633,11 +633,12 @@ class TypeTileTests(FeedCase):
         # The sets that hold booster boxes, the most wanted first (the box's set has the week's clicks), then the newest,
         # each with how many are in stock: the drop's set has one on pre-order, and Prismatic Evolutions, with no
         # booster box, is not offered. Each is the set's page of booster boxes, a clean address (the owner, 12 Dec 2026:
-        # "nothing on the site links to a ?type= URL any more"). So few need no All sets.
+        # "nothing on the site links to a ?type= URL any more"); both sets hold booster boxes alone, so that is the
+        # set's own page (type_pages.one_kind_sets, 21 Dec 2026). So few need no All sets.
         links = re.findall(r'<a class="chip" href="([^"]+)" data-browse-link>([^<]+)<span class="feed-set__count'
                            r'( feed-set__count--none)?"><span aria-hidden="true">(\d+)</span>', row)
-        self.assertEqual(links, [("/games/pokemon/surging-sparks/booster-boxes/", "Surging Sparks", "", "1"),
-                                 ("/games/pokemon/mega-evolution/booster-boxes/", "Mega Evolution",
+        self.assertEqual(links, [("/games/pokemon/surging-sparks/", "Surging Sparks", "", "1"),
+                                 ("/games/pokemon/mega-evolution/", "Mega Evolution",
                                   " feed-set__count--none", "0")])
         self.assertNotIn("Prismatic Evolutions", row)
         self.assertNotIn("feed-set__panel", row)
@@ -648,7 +649,7 @@ class TypeTileTests(FeedCase):
         self.assertNotIn(self.drop.get_absolute_url(), listed)
         # The old address of a set and a type on the game's page moves there for good.
         moved = self.client.get(url, {"type": "booster_box", "set": "surging-sparks"})
-        self.assertEqual((moved.status_code, moved["Location"]), (301, "/games/pokemon/surging-sparks/booster-boxes/"))
+        self.assertEqual((moved.status_code, moved["Location"]), (301, "/games/pokemon/surging-sparks/"))
         # With more sets than the row shows, All sets holds them all, with a find box on top for feed.js to narrow them
         # as you type; hidden where no script runs it.
         for n in range(7):
@@ -727,7 +728,7 @@ class TypeTileTests(FeedCase):
                 self.assertIn("aria-current=\"true\">", self.sets_row(html))
         # The counts follow the type in view, from the same table: the box's set has one booster box in stock.
         html = self.page(f"{url}booster-boxes/")
-        self.assertIn('href="/games/pokemon/surging-sparks/booster-boxes/" data-browse-link>Surging Sparks<span '
+        self.assertIn('href="/games/pokemon/surging-sparks/" data-browse-link>Surging Sparks<span '
                       'class="feed-set__count"><span aria-hidden="true">1</span>', html)
         self.assertNotIn("Prismatic Evolutions<span", self.sets_row(html))
         # A tap shows a sketch of the list at once, a set's as a tile's, the old list out of sight until it comes.

@@ -245,20 +245,25 @@ class SetKindSitemap(Sitemap):
 
         restock = Case(When(listings__is_active=True, listings__retailer__is_active=True,
                             then="listings__back_in_stock_at"))
-        rows = (Product.objects.active().filter(game__is_active=True).exclude(product_set=None)
-                .exclude(product_type=Product.Type.OTHER).order_by()
+        rows = (Product.objects.active().filter(game__is_active=True).exclude(product_set=None).order_by()
                 .values_list("product_set_id", "product_type")
                 .annotate(edited=Max("updated_at"), changed=Max(Coalesce("listings__changed_at", restock))))
         changes = {(set_id, kind): latest(edited, changed) for set_id, kind, edited, changed in rows}
-        sets = ProductSet.objects.filter(pk__in={set_id for set_id, _kind in changes}).select_related("game") \
-            .in_bulk()
+        # Which sets hold one kind alone, Other counted, from the same rows (type_pages.one_kind_sets): no query more.
+        kinds = {}
+        for set_id, kind in changes:
+            kinds.setdefault(set_id, set()).add(kind)
+        one_kind = {set_id: next(iter(held)) for set_id, held in kinds.items() if len(held) == 1}
+        sets = ProductSet.objects.filter(pk__in={set_id for set_id, kind in changes if kind != Product.Type.OTHER}) \
+            .select_related("game").in_bulk()
         found = []
         for (set_id, kind), at in sorted(changes.items()):
             product_set = sets.get(set_id)
-            if product_set is None:
+            if product_set is None or kind == Product.Type.OTHER:
                 continue
-            url = type_pages.set_kind_url(product_set, kind, product_set.game.slug)
-            if url:
+            url = type_pages.set_kind_url(product_set, kind, product_set.game.slug, one_kind=one_kind)
+            # A kind that is all the set holds is the set's own page, listed in the sets' sitemap (type_pages).
+            if url and url != reverse("web:set", args=[product_set.game.slug, product_set.slug]):
                 found.append((url, latest(product_set.updated_at, at)))
         return found
 

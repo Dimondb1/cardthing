@@ -264,6 +264,44 @@ class NewPageTests(Base):
         self.assertIn("Left 1: 1 for Claude.", job)
 
 
+class NearNameTests(Base):
+    """A page whose name comes close to a product already here may be that product under other words. The Geek Native
+    brief, 21 Dec 2026: "ambiguous or unsuccessful matches" go to a person, so it is never put up without a check."""
+
+    OURS = "30th Celebration Battle Deck Espeon ex"
+    THEIRS = "30th Celebration Tin Battle Deck Espeon ex"
+
+    def setUp(self):
+        super().setUp()
+        from .testing import make_product
+
+        self.shop = make_retailer("Winston's Emporium", source_type=Retailer.Source.SHOPIFY)
+        ClaudeJudge.objects.update_or_create(pk=1, defaults={"monthly_budget_usd": Decimal("20")})
+        make_product(self.set, name=self.OURS, slug="espeon-deck", product_type="deck")
+
+    read = NewPageTests.read
+
+    def test_with_claude_unable_to_check_it_waits_for_the_owner_off_the_site(self):
+        product = self.read(self.THEIRS, "A tin with the deck inside.", "https://winstons.example/products/espeon-tin")
+        self.assertFalse(product.is_active)
+        page = product.new_page
+        self.assertEqual((page.status, page.near), (new_pages.Status.UNSURE, self.OURS))
+        self.assertIn(f"Its name is close to {self.OURS}", page.reason)
+        self.assertIn(page, new_pages.for_owner())
+
+    def test_with_claude_stalled_it_goes_to_the_owner_and_not_up_unchecked(self):
+        self.switch_on()
+        product = self.read(self.THEIRS, "A tin with the deck inside.", "https://winstons.example/products/espeon-tin")
+        self.assertEqual(product.new_page.status, new_pages.Status.WAITING)
+        plain = self.read()                                       # nothing here is named much like this one
+        self.assertEqual(plain.new_page.near, "")
+        late = timezone.now() + new_pages.HOLD_LIMIT + timedelta(minutes=1)
+        self.assertEqual(new_pages.release(late), 1)              # the plain one alone
+        product, plain = (Product.objects.get(pk=page.pk) for page in (product, plain))
+        self.assertEqual((product.is_active, product.new_page.status), (False, new_pages.Status.UNSURE))
+        self.assertEqual((plain.is_active, plain.new_page.status), (True, new_pages.Status.UNCHECKED))
+
+
 class WithoutClaudeTests(TestCase):
     def test_nothing_changes_for_a_shop_read_on_a_machine_without_claude(self):
         make_game()
@@ -312,7 +350,7 @@ class AlreadyOnTheSiteTests(NewPageTests):
         make_listing(product, self.shop, price="23.49", title="Espeon ex",
                      url=f"https://jk.example/products/espeon-ex-{product.pk}",
                      description="30th Celebration Battle Deck: a ready to play 60 card deck.")
-        new_pages.note_new(product, held=True)
+        new_pages.note_new(product, new_pages.Status.WAITING)
         return product
 
     def test_claude_is_shown_the_likeliest_products_already_up(self):

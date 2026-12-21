@@ -148,6 +148,7 @@ HIDES_PER_RUN = 30
 # Why an answer has not acted yet, when it waits for Claude or a read rather than the owner (needs_you).
 CAREFUL_LOOK = "Claude takes a careful second look before it acts"
 PARTNER_FIRST = "Claude settles the cheaper price first"
+UNSURE_PRICE = "Claude could not tell, even on a second look, so only you can say"
 BARCODE_NEXT_READ = "the shop's barcode is not recorded yet. Claude acts after its next read records it"
 # Claude names only a language difference while the shop's own title reads as our language: a price is not taken off
 # on Claude's word against the row's own reading.
@@ -1298,24 +1299,25 @@ def decide(row, answer, may_act, partner=None):
 def ruling(row, answer, partner=None):
     """(action, "") when the answer acts once Claude is let act, else (None, why not, in a few words).
 
-    Claude settles every row itself, and every act is a CheckAnswer with Undo (POLICY in the README):
+    Claude settles every row it can tell about, and every act is a CheckAnswer with Undo (POLICY in the README):
 
     - sure or fairly sure, and the site's rules agree: a found page is linked or refused, a price is hidden
       or checked (left as shown with no saving claimed), a pair is merged or kept apart. A fairly sure
       "different" that names no difference making another product (a variant, a condition, the page), and
       a fairly sure "same" the rules cannot confirm, get a careful second look first.
     - still unsure after the careful second look: the safe choice for the kind of row, never one that adds
-      to the site. A doubtful price is checked (it stays shown and claims no saving); a found page is
-      refused; the cheaper price of a wrong match is hidden and the dearer checked; a pair is kept apart
-      for now (HELD), and asked about again when what the site holds about it changes. Never merged.
+      to the site. A doubtful price waits for the owner (shown meanwhile, marked as unusual, with no saving
+      claimed); a found page is refused; the cheaper price of a wrong match is hidden and the dearer waits
+      for the owner; a pair is kept apart for now (HELD), and asked about again when what the site holds about it changes. Never merged.
     - a pair is merged only when the deterministic rules allow it: never across a DIFFERENT certainty
       (merge_duplicates.certainty), never with two barcodes or far-apart prices, and when only fairly sure,
       only when the names agree on every point a rule can check and the certainty is CERTAIN or LIKELY.
       Anything else Claude calls the same is kept apart for now.
 
     Left (None): CAREFUL_LOOK and PARTNER_FIRST until the second look, BARCODE_NEXT_READ until the shop's
-    next read records its barcode, and, for the owner (needs_you), only a price Claude says is the product
-    while a rule says it is not: the title names another kind of product, or the barcode is not ours. The
+    next read records its barcode, and, for the owner (needs_you), a price Claude could not tell about and one it
+    says is the product while a rule says it is not: the title names another kind of product, or the barcode is
+    not ours. The
     owner's own answers keep their rows out of all this (open_rows). An announced set is set_judge's.
     """
     if row.kind == "set":
@@ -1342,14 +1344,15 @@ def ruling(row, answer, partner=None):
     if row.kind == "offer":
         listing = row.listing
         if verdict == "unsure":
-            # Careful, and still unsure: the rules decide, or the price stays as shown with no saving claimed.
-            # The cheaper price of a wrong match is the one that would mislead, so it is taken off.
+            # Careful, and still unsure: the rules decide, or a person does. Until 21 Dec 2026 the price was marked
+            # checked, though nobody had been able to tell: it left the owner's list and stood as the cheapest. The
+            # cheaper price of a wrong match is the one that would mislead, so it is taken off.
             if row.partner and row.cheaper:
                 return "hide", ""
             barred = autopilot.check_bars(listing, marketplace_ok=True)
             if barred == autopilot.BARCODE_NOT_RECORDED:
                 return None, BARCODE_NEXT_READ
-            return ("hide", "") if barred else ("check", "")
+            return ("hide", "") if barred else (None, UNSURE_PRICE)
         if verdict == "different":
             product = listing.product
             if plain == {"language"} and (title_language(product, listing.title)

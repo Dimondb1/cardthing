@@ -49,7 +49,7 @@
   <section class="feed__rail" aria-labelledby="feed-deals-title">
     <div class="feed__head"><h2 id="feed-deals-title" class="feed__h2 feed__h2--mark"><span class="mark section-head__mascot" aria-hidden="true"></span>{% copy "home.featured.title" %}</h2><a class="feed__all" href="{% url 'web:deals' %}{% if feed.game %}?game={{ feed.game.slug }}{% endif %}">{% copy "site.see_all" %}</a></div>
     <div class="feed__scroller">
-      <ul class="feed__row feed__cards" data-interest data-interest-show="{{ feed.deals|length }}">
+      <ul class="feed__row feed__cards" data-interest data-interest-sides data-interest-show="{{ feed.deals|length }}">
         {% for card in feed.deals %}{% include "web/includes/feed_card.html" with product=card.product summary=card.summary kind="deal" show_game=feed.show_game %}{% endfor %}
         {% for card in feed.deals_spares %}{% include "web/includes/feed_card.html" with product=card.product summary=card.summary kind="deal" show_game=feed.show_game spare=True %}{% endfor %}
       </ul>

@@ -35,7 +35,7 @@ from catalogue.ordering import (CARDS_KNOWN, LANGUAGES, SORTS, apply_languages, 
                                 order_products_default)
 from catalogue.models import (
     CrawlerSettings, DailyPageView, DropSpotlight, FeaturedSettings, Game, Listing, OutboundClick, Product, ProductAlias, ProductSet, Referral, ReferralSettings, Referrer, RemovedProduct,
-    Retailer, StockAlert, amazon_shown_cutoff, stale_cutoff,
+    Retailer, StockAlert, amazon_shown_cutoff,
 )
 from catalogue.models import fresh as fresh_listing
 from catalogue.search import (apply_search, closest, in_order, nearest, read_query, suggest_sets, suggestions, terms_for,
@@ -44,7 +44,7 @@ from catalogue.sports import FORMATS, SPORT_KINDS
 from catalogue.types import DEFAULT as DEFAULT_TYPES, GAME_TYPES, plural_words, type_choices, type_label
 from content import category_text
 from content import service as copy
-from inbox import service as inbox
+from inbox import corrections, service as inbox
 from inbox.models import Conversation
 
 from guides import state as guide_doors
@@ -1333,8 +1333,8 @@ def coming_soon_rows(game=None):
     in_drop = (Q(product__release_date__isnull=True) | Q(product__product_set__release_date__isnull=True)
                | Q(product__release_date__lte=F("product__product_set__release_date")))
     current = Listing.objects.filter(
-        in_drop, product__product_set__isnull=False, product__is_active=True, is_active=True,
-        retailer__is_active=True, last_checked__gte=stale_cutoff(), sanity__in=Listing.COUNTED,
+        in_drop, fresh_listing(), product__product_set__isnull=False, product__is_active=True, is_active=True,
+        retailer__is_active=True, sanity__in=Listing.COUNTED,
     ).exclude(retailer__source_type__in=MARKETPLACES)
     if game is not None:
         current = current.filter(product__product_set__game=game)
@@ -2691,6 +2691,13 @@ def product_detail(request, slug, game=None, kind=None):
     ]
     invited = amazon_listing if amazon_listing is not None and not amazon_listing.is_buyable else None
     cheapest = current[0] if current else None
+    # Nothing to buy now, but a UK shop had it when it was last read, too long ago to say it still does: the page says
+    # that it does not know, not that it is sold out.
+    unconfirmed = None if cheapest else max(
+        (listing for listing in unavailable if listing.is_stale and listing.availability in Listing.BUYABLE
+         and listing.retailer.closed_since is None and listing.sanity != Listing.Sanity.EXCLUDED
+         and listing.retailer.source_type not in pricing.MARKETPLACES),
+        key=lambda listing: listing.last_checked, default=None)
     # The shop the page leads with, its Buy now, counted with the view (web.middleware, insights.record_view).
     request.lead_shop = cheapest.retailer_id if cheapest else None
     # The cheapest pre-order under the lead's price, when the lead is in stock: the page then calls the lead the
@@ -2922,9 +2929,12 @@ def product_detail(request, slug, game=None, kind=None):
             # sending went (report_listing).
             "report_listing": next((listing for listing in listings if str(listing.pk) == request.GET.get("report")), None),
             "report_state": request.GET.get("report_state") if request.GET.get("report_state") in REPORT_STATES else "",
+            "report_page": request.GET.get("report") == REPORT_PAGE,
+            "report_choices": listings,
             # Ask Rip's box (web/askrip.py), with the answer or what happened when a question came back here.
             "ask": askrip.box(request, product, request.GET.get("ask_state", ""), request.GET.get("ask", "")),
             "cheapest": cheapest,
+            "unconfirmed": unconfirmed,
             "cheaper_preorder": cheaper_preorder,
             # The set's most valuable single cards by Cardmarket's price, in its Details (catalogue/cardmarket.py).
             **top_cards_context(product=product),
@@ -3163,7 +3173,8 @@ def product_prices_api(request, slug):
             "note": price_note(request, listing),
             "checked": ago(listing.last_checked),
             # The line under the main price, for the cheapest offer: whose price was checked, and when.
-            "checked_line": text(request, "product.cheapest.checked", retailer=listing.retailer.name,
+            "checked_line": text(request, "product.cheapest.checked_old" if listing.check_is_old
+                                 else "product.cheapest.checked", retailer=listing.retailer.name,
                                  time=ago(listing.last_checked)),
             "buyable": listing.is_buyable,
         })
@@ -4802,25 +4813,27 @@ def ask_rip(request, slug):
 
 
 REPORT_STATES = ("sent", "busy", "reason")
+REPORT_PAGE = "page"   # ?report=page: the form for the whole page, with every shop on it to choose from
 
 
 @require_POST
 def report_listing(request, slug):
-    """Take a visitor's report that a shop's offer is wrong (Report beside each offer on the product page) into
-    the Message us inbox (inbox.service.report), and send them back to the product with how it went. No name
+    """Take a visitor's report that a shop's offer is wrong (Report beside each offer on the product page), or that the
+    page itself is (Report a problem in the price box), into the Message us inbox and Reports and corrections
+    (inbox.service.report), and send them back to the product with how it went. No name
     or email is asked for; the hidden field and the hourly limit keep robots out. Works without JavaScript."""
     product = get_object_or_404(Product.objects.active(), slug=slug)
     back = product.get_absolute_url()
     pk = request.POST.get("listing", "")
     listing = (Listing.objects.filter(pk=pk, product=product).select_related("retailer", "product").first()
                if pk.isdigit() else None)
-    if request.POST.get("website") or listing is None:
+    if request.POST.get("website") or listing is None and pk != REPORT_PAGE:
         return HttpResponseRedirect(back)   # the hidden field is only ever filled by robots
     reason = request.POST.get("reason", "")
     if reason not in inbox.REPORT_REASONS:
-        return HttpResponseRedirect(f"{back}?report={listing.pk}&report_state=reason#report")
+        return HttpResponseRedirect(f"{back}?report={listing.pk if listing else REPORT_PAGE}&report_state=reason#report")
     try:
-        inbox.report(listing, reason, request.POST.get("note", ""))
+        inbox.report(listing, reason, request.POST.get("note", ""), product=product, ip=insights.client_ip(request))
         state = "sent"
     except inbox.Refused:
         state = "busy"
@@ -6312,7 +6325,7 @@ def checks_page(request):
         **admin.site.each_context(request), "title": "Things to check",
         "answers": checks.listed_answers(answers), "answers_count": len(answers), "answers_days": checks.ANSWERS_DAYS,
         "tally": [(CheckAnswer.Kind(kind).label, n) for kind, n in tally.most_common()],
-        "doubtful": doubtful, "doubtful_count": doubtful_count,
+        "doubtful": doubtful, "doubtful_count": doubtful_count, "corrections": corrections.waiting(now),
         "doubtful_left": max(0, counts["doubtful"] - doubtful_count - checked_count), "checked_count": checked_count,
         "excluded": excluded, "counts": counts,
         "wrong": wrong, "duplicates": duplicates, "duplicates_at": duplicates_at, "duplicates_wait": duplicates_wait,

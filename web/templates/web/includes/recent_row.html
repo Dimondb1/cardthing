@@ -6,7 +6,7 @@
       <span class="trending__name">{{ product.name }}</span>
       {% if summary.best %}
         <span class="trending__price">{% price summary.best.shown_price %}</span>
-        <span class="trending__retailer"><span class="delivered">{% include "web/includes/price_basis.html" with listing=summary.best %}</span> · {{ summary.best.retailer.name }}</span>
+        <span class="trending__retailer"><span class="delivered">{% include "web/includes/price_basis.html" with listing=summary.best %}</span> · {{ summary.best.retailer.name }}{% include "web/includes/price_age.html" with listing=summary.best %}</span>
         <span class="trending__move">{% copy "product.last_checked" time=summary.best.last_checked|ago %}</span>
       {% else %}
         <span class="trending__retailer">{% copy "browse.availability.none" %}</span>

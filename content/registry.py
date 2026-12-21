@@ -67,6 +67,7 @@ SECTIONS = [
     ("refer", "Refer a friend keyring offer"),
     ("review", "Trustpilot review card (on while Site look says so)"),
     ("listshop", "List your shop page"),
+    ("forshops", "For shops page"),
     ("footer", "Footer"),
     ("terms", "Terms page"),
     ("errors", "Error pages"),
@@ -316,6 +317,8 @@ ENTRIES = [
           "The last line of the Games menu on a desktop screen: the Games page, every game and its sets."),
     Entry("site.nav.contact", B, "Message us link", "Message us", "Footer link to the Message us page."),
     Entry("site.nav.listshop", B, "List your shop link", "List your shop", "Footer link to the List your shop page, and its button on the how it works page."),
+    Entry("site.nav.forshops", B, "For shops link", "How we work with shops",
+          "In the footer under For retailers, on the how it works page and after a shop label. Opens the For shops page."),
     Entry("site.nav.removeshop", B, "Remove my shop link", "Remove my shop",
           "Beside List your shop: in the footer, on the how it works page and under the List your shop form. Opens "
           "the form a shop uses to ask to come off RipRaptor."),
@@ -1371,7 +1374,7 @@ ENTRIES = [
     Entry("browse.prices.description", T, "A game's UK prices description",
           "The usual UK price of every {game} sealed product, delivered, beside today's cheapest price and the RRP.",
           "One game's UK prices page in search results.", placeholders=("game",)),
-    Entry("browse.prices.checked", T, "UK prices: when checked", "Today's prices checked {time}",
+    Entry("browse.prices.checked", T, "UK prices: when checked", "Today's prices. Latest check {time}",
           "On a game's UK prices page, under the introduction. Every price must say when it was checked.",
           placeholders=("time",)),
     Entry("browse.prices.kinds", T, "UK prices: kinds of product, read out", "Kinds of product",
@@ -2444,6 +2447,19 @@ ENTRIES = [
         placeholders=("time",),
     ),
     Entry(
+        "product.unconfirmed.message", T, "No price checked lately",
+        "No price we can confirm right now",
+        "In place of the main price when a shop had the product when last read, but has not been read for too "
+        "long to say it still does.",
+    ),
+    Entry(
+        "product.unconfirmed.note", T, "No price checked lately: note",
+        "A shop had this in stock when we last read it, on {date}. It may still be for sale, so check the "
+        "shops below.",
+        "Under the line above.",
+        placeholders=("date",),
+    ),
+    Entry(
         "product.out_of_stock.message", T, "Out of stock everywhere",
         "Out of stock at every retailer we check",
         "Shown in place of the main price when nobody has the product.",
@@ -2851,6 +2867,18 @@ ENTRIES = [
         placeholders=("time",),
     ),
     Entry(
+        "product.price.doubtful", T, "Unusual price",
+        "Unusual price: check it is the same item at the shop before you buy.",
+        "On a product page, under a price that is well away from what other shops charge, or from its usual "
+        "price. It still counts, and no saving is claimed from it.",
+    ),
+    Entry(
+        "product.buy.disclosure", T, "Commission line under Buy now",
+        "We may earn a commission if you buy through our links. It never changes the order of prices.",
+        "Under the Buy now button on every product page. The law asks for this where the link is.",
+        legal=True,
+    ),
+    Entry(
         "product.price.kept_out", T, "Price kept out of the comparison",
         "Not counted: far from the other shops' prices.",
         "Shown on a row whose price is so far from the other shops' prices that it is left out of the comparison.",
@@ -2951,15 +2979,16 @@ ENTRIES = [
     ),
     Entry(
         "product.marketplaces.note_dropping", T, "Marketplaces note when not out yet",
-        "It is not out yet, so no UK shop we check has it. We do not check prices on Amazon or eBay: each link opens "
-        "a search there, so check the seller before you buy.",
+        "It is not out yet, so no UK shop we check has it. We have no current Amazon or eBay price for it either: "
+        "each link opens a search there, so check the seller before you buy.",
         "Product page price box when the product is not out yet and no shop has it, under the Amazon and eBay "
         "buttons.",
         legal=True,
     ),
     Entry(
         "product.marketplaces.note_sold_out", T, "Marketplaces note when sold out",
-        "Sold out at the shops we check. We do not check prices on Amazon or eBay: each link opens a search there, so compare what you find with the last price above and check the seller before you buy.",
+        "Sold out at the shops we check. We have no current Amazon or eBay price for it either: each link opens a "
+        "search there, so compare what you find with the last price above and check the seller before you buy.",
         "Product page price box when no shop has stock, under the Amazon and eBay buttons.",
         legal=True,
     ),
@@ -3042,13 +3071,22 @@ ENTRIES = [
           "If you run {shop} and something here is wrong or out of date, tell us. We check it again and show your "
           "reply beside it while we do.",
           "How a shop replies.", placeholders=("shop",)),
-    Entry("shops.card.reply_link", T, "Shop scorecard: the contact link", "Message us",
+    Entry("shops.card.rules", B, "Shop scorecard: the rules", "The rules for each label",
+          "On a shop's scorecard, after its label. Opens the labels part of the For shops page."),
+    Entry("shops.card.looking", T, "Shop scorecard: label questioned",
+          "{shop} has questioned this label, and we are checking it again.",
+          "On a shop's scorecard while its question about its label is being checked.", placeholders=("shop",)),
+    Entry("shops.card.disclaimer", T, "Shop scorecard: what a label is not",
+          "It is our opinion of what was public that day, not an endorsement, an accreditation or a guarantee.",
+          "On a shop's scorecard, under its label.", legal=True),
+    Entry("shops.card.reply_link", T, "Shop scorecard: the correction link", "Ask us to look again",
           "The link to the contact page after how a shop replies."),
     Entry("product.shop.note", T, "Shop labels: what they mean",
-          "Shop checked and Caution are our own reading of a shop's public reviews. They are not a guarantee.",
+          "Shop checked and Caution are our own reading of a shop's public reviews. They are not an endorsement or a "
+          "guarantee.",
           "Under the price list on a product page, when a shop on it carries a label.", legal=True),
     Entry("product.shop.note_link", B, "Shop labels: link to the terms", "How we label shops",
-          "After the line saying what the shop labels mean. Opens the Shop labels section of the terms page."),
+          "After the line saying what the shop labels mean. Opens the labels part of the For shops page."),
     Entry("product.ebay.button", B, "eBay button", "Search eBay", "Product page price box when no shop has stock. Opens an eBay UK search for new, buy it now listings."),
     Entry(
         "product.amazon.button", B, "Amazon button",
@@ -3059,7 +3097,7 @@ ENTRIES = [
     ),
     Entry(
         "product.compare.amazon", T, "Amazon row in the price list",
-        "Price not tracked",
+        "Not compared: affiliate link",
         "The last row of the price list on every product page while an Amazon tracking tag is set and we "
         "have no Amazon price for the product, where a shop's row gives its stock. Its button opens Amazon in a new "
         "tab: the product's own page when we know it, else a tagged Amazon search.",
@@ -3211,6 +3249,17 @@ ENTRIES = [
     Entry("product.report.reason.stock", T, "Report reason: stock", "The stock status is wrong", "A report reason."),
     Entry("product.report.reason.condition", T, "Report reason: condition", "It is not sealed or not new",
           "A report reason."),
+    Entry("product.report.reason.details", T, "Report reason: details", "The name, picture or details are wrong", "A report reason."),
+    Entry("product.report.lead", T, "Report a problem: question", "Something wrong?",
+          "At the foot of the price box on a product page, before the link that opens the report form."),
+    Entry("product.report.page_link", B, "Report a problem: link", "Report a problem",
+          "At the foot of the price box on a product page. Opens the report form with every shop to choose from."),
+    Entry("product.report.page_title", H, "Report form heading, for the page", "Report a problem",
+          "Heading of the report form when it was opened from the price box."),
+    Entry("product.report.which", T, "Report form: which shop", "Which price is it about?",
+          "On the report form opened from the price box, above the list of shops."),
+    Entry("product.report.which_page", T, "Report form: the page itself", "This page, not one shop",
+          "The first choice on that list."),
     Entry("product.report.reason.other", T, "Report reason: other", "Something else", "A report reason."),
     Entry("product.report.note_label", T, "Report note label", "Anything else we should know (optional)",
           "Above the report form's note box."),
@@ -3245,6 +3294,19 @@ ENTRIES = [
         "Showing our latest checks. Each shop's time is beside its price.",
         "Shown for a moment after Reload prices finishes. The button reloads the latest prices we hold; it "
         "does not ask the shops again, so this must not say the prices are current.",
+    ),
+    Entry(
+        "product.cheapest.checked_old", T, "When the main price was checked: over a day ago",
+        "Price last checked at {retailer} {time}, so it may have changed.",
+        "Under the main price on a product page when that shop's price was last checked over a day ago.",
+        placeholders=("retailer", "time"),
+    ),
+    Entry(
+        "browse.price.checked_old", T, "Older check, on a card",
+        "checked {time}",
+        "After the shop on any card or row whose price was last checked over a day ago. Nothing is shown for "
+        "a recent one.",
+        placeholders=("time",),
     ),
     Entry(
         "product.cheapest.checked", T, "When the main price was checked",
@@ -4269,20 +4331,206 @@ ENTRIES = [
     Entry("listshop.thanks.back", B, "Back button", "Go to the home page", "Button on the page after the form is sent."),
     Entry("listshop.remove.title", H, "Remove my shop: heading", "Remove my shop", "Top of the Remove my shop page."),
     Entry("listshop.remove.intro", T, "Remove my shop: introduction",
-          "Run a shop we compare and want it taken off RipRaptor? Tell us here. We check the request comes from the "
-          "shop, then take its prices off. Nothing changes until we have checked.",
+          "Run a shop we compare and want it taken off RipRaptor? Tell us here. Once we know the request is the shop's "
+          "own, its prices come off, we stop reading its site, and nothing adds it back unless you ask.",
           "Under the heading of the Remove my shop page."),
     Entry("listshop.remove.email_note", T, "Remove my shop: email note",
           "Use an address on your shop's own website if you can. It is how we know the request is yours.",
           "Under the email box on the Remove my shop page, before the Privacy link."),
     Entry("listshop.remove.button", B, "Remove my shop: send button", "Ask to be removed",
           "Button that sends the Remove my shop form."),
+    Entry(
+        "forshops.title", H, "For shops: heading",
+        "How RipRaptor works with shops",
+        "Top of the For shops page (/for-shops/).",
+    ),
+    Entry(
+        "forshops.meta_title", T, "For shops: browser title",
+        "For shops: how we read, label and list you",
+        "The For shops page's title in search results and the browser tab.",
+    ),
+    Entry(
+        "forshops.intro", T, "For shops: introduction",
+        "How we read your prices, how we choose shops, what our labels mean, and how to put something right "
+        "or come off.",
+        "Under the heading of the For shops page.",
+    ),
+    Entry(
+        "forshops.reading.title", H, "For shops: how we read",
+        "How we read your shop",
+        "Heading on the For shops page.",
+    ),
+    Entry(
+        "forshops.reading.body", P, "For shops: how we read, text",
+        "We read the product lists, product pages and sitemaps your site publishes for anyone to open. Where "
+        "a shop gives us a product feed, we read that instead. eBay and Amazon prices come from their own "
+        "official services.\n\n"
+        "Our reader says who it is: its name is {agent}. It looks at your robots.txt at least once a day and "
+        "leaves alone any page that file closes to us. It waits between requests, and for longer if your "
+        "robots.txt asks for it.\n\n"
+        "If your site says to slow down, or turns us away, we stop, and wait longer each time it happens. We "
+        "do not sign in, get past a password, or work round a block.",
+        "On the For shops page. Keep it true to catalogue/robots.py and catalogue/shop_limits.py.",
+        placeholders=("agent",),
+    ),
+    Entry(
+        "forshops.reading.block", T, "For shops: closing a shop to us",
+        "To close your whole shop to our reader, add these two lines to your robots.txt:",
+        "On the For shops page, before the two lines to add.",
+    ),
+    Entry(
+        "forshops.chosen.title", H, "For shops: how shops are chosen",
+        "How shops are chosen",
+        "Heading on the For shops page.",
+    ),
+    Entry(
+        "forshops.chosen.body", P, "For shops: how shops are chosen, text",
+        "Any shop that sells sealed trading card products online, priced in pounds, can be listed. We look "
+        "for shops ourselves, and shops ask to join. Each one is checked first: that it sells sealed "
+        "products, that its prices can be read, and that its robots.txt allows it.\n\n"
+        "Being listed is free. Whether a shop pays us a commission plays no part in whether it is listed, "
+        "where its prices come in a comparison, or its label. Being listed does not mean a shop endorses "
+        "RipRaptor, or that we endorse the shop.",
+        "On the For shops page. Keep it true to catalogue/shop_adding.py.",
+        legal=True,
+    ),
+    Entry(
+        "forshops.labels.title", H, "For shops: labels",
+        "What our labels mean",
+        "Heading on the For shops page. The product page's How we label shops link opens here.",
+    ),
+    Entry(
+        "forshops.labels.body", P, "For shops: labels, text",
+        "Some shops carry a label beside their prices. We read the shop's reviews on independent sites such "
+        "as Trustpilot, and any official notice about it, and a person confirms every label. No program sets "
+        "one.\n\n"
+        "Shop checked means that on the day we looked the shop averaged {checked} stars or more from at least "
+        "{checked_reviews} reviews, or was long established with no pattern of complaints.\n\n"
+        "Caution means one of three things: an average under {caution} stars from at least {caution_reviews} "
+        "reviews; two or more separate buyers reporting orders that did not arrive, refunds not paid or goods "
+        "that were not genuine; or an official warning. The reason is shown beside the label.\n\n"
+        "No label means we have not looked yet, or there is too little public information to say. It is not a "
+        "warning.\n\n"
+        "We give recent reviews more weight than old ones, and look for the same complaint coming up again "
+        "rather than one bad order. We aim to look at every label again at least every {months} months. Each "
+        "labelled shop has a page that says what we found and the day we last looked.\n\n"
+        "A label is our opinion of what was public on that day. It is not an endorsement, an accreditation or "
+        "a guarantee. A shop marked Caution is still compared, but we do not put its prices forward as deals.",
+        "On the For shops page. The figures come from catalogue/shop_check.py, which uses them. Keep the "
+        "words true to it.",
+        placeholders=("checked", "checked_reviews", "caution", "caution_reviews", "months"),
+        legal=True,
+    ),
+    Entry(
+        "forshops.off.title", H, "For shops: coming off",
+        "Coming off RipRaptor",
+        "Heading on the For shops page.",
+    ),
+    Entry(
+        "forshops.off.body", P, "For shops: coming off, text",
+        "Any shop can ask to come off, for any reason. We check that the request is really yours, so nobody "
+        "can remove a rival. Then your prices leave the site, our reader stops, and your web address is kept "
+        "on a list so nothing can add you back unless you ask.\n\n"
+        "We aim to do it within {remove} working days of knowing the request is yours.",
+        "On the For shops page, before the Remove my shop link. {remove} is REMOVE_DAYS in "
+        "inbox/corrections.py.",
+        placeholders=("remove",),
+    ),
+    Entry(
+        "forshops.right.title", H, "For shops: putting something right",
+        "Put something right",
+        "Heading over the form on the For shops page.",
+    ),
+    Entry(
+        "forshops.right.body", P, "For shops: putting something right, text",
+        "Tell us about a wrong price, stock level or product, a label you disagree with, or something new we "
+        "should know. Nothing changes until a person has checked it, and we keep a record of what was asked "
+        "and what was done.\n\n"
+        "We aim to answer within {answer} working days. While we check a label you have questioned, your "
+        "shop's page says so.",
+        "Above the form on the For shops page. {answer} is ANSWER_DAYS in inbox/corrections.py.",
+        placeholders=("answer",),
+    ),
+    Entry(
+        "forshops.form.kind", T, "For shops form: about",
+        "What is it about?",
+        "Above the first box of the For shops form.",
+    ),
+    Entry(
+        "forshops.form.kind_pick", T, "For shops form: choose",
+        "Choose one",
+        "The first line of the For shops form's list, before anything is chosen.",
+    ),
+    Entry(
+        "forshops.form.kind.details", T, "For shops form: wrong details",
+        "A price, stock level, product or detail is wrong",
+        "A choice on the For shops form.",
+    ),
+    Entry(
+        "forshops.form.kind.label", T, "For shops form: a label",
+        "We disagree with our label",
+        "A choice on the For shops form.",
+    ),
+    Entry(
+        "forshops.form.kind.evidence", T, "For shops form: new information",
+        "We have new information about our shop",
+        "A choice on the For shops form.",
+    ),
+    Entry(
+        "forshops.form.page", T, "For shops form: page",
+        "The page it is about (optional)",
+        "A box on the For shops form.",
+    ),
+    Entry(
+        "forshops.form.message", T, "For shops form: message",
+        "What is wrong, and what is right?",
+        "Above the message box of the For shops form.",
+    ),
+    Entry(
+        "forshops.form.message_note", T, "For shops form: message note",
+        "Add links that show it if you can, such as your delivery page or your reviews.",
+        "Under the message box of the For shops form.",
+    ),
+    Entry(
+        "forshops.form.email_note", T, "For shops form: email note",
+        "Used only to answer you. An address on your shop's own website shows us the request is yours. We "
+        "delete it a year after we finish.",
+        "Under the email box of the For shops form, before the Privacy link.",
+        legal=True,
+    ),
+    Entry(
+        "forshops.form.button", B, "For shops form: button",
+        "Send to RipRaptor",
+        "Sends the For shops form.",
+    ),
+    Entry(
+        "forshops.form.kind_missing", T, "For shops form: nothing chosen",
+        "Choose what it is about.",
+        "On the For shops form when it was sent with nothing chosen.",
+    ),
+    Entry(
+        "forshops.form.say_missing", T, "For shops form: no message",
+        "Tell us what is wrong.",
+        "On the For shops form when it was sent with no message.",
+    ),
+    Entry(
+        "forshops.thanks.title", H, "For shops: thanks heading",
+        "Thanks, we have it",
+        "Top of the page after the For shops form is sent.",
+    ),
+    Entry(
+        "forshops.thanks.body", T, "For shops: thanks text",
+        "We aim to answer within {answer} working days. Nothing changes until a person has checked it.",
+        "Under the heading after the For shops form is sent.",
+        placeholders=("answer",),
+    ),
     Entry("listshop.remove.offer", T, "List your shop: remove offer", "Already on RipRaptor and want to come off?",
           "Under the List your shop form, before the Remove my shop link."),
     Entry("listshop.remove.thanks.title", H, "Remove my shop: thanks heading", "Request received",
           "Top of the page after the Remove my shop form is sent."),
     Entry("listshop.remove.thanks.body", T, "Remove my shop: thanks text",
-          "Once we have checked the request comes from the shop, we take its prices off RipRaptor.",
+          "Once we have checked the request comes from the shop, we take its prices off RipRaptor, stop reading its site "
+          "and keep it off.",
           "Under the heading after the Remove my shop form is sent. The same words show however many times a shop "
           "asks."),
     # The one email a shop that asked gets, when the owner approves it in admin (inbox/shops.py welcome). The owner's
@@ -4824,7 +5072,7 @@ ENTRIES = [
     ),
     Entry(
         "deals.intro", T, "Deals page introduction",
-        "Delivered prices, checked {time}",
+        "Delivered prices. Latest check {time}",
         "The one line at the top of the deals page, before the Cheapest per card link. Every price must say when "
         "it was checked.",
         placeholders=("time",),
@@ -6103,13 +6351,15 @@ ENTRIES = [
     Entry("terms.shops.title", H, "Shop labels heading", "Shop labels", "Heading on the terms page."),
     Entry(
         "terms.shops.body", P, "Shop labels",
-        "Some shops carry a label of ours beside their prices. Shop checked means we have read the shop's public "
-        "reviews and found it in good standing on the day we looked. Caution means its public reviews were mostly "
-        "negative, or buyers reported orders that did not arrive.\n\n"
-        "A label is our opinion from what was public on that day. It is not a guarantee, and a shop with no label "
-        "has not been looked at yet. A product whose cheapest price is at a shop marked Caution is still listed, but "
-        "we do not feature it as a deal.\n\n"
-        "If you run a shop and think its label is wrong or out of date, contact us and we will look again.",
+        "Some shops carry a label of ours beside their prices. Shop checked means we read the shop's public "
+        "reviews and they met our rules for it on the day we looked. Caution means its public reviews were mostly "
+        "negative, separate buyers reported the same serious problem, or there was an official warning. No label "
+        "means we have not looked yet, or there is too little public information to say.\n\n"
+        "A label is our opinion of what was public on that day. It is not an endorsement, an accreditation or a "
+        "guarantee, and whether a shop pays us plays no part in it. A product whose cheapest price is at a shop marked "
+        "Caution is still listed, but we do not feature it as a deal.\n\n"
+        "Our For shops page gives the rules in full. If you run a shop and think its label is wrong or out of date, "
+        "you can ask us there to look again.",
         "Terms page: what the shop labels on product pages mean, and how a shop can ask for another look.",
         legal=True,
     ),
@@ -6307,8 +6557,11 @@ ENTRIES = [
         "discount code you give and your message. We look at your shop's website to check it can be listed, and "
         "once it is, we email you once to say so. We use your email address only for that and to reply to you, "
         "and we do not add you to a mailing list. If you ask us to remove your shop, we keep the same details, "
-        "without a code, to check the request is yours. Your enquiry is deleted a year after we have dealt with "
-        "it, or two years after you sent it if we never do.",
+        "without a code, to check the request is yours. If you ask us to put something right on the For shops page, we "
+        "keep your name, website, email address and message to look into it and answer you. All of these are deleted "
+        "a year after we have dealt with them, or two years after you sent them if we never do. We keep a record of "
+        "what was asked about and what we did, without your name or email address, and the web address of a shop that "
+        "asked to come off, so it stays off.",
         "Data section of the terms page, after the main explanation: what the List your shop form keeps.",
         legal=True,
     ),
@@ -6625,6 +6878,12 @@ ENTRIES = [
         "Release dates for upcoming sealed Pokemon, Magic, One Piece, Yu-Gi-Oh and Lorcana sets, with the "
         "cheapest UK price and an email reminder before each drop.",
         "Search engine description for the drops page.",
+    ),
+    Entry(
+        "meta.forshops.description", T, "For shops: search description",
+        "How RipRaptor reads UK trading card shops, how it chooses them, what Shop checked and Caution mean, "
+        "and how a shop corrects something or comes off.",
+        "The For shops page's description in search results.",
     ),
     Entry(
         "meta.listshop.description", T, "List your shop page description",

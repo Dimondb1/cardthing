@@ -13,7 +13,7 @@
     </span>
     {% if summary.best %}<span class="crow__offer">
       <span class="crow__price">{{ summary.best.shown_price|gbp }}{% if not summary.best.delivery_known %} <small>{% copy "browse.price.plus" %}</small>{% endif %}</span>
-      <span class="crow__meta">{% copy_count "compact.row.shops" product.offers|length %}</span>
+      <span class="crow__meta">{% copy_count "compact.row.shops" product.offers|length %}{% include "web/includes/price_age.html" with listing=summary.best %}</span>
       {% if summary.cheaper_preorder %}<span class="crow__meta">{% copy "browse.preorder_from" price=summary.cheaper_preorder.shown_price|gbp %}</span>{% endif %}
       {% with each=summary.best.shown_price|per_pack:product %}{% if each %}<span class="crow__meta">{% copy "compact.row.packs" packs=product.packs_inside each=each|gbp %}</span>{% endif %}{% endwith %}
       {% if rip_on or card_sort %}{% with card=summary.best|card_price:product %}{% if card %}<span class="crow__meta crow__meta--card">{% copy "browse.card.per_card" each=card %}</span>{% endif %}{% endwith %}{% endif %}

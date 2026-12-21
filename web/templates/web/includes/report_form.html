@@ -1,14 +1,15 @@
-{% load sitecopy %}{# Report a problem with one shop's offer (views.report_listing): into the Message us inbox, with no name or email. Opened by the Report link in its row. #}
-<section class="report" id="report" tabindex="-1"{% if report_listing %} aria-labelledby="report-title"{% else %} aria-label="{% copy 'product.report.title' %}"{% endif %}>
+{% load sitecopy %}{# Report a problem with one shop's offer, or with the page (views.report_listing), with no name or email. Opened by the Report link in a shop's row, or by Report a problem in the price box, where the shop is chosen in the form. #}
+<section class="report" id="report" tabindex="-1"{% if report_listing or report_page %} aria-labelledby="report-title"{% else %} aria-label="{% copy 'product.report.title' %}"{% endif %}>
   {% if report_state == "sent" %}<p class="report__done" role="status">{% copy "product.report.sent" %}</p>
   {% elif report_state == "busy" %}<p class="report__done" role="status">{% copy "product.report.busy" %}</p>{% endif %}
-  {% if report_listing %}
-  <h3 id="report-title" class="report__title">{% copy "product.report.title" %}</h3>
-  <p class="report__shop">{% copy "product.report.shop" retailer=report_listing.retailer.name %}</p>
+  {% if report_listing or report_page %}
+  <h3 id="report-title" class="report__title">{% if report_listing %}{% copy "product.report.title" %}{% else %}{% copy "product.report.page_title" %}{% endif %}</h3>
+  {% if report_listing %}<p class="report__shop">{% copy "product.report.shop" retailer=report_listing.retailer.name %}</p>{% endif %}
   {% if report_state == "reason" %}<p class="contact-form__error" role="alert">{% copy "product.report.reason_missing" %}</p>{% endif %}
   <form class="report__form" method="post" action="{% url 'web:report_listing' product.slug %}">
     {% csrf_token %}
-    <input type="hidden" name="listing" value="{{ report_listing.pk }}">
+    {% if report_listing %}<input type="hidden" name="listing" value="{{ report_listing.pk }}">{% else %}<label class="report__label" for="report-shop">{% copy "product.report.which" %}</label>
+    <select class="contact-form__input" id="report-shop" name="listing"><option value="page">{% copy "product.report.which_page" %}</option>{% for listing in report_choices %}<option value="{{ listing.pk }}">{{ listing.retailer.name }}</option>{% endfor %}</select>{% endif %}
     <fieldset class="report__reasons">
       <legend>{% copy "product.report.reason_label" %}</legend>
       <label><input type="radio" name="reason" value="product" required> {% copy "product.report.reason.product" %}</label>
@@ -17,6 +18,7 @@
       <label><input type="radio" name="reason" value="price"> {% copy "product.report.reason.price" %}</label>
       <label><input type="radio" name="reason" value="stock"> {% copy "product.report.reason.stock" %}</label>
       <label><input type="radio" name="reason" value="condition"> {% copy "product.report.reason.condition" %}</label>
+      <label><input type="radio" name="reason" value="details"> {% copy "product.report.reason.details" %}</label>
       <label><input type="radio" name="reason" value="other"> {% copy "product.report.reason.other" %}</label>
     </fieldset>
     <label class="report__label" for="report-note">{% copy "product.report.note_label" %}</label>

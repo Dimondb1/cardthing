@@ -71,6 +71,7 @@
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Things to check</div>{% endblock %}
 {% block content %}
 <div class="chk">
+  {% if corrections.open %}<p><b><a href="{% url 'admin:inbox_correction_changelist' %}?waiting=yes">{{ corrections.open }} report{{ corrections.open|pluralize }} from shoppers and shops to look at</a></b>, the oldest {{ corrections.oldest }} day{{ corrections.oldest|pluralize }} old.</p>{% endif %}
   <section class="claude">
     <h2>Claude</h2>
     <p><b>{{ claude.status }}</b></p>

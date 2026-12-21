@@ -30,6 +30,10 @@ How a new page goes:
   the Japanese pack, and the page waited for him). A photo in another language than the page only goes into the
   note on Sorted for you; only Claude reading the item itself as another language, from the shop's words, holds it.
 - A page waiting longer than HOLD_LIMIT (Claude stalled) goes up unchecked, and Claude checks it when it can.
+- Except one whose name is close to a product already on the site without being surely it (matching.NEAR_NAME): it may
+  be that product under other words. It is never put up unchecked. When Claude cannot check it, or has not within
+  HOLD_LIMIT, it waits for the owner under New pages to check, off the site (the Geek Native brief, 21 Dec 2026:
+  "ambiguous or unsuccessful matches" go to a person).
 
 Cost: it uses the judge's key and monthly limit, at PAGE_MODEL and PAGE_EFFORT whatever the judge uses for Things to
 check (one product's own words and photo need neither its depth nor its time). Each question is a ClaudeAsk of kind
@@ -144,13 +148,28 @@ def can_act(now=None):
     return kind in CAN_ACT
 
 
-def note_new(product, held, now=None):
-    """Record a page a shop read made: WAITING when it was made off the site for Claude, UNCHECKED when it went up.
+def near_reason(near):
+    """Why a page close to another product's name waits for the owner."""
+    return f"Its name is close to {near}, and Claude could not check whether it is the same product"[:200]
+
+
+def held(near="", now=None):
+    """The status a page a shop's read is about to make starts with, off the site, or "" to put it up at once: waiting
+    for Claude while it can check, for the owner when it cannot and the name is close to another product's."""
+    if can_act(now):
+        return Status.WAITING
+    return Status.UNSURE if near and settings.RIPRAPTOR_CLAUDE else ""
+
+
+def note_new(product, status="", near="", now=None):
+    """Record a page a shop read made: with the status it was held with (held), else UNCHECKED, as it went up.
     Nothing on a machine with Claude switched off in its settings."""
     if not settings.RIPRAPTOR_CLAUDE:
         return None
-    return NewPage.objects.create(product=product, status=Status.WAITING if held else Status.UNCHECKED,
-                                  created_at=now or timezone.now())
+    now = now or timezone.now()
+    waits = status == Status.UNSURE
+    return NewPage.objects.create(product=product, status=status or Status.UNCHECKED, near=near[:300], created_at=now,
+                                  decided_at=now if waits else None, reason=near_reason(near) if waits else "")
 
 
 def publish(product_id, now=None):
@@ -164,8 +183,9 @@ def take_off(product_id, now=None):
 
 def release(now=None, acting=None):
     """Put up the pages that wait when Claude cannot check them: all of them while Claude cannot act, else those
-    waiting longer than HOLD_LIMIT. Claude checks them once it can (UNCHECKED). A waiting page the owner put up
-    himself in admin is his: SEALED. Returns how many went up."""
+    waiting longer than HOLD_LIMIT. Claude checks them once it can (UNCHECKED). One whose name is close to another
+    product's is left for the owner instead. A waiting page the owner put up himself in admin is his: SEALED. Returns
+    how many went up."""
     now = now or timezone.now()
     acting = can_act(now) if acting is None else acting
     waiting = NewPage.objects.filter(status=Status.WAITING)
@@ -176,6 +196,10 @@ def release(now=None, acting=None):
     stale = waiting.filter(product__is_active=False)
     if acting:
         stale = stale.filter(created_at__lt=now - HOLD_LIMIT)
+    for page in stale.exclude(near=""):
+        NewPage.objects.filter(pk=page.pk, status=Status.WAITING).update(
+            status=Status.UNSURE, decided_at=now, reason=near_reason(page.near))
+    stale = stale.filter(near="")
     ids = list(stale.values_list("product_id", flat=True))
     if ids:
         Product.objects.filter(pk__in=ids).update(is_active=True, updated_at=now)

@@ -9,8 +9,12 @@ code), loaded here by choosing it or pasting it. Each shop with a finding waitin
 its one-sentence reason, what the search showed, any complaints, and the links it rests on, to open and read. Under
 it the label to give, the reason in words a shopper could read, and the link to the shop's public reviews; Confirm
 saves them on the shop (Retailer.trust). A shop he would rather not list can be switched off in the same tap. The
-shops proposed Checked, and those proposed New, can each be confirmed together; a Caution never is: it is a
-statement about a business, so each is read and confirmed by itself. Nothing is set by a program.
+shops proposed New can be confirmed together, as the site shows nothing for them. A Checked and a Caution never are:
+the site says of the one that its public reviews were read, and the other is a statement about a business, so each is
+read and confirmed by itself (Checked could be confirmed together until 21 Dec 2026). Nothing is set by a program.
+
+The labels to look at again come first: any the published rules no longer support, any not looked at for six months,
+and any given before labels were recorded one by one (catalogue/shop_check.py look_again).
 
 A shop is looked up more than once. When a finding loaded after he labelled a shop proposes a different label, the
 shop goes back among those waiting, saying what he chose and when, so a second look is never hidden behind his
@@ -23,7 +27,7 @@ for a link to its Trustpilot page (catalogue/shop_lookup.py); Trustpilot itself 
 joins those waiting, proposed New, with the link for him to open and read; one without is listed with where its page
 would be, to try by hand, and is not read again unless he asks.
 
-Staff only, never for editors, never cached or indexed. Two queries for the page.
+Staff only, never for editors, never cached or indexed. A few queries for the page.
 """
 
 from django.contrib import admin, messages
@@ -36,9 +40,10 @@ from catalogue import shop_check, shop_lookup
 from catalogue.models import RemovedShop, Retailer, ShopCheck, ShopLookup
 from catalogue.pricing import MARKETPLACES
 from guides.access import not_for_editors
+from inbox.models import Correction
 
 FILE_MOST = 2 * 1024 * 1024          # a findings file, at most
-TOGETHER = (Retailer.Trust.CHECKED, Retailer.Trust.NEW)     # the labels that may be confirmed many at once
+TOGETHER = (Retailer.Trust.NEW,)     # the labels that may be confirmed many at once: the site shows nothing for them
 ORDER = {Retailer.Trust.CAUTION: 0, Retailer.Trust.NEW: 1, Retailer.Trust.CHECKED: 2}
 
 
@@ -60,7 +65,9 @@ def lookup_of(shop):
 
 def shops():
     """Every shop that is not a marketplace (their sellers have their own standing), each with its finding, as
-    ``shop.proposal``, the look at its website as ``shop.lookup``, and ``shop.host``. One query."""
+    ``shop.proposal``, the look at its website as ``shop.lookup``, ``shop.host``, and why its label should be looked at
+    again, ``shop.again``. Two queries, and one more for each Caution without a link."""
+    read = shop_check.labelled_by_hand()
     found = list(Retailer.objects.exclude(source_type__in=MARKETPLACES).select_related("shop_check", "shop_lookup")
                  .order_by("name"))
     for shop in found:
@@ -68,6 +75,7 @@ def shops():
         shop.lookup = lookup_of(shop)
         shop.host = RemovedShop.host_of(shop.website)
         shop.differs = shop_check.differs(shop, shop.proposal)
+        shop.again = shop_check.look_again(shop, shop.proposal, shop.pk in read)
     return found
 
 
@@ -132,7 +140,12 @@ def confirm_one(request):
         messages.error(request, "That shop is no longer here.")
         return ""
     label = request.POST.get("label", "")
-    shop_check.confirm(shop, label, request.POST.get("note", ""), request.POST.get("reviews_url", ""))
+    try:
+        shop_check.confirm(shop, label, request.POST.get("note", ""), request.POST.get("reviews_url", ""),
+                           by=request.user.get_username())
+    except shop_check.Unsupported as exc:
+        messages.error(request, f"{shop.name}: not saved. {exc}")
+        return f"#shop-{shop.pk}"
     said = f"{shop.name}: {shop.get_trust_display()}." if shop.trust else f"{shop.name}: no label."
     if request.POST.get("hide") and shop.is_active:
         shop.is_active = False
@@ -145,12 +158,13 @@ def confirm_one(request):
 def confirm_together(request):
     label = request.POST.get("label", "")
     if label not in TOGETHER:
-        messages.error(request, "Only shops proposed Checked or New can be confirmed together.")
+        messages.error(request, "Only shops proposed New can be confirmed together. Read each of the others by itself.")
         return
     done = 0
     for shop in shops():
         if not shop.trust and shop.proposal is not None and shop.proposal.label == label:
-            shop_check.confirm(shop, label, shop.proposal.reason, shop.proposal.reviews_url)
+            shop_check.confirm(shop, label, shop.proposal.reason, shop.proposal.reviews_url,
+                               by=request.user.get_username())
             done += 1
     messages.success(request, f"{done} shop{'s' if done != 1 else ''} confirmed as {Retailer.Trust(label).label}.")
 
@@ -175,7 +189,9 @@ def shop_check_page(request):
     # Waiting: a finding he has not answered, the shops whose newer finding disagrees with his label first.
     waiting = sorted((shop for shop in every if shop.proposal is not None and (not shop.trust or shop.differs)),
                      key=lambda shop: (not shop.differs, ORDER.get(shop.proposal.label, 9), shop.name.lower()))
-    confirmed = sorted((shop for shop in every if shop.trust and not shop.differs),
+    again = sorted((shop for shop in every if shop.again and not shop.differs),
+                   key=lambda shop: (ORDER.get(shop.trust, 9), shop.name.lower()))
+    confirmed = sorted((shop for shop in every if shop.trust and not shop.differs and not shop.again),
                        key=lambda shop: (ORDER.get(shop.trust, 9), shop.name.lower()))
     bare = [shop for shop in every if not shop.trust and shop.proposal is None]
     stand = {key: [shop for shop in bare if standing(shop) == key] for key in (FRESH, LOOKING, NO_LINK, UNREAD, OFF)}
@@ -189,7 +205,9 @@ def shop_check_page(request):
         "title": "Shop check",
         "waiting": waiting, "confirmed": confirmed, "bare": bare, "labels": Retailer.Trust.choices,
         "fresh": stand[FRESH], "looking": stand[LOOKING], "no_link": stand[NO_LINK], "unread": stand[UNREAD],
-        "off": stand[OFF], "again": len(stand[NO_LINK]) + len(stand[UNREAD]),
+        "off": stand[OFF], "again": len(stand[NO_LINK]) + len(stand[UNREAD]), "look_again": again,
+        "questioned": Correction.objects.filter(kind=Correction.Kind.LABEL, status__in=[
+            Correction.Status.NEW, Correction.Status.LOOKING]).count(),
         "together": [row for row in together if row[2]],
         "cautions": sum(1 for shop in waiting if shop.proposal.label == Retailer.Trust.CAUTION),
         "differing": sum(1 for shop in waiting if shop.differs),

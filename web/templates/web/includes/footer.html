@@ -34,7 +34,7 @@
       <div class="site-footer__group"><p class="site-footer__title" id="footer-community">{% copy "footer.group.community" %}</p>
         <ul aria-labelledby="footer-community"><li><a href="{% url 'web:contact' %}">{% copy "site.nav.contact" %}</a></li>{% if refer_advertised %}<li><a href="{% url 'web:refer' %}">{% copy "refer.nav" %}</a></li>{% endif %}</ul></div>
       <div class="site-footer__group"><p class="site-footer__title" id="footer-shops">{% copy "footer.group.shops" %}</p>
-        <ul aria-labelledby="footer-shops"><li><a href="{% url 'web:list_shop' %}">{% copy "site.nav.listshop" %}</a></li><li><a href="{% url 'web:remove_shop' %}" rel="nofollow">{% copy "site.nav.removeshop" %}</a></li></ul></div>
+        <ul aria-labelledby="footer-shops"><li><a href="{% url 'web:for_shops' %}">{% copy "site.nav.forshops" %}</a></li><li><a href="{% url 'web:list_shop' %}">{% copy "site.nav.listshop" %}</a></li><li><a href="{% url 'web:remove_shop' %}" rel="nofollow">{% copy "site.nav.removeshop" %}</a></li></ul></div>
     </nav>
     {# The directories that list the site: a grid of equal tiles under the links. #}
     {% include "web/includes/listed_on.html" %}

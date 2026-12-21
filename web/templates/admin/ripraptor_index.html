@@ -31,6 +31,7 @@
 {% block content %}
 {% inbox_unread as unread %}
 {% shops_waiting as shops %}
+{% corrections_waiting as corrections %}
 {% outreach_due as follow_ups %}
 {% worker_stopped as stopped %}
 {% server_busy as server %}
@@ -50,11 +51,12 @@
       {% if server %}<li class="rr-stopped"><a href="{% url 'server_health' %}"><strong>Server busy: processors {{ server.cpu|floatformat:0 }}% for {{ server.minutes }} minutes.</strong> See what is using them.</a></li>{% endif %}
       {% if unread %}<li><a href="{% url 'admin:inbox_conversation_changelist' %}?unread__exact=1"><strong>{{ unread }} new message{{ unread|pluralize }}</strong></a></li>{% endif %}
       {% if shops %}<li><a href="{% url 'admin:inbox_shopenquiry_changelist' %}?handled=no"><strong>{{ shops }} shop{{ shops|pluralize }} asking to be listed</strong></a></li>{% endif %}
+      {% if corrections.open %}<li><a href="{% url 'admin:inbox_correction_changelist' %}?waiting=yes"><strong>{{ corrections.open }} report{{ corrections.open|pluralize }} to look at</strong></a><span class="rr-note">{% if corrections.from_shops %}{{ corrections.from_shops }} from shops. {% endif %}{% if corrections.late %}{{ corrections.late }} shop{{ corrections.late|pluralize }} waiting longer than the site says. {% endif %}The oldest has waited {{ corrections.oldest }} day{{ corrections.oldest|pluralize }}.</span></li>{% endif %}
       {% if follow_ups %}<li><a href="{% url 'admin:inbox_shopcontact_changelist' %}?follow_up=due"><strong>{{ follow_ups }} shop{{ follow_ups|pluralize }} to follow up</strong></a></li>{% endif %}
       {% if due_guides %}<li><a href="{% url 'admin:guides_guide_changelist' %}?review=due"><strong>{{ due_guides }} guide{{ due_guides|pluralize }} due for review</strong></a></li>{% endif %}
       {% if refer.to_post %}<li><a href="{% url 'admin:catalogue_keyringclaim_changelist' %}?state=to_post"><strong>{{ refer.to_post }} keyring{{ refer.to_post|pluralize }} to post</strong>{% if refer.check %}, {{ refer.check }} to check first{% endif %}</a></li>{% endif %}
       {% if refer.review %}<li><a href="{% url 'admin:catalogue_referral_changelist' %}?status__exact=review"><strong>{{ refer.review }} referral{{ refer.review|pluralize }} for review</strong></a></li>{% endif %}
-      {% if not stopped and not server and not alerts and not unread and not shops and not follow_ups and not due_guides and not refer.to_post and not refer.review %}<li class="rr-calm">Nothing waiting.</li>{% endif %}
+      {% if not stopped and not server and not alerts and not unread and not shops and not corrections.open and not follow_ups and not due_guides and not refer.to_post and not refer.review %}<li class="rr-calm">Nothing waiting.</li>{% endif %}
       <li class="rr-more"><a href="{% url 'admin:inbox_conversation_changelist' %}">All messages</a> &middot; <a href="{% url 'checks' %}">Things to check</a></li>
     </ul>
   </section>
@@ -109,6 +111,10 @@
         <li><a href="{% url 'shop_check' %}" class="section">Shop check</a><span class="rr-note">Each shop's public record, and your label for it: Checked, New or Caution</span></li>
         <li><a href="{% url 'shop_delivery' %}" class="section">Shop delivery</a><span class="rr-note">Shops whose prices have no delivery charge: type them in and save them all at once</span></li>
         <li><a href="{% url 'admin:inbox_shopenquiry_changelist' %}" class="section">Shops asking to be listed</a><span class="rr-note">Requests from the List your shop form, checked automatically</span></li>
+        <li><a href="{% url 'admin:inbox_correction_changelist' %}" class="section">Reports and corrections</a><span class="rr-note">What shoppers and shops say is wrong, and what was done about each</span></li>
+        <li><a href="{% url 'admin:inbox_shopremoval_changelist' %}" class="section">Shops asking to be removed</a><span class="rr-note">Take one off for good, once you know the request is its own</span></li>
+        <li><a href="{% url 'admin:catalogue_shopoptout_changelist' %}" class="section">Shops that asked to stay off</a><span class="rr-note">Nothing reads or adds these until you end it, with a reason</span></li>
+        <li><a href="{% url 'admin:catalogue_robotsrecord_changelist' %}" class="section">What shops' robots.txt said</a><span class="rr-note">Which pages each shop closes to our reader, and when that was seen</span></li>
         <li><a href="{% url 'admin:inbox_shopcontact_changelist' %}" class="section">Shop outreach</a><span class="rr-note">Write to shops with their own figures</span></li>
         <li><a href="{% url 'ebay_health' %}" class="section">eBay health</a><span class="rr-note">Is eBay updating often enough, where it is the cheapest, people's clicks, and the seller rating rules</span></li>
         <li><a href="{% url 'amazon_keys' %}" class="section">Amazon</a><span class="rr-note">Type in the Creators API keys, test them, and see how many Amazon prices are shown</span></li>

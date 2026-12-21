@@ -56,7 +56,7 @@
     <a class="section-head__all" href="{% url 'web:deals' %}">{% copy "site.see_all" %} <span aria-hidden="true">›</span></a>
   </div>
   {# Every featured deal shows without script; the spares after them pass the same tests and wait hidden, so interest.js can put the visitor's own games first, a spare only ever taking the place of a deal from the same side. Compact, so the first screen reaches a price. #}
-  <ul class="trending trending--compact" data-scroll data-interest data-interest-show="{{ featured|length }}">
+  <ul class="trending trending--compact" data-scroll data-interest data-interest-sides data-interest-show="{{ featured|length }}">
     {% for product, summary in featured %}{% include "web/includes/featured_card.html" with compact=True %}{% endfor %}
     {% for product, summary in featured_spares %}{% include "web/includes/featured_card.html" with spare=True compact=True %}{% endfor %}
   </ul>
@@ -83,7 +83,7 @@
         {% product_image product "deal" %}
         <span class="trending__name">{{ product.name }}</span>
         <span class="trending__price"><span class="price">{% copy "browse.card.per_card" each=summary.best|card_price:product %}</span></span>
-        <span class="trending__retailer">{{ summary.best.shown_price|gbp }} <span class="delivered">{% include "web/includes/price_basis.html" with listing=summary.best %}</span> · {{ summary.best.retailer.name }}</span>
+        <span class="trending__retailer">{{ summary.best.shown_price|gbp }} <span class="delivered">{% include "web/includes/price_basis.html" with listing=summary.best %}</span> · {{ summary.best.retailer.name }}{% include "web/includes/price_age.html" with listing=summary.best %}</span>
         <span class="trending__move">{% copy_count "home.percard.cards" product|cards_count %}</span>
       </a>
     </li>
@@ -164,7 +164,7 @@
         <span class="trending__name">{{ product.name }}</span>
         {% if product.best_offer %}
           <span class="trending__price">{% price product.best_offer.shown_price %}</span>
-        <span class="trending__retailer"><span class="delivered">{% include "web/includes/price_basis.html" with listing=product.best_offer %}</span> · {{ product.best_offer.retailer.name }}</span>
+        <span class="trending__retailer"><span class="delivered">{% include "web/includes/price_basis.html" with listing=product.best_offer %}</span> · {{ product.best_offer.retailer.name }}{% include "web/includes/price_age.html" with listing=product.best_offer %}</span>
         {% endif %}
         {% if product.release %}<span class="trending__move trending__move--down">{% copy "home.new.released" date=product.release|short_date %}</span>{% endif %}
         <span class="trending__cta">{% copy "home.card.compare" %}<span aria-hidden="true"> →</span></span>

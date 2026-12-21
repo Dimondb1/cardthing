@@ -149,9 +149,11 @@ class Command(BaseCommand):
         if dry_run:
             self.stdout.write("Shop enquiries past their keeping time would be deleted.")
         else:
+            from inbox import corrections
             from inbox.shops import purge
 
-            self.stdout.write(f"{purge()} old shop enquiries deleted.")
+            self.stdout.write(f"{purge()} old shop enquiries deleted, {corrections.purge()} old corrections' names, "
+                              "emails and messages blanked.")
 
         # Scripts that ran our pages, found visitor by visitor (catalogue/automated.py), and the addresses of the
         # visitors who have left forgotten (catalogue/online.py). The background reader does today every few minutes.

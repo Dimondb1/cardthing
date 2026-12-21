@@ -78,6 +78,7 @@ PAGES = {
     "search_alert_confirm": STANDARD, "search_alert_stop": STANDARD, "report_listing": STANDARD,
     "ask_rip": STANDARD, "product_post": STANDARD, "go": STANDARD, "go_continue": STANDARD,
     "dashboard": STANDARD, "offline": STANDARD, "weekly": STANDARD, "weekly_wrap": STANDARD,
+    "for_shops": STANDARD, "for_shops_thanks": STANDARD,   # how shops are read, labelled and corrected (web/for_shops.py)
     "shop_scorecard": STANDARD,   # a shop's scorecard (web/scorecard.py; Ben's handover, 14 Dec 2026)
     "compare": STANDARD,   # what RipRaptor compares and how, laid out as a guide (web/compare_page.py; Ben's brief, 14 Dec 2026)
     # Reports (web/reports.py; the owner chose them, 14 Dec 2026): figures in the shared table of figures.

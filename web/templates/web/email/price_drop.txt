@@ -1,6 +1,6 @@
 {% load sitecopy %}Under your price: {{ product.name }}
 
-In stock now for £{{ listing.delivered_price }} delivered, at or under your £{{ max_price }}. Checked just now. Stock and prices at small shops can change within minutes.
+In stock now for £{{ listing.delivered_price }} delivered, at or under your £{{ max_price }}. Checked {{ checked }}. Stock and prices at small shops can change within minutes.
 
 See where to buy it: {{ product_url }}
 

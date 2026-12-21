@@ -2,7 +2,7 @@ from django.urls import path, re_path
 
 from guides import views as guides
 
-from . import (android_app, black_friday, chatgpt_feed, compare_page, dashboard, embed, helper_api, price_list,
+from . import (android_app, black_friday, chatgpt_feed, compare_page, dashboard, embed, for_shops, helper_api, price_list,
                push_views, refer_views, report, reports, scorecard, site_verification, views, weekly_views)
 from .feeds import DealsFeed
 
@@ -86,6 +86,9 @@ urlpatterns = [
     path("r/<str:code>/", refer_views.refer_friend, name="refer_friend"),
     path("contact/", views.contact, name="contact"),
     path("contact/c/<str:token>/", views.contact_thread, name="contact_thread"),
+    # How a shop is read and labelled, and how it puts something right (web/for_shops.py; the Geek Native brief).
+    path("for-shops/", for_shops.for_shops, name="for_shops"),
+    path("for-shops/thanks/", for_shops.for_shops_thanks, name="for_shops_thanks"),
     path("list-your-shop/", views.list_shop, name="list_shop"),
     path("list-your-shop/thanks/", views.list_shop_thanks, name="list_shop_thanks"),
     path("list-your-shop/remove/", views.remove_shop, name="remove_shop"),

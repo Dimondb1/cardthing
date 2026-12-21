@@ -47,7 +47,7 @@ from . import codes, languages, pricing, sale_days, sports
 from .classify import (GAMES, MULTI_BUY_VARIANT, RESTRICTED_PRICE_VARIANT, classify, find_game, game_word, one_label,
                        restricted_price_label, standard_price_label, variant_differs)
 from .matching import (
-    AUTO_LINK, ONE_A_SET, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key,
+    AUTO_LINK, NEAR_NAME, ONE_A_SET, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key,
     names_something, naming_words, one_box, own_name_off, same_product, score, set_codes, shop_title, sold_as_another_unit,
     squash_key,
 )
@@ -2892,7 +2892,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
                     unmatched.append(f"{offer.title} [an earlier No for {match[1]}] {offer.url}")
                     continue
                 if (match is None or value < AUTO_LINK) and getattr(settings, "RIPRAPTOR_AUTO_CATALOGUE", True):
-                    created_pk = create_from_offer(offer, catalogue, sealed=sealed, refused=refused.get(offer.url, ()))
+                    created_pk = create_from_offer(offer, catalogue, sealed=sealed, refused=refused.get(offer.url, ()),
+                                                   near=match[1] if match is not None and value >= NEAR_NAME else "")
                     if created_pk is not None:
                         product_pk = created_pk
                     elif refused.get(offer.url):
@@ -3349,8 +3350,10 @@ def already_listed(sealed, title, catalogue, refused=()):
     return set_box(sealed, refused)
 
 
-def create_from_offer(offer, catalogue, sealed=None, refused=()):
-    """Make a product for a sealed item no catalogue product matches. Returns its pk or None.
+def create_from_offer(offer, catalogue, sealed=None, refused=(), near=""):
+    """Make a product for a sealed item no catalogue product matches. Returns its pk or None. ``near`` is the product
+    whose name comes close to this one's without being surely it: such a page never goes up without a check
+    (new_pages.held).
 
     ``catalogue`` is the live list of (pk, name, game) and is extended in place
     so later offers in the same run match the new product.
@@ -3392,12 +3395,12 @@ def create_from_offer(offer, catalogue, sealed=None, refused=()):
     # sealed product (new_pages); otherwise it goes up at once and Claude checks it when it can.
     from . import new_pages
 
-    held = new_pages.can_act()
+    held = new_pages.held(near)
     product = Product.objects.create(
         game=game, name=sealed.name, slug=slug, product_type=sealed.product_type,
         ean=offer.ean or "", image_url=web_image(offer.image)[:1000], is_active=not held,
     )
-    new_pages.note_new(product, held)
+    new_pages.note_new(product, held, near)
     catalogue.append((product.pk, product.name, game.slug))
     # Born in its set when its name or code names one.
     from .releases import attach_sets

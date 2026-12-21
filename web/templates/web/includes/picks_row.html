@@ -6,7 +6,7 @@
       {% include "web/includes/pick_tag.html" %}
       <span class="trending__name">{{ product.name }}</span>
       <span class="trending__price">{% price summary.best.shown_price %}</span>
-      <span class="trending__retailer"><span class="delivered">{% include "web/includes/price_basis.html" with listing=summary.best %}</span> · {{ summary.best.retailer.name }}</span>
+      <span class="trending__retailer"><span class="delivered">{% include "web/includes/price_basis.html" with listing=summary.best %}</span> · {{ summary.best.retailer.name }}{% include "web/includes/price_age.html" with listing=summary.best %}</span>
       {% if summary.saving %}<span class="trending__move trending__move--down">{% copy "home.savings.save" amount=summary.saving|gbp %}</span>{% endif %}
       <span class="trending__cta">{% copy "home.card.compare" %}<span aria-hidden="true"> →</span></span>
     </a>

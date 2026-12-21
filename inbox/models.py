@@ -126,6 +126,74 @@ class ShopRemoval(models.Model):
         return f"{self.name}: {self.domain}"
 
 
+class Correction(models.Model):
+    """Someone says a thing on RipRaptor is wrong, and what was done about it (inbox/corrections.py): a shopper about a
+    shop's price, stock or product, or about a product's page (the Report link on every product page), or a shop about
+    its label, its details or new evidence (/for-shops/). The Geek Native brief, 21 Dec 2026: "a manageable review
+    process, audit trail".
+
+    Nothing on the site changes by itself: anyone could report a rival. The owner looks, puts it right where it is
+    wrong, and records what was done here. It cannot be marked finished without that. The record is kept; the name,
+    email and message of a finished one are blanked a year on (corrections.purge).
+    """
+
+    class Kind(models.TextChoices):
+        LISTING = "listing", "A shop's price, stock or product"
+        PAGE = "page", "A product's page"
+        LABEL = "label", "A shop questions its label"
+        DETAILS = "details", "A shop says its prices, stock or details are wrong"
+        EVIDENCE = "evidence", "A shop sends new information about itself"
+
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        LOOKING = "looking", "Being checked"
+        CORRECTED = "corrected", "Corrected"
+        REMOVED = "removed", "Taken off the site"
+        KEPT = "kept", "Checked, nothing to change"
+
+    # What a shop, rather than a shopper, sends; and the answers that finish one.
+    FROM_SHOPS = [Kind.LABEL, Kind.DETAILS, Kind.EVIDENCE]
+    FINISHED = [Status.CORRECTED, Status.REMOVED, Status.KEPT]
+
+    kind = models.CharField("about", max_length=10, choices=Kind.choices, db_index=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW, db_index=True)
+    reason = models.CharField(max_length=20, blank=True, help_text="What the shopper chose on the form.")
+    product = models.ForeignKey("catalogue.Product", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    listing = models.ForeignKey("catalogue.Listing", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    retailer = models.ForeignKey("catalogue.Retailer", null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="corrections", verbose_name="shop on RipRaptor")
+    shown = models.CharField("what the site showed", max_length=300, blank=True)
+    name = models.CharField(max_length=80, blank=True)
+    shop_url = models.CharField("shop website", max_length=300, blank=True)
+    domain = models.CharField(max_length=253, blank=True, db_index=True)
+    email = models.EmailField(max_length=254, blank=True)
+    page = models.CharField("page it is about", max_length=300, blank=True)
+    message = models.TextField(max_length=1000, blank=True)
+    outcome = models.TextField("what was done", blank=True, help_text="Needed before it can be finished: what you "
+                               "found and what you changed. Kept as the record. Never shown on the site.")
+    created_at = models.DateTimeField("received", default=timezone.now, editable=False, db_index=True)
+    decided_at = models.DateTimeField("finished", null=True, blank=True, editable=False)
+    decided_by = models.CharField("finished by", max_length=150, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "report or correction"
+        verbose_name_plural = "reports and corrections"
+
+    def __str__(self):
+        return f"{self.get_kind_display()}: {self.retailer or self.domain or self.product or 'RipRaptor'}"
+
+    @property
+    def finished(self):
+        return self.status in self.FINISHED
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+
+        if self.finished and not self.outcome.strip():
+            raise ValidationError({"outcome": "Write what you found and what you did, so there is a record of it."})
+
+
 class ShopContact(models.Model):
     """Who to email at a shop RipRaptor lists, and where things stand with them (inbox/outreach.py).
 

@@ -30,6 +30,9 @@ TYPE_WORDS = ("elite trainer box", "booster box", "booster bundle", "bundle", "b
 
 AUTO_LINK = 100
 SUGGEST = 60
+# A name this like another product's, without being surely it, may be that product under other words (Espeon ex Battle
+# Deck, 30th Celebration Tin Battle Deck Espeon ex). 60 is not enough: the same kind of box of any two sets scores that.
+NEAR_NAME = 70
 
 
 # "TGC" is shops' slip for "TCG": Pixel-Hub's "Pokémon (TGC): Mega Evolution Delta Reign Elite Trainer Box" kept

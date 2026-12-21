@@ -152,7 +152,8 @@ class PageSitemap(Sitemap):
 
     def items(self):
         return ["web:home", "web:deals", "web:per_card", "web:prices", "web:drops", "web:drops?show=out", "web:games",
-                "web:about", "web:compare", "web:ask_rip_about", "web:list_shop", "web:terms"]
+                "web:about", "web:compare", "web:ask_rip_about", "web:for_shops", "web:list_shop",
+                "web:terms"]
 
     def location(self, name):
         name, _, query = name.partition("?")

@@ -35,6 +35,7 @@
         </div>
         <p class="buybox__price"><span class="buybox__amount"><span class="money" data-price-for="{{ cheapest.pk }}">{% price cheapest.shown_price size="lg" %}</span> <span class="delivered">{% include "web/includes/price_basis.html" with listing=cheapest %}</span></span>{% if fair %}{% include "web/includes/fair_price.html" %}{% endif %}</p>
         <p class="buybox__delivered"><span class="money" data-note-for="{{ cheapest.pk }}">{% include "web/includes/price_note.html" with listing=cheapest %}</span>{% if not cheapest.delivery_known %} {% copy "product.delivery.unknown_check" %}{% endif %}</p>
+        {% if cheapest.sanity == "doubtful" %}<p class="buybox__delivered">{% copy "product.price.doubtful" %}</p>{% endif %}
         {% if fair.days %}{% include "web/includes/usual_line.html" %}{% endif %}
         {% if rrp_line %}{% include "web/includes/rrp_line.html" with line=rrp_line %}{% endif %}
         {# Packs and the price of each, and the price a card, on one line (the owner, 12 Nov 2026: "make sure there's not too much clutter"). #}
@@ -51,6 +52,8 @@
         <span class="visually-hidden">{{ cheapest.shown_price|gbp }} (opens in a new tab)</span>
       </a>
       {% with code=cheapest.retailer.discount %}{% if code %}<p class="buybox__code">{% include "web/includes/discount_code.html" %}</p>{% endif %}{% endwith %}
+      {# Said where the button is, not only under the price list and in the footer: the link may pay us, and that it changes nothing about the order. #}
+      <p class="buybox__fine">{% copy "product.buy.disclosure" %}</p>
       {% if cheapest.seller_name or cheapest.seller_feedback is not None %}<p class="buybox__seller">{% include "web/includes/ebay_seller.html" with listing=cheapest %}{% if cheapest.seller_note %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{{ cheapest.get_seller_note_display }}{% endif %}</p>{% endif %}
       {% if cheapest.retailer.shop_mark %}<p class="buybox__seller">{% include "web/includes/shop_trust.html" with retailer=cheapest.retailer place="buy" %}</p>{% endif %}
       {% if amazon_leads %}<p class="buybox__fine">{% copy "product.amazon.price_at" when=cheapest.last_checked|stamp %} {% copy "product.amazon.disclaimer" %} {% copy "terms.amazon" %}</p>{% endif %}
@@ -58,6 +61,10 @@
     {% elif drops_on %}
       <p class="buybox__none">{% copy "product.dropping.message" date=drops_on|date:"j F Y" %}</p>
       <p class="buybox__summary">{% copy "product.dropping.note" %}{% if last_checked %} {% copy "product.last_checked" time=last_checked|ago %}{% endif %}</p>
+    {% elif unconfirmed %}
+      {# In stock when last read, but not checked for too long to say so now: not known, which is not the same as sold out. #}
+      <p class="buybox__none">{% copy "product.unconfirmed.message" %}</p>
+      <p class="buybox__summary">{% copy "product.unconfirmed.note" date=unconfirmed.last_checked|short_date %}</p>
     {% elif has_listings %}
       <p class="buybox__none">{% copy "product.out_of_stock.message" %}</p>
       <p class="buybox__summary">
@@ -100,9 +107,10 @@
         <span class="stock-inline stock-inline--{{ cheapest.availability }}">{{ cheapest.get_availability_display }}</span>
         {% if in_stock_count %}{% copy_count "product.availability.in_stock" in_stock_count %}{% elif preorder_count %}{% copy_count "product.availability.preorder" preorder_count %}{% endif %}
         {# The time of the price shown above, at its own shop: never a newer check of some other shop. #}
-        <span data-checked-for="{{ cheapest.pk }}">{% copy "product.cheapest.checked" retailer=cheapest.retailer.name time=cheapest.last_checked|ago %}</span>
+        <span data-checked-for="{{ cheapest.pk }}">{% if cheapest.check_is_old %}{% copy "product.cheapest.checked_old" retailer=cheapest.retailer.name time=cheapest.last_checked|ago %}{% else %}{% copy "product.cheapest.checked" retailer=cheapest.retailer.name time=cheapest.last_checked|ago %}{% endif %}</span>
       </p>
     {% endif %}
+    {% if has_listings %}<p class="buybox__summary">{% copy "product.report.lead" %} <a href="?report=page#report" rel="nofollow">{% copy "product.report.page_link" %}</a></p>{% endif %}
     {% if alerts_on %}{% include "web/includes/alert_form.html" %}{% endif %}
     <div class="buybox__save">{% include "web/includes/save_link.html" with price=cheapest.shown_price %}{% if track_on %}
       {# Links to the panels below, so they open without script (:target); product.js opens them in place. #}
@@ -174,9 +182,9 @@
     {% if amazon_search %}{% include "web/includes/offer_amazon.html" %}{% endif %}
   </ul>
   {% endif %}
-  {% if report_listing or report_state %}{% include "web/includes/report_form.html" %}{% endif %}
+  {% if report_listing or report_page or report_state %}{% include "web/includes/report_form.html" %}{% endif %}
   {# What the shop labels mean, once, when a shop on this page has one (web/includes/shop_trust.html). #}
-  {% if shop_marks %}<p class="restock-note">{% copy "product.shop.note" %} <a href="{% url 'web:terms' %}#terms-shops">{% copy "product.shop.note_link" %}</a></p>{% endif %}
+  {% if shop_marks %}<p class="restock-note">{% copy "product.shop.note" %} <a href="{% url 'web:for_shops' %}#labels">{% copy "product.shop.note_link" %}</a></p>{% endif %}
   {% if restocks %}
   <p class="restock-note">
     {% if restocks.count %}{% copy_count "product.restock.recent" restocks.count days=restocks.days retailer=restocks.latest.retailer.name date=restocks.latest_date|short_date %}{% else %}{% copy "product.restock.last" retailer=restocks.latest.retailer.name date=restocks.latest_date|short_date %}{% endif %}

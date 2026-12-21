@@ -4,7 +4,7 @@
   <span class="cheapest-card__body">
     <span class="cheapest-card__label">{% copy "browse.hub.cheapest_label" %}</span>
     <span class="cheapest-card__name">{{ listing.product.name }}</span>
-    <span class="cheapest-card__offer"><span class="cheapest-card__price">{{ listing.delivered_price|gbp }}</span> <span class="delivered">{% copy "browse.price.label" %}</span><span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{{ listing.retailer.name }}</span>
+    <span class="cheapest-card__offer"><span class="cheapest-card__price">{{ listing.delivered_price|gbp }}</span> <span class="delivered">{% copy "browse.price.label" %}</span><span aria-hidden="true"> · </span><span class="visually-hidden">, </span>{{ listing.retailer.name }}{% include "web/includes/price_age.html" %}</span>
   </span>
   <span class="cheapest-card__go" aria-hidden="true">→</span>
 </a>

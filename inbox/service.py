@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from catalogue import mail, notify
 
-from .models import Conversation, Message
+from .models import Conversation, Correction, Message
 
 KEEP_DAYS = 183
 MAX_LENGTH = 3000
@@ -99,34 +99,51 @@ REPORT_REASONS = {
     "price": "Wrong price",
     "stock": "Wrong stock status",
     "condition": "Not sealed or not new",
+    "details": "Wrong name, picture or details",
     "other": "Something else",
 }
 REPORT_NOTE_LENGTH = 500
 REPORTS_PER_HOUR = 20   # under NEW_THREADS_PER_HOUR, so a flood of reports never fills Message us for the hour
+REPORTS_PER_ADDRESS = 6   # and what one internet address may send in an hour, so no one person can use them all
 
 
-def report(listing, reason, note="", now=None):
-    """File a visitor's report of a wrong listing as a message, for the owner to check in Admin. The same listing
-    and reason again within the hour adds nothing. Raises Refused past REPORTS_PER_HOUR. Nothing about the
-    listing changes: one unchecked report never hides a shop's price."""
+def report(listing, reason, note="", now=None, product=None, ip=""):
+    """File a visitor's report of a wrong listing, or with no listing of ``product``'s page itself, for the owner to
+    check: a message in Admin, and a row on Reports and corrections, where what was done about it is written down
+    (inbox.models.Correction). The same report again within the hour adds nothing. Raises Refused past
+    REPORTS_PER_HOUR for the site or REPORTS_PER_ADDRESS for the sender (``ip``, counted under a one-way hash). Nothing
+    on the site changes: one unchecked report never hides a shop's price."""
+    from catalogue.drop_alerts import counted
+
     now = now or timezone.now()
-    first_line = f"{REPORT_NAME}: {REPORT_REASONS[reason]} (listing {listing.pk})"
+    product = listing.product if listing is not None else product
+    about = f"listing {listing.pk}" if listing is not None else f"page {product.pk}"
+    first_line = f"{REPORT_NAME}: {REPORT_REASONS[reason]} ({about})"
     hour = now - timedelta(hours=1)
     if Message.objects.filter(created_at__gte=hour, body__startswith=first_line + "\n").exists():
         return None
+    if ip and counted("report", ip, 3600) > REPORTS_PER_ADDRESS:
+        raise Refused
     if Conversation.objects.filter(name=REPORT_NAME, created_at__gte=hour).count() >= REPORTS_PER_HOUR:
         raise Refused
-    product, site = listing.product, settings.RIPRAPTOR_SITE_URL
-    price = f"£{listing.delivered_price:.2f} delivered" if listing.delivery_known else f"£{listing.price:.2f} plus delivery"
-    body = "\n".join([
-        first_line,
-        f"Product: {product.name} {site}{product.get_absolute_url()}",
-        f"Shop: {listing.retailer.name} {listing.url}",
-        f"Shown: {price}, {listing.get_availability_display().lower()}, checked {listing.last_checked:%d %b %H:%M}",
-        f"Admin: {site}{reverse('admin:catalogue_listing_change', args=[listing.pk])}",
-        f"Note: {note.strip()[:REPORT_NOTE_LENGTH] or 'none'}",
-    ])
-    return start(body, name=REPORT_NAME, now=now)
+    site, note, shown = settings.RIPRAPTOR_SITE_URL, note.strip()[:REPORT_NOTE_LENGTH], ""
+    lines = [first_line, f"Product: {product.name} {site}{product.get_absolute_url()}"]
+    if listing is not None:
+        price = (f"£{listing.delivered_price:.2f} delivered" if listing.delivery_known
+                 else f"£{listing.price:.2f} plus delivery")
+        shown = f"{price}, {listing.get_availability_display().lower()}, checked {listing.last_checked:%d %b %H:%M}"
+        lines += [f"Shop: {listing.retailer.name} {listing.url}", f"Shown: {shown}",
+                  f"Admin: {site}{reverse('admin:catalogue_listing_change', args=[listing.pk])}"]
+    else:
+        lines += ["About the page itself, not one shop",
+                  f"Admin: {site}{reverse('admin:catalogue_product_change', args=[product.pk])}"]
+    row = Correction.objects.create(
+        kind=Correction.Kind.LISTING if listing is not None else Correction.Kind.PAGE, reason=reason, product=product,
+        listing=listing, retailer=listing.retailer if listing is not None else None, shown=shown[:300], message=note,
+        created_at=now)
+    lines += [f"Write down what you did: {site}{reverse('admin:inbox_correction_change', args=[row.pk])}",
+              f"Note: {note or 'none'}"]
+    return start("\n".join(lines), name=REPORT_NAME, now=now)
 
 
 GUIDE_NAME = "Guide feedback"

@@ -42,6 +42,13 @@ def note(event):
     insights.bump(DailyPageView, kind=DailyPageView.Kind.ALERTS, key=event)
 
 
+def checked_words(at):
+    """When a price was read, in the words the site uses ("12 minutes ago"), for an email or a push."""
+    from web.templatetags.ripraptor import ago
+
+    return ago(at)
+
+
 def link(name, *args):
     return settings.RIPRAPTOR_SITE_URL + reverse(name, args=args)
 
@@ -280,16 +287,18 @@ def send_due(now=None, stdout=None):
         else:
             subject = f"Back in stock: {alert.product.name}"
             template = "back_in_stock"
+        checked = checked_words(listing.last_checked)   # when the shop was really read, never "just now" for an older price
         if kind == PRICE:
-            preheader = f"In stock for £{listing.delivered_price} delivered, at or under your £{alert.max_price}. Checked just now."
+            preheader = f"In stock for £{listing.delivered_price} delivered, at or under your £{alert.max_price}. Checked {checked}."
         else:
-            preheader = f"{price_words(listing)}{' delivered' if listing.delivery_known else ''} at {listing.retailer.name}, checked just now."
+            preheader = f"{price_words(listing)}{' delivered' if listing.delivery_known else ''} at {listing.retailer.name}, checked {checked}."
         store = copy.load_all() if store is None else store
         text, html = render_mail(template, {
             "max_price": alert.max_price,
             "product": alert.product,
             "subject": subject,
             "preheader": preheader,
+            "checked": checked,
             "listing": listing,
             "product_url": product_url,
             "stop_url": stop_url,

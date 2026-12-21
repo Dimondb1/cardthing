@@ -45,6 +45,7 @@ from django.core.cache import cache
 
 logger = logging.getLogger(__name__)
 
+AGENT_NAME = "RipRaptor"             # as it is written for a shop to put in its robots.txt (/for-shops/)
 TOKEN = "ripraptor"                # the name a group is matched by: the first word of importers.USER_AGENT
 KEEP = 24 * 3600                   # seconds before a shop's file is read again
 OLD_MOST = 7 * 24 * 3600           # and how old the last rules may be while the file cannot be read

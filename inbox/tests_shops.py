@@ -310,7 +310,7 @@ class ListShopTests(TestCase):
                                    created_at=timezone.now() - timedelta(days=800))
         out = StringIO()
         call_command("tidy_all", stdout=out)
-        self.assertIn("1 old shop enquiries deleted.", out.getvalue())
+        self.assertIn("1 old shop enquiries deleted, 0 old corrections", out.getvalue())
         self.assertFalse(ShopEnquiry.objects.exists())
 
 

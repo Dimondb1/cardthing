@@ -1,4 +1,4 @@
-// The visitor's own games first in Featured deals and Coming soon on the home page.
+// The visitor's own games first in Best prices right now, Rip's Deals and Coming soon on the home page.
 // Read from this browser's own history only (recently viewed, saved, recent searches and game pages
 // visited, kept by history.js and watch.js). Nothing is sent anywhere and nothing new is kept.
 // No exclamation marks: the copy tests read inline script as page text.
@@ -51,10 +51,14 @@
     const show = parseInt(list.dataset.interestShow, 10) || items.length;
     const spare = (el) => el.hasAttribute("data-spare");
     let chosen = items.filter((el) => spare(el) === false);
-    // A spare from one of the visitor's games takes the place of the last shown deal from the same side
-    // that is not, so the mix of shops that pay a commission and shops that do not stays as the server set it.
+    // A spare from one of the visitor's games takes the place of the last shown deal that is not from one. Only in
+    // Rip's Deals (data-interest-sides), which says that it favours shops that pay a commission, must the two be from
+    // the same side, so the mix stays as the server set it. Every other row is any shop's, paying or not, so there a
+    // shop's side is not looked at.
+    const sides = list.hasAttribute("data-interest-sides");
     items.filter((el) => spare(el) && like(el)).forEach((extra) => {
-      const out = [...chosen].reverse().find((el) => el.dataset.side === extra.dataset.side && like(el) === 0);
+      const out = [...chosen].reverse()
+        .find((el) => like(el) === 0 && (sides === false || el.dataset.side === extra.dataset.side));
       if (out) chosen[chosen.indexOf(out)] = extra;
     });
     const order = (a, b) => like(b) - like(a) || place.get(a) - place.get(b);

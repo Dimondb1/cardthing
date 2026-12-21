@@ -1,0 +1,18 @@
+{# One labelled shop on the Shop check page: its label, reason and link, why it should be looked at again when it should, and the form to change or confirm it. Takes shop and labels. #}
+      <li id="shop-{{ shop.pk }}">
+        <h3>{{ shop.name }} <a href="{{ shop.website }}" target="_blank" rel="noopener noreferrer">{{ shop.host }}</a></h3>
+        <p><span class="label label--{{ shop.trust }}">{{ shop.get_trust_display }}</span> <span class="muted">confirmed {{ shop.trust_on|date:"j M Y" }}</span>{% if not shop.is_active %} <span class="muted">· switched off</span>{% endif %}</p>
+        {% if shop.trust_note %}<p>{{ shop.trust_note }}</p>{% endif %}
+        {% if shop.reviews_url %}<p class="muted"><a href="{{ shop.reviews_url }}" target="_blank" rel="noopener noreferrer nofollow">Its public reviews</a></p>{% endif %}
+        {% if shop.again %}<ul class="sources">{% for why in shop.again %}<li>{{ why }}.</li>{% endfor %}</ul>{% endif %}
+        <details{% if shop.again %} open{% endif %}>
+          <summary>{% if shop.again %}Confirm or change{% else %}Change{% endif %}</summary>
+          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="confirm"><input type="hidden" name="shop" value="{{ shop.pk }}">
+            <label>Label<select name="label">{% for value, name in labels %}<option value="{{ value }}"{% if value == shop.trust %} selected{% endif %}>{{ name }}</option>{% endfor %}<option value="">No label</option></select></label>
+            <label>The reason, in words a shopper could read<input type="text" name="note" value="{{ shop.trust_note }}" maxlength="200"></label>
+            <label>Link to its public reviews<input type="url" name="reviews_url" value="{{ shop.reviews_url }}" maxlength="300"></label>
+            {% if shop.is_active %}<label class="tick"><input type="checkbox" name="hide" value="1"> Also switch this shop off now: its prices leave the site</label>{% endif %}
+            <p><button type="submit" class="button">Save</button></p>
+          </form>
+        </details>
+      </li>

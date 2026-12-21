@@ -5,7 +5,7 @@ from django.utils import timezone
 from catalogue import mail
 
 from . import service
-from .models import Conversation, OutreachMail, ShopContact, ShopEnquiry, ShopRemoval
+from .models import Conversation, Correction, OutreachMail, ShopContact, ShopEnquiry, ShopRemoval
 
 
 class ConversationForm(forms.ModelForm):
@@ -233,6 +233,17 @@ class ShopRemovalAdmin(admin.ModelAdmin):
               "removed_at", "handled_at", "note")
     actions = ("take_off", "mark_handled")
 
+    def changelist_view(self, request, extra_context=None):
+        """How many shops have been taken off at their own request and how long it took, for when anyone asks."""
+        from . import corrections
+
+        facts = corrections.removal_facts()
+        if request.method == "GET":
+            took = f", in {facts['days']} days from asking as a rule" if facts["days"] is not None else ""
+            self.message_user(request, f"{facts['asked']} shop{'' if facts['asked'] == 1 else 's'} kept off at "
+                                       f"{'its' if facts['asked'] == 1 else 'their'} own request{took}.")
+        return super().changelist_view(request, extra_context)
+
     @admin.display(boolean=True, description="Shop's own email")
     def email_is_shops(self, obj):
         from . import shops
@@ -281,6 +292,91 @@ class ShopRemovalAdmin(admin.ModelAdmin):
                                    "Each is deleted a year from now.")
 
     def has_add_permission(self, request):
+        return False
+
+
+class WaitingFilter(admin.SimpleListFilter):
+    title = "finished"
+    parameter_name = "waiting"
+
+    def lookups(self, request, model_admin):
+        return [("yes", "Waiting for you"), ("no", "Finished")]
+
+    def queryset(self, request, queryset):
+        from . import corrections
+
+        if self.value() == "yes":
+            return queryset.filter(corrections.WAITING)
+        return queryset.exclude(corrections.WAITING) if self.value() == "no" else queryset
+
+
+@admin.register(Correction)
+class CorrectionAdmin(admin.ModelAdmin):
+    """Reports and corrections (inbox/corrections.py): what shoppers and shops say is wrong, and what was done about it.
+    Nothing changes by itself. Look, put it right where it is wrong, then choose how it ended and write what you did:
+    that is the record. For a label a shop questions, set it to Being checked first: the shop's page then says so."""
+
+    list_display = ("kind", "about", "reason_words", "status", "created_at", "waited", "decided_at")
+    list_filter = (WaitingFilter, "kind", "status")
+    search_fields = ("domain", "retailer__name", "product__name", "message", "outcome", "name")
+    date_hierarchy = "created_at"
+    list_select_related = ("retailer", "product")
+    raw_id_fields = ("retailer",)
+    readonly_fields = ("kind", "reason_words", "look_at", "shown", "name", "shop_url", "email", "email_check", "page",
+                       "message", "created_at", "decided_at", "decided_by")
+    fields = ("kind", "reason_words", "look_at", "shown", "name", "shop_url", "email", "email_check", "page", "message",
+              "created_at", "retailer", "status", "outcome", "decided_at", "decided_by")
+
+    @admin.display(description="About")
+    def about(self, obj):
+        return " at ".join(str(part) for part in (obj.product, obj.retailer or obj.domain) if part) or "RipRaptor"
+
+    @admin.display(description="What they chose")
+    def reason_words(self, obj):
+        return service.REPORT_REASONS.get(obj.reason, "")
+
+    @admin.display(description="Waiting")
+    def waited(self, obj):
+        if obj.finished:
+            return "Finished"
+        days = (timezone.now() - obj.created_at).days
+        return "Today" if not days else f"{days} day{'' if days == 1 else 's'}"
+
+    @admin.display(description="Where to look")
+    def look_at(self, obj):
+        from django.urls import reverse
+        from django.utils.html import format_html, format_html_join
+
+        links = []
+        if obj.product_id:
+            links.append((obj.product.get_absolute_url(), "The product's page"))
+        if obj.listing_id:
+            links.append((reverse("admin:catalogue_listing_change", args=[obj.listing_id]), "The shop's price in Admin"))
+        if obj.retailer_id:
+            links.append((f"{reverse('shop_check')}#shop-{obj.retailer_id}", "Its label on Shop check"))
+            links.append((reverse("admin:catalogue_retailer_change", args=[obj.retailer_id]), "The shop in Admin"))
+        return format_html("{}", format_html_join(", ", '<a href="{}">{}</a>', links)) if links else "Nothing found"
+
+    @admin.display(description="Email check")
+    def email_check(self, obj):
+        from . import shops
+
+        if not obj.email:
+            return "No email was asked for." if obj.kind not in Correction.FROM_SHOPS else "Deleted after a year."
+        if shops.email_matches(obj):
+            return f"On the shop's own domain ({obj.domain}): a good sign it is theirs."
+        return (f"Not on the shop's own domain ({obj.domain}). Before changing anything on its word, ask it to write "
+                "from the shop's own address.")
+
+    def save_model(self, request, obj, form, change):
+        from . import corrections
+
+        super().save_model(request, corrections.finish(obj, by=request.user.get_username()), form, change)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False
 
 

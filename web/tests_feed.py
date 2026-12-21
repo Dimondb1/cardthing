@@ -26,7 +26,7 @@ from .tests import CopyStyleTests
 from content.registry import OWNERS_SLOGAN
 
 HOME = reverse("web:home")
-CARD_START = (r'<li class="feed-card" data-game="([^"]+)" data-side="[a-z]+"( data-spare hidden)?>'
+CARD_START = (r'<li class="feed-card" data-game="([^"]+)"(?: data-side="[a-z]+")?( data-spare hidden)?>'
               r'\n  <a class="feed-card__link" href="([^"]+)"')
 PICTURE = "https://cdn.example/{}.png"
 
@@ -101,7 +101,7 @@ class FeedCase(TestCase):
         return self.client.get(url, params).content.decode()
 
     def card(self, html, product):
-        found = re.search(rf'<li class="feed-card" data-game="{product.game.slug}" data-side="[a-z]+"( data-spare hidden)?>'
+        found = re.search(rf'<li class="feed-card" data-game="{product.game.slug}"(?: data-side="[a-z]+")?( data-spare hidden)?>'
                           rf'\n  <a class="feed-card__link" href="{re.escape(product.get_absolute_url())}"', html)
         self.assertIsNotNone(found, product.name)
         return html[found.start():html.index("</li>", found.start())]

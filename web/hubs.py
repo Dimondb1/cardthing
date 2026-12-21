@@ -19,7 +19,7 @@ from django.db.models import Count, Exists, OuterRef, Q
 from django.utils.html import escape, format_html
 from django.utils.safestring import mark_safe
 
-from catalogue.models import Listing, Product, stale_cutoff
+from catalogue.models import Listing, Product, fresh
 from catalogue.pricing import MARKETPLACES
 from catalogue.types import DEFAULT as DEFAULT_TYPES, plural_words, type_choices
 
@@ -84,7 +84,7 @@ def hub_stats(**scope):
     # A shop counts only with a current price (checked recently and not kept out of the comparison): a shop
     # whose only listing is stale is not one the page compares. ``listed`` tells "no shop lists it" apart from
     # "no shop has a current price for it".
-    current = Q(last_checked__gte=stale_cutoff()) & ~Q(sanity=Listing.Sanity.EXCLUDED)
+    current = fresh() & ~Q(sanity=Listing.Sanity.EXCLUDED)
     counted = (Listing.objects.live().filter(product__is_active=True, **listing_scope)
                .exclude(retailer__source_type__in=MARKETPLACES).order_by()).aggregate(
         listed=Count("retailer", distinct=True),

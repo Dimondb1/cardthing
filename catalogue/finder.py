@@ -47,7 +47,7 @@ from decimal import Decimal
 from urllib.parse import quote_plus, urlsplit
 
 from django.core.cache import cache
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Count, IntegerField, Q, Value
 from django.utils import timezone
 
 from . import crawl, importers
@@ -223,8 +223,8 @@ class Candidate:
 
 
 def searchable_shops(now=None, busy=()):
-    """Active Shopify and website shops that are not paused or waiting after errors: paying shops first,
-    then by name."""
+    """Active Shopify and website shops that are not paused or waiting after errors, by name. Whether a shop pays a
+    commission plays no part: it was asked first until 21 Dec 2026, so its stock could reach a page sooner."""
     now = now or timezone.now()
     return list(
         Retailer.objects.filter(is_active=True, reading_paused=False, source_type__in=SEARCHABLE)
@@ -233,8 +233,7 @@ def searchable_shops(now=None, busy=()):
         .filter(feed_url="")
         .exclude(pk__in=list(busy))
         .filter(Q(backoff_until__isnull=True) | Q(backoff_until__lte=now))
-        .alias(unpaid=Case(When(affiliate_url_template="", then=Value(1)), default=Value(0), output_field=IntegerField()))
-        .order_by("unpaid", "name")
+        .order_by("name", "pk")
     )
 
 

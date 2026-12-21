@@ -14,6 +14,8 @@
     {% elif retailer.shop_mark == "caution" %}<p>{% include "web/includes/shop_trust.html" with place="card" %}</p>
     <p>{% copy "shops.card.caution" %}{% if retailer.trust_on %} {% copy "shops.card.confirmed" date=retailer.trust_on|date:"j F Y" %}{% endif %}</p>
     {% else %}<p>{% copy "shops.card.no_label" %}</p>{% endif %}
+    {% if retailer.shop_mark %}{% if looking %}<p>{% copy "shops.card.looking" shop=retailer.name %}</p>{% endif %}
+    <p>{% copy "shops.card.disclaimer" %} <a href="{% url 'web:for_shops' %}#labels">{% copy "shops.card.rules" %}</a></p>{% endif %}
     {% if since %}<p>{% copy "shops.card.since" shop=retailer.name date=since|date:"j F Y" %}</p>{% endif %}
   </section>
 
@@ -27,7 +29,7 @@
 
   <section class="price-list__how" aria-labelledby="reply-title">
     <h2 id="reply-title">{% copy "shops.card.reply_title" %}</h2>
-    <p>{% copy "shops.card.reply_text" shop=retailer.name %} <a href="{% url 'web:contact' %}">{% copy "shops.card.reply_link" %}</a></p>
+    <p>{% copy "shops.card.reply_text" shop=retailer.name %} <a href="{% url 'web:for_shops' %}{% if retailer.shop_mark %}?about=label{% endif %}#ask">{% copy "shops.card.reply_link" %}</a></p>
   </section>
 </div>
 {% endblock %}

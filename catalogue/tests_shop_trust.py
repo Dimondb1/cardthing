@@ -33,7 +33,7 @@ class Base(TestCase):
         return product
 
     def caution(self, shop):
-        shop_check.confirm(shop, "caution", "Mostly negative public reviews.", "")
+        shop_check.confirm(shop, "caution", "Mostly negative public reviews.", "https://reviews.example/shop")
 
     def loaded(self):
         return Product.objects.for_lists().prefetch_related(offers.buyable_prefetch()).order_by("name")
@@ -47,7 +47,7 @@ class MarkTests(Base):
         self.assertEqual((self.harbour.shop_mark, self.harbour.held_back), ("", False))
         for label, mark, held in (("checked", "checked", False), ("caution", "caution", True), ("new", "", False),
                                   ("", "", False)):
-            shop_check.confirm(self.harbour, label, "A reason.", "")
+            shop_check.confirm(self.harbour, label, "A reason.", "https://reviews.example/harbour")
             self.assertEqual((self.harbour.shop_mark, self.harbour.held_back), (mark, held), label)
 
     def test_every_label_but_caution_may_be_put_forward(self):

@@ -265,7 +265,7 @@ class FeaturedSparesTests(TestCase):
             self.deal(n, self.paying)
         html = self.client.get(reverse("web:home")).content.decode()
         self.assertNotIn("data-spare hidden", html)
-        self.assertIn('data-interest data-interest-show="3"', html)
+        self.assertIn('data-interest data-interest-sides data-interest-show="3"', html)
 
 
 class InterestScriptTests(TestCase):

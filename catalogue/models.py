@@ -1665,7 +1665,17 @@ class Listing(models.Model):
             # Amazon's price counts on its product page, with Amazon's notice beside it, for as long as Amazon lets
             # it show (web.views.amazon_offer). Lists, the record and alerts still leave it out (fresh).
             return self.last_checked < amazon_shown_cutoff()
-        return self.last_checked < listing_stale_cutoff(self)
+        # A shop closed behind its password page sells nothing, whatever it had when it was last read (fresh says the
+        # same of it for the lists).
+        return self.retailer.closed_since is not None or self.last_checked < listing_stale_cutoff(self)
+
+    # A price checked longer ago than this still counts until it is stale, but says how old its check is wherever it is
+    # shown (price_age.html), so it is never taken for one just read.
+    CHECK_IS_RECENT = timedelta(hours=24)
+
+    @property
+    def check_is_old(self):
+        return timezone.now() - self.last_checked > self.CHECK_IS_RECENT
 
     @property
     def is_buyable(self):
@@ -2125,6 +2135,9 @@ class NewPage(models.Model):
     tries = models.PositiveSmallIntegerField(default=0)
     # Anthropic would not take the shop's picture (it could not fetch it): asked again without it.
     no_picture = models.BooleanField(default=False)
+    # The product already on the site whose name is close to this one's without being surely it (matching.NEAR_NAME). Such
+    # a page is never put up without a check: with Claude unable to, it waits for the owner.
+    near = models.CharField(max_length=300, blank=True, default="")
 
     class Meta:
         ordering = ["-created_at"]
@@ -2311,6 +2324,7 @@ class ShopCheck(models.Model):
     review_site = models.CharField(max_length=40, blank=True)
     rating_seen = models.DecimalField(max_digits=2, decimal_places=1, null=True, blank=True)
     review_count_seen = models.PositiveIntegerField(null=True, blank=True)
+    newest_review = models.DateField("newest review seen", null=True, blank=True)
     reviews_url = models.URLField(max_length=300, blank=True)
     company = models.CharField(max_length=200, blank=True)
     complaints = models.TextField(blank=True)

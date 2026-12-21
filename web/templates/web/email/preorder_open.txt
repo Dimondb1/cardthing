@@ -1,6 +1,6 @@
 {% load sitecopy %}Pre-orders open: {{ product.name }}
 
-Cheapest pre-order now: {% if listing.delivery_known %}£{{ listing.delivered_price }} delivered{% else %}£{{ listing.price }} plus delivery (check the total at the shop){% endif %} at {{ listing.retailer.name }}, checked just now.
+Cheapest pre-order now: {% if listing.delivery_known %}£{{ listing.delivered_price }} delivered{% else %}£{{ listing.price }} plus delivery (check the total at the shop){% endif %} at {{ listing.retailer.name }}, checked {{ checked }}.
 
 Compare every shop's price: {{ product_url }}
 

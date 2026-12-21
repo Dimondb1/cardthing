@@ -703,9 +703,23 @@ our own label per shop ... You confirm each one in Admin".
   the reason in words a shopper could read and the link to its public
   reviews, all his to change. Confirm saves them on the shop
   (`Retailer.trust`, `trust_note`, `trust_on`, `reviews_url`). A shop can be
-  switched off in the same tap. Those proposed Checked, and those proposed
-  New, can each be confirmed together; a Caution never is: it is a statement
-  about a business, so each is read and confirmed by itself.
+  switched off in the same tap. Those proposed New can be confirmed
+  together, as the site shows nothing for them. A Checked and a Caution are
+  each read and confirmed by itself (Checked could be confirmed together
+  until 21 Dec 2026, though the site says its reviews were read).
+- **What a label must rest on** (the Geek Native brief, 21 Dec 2026). The
+  figures are constants in `catalogue/shop_check.py` and `/for-shops/`
+  prints them, so what is published is what is used. A Caution cannot be
+  saved without a factual reason and a link a shopper can check (or an
+  approved, sourced fact), nor with a word that is a conclusion about the
+  business ("scam", "fake"): say what was reported. Every label given,
+  changed, confirmed again or taken off is in the shop's history
+  (`ShopNote`, Shop check label set). Whether a shop pays plays no part.
+- **Labels to look at again** head the page: any the rules no longer
+  support (from the last finding's average, count and `newest_review`, or a
+  missing reason or link), any not looked at for six months, and every one
+  given before labels were recorded one by one. Each says why. It stays on
+  the site as it is until you confirm it again, change it or take it off.
 - **Looked up again.** A shop loaded again takes the newer finding. When
   that proposes a different label from the one he gave, the shop goes back
   to the top of those waiting, saying what he chose and when, so a second
@@ -1899,7 +1913,10 @@ Festival ex High Class sv8a Japanese Booster Box" joins "(JAPANESE) Pokemon
 SV8a High Class Terastal Festival ex Booster Box", and Solent's "Chasing
 Glory Together Slim Booster Box (csv10)" joins "Pursue Glory Together csv10
 C Slim"). An unwrapped box, a case, another size or language never joins.
-Anything less certain goes to Shop products to review. Shops mark
+Anything less certain gets a page of its own rather than another product's
+price, and Claude checks each new page before it goes up. A name close to a
+product already here (`matching.NEAR_NAME`) that Claude cannot check waits
+for you under New pages to check, off the site. Shops mark
 pre-orders in a pre-order collection, which the importer reads, so a
 pre-order never shows as in stock.
 
@@ -2741,8 +2758,9 @@ charges. The one place it supplies anything is an announced set, and only
 what a trusted web page it cites states (see "Announced sets" below). The
 site's own rules decide whether its answer may act:
 
-Claude settles every row itself, so Things to check ends up nearly empty
-without you. It never counts a price as right. Every act is listed under
+Claude settles every row it can tell about. A price it could not tell about,
+even on a careful second look, waits for you (since 21 Dec 2026: before then
+it was marked checked and left your list). It never counts a price as right. Every act is listed under
 Sorted for you with Claude's reason and an Undo. "Sure" and "fairly sure"
 are Claude's own confidence; a "low" one counts as could not tell, and a
 "different" that names only the price counts as a fairly sure "same".
@@ -2751,9 +2769,9 @@ The policy, for each kind of row (`judge.ruling`):
 
 | Row | Sure or fairly sure "same" | Sure or fairly sure "different" | Still unsure after the careful second look |
 | --- | --- | --- | --- |
-| Doubtful price | **Checked**: stays as shown, no saving claimed | Hidden | **Checked** |
+| Doubtful price | **Checked**: stays as shown, no saving claimed | Hidden | **Waits for you**, marked on the site as an unusual price |
 | Wrong match, cheaper price | Checked; the wrong match leaves the list | Hidden | Hidden (it is the price that would mislead) |
-| Wrong match, dearer price | Checked | Hidden, once the cheaper one is settled | Checked |
+| Wrong match, dearer price | Checked | Hidden, once the cheaper one is settled | Waits for you |
 | Found at another shop | Linked | Refused | Refused |
 | Possible duplicates | Merged, when the rules allow it | Sure of a difference that makes another product: kept apart for good. Otherwise kept apart for now | Kept apart for now |
 
@@ -3605,9 +3623,10 @@ network is the way in for all of these.
    Shops that publish no barcodes are matched by name. The importer links
    a shop product automatically when every word of our product's name is in
    the shop's title and nothing suggests a different item (a case, a pack, a
-   playmat). Anything less certain goes to Admin > Shop products to review
-   with a suggested match: correct it if needed, tick the rows, and choose
-   "Link to our product". Mark anything that is not a sealed product as "Not
+   playmat). Anything less certain gets a new page of its own, checked before
+   it goes up (see "New pages" below); with `RIPRAPTOR_AUTO_CATALOGUE=0` it
+   goes to Admin > Shop products to review instead, with a suggested match:
+   correct it if needed, tick the rows, and choose "Link to our product". Mark anything that is not a sealed product as "Not
    one of ours" and it stays hidden. Linked products are matched by link on
    every later import.
 3. **Import.** `python manage.py import_prices` fetches every retailer with a
@@ -7547,7 +7566,8 @@ shop, reached from its label, and no page listing every shop (he took the public
   day you confirmed it (Shop check), since when we have compared the shop's prices (the day of its first read), the
   facts you approved by kind (company registration, dispatch and delivery, refunds and returns, pre-order terms,
   other), each with where to check it and when it was checked, the shop's reply beside a fact while it is checked
-  again, when the shop was last reviewed, and how a shop replies (the Message us page). A shop with neither a label
+  again, when the shop was last reviewed, that its label is being checked again when the shop has questioned it, what
+  a label is not, the rules for each, and how a shop replies (the form on `/for-shops/`). A shop with neither a label
   nor an approved fact has no page; eBay and Amazon have none. Kept out of the sitemap and out of search engines.
 - **Reached from** the shop's label under Buy now ("How we checked"). The comparison rows keep just the label: at
   320px there is no room for another link.
@@ -8152,7 +8172,9 @@ products, recently viewed products and recent searches, matched to games
 by name, short name and search aliases. It puts the visitor's games first,
 keeping the server's order within each, shows the top 3 drops, and lets a
 spare deal from the visitor's game take the place of the last shown deal
-from the same side that is not, so three in four featured deals still go to
+from the same side that is not (in Rip's Deals alone, `data-interest-sides`:
+in every other row, which is any shop's, a side is not looked at), so three
+in four featured deals still go to
 shops that pay a commission. It makes no network calls. Clear history on
 the home page forgets the games too.
 
@@ -9697,17 +9719,35 @@ the address (a button, because mail scanners open links). Tick Closed to
 stop follow-ups.
 
 **Listing reports.** Each shop's row in a product page's price list has a
-quiet Report link. It opens a form under the list (`?report=<listing>`,
-no script needed) with that shop named: a reason (a different product,
+quiet Report link, and the price box has "Something wrong? Report a
+problem" (`?report=page`), where the shop, or the page itself, is chosen in
+the form. It opens under the list (`?report=<listing>`,
+no script needed): a reason (a different product,
 another language, wrong quantity or box size, wrong price, wrong stock,
-not sealed or not new, something else) and an optional note. No name or
+not sealed or not new, wrong name, picture or details, something else) and
+an optional note. No name or
 email is asked for. It posts to `/products/<slug>/report/` and lands here
 as a conversation named "Listing report", with the product, the shop and
 its address, the price shown, and the listing's admin link
 (`inbox/service.py report`). The same listing and reason twice in an hour
-is kept once, the hidden field keeps robots out, and over 20 reports an
-hour are refused ("try again in an hour"), so Message us is never filled
-by them. A report changes nothing on its own: you decide in admin.
+is kept once, the hidden field keeps robots out, and over 6 reports an
+hour from one connection, or 20 in all, are refused ("try again in an
+hour"), so nobody can use them all up. A report changes nothing on its own:
+you decide in admin.
+
+**Reports and corrections** (Admin, `inbox/corrections.py`,
+`inbox.models.Correction`; the Geek Native brief, 21 Dec 2026) is the one
+queue for those reports and for what shops send from `/for-shops/`
+(`web/for_shops.py`): a wrong price or detail, a label they question, or new
+information about themselves. Look, put it right where it is wrong, then
+choose how it ended and write what you did: it cannot be finished without
+that, cannot be deleted, and records who finished it and when. Set a
+questioned label to Being checked and the shop's page says so. Admin home
+and Things to check say how many wait, how old the oldest is, and how many
+shops have waited longer than the page says. The page's promises are
+`ANSWER_DAYS` (5 working days) and `REMOVE_DAYS` (2): change them there. A
+finished one's name, email and message are blanked after a year; what was
+asked, the outcome and the dates stay.
 
 You hear about new messages, and about crawl problems (see the background
 reader section), by email to `RIPRAPTOR_INBOX_NOTIFY_EMAIL`, by phone push
@@ -9793,8 +9833,10 @@ is emailed to the address given until you act. In admin (Inbox, Shops
 asking to be removed), check the request is the shop's own: anyone could ask
 to remove a rival, and an email on the shop's own domain is the sign (the
 Shop's own email column). Then choose **Take off RipRaptor**. That switches
-the shop off, so its prices stop showing and it is no longer read, and marks
-its outreach contact Do not email. The page is noindex. Its wording is
+the shop off for good (see "A shop that asks to be left out stays out"), so
+its prices stop showing, it is no longer read and nothing can add it back,
+and marks its outreach contact Do not email. The list says how many shops
+have come off and how long it took, for when anyone asks. The page is noindex. Its wording is
 `listshop.remove.*` and `site.nav.removeshop`.
 
 ## The RipRaptor badge
@@ -13597,3 +13639,22 @@ never loads openpyxl.
 A test run blanks `RIPRAPTOR_NTFY_TOPIC`, `RIPRAPTOR_INBOX_NOTIFY_EMAIL`
 and `RIPRAPTOR_ZEPTOMAIL_TOKEN`, so running the tests from a shell that
 has loaded the server's `.env` never sends a push or an email.
+
+## What a price says of itself, and who pays (21 Dec 2026)
+
+From the Geek Native brief. `web/tests_honest_prices.py` and `web/tests_affiliate_independence.py` hold these.
+
+- **A shop closed behind its password page** sells nothing: `Listing.is_stale` and `is_buyable` say so, as the lists'
+  `fresh()` already did. Before, it could lead a product page with Buy now for up to 72 hours.
+- **An older check says so.** A price last checked over a day ago (`Listing.CHECK_IS_RECENT`) says how long ago on
+  every card and row (`web/includes/price_age.html`) and that it may have changed in the price box. Nothing is added
+  to a recent one. Past 72 hours (24 on eBay) it stops counting, as before.
+- **Not knowing is not sold out.** When a shop had the product at its last read but no price is recent enough, the page
+  says "No price we can confirm right now", not "Out of stock at every retailer we check".
+- **An unusual price** (`Listing.Sanity.DOUBTFUL`) says so in its row, and under the main price when it leads. One
+  Claude cannot tell about waits for you on Things to check.
+- **Alert emails and pushes** say when the shop was really checked, never "just now" of any price.
+- **Who pays changes nothing** but Rip's Deals, which says that it favours shops that pay. The test draws the product,
+  game, set, home, Deals, per card, prices, search, swipe and drops pages, and works out the shopping list, weekly
+  figures, index basket and alerts, with no shop paying, with each alone, and with all: each comes out the same. The
+  stockist finder no longer asks paying shops first. The commission line is under Buy now as well as in the footer.

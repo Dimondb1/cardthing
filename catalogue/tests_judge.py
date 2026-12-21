@@ -1752,9 +1752,12 @@ class ClearsTheQueueTests(Base):
         self.assertEqual({params["output_config"]["effort"] for _, params in client.sent}, {"high"})
         self.assertEqual(len(client.sent), 3)
         self.assertEqual(sorted(a.kind for a in self.answers()),
-                         sorted([CheckAnswer.Kind.CHECKED, CheckAnswer.Kind.REFUSE, CheckAnswer.Kind.HELD]))
+                         sorted([CheckAnswer.Kind.REFUSE, CheckAnswer.Kind.HELD]))
         row.refresh_from_db()
         self.assertEqual(row.status, ShopProduct.Status.IGNORED)
+        # Nobody could tell about the price, so it waits for the owner: until 21 Dec 2026 it was marked checked and
+        # left his list (the Geek Native brief: ambiguous matches go to a person).
+        self.assertIn(cheap, checks.doubtful_prices())
         # The doubtful price stays as shown, with no saving claimed.
         cheap.refresh_from_db()
         self.assertEqual((cheap.is_active, cheap.sanity, cheap.trusted_price), (True, Listing.Sanity.DOUBTFUL, None))

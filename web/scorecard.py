@@ -12,7 +12,8 @@ What a page says:
 - the facts the owner approved (ShopEvidence), by kind, each with where to check it and when it was checked, and the
   shop's reply beside it while it is checked again;
 - its public reviews, when the owner gave a page for them;
-- when it was last reviewed, and how a shop replies (the contact page).
+- when it was last reviewed, that its label is being looked at again when the shop has questioned it, the rules for
+  each label (/for-shops/), and how a shop replies (the form there).
 
 A shop with neither a label nor an approved fact has no page. A few queries; never kept, as an approved edit must show.
 """
@@ -24,6 +25,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_safe
 
 from catalogue.models import ImportRun, Retailer, ShopEvidence
+from inbox import corrections
 
 from .views import breadcrumbs_json, ld_json, text
 
@@ -53,7 +55,7 @@ def shop_scorecard(request, slug):
     heading = text(request, "shops.card.title", shop=retailer.name)
     path = reverse("web:shop_scorecard", args=[retailer.slug])
     response = render(request, "web/shop_scorecard.html", {
-        "heading": heading, "retailer": retailer, **card,
+        "heading": heading, "retailer": retailer, "looking": corrections.looking_at_label(retailer), **card,
         "meta_title": text(request, "shops.card.meta_title", shop=retailer.name),
         "meta_description": text(request, "shops.card.intro", shop=retailer.name),
         "canonical_url": request.build_absolute_uri(path),

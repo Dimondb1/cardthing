@@ -13,10 +13,12 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 
 from catalogue import shop_check
+from catalogue.models import Retailer
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 
 REVIEWS = "https://uk.reviews.example/review/harbourgames.example"
-NOTE = "Shop checked and Caution are our own reading of a shop&#x27;s public reviews. They are not a guarantee."
+NOTE = ("Shop checked and Caution are our own reading of a shop&#x27;s public reviews. They are not "
+        "an endorsement or a guarantee.")
 
 
 class ProductPageTests(TestCase):
@@ -76,7 +78,7 @@ class ProductPageTests(TestCase):
         self.assertNotIn("Mostly positive public reviews", html)
         # What the labels mean, once, with the way to the terms.
         self.assertEqual(html.count(NOTE), 1)
-        self.assertIn(f'<p class="restock-note">{NOTE} <a href="/terms/#terms-shops">How we label shops</a></p>', html)
+        self.assertIn(f'<p class="restock-note">{NOTE} <a href="/for-shops/#labels">How we label shops</a></p>', html)
         # The other shops' rows are as they were.
         for shop in (self.kestrel, self.moor):
             self.assertNotIn("shop-badge", self.row(html, shop))
@@ -111,18 +113,19 @@ class ProductPageTests(TestCase):
         # Its price is still listed and compared: the label is beside it, and the buyer chooses.
         self.assertIn("£90.00", self.row(html, self.harbour))
 
-    def test_a_caution_with_no_reason_or_link_is_the_one_word(self):
-        shop_check.confirm(self.kestrel, "caution", "", "")
+    def test_a_caution_kept_from_before_with_no_reason_or_link_is_the_one_word(self):
+        # None can be given like this now (catalogue/shop_check.py why_not); one from before still says what it can.
+        Retailer.objects.filter(pk=self.kestrel.pk).update(trust="caution")
         self.assertIn('<span class="offer__trust"><strong>Caution</strong></span>', self.row(self.page(), self.kestrel))
 
     def test_the_owners_words_are_never_markup(self):
-        shop_check.confirm(self.kestrel, "caution", 'Poor <b>reviews</b> & "late" refunds.', "")
+        shop_check.confirm(self.kestrel, "caution", 'Poor <b>reviews</b> & "late" refunds.', REVIEWS)
         html = self.page()
         self.assertIn("Poor &lt;b&gt;reviews&lt;/b&gt; &amp; &quot;late&quot; refunds.", html)
         self.assertNotIn("<b>reviews</b>", html)
 
     def test_a_shop_switched_off_shows_neither_its_price_nor_its_label(self):
-        shop_check.confirm(self.kestrel, "caution", "Mostly negative public reviews.", "")
+        shop_check.confirm(self.kestrel, "caution", "Mostly negative public reviews.", REVIEWS)
         self.kestrel.is_active = False
         self.kestrel.save(update_fields=["is_active"])
         html = self.page()
@@ -145,6 +148,8 @@ class TermsTests(TestCase):
     def test_the_terms_say_what_the_labels_mean_and_how_a_shop_asks_for_another_look(self):
         html = self.client.get("/terms/").content.decode()
         self.assertIn('<h2 id="terms-shops">Shop labels</h2>', html)
-        self.assertIn("Shop checked means we have read the shop&#x27;s public reviews", html)
-        self.assertIn("It is not a guarantee", html)
-        self.assertIn("contact us and we will look again", html)
+        self.assertIn("Shop checked means we read the shop&#x27;s public reviews", html)
+        self.assertIn("It is not an endorsement, an accreditation or a guarantee", html)
+        self.assertIn("whether a shop pays us plays no part in it", html)
+        self.assertIn("you can ask us there to look again", html)
+        self.assertIn('<a href="/for-shops/#labels">', html)

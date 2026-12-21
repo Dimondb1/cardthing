@@ -36,6 +36,8 @@
     <ul class="tags">
       <li>Waiting for you: {{ waiting|length }}</li>
       {% for label, n in counts.items %}<li>{{ label }}: {{ n }}</li>{% endfor %}
+      {% if look_again %}<li><a href="#look-again">To look at again: {{ look_again|length }}</a></li>{% endif %}
+      {% if questioned %}<li><a href="{% url 'admin:inbox_correction_changelist' %}?kind__exact=label">Questioned by the shop: {{ questioned }}</a></li>{% endif %}
       <li>{% if bare %}<a href="#not-looked-up">Not looked up yet: {{ bare|length }}</a>{% else %}Not looked up yet: 0{% endif %}</li>
     </ul>
     <p class="note">A label is a statement about a business. Keep each reason to what the links show. The scores a review site gives are shown here for you alone and are never put on the site.</p>
@@ -70,7 +72,7 @@
         {% if shop.differs %}<p><strong>Looked up again.</strong> You labelled this shop {{ shop.get_trust_display }} on {{ shop.trust_on|date:"j M Y" }}. The newer finding proposes otherwise.</p>{% endif %}
         <p><span class="label label--{{ found.label }}">Proposed: {{ found.get_label_display }}</span>{% if found.confidence %} <span class="muted">({{ found.confidence }} confidence)</span>{% endif %}</p>
         {% if found.reason %}<p>{{ found.reason }}</p>{% endif %}
-        <p class="muted">{% if found.review_site %}{{ found.review_site }}{% if found.rating_seen is not None %}: {{ found.rating_seen }}{% if found.review_count_seen is not None %} from {{ found.review_count_seen }} reviews{% endif %}, as the search showed. It may be out of date{% endif %}.{% else %}No independent review page was found.{% endif %}</p>
+        <p class="muted">{% if found.review_site %}{{ found.review_site }}{% if found.rating_seen is not None %}: {{ found.rating_seen }}{% if found.review_count_seen is not None %} from {{ found.review_count_seen }} reviews{% endif %}, as the search showed. It may be out of date{% endif %}{% if found.newest_review %}. Newest review seen: {{ found.newest_review|date:"F Y" }}{% endif %}.{% else %}No independent review page was found.{% endif %}</p>
         {% if found.complaints %}<p><strong>Complaints found:</strong> {{ found.complaints }}</p>{% endif %}
         {% if found.company %}<p class="muted">Company: {{ found.company }}</p>{% endif %}
         {% if found.notes %}<p class="muted">Note: {{ found.notes }}</p>{% endif %}
@@ -142,27 +144,24 @@
   </section>
   {% endif %}
 
+  {% if look_again %}
+  <section id="look-again">
+    <h2>Labels to look at again ({{ look_again|length }})</h2>
+    <p class="note">The rules for each label are on the site, at <a href="{% url 'web:for_shops' %}#labels">For shops</a>. These may not meet them, or have not been looked at for a while. Open the reviews, then confirm the label again, change it or take it off. Until you do, each stays as it is on the site.</p>
+    <ul class="checks">
+      {% for shop in look_again %}
+      {% include "admin/_shop_check_label.html" %}
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   {% if confirmed %}
   <section>
     <h2>Confirmed</h2>
     <ul class="checks">
       {% for shop in confirmed %}
-      <li id="shop-{{ shop.pk }}">
-        <h3>{{ shop.name }} <a href="{{ shop.website }}" target="_blank" rel="noopener noreferrer">{{ shop.host }}</a></h3>
-        <p><span class="label label--{{ shop.trust }}">{{ shop.get_trust_display }}</span> <span class="muted">confirmed {{ shop.trust_on|date:"j M Y" }}</span>{% if not shop.is_active %} <span class="muted">· switched off</span>{% endif %}</p>
-        {% if shop.trust_note %}<p>{{ shop.trust_note }}</p>{% endif %}
-        {% if shop.reviews_url %}<p class="muted"><a href="{{ shop.reviews_url }}" target="_blank" rel="noopener noreferrer nofollow">Its public reviews</a></p>{% endif %}
-        <details>
-          <summary>Change</summary>
-          <form method="post">{% csrf_token %}<input type="hidden" name="action" value="confirm"><input type="hidden" name="shop" value="{{ shop.pk }}">
-            <label>Label<select name="label">{% for value, name in labels %}<option value="{{ value }}"{% if value == shop.trust %} selected{% endif %}>{{ name }}</option>{% endfor %}<option value="">No label</option></select></label>
-            <label>The reason, in words a shopper could read<input type="text" name="note" value="{{ shop.trust_note }}" maxlength="200"></label>
-            <label>Link to its public reviews<input type="url" name="reviews_url" value="{{ shop.reviews_url }}" maxlength="300"></label>
-            {% if shop.is_active %}<label class="tick"><input type="checkbox" name="hide" value="1"> Also switch this shop off now: its prices leave the site</label>{% endif %}
-            <p><button type="submit" class="button">Save</button></p>
-          </form>
-        </details>
-      </li>
+      {% include "admin/_shop_check_label.html" %}
       {% endfor %}
     </ul>
   </section>

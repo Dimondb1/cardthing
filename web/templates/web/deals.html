@@ -91,7 +91,7 @@
         {% product_image product "trend" %}
         <span class="trending__name">{{ product.name }}</span>
         <span class="trending__price">{% price product.best_offer.shown_price %}</span>
-        <span class="trending__retailer"><span class="delivered">{% include "web/includes/price_basis.html" with listing=product.best_offer %}</span> · {{ product.best_offer.retailer.name }}</span>
+        <span class="trending__retailer"><span class="delivered">{% include "web/includes/price_basis.html" with listing=product.best_offer %}</span> · {{ product.best_offer.retailer.name }}{% include "web/includes/price_age.html" with listing=product.best_offer %}</span>
         {% if product.movement %}
           {% if product.movement < 0 %}<span class="trending__move trending__move--down"><span aria-hidden="true">↓</span> {% copy "home.trending.down" amount=product.movement|abs_money|gbp %}</span>
           {% else %}<span class="trending__move trending__move--up"><span aria-hidden="true">↑</span> {% copy "home.trending.up" amount=product.movement|gbp %}</span>{% endif %}

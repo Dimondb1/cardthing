@@ -50,10 +50,11 @@ STOCK_WORDS = {A.IN_STOCK: "In stock", A.PREORDER: "Pre-order", A.OUT_OF_STOCK: 
 
 
 def checked_since(now, shop_field="retailer__source_type", checked_field="last_checked"):
-    """A Q for a listing checked within its window: eBay's for an eBay one, the shops' for the rest. Amazon's is the
+    """A Q for a listing checked within its window at a shop that is open: eBay's for an eBay one, the shops' for the rest. Amazon's is the
     shops' window too: its price never counts on the site, but whether it was read lately is still worth seeing."""
-    return (Q(**{shop_field: EBAY, f"{checked_field}__gte": ebay_stale_cutoff(now)})
-            | (~Q(**{shop_field: EBAY}) & Q(**{f"{checked_field}__gte": stale_cutoff(now)})))
+    closed = shop_field.replace("source_type", "closed_since__isnull")   # behind its password page: nothing of it counts
+    return Q(**{closed: True}) & (Q(**{shop_field: EBAY, f"{checked_field}__gte": ebay_stale_cutoff(now)})
+                                  | (~Q(**{shop_field: EBAY}) & Q(**{f"{checked_field}__gte": stale_cutoff(now)})))
 
 
 def shown_q(prefix=""):

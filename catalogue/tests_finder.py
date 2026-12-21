@@ -189,11 +189,12 @@ class CandidateTests(FinderCase):
         shops = {c.product: c.shops for c in finder.candidates(now=self.clock())}
         self.assertIn(self.gg, shops[self.quiet])
 
-    def test_paying_shops_are_searched_first_on_a_tie(self):
+    def test_whether_a_shop_pays_changes_nothing_about_who_is_asked(self):
+        plain = finder.candidates(now=self.clock())[0].shops
+        self.assertEqual([shop.name for shop in plain], sorted(shop.name for shop in plain))
         self.gg.affiliate_url_template = "https://network.example/click?url={url}"
         self.gg.save()
-        first = finder.candidates(now=self.clock())[0]
-        self.assertEqual(first.shops, [self.gg, self.third])
+        self.assertEqual(finder.candidates(now=self.clock())[0].shops, plain)
 
     def test_only_active_unpaused_waiting_free_shopify_and_website_shops_are_candidates(self):
         make_retailer("Feed Shop", source_type=Retailer.Source.FEED, source_url="https://feed.example/f.csv")

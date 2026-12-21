@@ -4,6 +4,8 @@ confirm each one in Admin". Nothing is set by a program, and nothing here reache
 
 import json
 import re
+from datetime import timedelta
+from decimal import Decimal
 from unittest import mock
 from pathlib import Path
 
@@ -20,7 +22,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from catalogue import shop_check, shop_lookup
-from catalogue.models import Retailer, ShopCheck, ShopLookup
+from catalogue.models import Retailer, ShopCheck, ShopEvidence, ShopLookup, ShopNote
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from catalogue.tests_shop_check import finding
 from catalogue.tests_shop_lookup import site
@@ -36,7 +38,8 @@ class Base(TestCase):
         self.harbour = self.shop("Harbour Games", "harbour-games", "https://harbourgames.example/")
         self.kestrel = self.shop("Kestrel Cards", "kestrel-cards", "https://www.kestrel.example/")
         self.moor = self.shop("Moor Toys", "moor-toys", "https://moortoys.example/")
-        self.client.force_login(get_user_model().objects.create_superuser("boss", password="x"))
+        self.user = get_user_model().objects.create_superuser("boss", password="x")
+        self.client.force_login(self.user)
 
     def shop(self, name, slug, website):
         shop = make_retailer(name)
@@ -232,6 +235,7 @@ class ConfirmTests(Base):
         html = self.page()
         self.assertIn("<li>Waiting for you: 2</li>", html)
         self.assertIn("<li>Caution: 1</li>", html)
+        self.assertNotIn("Labels to look at again", html)
         confirmed = html[html.index("<h2>Confirmed</h2>"):]
         self.assertIn('<span class="label label--caution">Caution</span>', confirmed)
         self.assertIn("Mostly negative public reviews.", confirmed)
@@ -251,7 +255,8 @@ class ConfirmTests(Base):
         make_listing(product, self.kestrel, price="50.00")
         make_listing(product, self.harbour, price="90.00")
         html = self.client.post(URL, {"action": "confirm", "shop": self.kestrel.pk, "label": "caution",
-                                      "note": "Mostly negative public reviews.", "hide": "1"}, follow=True).content.decode()
+                                      "note": "Mostly negative public reviews.", "hide": "1",
+                                      "reviews_url": "https://uk.reviews.example/review/kestrel.example"}, follow=True).content.decode()
         self.assertIn("Kestrel Cards: Caution. Switched off: its prices leave the site within a few minutes.", html)
         self.kestrel.refresh_from_db()
         self.assertFalse(self.kestrel.is_active)
@@ -259,29 +264,27 @@ class ConfirmTests(Base):
         self.assertNotIn("Kestrel Cards", page)
         self.assertIn("Harbour Games", page)
 
-    def test_those_proposed_checked_or_new_can_be_confirmed_together_a_caution_never(self):
+    def test_only_those_proposed_new_can_be_confirmed_together(self):
+        # The site says of a Checked shop that its public reviews were read, so each is read by itself.
         self.load()
         html = self.page()
-        self.assertIn("Confirm all 1 proposed Checked</button>", html)
         self.assertIn("Confirm all 1 proposed New, not yet checked</button>", html)
-        self.assertNotIn("proposed Caution</button>", html)
-        html = self.client.post(URL, {"action": "together", "label": "checked"}, follow=True).content.decode()
-        self.assertIn("1 shop confirmed as Checked.", html)
-        self.harbour.refresh_from_db()
-        self.assertEqual((self.harbour.trust, self.harbour.trust_note),
-                         ("checked", "Mostly positive public reviews over several years."))
-        self.assertEqual(self.harbour.reviews_url, "https://uk.reviews.example/review/harbourgames.example")
-        self.assertEqual([self.trust(self.kestrel), self.trust(self.moor)], ["", ""])
-        html = self.client.post(URL, {"action": "together", "label": "caution"}, follow=True).content.decode()
-        self.assertIn("Only shops proposed Checked or New can be confirmed together.", html)
-        self.assertEqual(self.trust(self.kestrel), "")
+        for label in ("Checked", "Caution"):
+            self.assertNotIn(f"proposed {label}</button>", html)
+        html = self.client.post(URL, {"action": "together", "label": "new"}, follow=True).content.decode()
+        self.assertIn("1 shop confirmed as New, not yet checked.", html)
+        self.assertEqual([self.trust(shop) for shop in (self.harbour, self.kestrel, self.moor)], ["", "", "new"])
+        for label in ("checked", "caution"):
+            html = self.client.post(URL, {"action": "together", "label": label}, follow=True).content.decode()
+            self.assertIn("Only shops proposed New can be confirmed together.", html)
+        self.assertEqual([self.trust(shop) for shop in (self.harbour, self.kestrel)], ["", ""])
 
     def test_confirming_together_leaves_a_label_already_given(self):
         self.load()
-        shop_check.confirm(self.harbour, "new", "My own reading.", "")
-        self.client.post(URL, {"action": "together", "label": "checked"})
-        self.harbour.refresh_from_db()
-        self.assertEqual((self.harbour.trust, self.harbour.trust_note), ("new", "My own reading."))
+        shop_check.confirm(self.moor, "checked", "My own reading.", "")
+        self.client.post(URL, {"action": "together", "label": "new"})
+        self.moor.refresh_from_db()
+        self.assertEqual((self.moor.trust, self.moor.trust_note), ("checked", "My own reading."))
 
     def second_look(self, label, **fields):
         return finding(slug="moor-toys", name="Moor Toys", label=label, **fields)
@@ -289,7 +292,7 @@ class ConfirmTests(Base):
     def test_a_second_look_that_disagrees_with_his_label_comes_back_first(self):
         self.load()
         self.client.post(URL, {"action": "together", "label": "new"})            # Moor Toys: New
-        self.client.post(URL, {"action": "together", "label": "checked"})        # Harbour Games: Checked
+        shop_check.confirm(self.harbour, "checked", "Mostly positive public reviews.", "https://uk.reviews.example/h")
         self.assertNotIn("Looked up again", self.page())
         # Both are looked up again. Harbour Games gets the same answer; Moor Toys does not.
         self.load([finding(), self.second_look(
@@ -320,12 +323,12 @@ class ConfirmTests(Base):
 
     def test_a_shop_looked_up_again_is_never_swept_up_with_the_others(self):
         self.load()
-        self.client.post(URL, {"action": "together", "label": "new"})            # Moor Toys: New
-        self.load([self.second_look("checked")])
+        shop_check.confirm(self.harbour, "checked", "Mostly positive public reviews.", "https://uk.reviews.example/h")
+        self.load([finding(label="new")])                                        # Harbour Games, looked up again: New
         html = self.page()
         self.assertIn("Looked up again", html)
-        self.assertIn("Confirm all 1 proposed Checked</button>", html)           # Harbour Games alone
-        self.client.post(URL, {"action": "together", "label": "checked"})
+        self.assertIn("Confirm all 1 proposed New, not yet checked</button>", html)   # Moor Toys alone
+        self.client.post(URL, {"action": "together", "label": "new"})
         self.assertEqual([self.trust(self.harbour), self.trust(self.moor)], ["checked", "new"])
 
     def test_a_label_reaches_the_site_only_once_he_confirms_it(self):
@@ -339,7 +342,8 @@ class ConfirmTests(Base):
                       "from 14 reviews"):
             self.assertNotIn(words, before)
         self.client.post(URL, {"action": "confirm", "shop": self.kestrel.pk, "label": "caution",
-                               "note": "Mostly negative public reviews."})
+                               "note": "Mostly negative public reviews.",
+                               "reviews_url": "https://uk.reviews.example/review/kestrel.example"})
         cache.clear()
         after = self.client.get(product.get_absolute_url()).content.decode()
         self.assertIn("<strong>Caution</strong>", after)
@@ -347,6 +351,84 @@ class ConfirmTests(Base):
         # Never what the search showed of a review site's own scores, nor the complaints he read.
         for words in ("orders never arrived", "from 14 reviews", "Trustpilot"):
             self.assertNotIn(words, after)
+
+
+class RulesTests(Base):
+    """The Geek Native brief, 21 Dec 2026: "consistent, evidence-based criteria", "avoid unsupported allegations", and
+    "review existing classifications against the updated criteria"."""
+
+    LINK = "https://uk.reviews.example/review/kestrel.example"
+
+    def test_a_caution_needs_a_reason_a_link_and_no_conclusion(self):
+        for note, link, why in (("", self.LINK, "needs a reason shoppers can read"),
+                                ("Several reviews report orders not received.", "", "needs something a shopper can check"),
+                                ("This shop is a scam.", self.LINK, "“scam”, which is a conclusion about the business"),
+                                ("Sold fake boxes.", self.LINK, "“fake”, which is a conclusion")):
+            html = self.client.post(URL, {"action": "confirm", "shop": self.kestrel.pk, "label": "caution", "note": note,
+                                          "reviews_url": link}, follow=True).content.decode()
+            self.assertIn("Kestrel Cards: not saved.", html)
+            self.assertIn(why, html)
+            self.assertEqual(self.trust(self.kestrel), "")
+        self.assertFalse(ShopNote.objects.exists())
+        self.client.post(URL, {"action": "confirm", "shop": self.kestrel.pk, "label": "caution", "reviews_url": self.LINK,
+                               "note": "Several reviews this year report orders not received."})
+        self.assertEqual(self.trust(self.kestrel), "caution")
+
+    def test_an_approved_sourced_fact_stands_in_for_the_link(self):
+        ShopEvidence.objects.create(retailer=self.kestrel, kind="other", statement="A notice about it was published.",
+                                    source_url="https://notice.example/1", checked_on=timezone.localdate(), approved=True)
+        shop_check.confirm(self.kestrel, "caution", "An official notice was published about it.", "")
+        self.assertEqual(self.trust(self.kestrel), "caution")
+
+    def test_every_label_given_changed_or_taken_off_is_in_the_shops_history(self):
+        self.client.post(URL, {"action": "confirm", "shop": self.kestrel.pk, "label": "checked", "reviews_url": self.LINK})
+        self.client.post(URL, {"action": "confirm", "shop": self.kestrel.pk, "label": "caution", "reviews_url": self.LINK,
+                               "note": "Several reviews report orders not received."})
+        self.client.post(URL, {"action": "confirm", "shop": self.kestrel.pk, "label": ""})
+        rows = list(ShopNote.objects.filter(reason="labelled").order_by("pk"))
+        self.assertEqual([row.note for row in rows],
+                         ["no label to Checked.", "Checked to Caution. Several reviews report orders not received.",
+                          "Caution to no label."])
+        self.assertEqual({row.by for row in rows}, {self.user.get_username()})
+
+    def test_labels_the_rules_no_longer_support_or_long_unread_come_back(self):
+        self.load()
+        Retailer.objects.filter(pk=self.harbour.pk).update(
+            trust="checked", trust_on=timezone.localdate(), reviews_url=self.LINK)   # given before labels were recorded
+        html = self.page()
+        again = html[html.index("Labels to look at again (1)"):]
+        self.assertIn("when labels could be confirmed many at once", again)
+        shop_check.confirm(self.harbour, "checked", "Mostly positive public reviews.", self.LINK)
+        self.assertNotIn("Labels to look at again", self.page())
+        self.harbour.refresh_from_db()
+        found, today = self.harbour.shop_check, timezone.localdate()
+        self.assertEqual(shop_check.look_again(self.harbour, found, True, today), [])
+        self.assertIn("over six months ago", shop_check.look_again(self.harbour, None, True, today + timedelta(days=200))[0])
+        found.rating_seen, found.review_count_seen = Decimal("3.4"), 6
+        found.newest_review = today - timedelta(days=500)
+        why = " ".join(shop_check.look_again(self.harbour, found, True, today))
+        for words in ("under the 4 Shop checked needs", "Only 6 reviews were seen", "over a year ago"):
+            self.assertIn(words, why)
+
+    def test_a_caution_with_too_little_behind_it_comes_back_but_no_label_never_does(self):
+        self.load()
+        shop_check.confirm(self.kestrel, "caution", "Mostly negative public reviews.", self.LINK)
+        found = ShopCheck.objects.get(retailer=self.kestrel)
+        self.assertEqual(shop_check.look_again(self.kestrel, found, True), [])   # 2.1 from 14, with complaints
+        found.rating_seen, found.review_count_seen, found.complaints = Decimal("3.6"), 2, ""
+        why = " ".join(shop_check.look_again(self.kestrel, found, True))
+        self.assertIn("not under 3", why)
+        self.assertIn("under the 5 a Caution needs", why)
+        self.moor.trust = "new"                      # too little to say: nothing is shown, so nothing to look at again
+        self.assertEqual(shop_check.look_again(self.moor, None, False), [])
+
+    def test_whether_a_shop_pays_plays_no_part(self):
+        self.load()
+        found = ShopCheck.objects.get(retailer=self.harbour)
+        plain = [shop_check.look_again(self.harbour, found, False), shop_check.why_not(self.harbour, "caution", "", "")]
+        self.harbour.affiliate_url_template = "https://network.example/?u={url}"
+        self.assertEqual(plain, [shop_check.look_again(self.harbour, found, False),
+                                 shop_check.why_not(self.harbour, "caution", "", "")])
 
 
 class LookButtonTests(Base):

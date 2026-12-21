@@ -266,7 +266,9 @@ class AlertPushTests(TestCase):
         self.assertEqual((to, title), ("ben@example.com", email["subject"]))
         self.assertEqual(title, "Back in stock: 30th Celebration Booster Bundle")
         self.assertEqual(url, "https://ripraptor.com/games/pokemon/booster-bundles/30th-bundle/")
-        self.assertIn("at Harbour Games, checked just now.", body)
+        # When the shop was really read, in the email and the push alike: it said "checked just now" of any price.
+        self.assertIn("at Harbour Games, checked 1 hour ago.", body)
+        self.assertIn("checked 1 hour ago", email["text"])
 
     def test_no_email_no_push(self):
         self.confirmed()

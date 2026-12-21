@@ -1,0 +1,58 @@
+{% extends "web/base.html" %}
+{% load sitecopy %}
+{% block content %}
+{# For shops (web/for_shops.py): how a shop is read, what the labels mean, how it puts something right and how it comes off. Its figures come from the code that uses them. #}
+<div class="price-list">
+  <h1 class="page-title">{{ heading }}</h1>
+  <p class="page-intro">{% copy "forshops.intro" %}</p>
+
+  <section class="price-list__how" aria-labelledby="reading">
+    <h2 id="reading">{% copy "forshops.reading.title" %}</h2>
+    {% copy "forshops.reading.body" agent=fig.agent %}
+    <p>{% copy "forshops.reading.block" %} <code>User-agent: {{ fig.agent }}</code> <code>Disallow: /</code></p>
+  </section>
+
+  <section class="price-list__how" aria-labelledby="chosen">
+    <h2 id="chosen">{% copy "forshops.chosen.title" %}</h2>
+    {% copy "forshops.chosen.body" %}
+    <p><a href="{% url 'web:list_shop' %}">{% copy "site.nav.listshop" %}</a></p>
+  </section>
+
+  <section class="price-list__how" aria-labelledby="labels">
+    <h2 id="labels">{% copy "forshops.labels.title" %}</h2>
+    {% copy "forshops.labels.body" checked=fig.checked checked_reviews=fig.checked_reviews caution=fig.caution caution_reviews=fig.caution_reviews months=fig.months %}
+  </section>
+
+  <section class="price-list__how" aria-labelledby="off">
+    <h2 id="off">{% copy "forshops.off.title" %}</h2>
+    {% copy "forshops.off.body" remove=fig.remove %}
+    <p><a href="{% url 'web:remove_shop' %}" rel="nofollow">{% copy "site.nav.removeshop" %}</a></p>
+  </section>
+
+  <section class="price-list__how" aria-labelledby="right">
+    <h2 id="right">{% copy "forshops.right.title" %}</h2>
+    {% copy "forshops.right.body" answer=fig.answer %}
+  </section>
+</div>
+<form class="contact-form" id="ask" method="post" action="{% url 'web:for_shops' %}#ask">
+  {% csrf_token %}
+  {% if error %}<p class="contact-form__error" role="alert">{% copy error %}</p>{% endif %}
+  <label class="contact-form__label" for="shops-kind">{% copy "forshops.form.kind" %}</label>
+  <select id="shops-kind" class="contact-form__input" name="kind" required><option value="">{% copy "forshops.form.kind_pick" %}</option>{% for value, key in kinds %}<option value="{{ value }}"{% if values.kind == value %} selected{% endif %}>{% copy key %}</option>{% endfor %}</select>
+  <label class="contact-form__label" for="shops-url">{% copy "listshop.form.shop_url" %}</label>
+  <input id="shops-url" class="contact-form__input" type="text" name="shop_url" maxlength="{{ limits.url }}" inputmode="url" autocomplete="url" autocapitalize="off" spellcheck="false" value="{{ values.shop_url }}" aria-describedby="shops-url-note" required>
+  <p class="contact-form__note" id="shops-url-note">{% copy "listshop.form.shop_url_note" %}</p>
+  <label class="contact-form__label" for="shops-page">{% copy "forshops.form.page" %}</label>
+  <input id="shops-page" class="contact-form__input" type="text" name="page" maxlength="300" inputmode="url" autocapitalize="off" spellcheck="false" value="{{ values.page }}">
+  <label class="contact-form__label" for="shops-message">{% copy "forshops.form.message" %}</label>
+  <textarea id="shops-message" class="contact-form__input contact-form__text" name="message" rows="6" maxlength="{{ limits.message }}" aria-describedby="shops-message-note" required>{{ values.message }}</textarea>
+  <p class="contact-form__note" id="shops-message-note">{% copy "forshops.form.message_note" %}</p>
+  <label class="contact-form__label" for="shops-name">{% copy "listshop.form.name" %}</label>
+  <input id="shops-name" class="contact-form__input" type="text" name="name" maxlength="{{ limits.name }}" autocomplete="name" value="{{ values.name }}" required>
+  <label class="contact-form__label" for="shops-email">{% copy "listshop.form.email" %}</label>
+  <input id="shops-email" class="contact-form__input" type="email" name="email" maxlength="254" autocomplete="email" inputmode="email" value="{{ values.email }}" aria-describedby="shops-email-note" required>
+  <p class="contact-form__note" id="shops-email-note">{% copy "forshops.form.email_note" %} <a href="{% url 'web:terms' %}#terms-data">{% copy "site.nav.privacy" %}</a></p>
+  <div class="alert-box__trap" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+  <p><button class="button" type="submit">{% copy "forshops.form.button" %}</button></p>
+</form>
+{% endblock %}

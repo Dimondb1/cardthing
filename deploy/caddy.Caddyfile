@@ -10,6 +10,25 @@ cardscout.example {
     request_body {
         max_size 25MB
     }
-    reverse_proxy 127.0.0.1:8000
+    # Uploaded pictures (between the media marks) come straight from Caddy, not from the web workers. Anything not
+    # found there goes to Django.
+    # media-start
+    @media {
+        path /media/*
+        file {
+            root /srv/ripraptor
+        }
+    }
+    handle @media {
+        root * /srv/ripraptor
+        header Cache-Control "public, max-age=604800"
+        header X-Content-Type-Options nosniff
+        header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        file_server
+    }
+    # media-end
+    handle {
+        reverse_proxy 127.0.0.1:8000
+    }
     encode gzip
 }

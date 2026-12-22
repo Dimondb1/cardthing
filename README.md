@@ -4930,6 +4930,18 @@ and a firewall (`ufw`) that lets in only the web (80, and 443 over TCP and UDP) 
 the update carries on. Run the same command again to update. The repository must be
 public (or the server needs a token) for the clone to work.
 
+**Uploaded pictures come from Caddy (22 Dec 2026).** The owner, of the games' logos: "they are loading slowly".
+A page asks for 60 to 90 uploaded pictures (game icons, banners, set logos, card pictures), and each one waited its
+turn at one of the two web workers, behind the pages they were building. The update now writes Caddy's settings so
+Caddy hands out any file that is there under `media/` itself, kept by the browser for a week as before. A file that
+is not there, a folder and anything outside `media/` still go to Django (`web/media.py`), which answers as it did.
+The update first makes `media/` readable by everyone and checks that Caddy's own user can read it and that Caddy
+accepts the lines (`caddy adapt`). If either fails, the lines are left out and Django serves the pictures as before.
+Banner pictures (a game's, a set's) are also kept the size they are drawn: when saved they are made WebP, at most
+720 pixels on their longest side (`catalogue/uploads.py`), where they were kept as uploaded, up to 2 MB. The update
+runs `manage.py shrink_banners` once for the ones uploaded before; it is safe to run again, and the old files stay
+for any kept page that names them.
+
 **Who owns what.** The update runs as root; the site, the reader and the cron jobs run as `ripraptor`. Root
 runs nothing `ripraptor` can change: the code, its history (`.git`) and the Python packages (`.venv`) belong to
 root, and `.env` belongs to root with the `ripraptor` group allowed to read it (mode 640). `ripraptor` writes only

@@ -9,6 +9,9 @@ images with our own uploads too?"
   ICON_SIDE pixels across, so every game's icon is the same size whatever was uploaded. Drawn a few times smaller.
 - smaller(): a set's own picture, no larger than SET_SIDE pixels on its longest side, as WebP, which keeps a
   see-through background. The largest box it fills is a set's tile on a sharp screen.
+- banner(): a game's or set's banner picture the same way, no larger than BANNER_SIDE. The owner, 22 Dec 2026, of the
+  games' logos: "they are loading slowly". They were kept as uploaded, up to 2 MB each, and drawn at most 240 pixels
+  wide; BANNER_SIDE is that on the sharpest phone screen.
 
 Only the owner uploads these (Admin, staff only), and the form has already checked each is a picture under 2 MB.
 """
@@ -19,6 +22,7 @@ from PIL import Image, ImageChops
 
 ICON_SIDE = 96
 SET_SIDE = 640
+BANNER_SIDE = 720
 # A corner colour this close or closer is background, for a picture with no see-through edges.
 BACKGROUND_TOLERANCE = 24
 
@@ -75,3 +79,19 @@ def smaller(data, side=SET_SIDE):
     out = io.BytesIO()
     image.save(out, format="WEBP", quality=85, method=6)
     return out.getvalue()
+
+
+def banner(data):
+    """WebP bytes: a banner picture no larger than BANNER_SIDE on its longest side."""
+    return smaller(data, side=BANNER_SIDE)
+
+
+def webp_name(name):
+    """The name a picture made WebP is saved under: its own, so the owner still knows it in Admin."""
+    stem = name.replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    return f"{stem or 'picture'}.webp"
+
+
+def banner_is_small(field_file, width, height):
+    """Whether a stored banner picture is already the WebP banner() makes: nothing for shrink_banners to do."""
+    return field_file.name.lower().endswith(".webp") and max(width or 0, height or 0) <= BANNER_SIDE

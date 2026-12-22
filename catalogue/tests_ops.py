@@ -294,11 +294,71 @@ class UploadLimitTests(TestCase):
         install = (DEPLOY / "install.sh").read_text()
         written = install[install.index("cat > /etc/caddy/Caddyfile <<CADDY"):install.index("\nCADDY\n")]
         sample = (DEPLOY / "caddy.Caddyfile").read_text()
-        cap = "    request_body {\n        max_size 25MB\n    }\n    reverse_proxy 127.0.0.1:8000"
+        cap = "    request_body {\n        max_size 25MB\n    }\n"
         site = written[written.index("\n$DOMAIN {") + 1:]
         self.assertIn(cap, site)
-        self.assertEqual(site.replace("$DOMAIN", "cardscout.example"),
-                         sample[sample.index("\ncardscout.example {") + 1:].rstrip("\n"))
+        self.assertIn("    handle {\n        reverse_proxy 127.0.0.1:8000\n    }", site)
+        # The sample is what the script writes, with the pictures' lines (MEDIA_BLOCK) in their place.
+        self.assertEqual(site.replace("$DOMAIN", "cardscout.example").replace("${MEDIA_BLOCK:-}", media_block()),
+                         "\n".join(line for line in sample[sample.index("\ncardscout.example {") + 1:].rstrip("\n")
+                                   .splitlines() if not line.startswith("    # Uploaded pictures (between")
+                                   and not line.startswith("    # found there goes")))
+
+
+def media_block(root="/srv/ripraptor"):
+    """The lines install.sh adds to Caddy's settings so Caddy hands out uploaded pictures itself, as it writes them."""
+    install = (DEPLOY / "install.sh").read_text()
+    start = install.index('MEDIA_BLOCK="    # media-start') + len('MEDIA_BLOCK="')
+    return install[start:install.index('# media-end"', start) + len("# media-end")].replace('\\"', '"').replace("$DIR", root)
+
+
+class PicturesFromCaddyTests(TestCase):
+    """The owner, 22 Dec 2026, of the games' logos: "they are loading slowly". A page asks for 60 to 90 uploaded
+    pictures, and each waited its turn at one of the two web workers. Caddy hands them out itself now."""
+
+    def test_only_files_that_are_there_under_media_come_from_caddy(self):
+        block = media_block()
+        self.assertIn("path /media/*", block)
+        self.assertIn("file {\n            root /srv/ripraptor\n        }", block)   # a missing file is Django's to answer
+        self.assertIn("file_server", block)
+        self.assertNotIn("browse", block)                                           # a folder is never listed
+        for header in ('Cache-Control "public, max-age=604800"', "X-Content-Type-Options nosniff",
+                       "Content-Security-Policy \"default-src 'none'; style-src 'unsafe-inline'; sandbox\""):
+            self.assertIn(header, block)
+
+    def test_the_cache_time_is_the_one_django_gives(self):
+        from web import media
+
+        self.assertIn(f"max-age={media.CACHE_SECONDS}", media_block())
+
+    def test_the_update_leaves_the_lines_out_when_caddy_cannot_read_the_pictures_or_refuses_them(self):
+        install = (DEPLOY / "install.sh").read_text()
+        self.assertIn('chmod -R a+rX "$DIR/media"', install)
+        self.assertIn('sudo -u caddy test -r "$MEDIA_SAMPLE"', install)
+        check = install.index("caddy adapt --config /etc/caddy/Caddyfile")
+        self.assertLess(check, install.index("systemctl reload caddy"))
+        self.assertIn("sed -i '/# media-start/,/# media-end/d' /etc/caddy/Caddyfile", install)
+
+    def test_caddy_accepts_the_settings_and_serves_only_the_pictures(self):
+        import shutil
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        if not shutil.which("caddy"):
+            self.skipTest("Caddy is not installed here")
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "Caddyfile"
+            config.write_text("http://127.0.0.1:8799 {\n" + media_block(folder)
+                              + "\n    handle {\n        reverse_proxy 127.0.0.1:8000\n    }\n}\n")
+            done = subprocess.run(["caddy", "adapt", "--config", str(config), "--adapter", "caddyfile"],
+                                  capture_output=True, text=True, timeout=30)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn('"file_server"', done.stdout)
+
+    def test_banners_are_made_small_before_the_pages_are_built(self):
+        install = (DEPLOY / "install.sh").read_text()
+        self.assertLess(install.index("manage.py shrink_banners"), install.index("manage.py warm_pages"))
 
 
 class CronTests(TestCase):

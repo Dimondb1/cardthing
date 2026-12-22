@@ -181,10 +181,14 @@ class Game(models.Model):
 
         if self.icon_picture and not getattr(self.icon_picture, "_committed", True):
             self.icon_picture = ContentFile(uploads.icon(uploads.read(self.icon_picture)), name=f"{self.slug}.png")
+        fresh_banner = bool(self.banner_picture) and not getattr(self.banner_picture, "_committed", True)
         if not self.banner_picture:
             self.banner_icon = ""
-        elif not getattr(self.banner_picture, "_committed", True) or (self.icon_from_banner and not self.banner_icon):
+        elif fresh_banner or (self.icon_from_banner and not self.banner_icon):
             self.banner_icon = ContentFile(uploads.icon(uploads.read(self.banner_picture)), name=f"{self.slug}-banner.png")
+        if fresh_banner:   # kept the size it is drawn, not the size it was uploaded (uploads.banner)
+            self.banner_picture = ContentFile(uploads.banner(uploads.read(self.banner_picture)),
+                                              name=uploads.webp_name(self.banner_picture.name))
         super().save(*args, **kwargs)
 
     def search_words(self):
@@ -330,6 +334,9 @@ class ProductSet(models.Model):
             self.picture = ContentFile(data, name=f"{self.slug}.webp")
             # Its banner takes the new picture's colours now, not in the next hour.
             self.colours_found = " ".join(set_colours.colours_of(data))
+        if self.banner_picture and not getattr(self.banner_picture, "_committed", True):
+            self.banner_picture = ContentFile(uploads.banner(uploads.read(self.banner_picture)),
+                                              name=uploads.webp_name(self.banner_picture.name))
         update_fields = kwargs.get("update_fields")
         if update_fields is None or set(update_fields) & self.PAGE_FIELDS:
             self.updated_at = timezone.now()

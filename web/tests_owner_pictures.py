@@ -151,3 +151,92 @@ class BannerFitsAPhoneTests(BannerCase):
         tokens = Path(finders.find("css/tokens.css")).read_text(encoding="utf-8")
         self.assertIn("--set-banner-art: 3rem;", tokens)
         self.assertIn("--set-banner-art-phone-most: 5rem;", tokens)
+
+
+class BannerSizeTests(BannerCase):
+    """The owner, 22 Dec 2026, of the games' logos: "they are loading slowly". A banner picture was kept as uploaded,
+    up to 2 MB, and drawn at most 240 pixels wide."""
+
+    def test_a_games_banner_is_kept_the_size_it_is_drawn(self):
+        self.pokemon.banner_picture = picture("logo.png", size=(2400, 900), box=(200, 100, 2200, 800))
+        self.pokemon.save()
+        game = Game.objects.get(pk=self.pokemon.pk)
+        kept = stored(game.banner_picture)
+        self.assertEqual((kept.format, kept.size), ("WEBP", (720, 270)))
+        self.assertEqual((game.banner_width, game.banner_height), (720, 270))
+        self.assertEqual(kept.convert("RGBA").getpixel((2, 2))[3], 0)      # still see-through
+        self.assertTrue(game.banner_icon)                                  # and its icon is still made from it
+        self.assertRegex(game.banner()["url"], r"^/media/banners/logo[^/]*\.webp$")
+
+    def test_a_sets_banner_is_kept_the_size_it_is_drawn(self):
+        self.reign.banner_picture = picture("art.png", size=(1500, 3000), box=(100, 100, 1400, 2900))
+        self.reign.save()
+        found = ProductSet.objects.get(pk=self.reign.pk)
+        self.assertEqual((stored(found.banner_picture).format, found.banner_width, found.banner_height),
+                         ("WEBP", 360, 720))
+        self.assertIn(f'src="{found.banner_picture.url}"', self.head(found))
+        self.assertIn('width="360" height="720"', self.head(found))
+
+    def test_a_small_picture_is_not_made_bigger(self):
+        self.pokemon.banner_picture = png("small.png", (120, 90))
+        self.pokemon.save()
+        game = Game.objects.get(pk=self.pokemon.pk)
+        self.assertEqual((game.banner_width, game.banner_height), (120, 90))
+
+    def test_saving_again_leaves_the_picture_alone(self):
+        self.pokemon.banner_picture = picture("logo.png", size=(2400, 900), box=(200, 100, 2200, 800))
+        self.pokemon.save()
+        game = Game.objects.get(pk=self.pokemon.pk)
+        name = game.banner_picture.name
+        game.name = "Pokemon TCG"
+        game.save()
+        self.assertEqual(Game.objects.get(pk=game.pk).banner_picture.name, name)
+
+
+class ShrinkBannersTests(BannerCase):
+    """Banner pictures uploaded before 22 Dec 2026 are made small once, by the update."""
+
+    def old_banner(self, row, size=(2400, 900)):
+        """A banner as it was stored before: the upload itself, whatever its size."""
+        from django.core.files.base import ContentFile
+
+        upload = picture("old.png", size=size, box=(200, 100, size[0] - 200, size[1] - 100))
+        row.banner_picture.save("old.png", ContentFile(upload.read()), save=False)
+        type(row).objects.filter(pk=row.pk).update(banner_picture=row.banner_picture.name, banner_width=size[0],
+                                                   banner_height=size[1])
+        return type(row).objects.get(pk=row.pk)
+
+    def run_it(self):
+        from django.core.management import call_command
+
+        out = io.StringIO()
+        call_command("shrink_banners", stdout=out, stderr=out)
+        return out.getvalue()
+
+    def test_old_banners_are_made_small_and_their_pages_name_the_new_file(self):
+        game = self.old_banner(self.pokemon)
+        product_set = self.old_banner(self.reign, size=(900, 1800))
+        old_file = Path(game.banner_picture.path)
+        self.assertIn("Banner pictures made smaller: 2", self.run_it())
+        game, product_set = Game.objects.get(pk=game.pk), ProductSet.objects.get(pk=product_set.pk)
+        self.assertEqual((stored(game.banner_picture).format, game.banner_width, game.banner_height), ("WEBP", 720, 270))
+        self.assertEqual((product_set.banner_width, product_set.banner_height), (360, 720))
+        self.assertLess(game.banner_picture.size, old_file.stat().st_size)
+        self.assertTrue(old_file.exists())            # a kept page may still name it
+        self.assertIn(f'src="{product_set.banner_picture.url}"', self.head(product_set))
+
+    def test_running_it_again_changes_nothing(self):
+        self.old_banner(self.pokemon)
+        self.run_it()
+        name = Game.objects.get(pk=self.pokemon.pk).banner_picture.name
+        self.assertIn("Banner pictures made smaller: 0", self.run_it())
+        self.assertEqual(Game.objects.get(pk=self.pokemon.pk).banner_picture.name, name)
+
+    def test_a_banner_whose_file_is_missing_is_left_and_the_rest_are_done(self):
+        game = self.old_banner(self.pokemon)
+        self.old_banner(self.reign)
+        Path(game.banner_picture.path).unlink()
+        said = self.run_it()
+        self.assertIn("left as it is", said)
+        self.assertIn("Banner pictures made smaller: 1", said)
+        self.assertEqual(Game.objects.get(pk=game.pk).banner_picture.name, game.banner_picture.name)

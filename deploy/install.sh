@@ -274,6 +274,9 @@ site $STEP .venv/bin/python manage.py set_languages >/dev/null
 site $STEP .venv/bin/python manage.py set_types >/dev/null
 # The category copy the owner was given (14 Dec 2026), for the pages that have none yet. Never changes one that has.
 site $STEP .venv/bin/python manage.py load_category_copy >/dev/null || true
+# Banner pictures uploaded before 22 Dec 2026 made the size they are drawn (new ones are when saved). Before the
+# pages are built, so they name the small files.
+site $STEP .venv/bin/python manage.py shrink_banners || true
 site $STEP .venv/bin/python manage.py collectstatic --noinput -v0
 WEB_BEHIND=1
 site $STEP .venv/bin/python manage.py setup_shops
@@ -334,6 +337,33 @@ site $STEP .venv/bin/python manage.py fair_price_index || true
 # daily read at 6:44. A failure leaves it to that read.
 site .venv/bin/python manage.py shell -c 'from catalogue.models import CardmarketProduct; raise SystemExit(0 if CardmarketProduct.objects.exists() else 1)' || site timeout -k 30 900 .venv/bin/python manage.py import_cardmarket || true
 
+# Uploaded pictures (media/: game icons, banners, set logos, card pictures) are handed out by Caddy itself, not by
+# the two web workers. The owner, 22 Dec 2026, of the games' logos: "they are loading slowly". A page asks for 60 to
+# 90 of them, and each one waited its turn behind the pages the workers were building. A file that is not there, a
+# folder and anything outside media/ still go to Django, which answers as before. Caddy must be able to read the
+# files: if it cannot, or these lines do not pass its own check, they are left out and Django serves them as before.
+chmod -R a+rX "$DIR/media" 2>/dev/null || true
+MEDIA_SAMPLE="$(find "$DIR/media" -type f -print -quit 2>/dev/null || true)"
+MEDIA_BLOCK=""
+if id caddy >/dev/null 2>&1 && sudo -u caddy test -x "$DIR/media" \
+    && { [ -z "$MEDIA_SAMPLE" ] || sudo -u caddy test -r "$MEDIA_SAMPLE"; }; then
+  MEDIA_BLOCK="    # media-start
+    @media {
+        path /media/*
+        file {
+            root $DIR
+        }
+    }
+    handle @media {
+        root * $DIR
+        header Cache-Control \"public, max-age=604800\"
+        header X-Content-Type-Options nosniff
+        header Content-Security-Policy \"default-src 'none'; style-src 'unsafe-inline'; sandbox\"
+        file_server
+    }
+    # media-end"
+fi
+
 # One address for the site: www. sends visitors and Google to the same page without it, permanently.
 # Serving both made Google index the whole site twice and split each page's standing between them.
 # The other domains forward the same way, each named with its http:// address so it takes one hop, not two.
@@ -350,10 +380,16 @@ $DOMAIN {
     request_body {
         max_size 25MB
     }
-    reverse_proxy 127.0.0.1:8000
+${MEDIA_BLOCK:-}
+    handle {
+        reverse_proxy 127.0.0.1:8000
+    }
     encode gzip
 }
 CADDY
+if [ -n "${MEDIA_BLOCK:-}" ] && ! caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+  sed -i '/# media-start/,/# media-end/d' /etc/caddy/Caddyfile
+fi
 systemctl enable -q --now caddy
 systemctl reload caddy
 

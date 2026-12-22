@@ -72,16 +72,16 @@ class BannerTests(BannerCase):
         for product_set in (self.reign, self.older):
             with self.subTest(set=product_set.name):
                 head = self.head(product_set)
-                self.assertRegex(head, r'<img class="cx-sethead__art" src="/media/banners/pikachu[^"]*\.png" alt="" '
+                self.assertRegex(head, r'<img class="cx-sethead__art" src="/media/banners/pikachu[^"]*\.webp" alt="" '
                                        r'width="120" height="90" decoding="async">')
         self.older.banner_picture = png("sparks.png")
         self.older.save()
-        self.assertRegex(self.head(self.older), r'src="/media/banners/sparks[^"]*\.png"')
-        self.assertRegex(self.head(self.reign), r'src="/media/banners/pikachu[^"]*\.png"')
+        self.assertRegex(self.head(self.older), r'src="/media/banners/sparks[^"]*\.webp"')
+        self.assertRegex(self.head(self.reign), r'src="/media/banners/pikachu[^"]*\.webp"')
         # Taken away again, the set shows its game's.
         self.older.banner_picture = ""
         self.older.save()
-        self.assertRegex(self.head(self.older), r'src="/media/banners/pikachu[^"]*\.png"')
+        self.assertRegex(self.head(self.older), r'src="/media/banners/pikachu[^"]*\.webp"')
 
     def test_a_picture_over_2_mb_is_refused(self):
         big = SimpleUploadedFile("huge.png", b"0" * (catalogue_models.BANNER_PICTURE_MAX_BYTES + 1))
@@ -105,7 +105,7 @@ class BannerTests(BannerCase):
         game = Game.objects.get(pk=self.pokemon.pk)
         game.banner_picture = png("new.png")
         game.save()
-        self.assertRegex(self.head(), r'src="/media/banners/new[^"]*\.png"')
+        self.assertRegex(self.head(), r'src="/media/banners/new[^"]*\.webp"')
         product_set = ProductSet.objects.get(pk=self.reign.pk)
         self.assertIn("banner_picture", ProductSet.PAGE_FIELDS)   # its page's date for the sitemap moves too
         self.assertIsNotNone(product_set.updated_at)
@@ -140,7 +140,7 @@ class GameBannerTests(BannerCase):
         self.pokemon.save()
         _html, head = self.game_head()
         self.assertTrue(head.startswith('<header class="cx-sethead cx-sethead--game cx-sethead--logo">'))
-        self.assertRegex(head, r'<img class="cx-sethead__logo" src="/media/banners/pikachu[^"]*\.png" alt="" '
+        self.assertRegex(head, r'<img class="cx-sethead__logo" src="/media/banners/pikachu[^"]*\.webp" alt="" '
                                r'width="120" height="90" decoding="async">')
         self.assertEqual(head.count("<img"), 1)   # once, at the start: nothing at the end
         self.assertNotIn("cx-sethead__art", head)

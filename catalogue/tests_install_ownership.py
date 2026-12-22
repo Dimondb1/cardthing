@@ -112,15 +112,16 @@ class RootRunsNothingTheSiteCanChangeTests(SimpleTestCase):
         self.assertIn("(umask 077 && cat > .env <<ENV", install)
 
     def test_both_units_may_write_only_their_data_and_tmp(self):
-        for name in ("ripraptor.service", "ripraptor-worker.service"):
+        # The site alone may also ask for an update or a restart, in a folder of root's (deploy/control.sh).
+        for name, asks in (("ripraptor.service", "-/run/ripraptor-control "), ("ripraptor-worker.service", "")):
             unit = (DEPLOY / name).read_text()
             with self.subTest(unit=name):
                 self.assertIn("\nProtectSystem=strict\n", unit)
-                self.assertIn("\nReadWritePaths=-/var/lib/ripraptor -/srv/ripraptor/media -/tmp -/var/tmp\n", unit)
+                self.assertIn(f"\nReadWritePaths={asks}-/var/lib/ripraptor -/srv/ripraptor/media -/tmp -/var/tmp\n", unit)
                 self.assertIn("\nUser=ripraptor\n", unit)
 
     def test_it_still_parses(self):
-        for name in ("install.sh", "setup.sh", "why_down.sh"):
+        for name in ("install.sh", "setup.sh", "why_down.sh", "control.sh"):
             subprocess.run(["bash", "-n", str(DEPLOY / name)], check=True)
 
 

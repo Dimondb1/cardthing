@@ -95,6 +95,7 @@
     <section class="rr-box" aria-labelledby="rr-server">
       <h2 id="rr-server">Server</h2>
       <ul>
+        {% if request.user.is_superuser %}<li><a href="{% url 'site_update' %}" class="section">Update the site</a><span class="rr-note">Put the newest version live or restart the site, watch how far it has got and download the log. No console needed</span></li>{% endif %}
         <li><a href="{% url 'server_alerts' %}" class="section">Server alerts</a><span class="rr-note">Everything that can go wrong with the server, the website and the shop reading, what each last found, and when you are emailed</span></li>
         <li><a href="{% url 'server_health' %}" class="section">Server health</a><span class="rr-note">How busy the server's processors are, what is using them, and the last 24 hours of the processors, the website's speed and the shop reading</span></li>
         <li><a href="{% url 'crawl' %}" class="section">Crawl health</a><span class="rr-note">Whether each shop is being read, with buttons to read one now or pause reading</span></li>

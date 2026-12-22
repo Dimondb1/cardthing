@@ -1,0 +1,13 @@
+# Runs an update or a restart asked for in Admin (deploy/control.sh). Started by ripraptor-control@.path, never by hand.
+[Unit]
+Description=RipRaptor: %i asked for in Admin
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/usr/local/sbin/ripraptor-control %i
+# However it ended (killed, out of time, the server shut down), the log says so, or the page would say "running" for ever.
+ExecStopPost=/usr/local/sbin/ripraptor-control ended %i
+# An update can take 20 minutes or so; one still going after 90 is stuck.
+TimeoutStartSec=5400

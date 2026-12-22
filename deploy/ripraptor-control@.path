@@ -1,0 +1,10 @@
+# Watches for what the owner asks for on Admin's Update the site page. Copy to /etc/systemd/system/ and enable
+# ripraptor-control@update.path and ripraptor-control@restart.path (deploy/install.sh does). See deploy/control.sh.
+[Unit]
+Description=RipRaptor: watch for a %i asked for in Admin
+
+[Path]
+PathExists=/run/ripraptor-control/%i
+
+[Install]
+WantedBy=multi-user.target

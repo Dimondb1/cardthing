@@ -1803,7 +1803,7 @@ class UpdateRestartsTheReaderTests(TestCase):
                 self.assertLess(text.index(line), stop)
         # While the script lives the mark is kept fresh, every half minute, so the check need wait only minutes.
         keeper = ('( while kill -0 "$UPDATE_PID" 2>/dev/null && [ -e /run/ripraptor-updating ]; do touch '
-                  '/run/ripraptor-updating; sleep 30; done ) </dev/null >/dev/null 2>&1 &')
+                  '/run/ripraptor-updating; sleep 30; done ) </dev/null >/dev/null 2>&1 9>&- &')
         self.assertLess(text.index("touch /run/ripraptor-updating"), text.index(keeper))
         self.assertLess(text.index(keeper), stop)
         # The mark is the one the check reads, and the way out takes it away.

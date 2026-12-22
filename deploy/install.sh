@@ -34,6 +34,15 @@ REPO="https://github.com/Dimondb1/cardthing.git"
 BRANCH="${BRANCH:-claude/compassionate-edison-aot3li}"
 DIR=/srv/ripraptor
 
+# One update at a time: a second, from the console or from Admin's Update the site page, stops here. The lock goes
+# when this script ends, however it ends.
+exec 9> /run/ripraptor-update.lock
+if ! flock -n 9; then echo "An update is already running. Nothing was started." >&2; exit 1; fi
+# Where the update has got to, for the console and for the progress bar in Admin (web/site_update.py reads these lines).
+STEPS=10
+step() { echo "== Step $1 of $STEPS: $2"; }
+
+step 1 "Getting the server ready"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 # Caddy comes from Ubuntu's own repository: the signing key on Caddy's
@@ -98,6 +107,7 @@ sysctl -q -p /etc/sysctl.d/90-ripraptor.conf || true
 
 id -u ripraptor >/dev/null 2>&1 || useradd --system --home "$DIR" --shell /usr/sbin/nologin ripraptor
 
+step 2 "Downloading the new version"
 # Root and ripraptor (the account the site, the reader and the cron jobs run as) are kept apart by who owns what.
 # Everything root runs or reads here belongs to root, and ripraptor can only read it: the code, its history (.git),
 # the Python packages (.venv) and the settings (.env, which ripraptor reads through its group). ripraptor writes only
@@ -198,6 +208,7 @@ mkdir -p /var/lib/ripraptor media staticfiles
 chown -R ripraptor:ripraptor /var/lib/ripraptor media staticfiles
 sudo -u ripraptor mkdir -p /var/lib/ripraptor/cache /var/lib/ripraptor/backups
 RIPRAPTOR_CACHE_DIR="$(env_value RIPRAPTOR_CACHE_DIR)"
+step 3 "Copying the database, in case it is needed"
 # A spreadsheet being made (manage.py data_files, which the site starts) holds this lock until its run
 # ends, at most 25 minutes. Wait for it, so the restart below never stops a file part way and the
 # database is not shrunk or migrated under it. As ripraptor, so the lock file stays the runner's.
@@ -236,6 +247,7 @@ cat > /etc/logrotate.d/ripraptor <<'ROTATE'
     copytruncate
 }
 ROTATE
+step 4 "Updating the database"
 site .venv/bin/python manage.py migrate -v0
 # Football cards became Sports cards at /games/sports-cards/, filed by product line (catalogue/sports.py). The
 # address moves before the language and type steps below read it, with the background reader stopped first so
@@ -248,12 +260,23 @@ site .venv/bin/python manage.py migrate -v0
 install -m 755 deploy/heal.sh /usr/local/sbin/ripraptor-heal
 printf '%s\n' 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin' '*/5 * * * * root /usr/local/sbin/ripraptor-heal' > /etc/cron.d/ripraptor-heal
 chmod 644 /etc/cron.d/ripraptor-heal
+# The Update the site page's buttons (deploy/control.sh): the folder the site asks in, the logs it reads, what to
+# update to, and the two watchers. In place before the site is restarted, so its new unit can write to the folder.
+install -m 755 deploy/control.sh /usr/local/sbin/ripraptor-control
+printf '%s\n' "$BRANCH" "$DOMAIN" "${ALSO[@]}" > /etc/ripraptor-update.conf
+chmod 644 /etc/ripraptor-update.conf
+echo 'd /run/ripraptor-control 0770 root ripraptor -' > /etc/tmpfiles.d/ripraptor-control.conf
+install -d -m 770 -o root -g ripraptor /run/ripraptor-control
+install -d -m 750 -o root -g ripraptor /var/log/ripraptor-update
+cp deploy/ripraptor-control@.path deploy/ripraptor-control@.service /etc/systemd/system/
+{ systemctl daemon-reload && systemctl enable -q --now ripraptor-control@update.path ripraptor-control@restart.path; } \
+  || echo "The buttons on Admin's Update the site page could not be set up; carrying on."
 touch /run/ripraptor-updating
 # While this script lives the mark is kept fresh, and the safety net holds off only while it is a few minutes old
 # (heal.sh HOLD_MINUTES): an update killed outright, which no trap survives, now costs a few minutes of reading, not
 # twenty. On 1 Dec 2026 two updates in a row ended that way and the reader was stopped for 25 minutes each time.
 UPDATE_PID=$$
-( while kill -0 "$UPDATE_PID" 2>/dev/null && [ -e /run/ripraptor-updating ]; do touch /run/ripraptor-updating; sleep 30; done ) </dev/null >/dev/null 2>&1 &
+( while kill -0 "$UPDATE_PID" 2>/dev/null && [ -e /run/ripraptor-updating ]; do touch /run/ripraptor-updating; sleep 30; done ) </dev/null >/dev/null 2>&1 9>&- &
 systemctl stop ripraptor-worker 2>/dev/null || true
 # Whatever ends this script from here (a step that fails, the console closed or reconnected, Ctrl+C), the reader
 # starts again on the way out: it is only started at the very end otherwise. On 18 Nov 2026 an update cut short
@@ -268,6 +291,7 @@ trap 'rm -f /run/ripraptor-updating; if [ "${WEB_BEHIND:-0}" = 1 ]; then systemc
 # Every step while the reader is stopped has a time limit: one that hangs is ended, which ends the script and starts
 # the reader on the way out, where before it would have waited for ever with the reader stopped.
 STEP="timeout -k 30 900"
+step 5 "Tidying the products"
 site $STEP .venv/bin/python manage.py file_sports_cards
 site $STEP .venv/bin/python manage.py backfill_restocks >/dev/null
 site $STEP .venv/bin/python manage.py set_languages >/dev/null
@@ -291,6 +315,7 @@ site $STEP .venv/bin/python manage.py import_products catalogue/data/union_arena
   || echo "The hand-added products were not loaded this time; the next update loads them."
 [ -f /var/lib/ripraptor/dbip-country.mmdb ] || site $STEP .venv/bin/python manage.py fetch_geoip || true
 
+step 6 "Checking prices and pack counts"
 # Scripts that ran our pages left out of people and clicks (catalogue/automated.py), now rather than at the hour, so
 # the deals rails and the stock checks stop following them at once.
 site timeout -k 30 600 .venv/bin/python manage.py classify_visits || true
@@ -310,14 +335,17 @@ systemctl enable -q --now ripraptor
 # of that day: the site's address check waited 30 seconds and pages took over a second for twenty minutes ("it feels
 # like it runs like shit"). At low priority, so the pages the old version is still asked for come first. A failure
 # leaves the lists to the first visitors and the five-minute job, as before.
+step 7 "Building the new pages"
 RELEASE="$(date -u +%Y%m%d-%H%M%S)"
 site env RIPRAPTOR_CACHE_RELEASE="$RELEASE" nice -n 10 $STEP .venv/bin/python manage.py warm_pages || true
 # Every process started from now uses this update's folder: the web server restarted on the next line, each
 # scheduled job, and the reader when it starts again below.
 SWITCHED=1
 site $STEP .venv/bin/python manage.py cache_release use "$RELEASE" || SWITCHED=0
+step 8 "Switching the site to the new version"
 systemctl restart ripraptor
 WEB_BEHIND=0
+git log -1 --format='%h|%cI|%s' > /var/log/ripraptor-update/version || true
 if [ "$SWITCHED" = 1 ]; then
   # What the old version kept is deleted now that it has stopped: nothing reads it again.
   site $STEP .venv/bin/python manage.py cache_release prune || true
@@ -337,6 +365,7 @@ site $STEP .venv/bin/python manage.py fair_price_index || true
 # daily read at 6:44. A failure leaves it to that read.
 site .venv/bin/python manage.py shell -c 'from catalogue.models import CardmarketProduct; raise SystemExit(0 if CardmarketProduct.objects.exists() else 1)' || site timeout -k 30 900 .venv/bin/python manage.py import_cardmarket || true
 
+step 9 "Setting up the web server and the scheduled jobs"
 # Uploaded pictures (media/: game icons, banners, set logos, card pictures) are handed out by Caddy itself, not by
 # the two web workers. The owner, 22 Dec 2026, of the games' logos: "they are loading slowly". A page asks for 60 to
 # 90 of them, and each one waited its turn behind the pages the workers were building. A file that is not there, a
@@ -480,6 +509,7 @@ if systemctl cat cron.service >/dev/null 2>&1; then
 fi
 touch /var/log/ripraptor-import.log && chown ripraptor /var/log/ripraptor-import.log
 
+step 10 "Starting the shop reader"
 # The background reader. A shop never read before has no next read, so on its first start it reads
 # every shop; nothing else needs starting. It is restarted after the code and the cache are updated.
 cp deploy/ripraptor-worker.service /etc/systemd/system/ripraptor-worker.service

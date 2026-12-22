@@ -27,6 +27,7 @@ from web import server_alerts as web_server_alerts
 from web import server_health as web_server_health
 from web import shop_check as web_shop_check
 from web import shop_stock as web_shop_stock
+from web import site_update as web_site_update
 from web import story_deals as web_story_deals
 from web import visibility as web_visibility
 from web import views as web_views
@@ -53,6 +54,9 @@ urlpatterns = [
     path("admin/crawl/delete/<int:pk>/", web_views.crawl_delete, name="crawl_delete"),
     path("admin/server/", web_server_health.server_page, name="server_health"),
     path("admin/alerts/", web_server_alerts.alerts_page, name="server_alerts"),
+    path("admin/update/", web_site_update.update_page, name="site_update"),
+    path("admin/update/state/", web_site_update.update_state, name="site_update_state"),
+    path("admin/update/log/<slug:name>/", web_site_update.update_log, name="site_update_log"),
     path("admin/barcode/", web_barcode_admin.barcode_page, name="add_barcode"),
     path("admin/barcodes/", web_barcode_admin.barcodes_page, name="barcodes"),
     path("admin/move/", web_another_product.move_page, name="move_price"),

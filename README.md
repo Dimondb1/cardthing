@@ -4942,6 +4942,17 @@ Banner pictures (a game's, a set's) are also kept the size they are drawn: when 
 runs `manage.py shrink_banners` once for the ones uploaded before; it is safe to run again, and the old files stay
 for any kept page that names them.
 
+**Updating from Admin (22 Dec 2026).** Admin, Update the site has two buttons, Update the site and Restart the site,
+with a progress bar, the last lines of the log and the log to download. Only a superuser sees it. The site itself
+still can change nothing root runs: a button makes an empty file in `/run/ripraptor-control`, systemd sees it
+(`ripraptor-control@.path`) and runs `deploy/control.sh` as root, which never reads what is in the file. It fetches
+`deploy/install.sh` from GitHub, as the console command does, for the branch and domains the last console update
+wrote to `/etc/ripraptor-update.conf`. So a break-in to the site or the owner's sign-in could start an update to the
+code on GitHub, or a restart, and nothing else. The logs are in `/var/log/ripraptor-update` (root's, read by the
+site). `install.sh` prints `== Step 4 of 10: ...` as it goes, which the bar reads; a new long stage gets its own
+`step` line and `STEPS` goes up. One update runs at a time, from Admin or the console. The buttons are set up by one
+update from the console.
+
 **Who owns what.** The update runs as root; the site, the reader and the cron jobs run as `ripraptor`. Root
 runs nothing `ripraptor` can change: the code, its history (`.git`) and the Python packages (`.venv`) belong to
 root, and `.env` belongs to root with the `ripraptor` group allowed to read it (mode 640). `ripraptor` writes only

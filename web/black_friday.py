@@ -412,8 +412,10 @@ def gathered(game=None, sale=BLACK_FRIDAY):
     # The questions: about the page's game, or on the hub about Pokémon.
     asked = game or next((row.game for row in every if row.game.slug == QUESTION_GAME), None) \
         or Game.objects.filter(slug=QUESTION_GAME, is_active=True).first()
-    items, marked = (sale_items(game, every, today=local_today(), sale=sale) if season(sale=sale).showing
-                     else ([], 0))
+    # The sales are set against the price record up to the real today, as the deals are (deal_rows). local_today
+    # decides only whether the season shows: a test that chooses that day must not move the record's month with it
+    # (22 Dec 2026: tests that held the season at 25 Nov began to fail once their prices fell outside that month).
+    items, marked = sale_items(game, every, sale=sale) if season(sale=sale).showing else ([], 0)
     return {"every": every, "asked": asked, "shops": top_shops(every),
             "boxes": box_figures(asked) if asked is not None else None,
             "sales": {"items": items[:SALE_SHOWN], "count": marked,

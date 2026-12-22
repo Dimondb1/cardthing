@@ -23,7 +23,7 @@ from catalogue import pricing
 from content import service as copy
 
 # The page's questions, in order: Site wording about.compare.faq.<key>.q and .a.
-FAQ = ("best", "postage", "sells", "games", "money", "legit")
+FAQ = ("best", "fair", "postage", "sells", "games", "money", "legit")
 STEPS = ("1", "2", "3", "4")
 CHECKS = ("delivered", "stock", "rrp", "preorder")
 # The RipRaptor Discord, as the footer links it.

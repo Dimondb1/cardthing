@@ -1101,7 +1101,7 @@ class DesktopTests(PageCase):
                               '</summary><p class="hub-faq__a">', faq)
         script = (Path(__file__).resolve().parent / "static/js/site.js").read_text()
         fold = script[script.index("details[data-fold]") - 300:script.index("details[data-fold]") + 80]
-        self.assertIn('window.matchMedia("(min-width: 64rem)").matches) return;', fold)
+        self.assertNotIn("matchMedia", fold)       # on a phone too, since 22 Dec 2026
         self.assertIn("item.open = false;", fold)
 
 

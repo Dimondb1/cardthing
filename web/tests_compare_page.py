@@ -20,6 +20,7 @@ from content.templatetags.sitecopy import site_links
 URL = "/compare-sealed-trading-card-prices-uk/"
 QUESTIONS = [
     "What is the best UK website to compare prices for sealed trading cards?",
+    "Where can I find a fair price on Pokémon cards and other TCGs?",
     "Does RipRaptor include postage in its prices?",
     "Does RipRaptor sell trading cards?",
     "Which games does RipRaptor cover?",

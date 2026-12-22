@@ -2116,9 +2116,9 @@ def game_page(request, game, type_code=None, page_number=None):
         base = Product.objects.for_lists().filter(game=game, product_type=type_code)
         # Its questions, every figure live (hubs.type_faq): the owner's Search Console plan, 10 Dec 2026.
         if not pane and stats.products:
-            prices, checked = shared_for_game(f"typefaq/{game.pk}/{type_code}",
-                                              lambda: hubs.type_figures(game, type_code))
-            faq = hubs.type_faq(words, game, kinds, stats, prices, checked)
+            prices, checked, rrps = shared_for_game(f"typefaq/{game.pk}/{type_code}",
+                                                    lambda: hubs.type_figures(game, type_code))
+            faq = hubs.type_faq(words, game, kinds, stats, prices, checked, type_code, rrps)
     else:
         heading = game.name
         stats = hubs.HubStats() if pane else game_stats(game)
@@ -3599,7 +3599,7 @@ RESTOCK_DAYS_OPEN = 2
 @require_safe
 @cached_page(period=MONEY_SECONDS)
 def deals(request):
-    from . import black_friday
+    from . import black_friday, page_questions
 
     candidates = shared_candidates()   # read only if a list has to be built, and then once for both
     lists = deals_lists(candidates=candidates)
@@ -3640,6 +3640,7 @@ def deals(request):
                          if product.best_offer and not product.dear
                          and product.best_offer.retailer.trust != Retailer.Trust.CAUTION],
             "last_checked": last_checked,
+            "faq": page_questions.deals(request),
             "meta_title": text(request, "meta.deals.title"),
             "meta_description": text(request, "meta.deals.description"),
             "canonical_url": request.build_absolute_uri(reverse("web:deals")),
@@ -5086,6 +5087,9 @@ def drops(request):
         for key, month, rows in tracker.group(upcoming, today)
     ]
     context["reminders_on"] = reminders_on
+    from . import page_questions
+
+    context["faq"] = page_questions.drops(request, upcoming, chosen, today)
     return render(request, "web/drops.html", context)
 
 

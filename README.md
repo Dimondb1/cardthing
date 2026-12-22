@@ -4163,6 +4163,20 @@ Copy in Admin: `errors.held.title`, `errors.held.body`, `errors.held.game_off`.
 Not done: the site keeps no count of the not found answers. The owner chose the
 page over a count on Server alerts.
 
+### What people search for, without filling the pages with words (22 Dec 2026)
+
+The owner brought a list of 365 searches ("cheapest pokemon tin uk", "where to buy lorcana cards at rrp uk") and asked
+for them on the site without text everywhere. So nothing is added above or among the products:
+
+- **The site's own search** leaves out the words that only ask (`catalogue/search.py` `ASKING_WORDS`: uk, rrp, deals, to,
+  at) when a search finds nothing with them, then "card", "cards" and "game". A name that has one still matches whole.
+- **Folded questions**, in the question part the pages already had. A game's page answers where to buy at RRP, and a page
+  of one kind what a fair price is ("booster box (BB)" said once), both from `hubs.at_rrp`: how many in stock at UK shops
+  have an RRP and how many are at or under it. Both answer restock alerts, only while the site can send email. Deals and
+  Drops have three each (`web/page_questions.py`). With fewer than three RRPs known, nothing is said.
+- **Folded on phones too** (`site.js`), where only a desktop screen folded them before.
+- **Not done:** no page for a set with nothing in stock, and no wording for shops the site does not compare.
+
 ### PageSpeed: the page drawn once, lighter files (21 Dec 2026)
 
 The owner's PageSpeed brief (desktop): real visitors' layout shift 0.13 and

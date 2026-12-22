@@ -4128,10 +4128,13 @@ a.hub-answer__kind { color: var(--color-brand-text); }   /* small orange words: 
 .hub-faq__title { margin-bottom: var(--space-2); }
 .hub-faq__item { padding: var(--space-3) 0; border-top: var(--border-width) solid var(--color-line); }
 .hub-faq__q { margin: 0 0 var(--space-1); font-size: var(--text-base); line-height: var(--leading-snug); }
-/* Each question is a fold (details), sent open: a phone reads it as a heading over its answer, with no marker, as
-   before; a desktop screen folds them (site.js) and shows the marker that says it opens. */
-.hub-faq__summary { display: block; list-style: none; }
-.hub-faq__summary::-webkit-details-marker { display: none; }
+/* Each question is a fold (details), sent open and folded by site.js, with the browser's own marker: closed points
+   right, open points down. */
+.hub-faq__summary { display: list-item; list-style: disclosure-closed inside; cursor: pointer; }
+.hub-faq__item[open] > .hub-faq__summary { list-style-type: disclosure-open; margin-bottom: var(--space-1); }
+.hub-faq__summary::marker { color: var(--color-brand-text); }
+.hub-faq__summary .hub-faq__q { display: inline; margin: 0; }
+.hub-faq__summary:hover .hub-faq__q { color: var(--color-brand-text); }
 .hub-faq__a { margin: 0; font-size: var(--text-sm); line-height: var(--leading-body); color: var(--color-ink-muted); }
 .hub-faq__more { margin: 0; padding-top: var(--space-3); border-top: var(--border-width) solid var(--color-line); font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .hub-faq__more a { color: var(--color-brand-text); }
@@ -4348,12 +4351,6 @@ a.hub-answer__kind { color: var(--color-brand-text); }   /* small orange words: 
   html.has-js .compact-look .cx-view { display: inline-flex; margin-left: auto; overflow: hidden; border: var(--border-width) solid var(--color-line); border-radius: var(--radius); }
   .cx-view__button { padding: var(--space-2) var(--space-3); border: 0; background: var(--color-paper); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--color-ink-muted); cursor: pointer; }
   .cx-view__button[aria-pressed="true"] { background: var(--color-shelf); color: var(--color-ink); }
-  /* The questions fold (site.js), each with the browser's own marker: closed points right, open points down. */
-  .hub-faq__summary { display: list-item; list-style: disclosure-closed inside; cursor: pointer; }
-  .hub-faq__item[open] > .hub-faq__summary { list-style-type: disclosure-open; margin-bottom: var(--space-1); }
-  .hub-faq__summary::marker { color: var(--color-brand-text); }
-  .hub-faq__summary .hub-faq__q { display: inline; margin: 0; }
-  .hub-faq__summary:hover .hub-faq__q { color: var(--color-brand-text); }
 }
 @media (min-width: 64rem) and (prefers-reduced-motion: reduce) { .crow__arrow, .feed-game--more .feed-ic { transition: none; } .crow__link:hover .crow__arrow { transform: none; } }
 /* Deals on a desktop screen (the owner's brief: "Bring these pages into the same desktop layout"): a page of products,

@@ -89,11 +89,12 @@ class Pick:
 
 def game_facts(game):
     """{"picks": [Pick] for the game's main kinds with an English-language product in stock, "pack": the cheapest
-    single booster pack offer or None, "checked": the latest check of any of the game's current prices or None}.
+    single booster pack offer or None, "checked": the latest check of any of the game's current prices or None,
+    "rrps": hubs.at_rrp for the whole game}.
 
     English-language products only: a UK buyer asking for the cheapest booster box means the English one, and the
     answers say so. One query for the counts, one for each kind in stock (at most four), one for the pack and one for
-    the latest check. Kept with the game's other figures (views.shared_for_game)."""
+    the latest check, and two for the RRPs. Kept with the game's other figures (views.shared_for_game)."""
     english = shop_offers().filter(product__game=game, product__language="")
     kinds = main_types(game)
     counted = {row["product__product_type"]: row for row in (
@@ -110,7 +111,7 @@ def game_facts(game):
     checked = (Listing.objects.current().filter(product__game=game, product__is_active=True).order_by()
                .aggregate(at=Max("last_checked"))["at"])
     return {"picks": picks, "pack": cheapest(english.filter(product__product_type=Product.Type.BOOSTER_PACK)),
-            "checked": checked}
+            "checked": checked, "rrps": hubs.at_rrp(game)}
 
 
 def stock_line(words, game, stats, sets):
@@ -165,7 +166,7 @@ def pack_question(words, game, facts):
 
 
 def game_faq(words, game, stats, facts, sets):
-    """[(question, answer)] for a game's page, five to seven of them, as plain text: the page shows them and its
+    """[(question, answer)] for a game's page, five to nine of them, as plain text: the page shows them and its
     FAQPage block gives the same strings. A question whose figures are missing is left out."""
     name = game.display_short
     all_shops = words.count("browse.hub.shops", shops_compared())
@@ -179,6 +180,9 @@ def game_faq(words, game, stats, facts, sets):
                   shop=offer.retailer.name, price=hubs.money(offer.delivered_price), checked=stamp(offer.last_checked),
                   shops=words.count("browse.hub.shops", lead.shops)),
         ))
+    at_rrp = hubs.rrp_answer(words, *facts["rrps"])
+    if at_rrp:
+        faq.append((words("browse.hub.faq.rrp.q", cards=hubs.cards_of(name)), at_rrp))
     delivery = [words("browse.hub.faq.delivery.a")]
     if lead is not None:
         offer = lead.listing
@@ -209,6 +213,9 @@ def game_faq(words, game, stats, facts, sets):
     packs = pack_question(words, game, facts)
     if packs:
         faq.append(packs)
+    restock = hubs.restock_question(words, hubs.cards_of(name))
+    if restock:
+        faq.append(restock)
     faq.append((words("browse.hub.faq.sells.q", game=name), words("browse.hub.faq.sells.a", all_shops=all_shops)))
     return [(question, hubs.tidy_stops(answer)) for question, answer in faq]
 

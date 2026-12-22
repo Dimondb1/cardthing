@@ -123,6 +123,7 @@
 {% if not savings and not lowest and not drops and not restock_log and not trending %}
 <p class="page-intro">{% copy "deals.empty" %}</p>
 {% endif %}
+{% include "web/includes/page_questions.html" %}
 <p class="small-print">{% copy "feeds.deals.link" %} <a href="{% url 'web:feed_deals' %}">{% url 'web:feed_deals' as feed_path %}{{ request.scheme }}://{{ request.get_host }}{{ feed_path }}</a></p>
 <p class="small-print">{% copy "product.small_print" %} <a href="{% url 'web:terms' %}">{% copy "site.nav.terms" %}</a></p>
 {% if not bf_showing %}<p class="small-print"><a href="{% url 'web:black_friday' %}">{% copy "blackfriday.deals_page_link" %}</a>{% if boxing_url %}<span aria-hidden="true"> · </span><span class="visually-hidden">, </span><a href="{{ boxing_url }}">{% copy "boxingday.deals_page_link" %}</a>{% endif %}</p>{% endif %}

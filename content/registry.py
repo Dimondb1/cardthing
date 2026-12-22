@@ -2016,6 +2016,57 @@ ENTRIES = [
           "cheapest shop.",
           "After the cheapest, when more than one is in stock at different prices.",
           placeholders=("game", "types", "low", "high", "count")),
+    # Questions the owner's list of searches asked for (22 Dec 2026), on a game's page and its pages of one kind.
+    Entry("browse.type.faq.fair.q", T, "Kind question: fair price", "What is a fair price for a {game} {type}?",
+          "A question on a game's page of one kind, when at least three in stock have an RRP. {type} is the kind, with the "
+          "short name people type: booster box (BB).", placeholders=("game", "type")),
+    Entry("browse.hub.faq.rrp.q", T, "Game question: at RRP", "Where can I buy {cards} at RRP in the UK?",
+          "A question on a game's page, when at least three products in stock have an RRP. {cards} is Pokémon cards.",
+          placeholders=("cards",)),
+    Entry("browse.faq.rrp.a", T, "Answer: at RRP",
+          "Close to its RRP is a fair price. Of the {count} in stock at UK shops with an RRP we know, {under} can be "
+          "bought at or under it now, before delivery. Open a product to see its RRP, its usual price and every shop's "
+          "delivered price.",
+          "Answers the fair price and RRP questions with live counts.", placeholders=("count", "under")),
+    Entry("browse.faq.rrp.a_none", T, "Answer: at RRP, none now",
+          "Close to its RRP is a fair price, but none of the {count} in stock at UK shops with an RRP we know is at or "
+          "under it now. Open a product to see its RRP and usual price, and set a price alert to wait for less.",
+          "The same when nothing is at or under its RRP.", placeholders=("count", "under")),
+    Entry("browse.faq.restock.q", T, "Question: back in stock", "How do I get UK restock alerts for {name}?",
+          "A question on a game's pages, Deals and Drops. {name} is Pokémon booster boxes.", placeholders=("name",)),
+    Entry("browse.faq.restock.name", T, "Question: back in stock, every game", "Pokémon and other trading cards",
+          "The name in the restock alerts question on Deals and Drops."),
+    Entry("browse.faq.restock.a", T, "Answer: back in stock",
+          "Open a product and ask to be told. We email you when a UK shop has it back in stock, when it drops to your "
+          "price or when pre-orders open. It is free, with no account. Restocks also go to the RipRaptor Discord, linked "
+          "at the foot of the page.", "Answers the restock alerts question."),
+    Entry("browse.faq.title", H, "Questions heading", "Questions", "Over the folded questions on Deals and Drops."),
+    Entry("deals.faq.how.q", T, "Deals question: how chosen", "How are these deals chosen?", "A question on the Deals page."),
+    Entry("deals.faq.how.a", T, "Deals answer: how chosen",
+          "Savings, lows and price drops are in stock now and measured against a real price: the next cheapest UK shop's, "
+          "the product's average over 90 days, "
+          "or its price {days} days ago. A price our Price check calls high is left out, and so is a shop we mark Caution.",
+          "Answers how the Deals page's lists are chosen.", placeholders=("days",)),
+    Entry("deals.faq.rrp.q", T, "Deals question: under RRP", "Are these sealed Pokémon and TCG deals under RRP?",
+          "A question on the Deals page."),
+    Entry("deals.faq.rrp.a", T, "Deals answer: under RRP",
+          "Not always. A deal here is low against other shops or its own past price. Where we know a product's RRP, its "
+          "page shows it beside the price, so you can see which side of it you are paying.",
+          "Answers whether deals are under RRP."),
+    Entry("drops.faq.next.q", T, "Drops question: next set", "When is the next {game} set released in the UK?",
+          "A question on the Drops page, for the game chosen or Pokémon.", placeholders=("game",)),
+    Entry("drops.faq.next.a", T, "Drops answer: next set", "{set} is next, due {date}.",
+          "Answers it with the soonest set that has a date.", placeholders=("set", "date")),
+    Entry("drops.faq.next.a_shops.one", T, "Drops answer: next set's shops (one)", "1 UK shop is taking pre-orders for it now.",
+          "After the next set's date."),
+    Entry("drops.faq.next.a_shops.other", T, "Drops answer: next set's shops", "{count} UK shops are taking pre-orders for it now.",
+          "After the next set's date.", placeholders=("count",)),
+    Entry("drops.faq.preorder.q", T, "Drops question: pre-order at RRP", "How do I pre-order Pokémon cards at RRP in the UK?",
+          "A question on the Drops page."),
+    Entry("drops.faq.preorder.a", T, "Drops answer: pre-order at RRP",
+          "Compare before you order. Each set above shows its cheapest UK pre-order, and a product's page lists every shop "
+          "with its RRP where we know it. If they are all over it, ask for a reminder and look again nearer the day.",
+          "Answers how to pre-order at RRP."),
     Entry("browse.type.faq.stock.q", T, "Kind question: stock", "Which {game} {types} are in stock now?",
           "A question on a game's page of one kind.", placeholders=("game", "types")),
     Entry("browse.type.faq.stock.a_now", T, "Kind answer: stock now",
@@ -4809,6 +4860,13 @@ ENTRIES = [
           "with postage included. It covers Pokémon, Magic: The Gathering, Yu-Gi-Oh, One Piece, Lorcana and more, "
           "sealed products only.",
           "Its answer. {shops} is the live count of UK shops compared.", placeholders=("shops",)),
+    Entry("about.compare.faq.fair.q", T, "Compare page: fair price question",
+          "Where can I find a fair price on Pokémon cards and other TCGs?",
+          "A question on the compare page, close to how the owner's list of searches asks it. Plain text, no links."),
+    Entry("about.compare.faq.fair.a", T, "Compare page: fair price answer",
+          "Look a product up on RipRaptor. Its page puts every UK shop's delivered price in order, cheapest first, beside "
+          "its RRP and usual price where we know them, and a Price check says whether today's cheapest is a good one.",
+          "Its answer.", placeholders=("shops",)),
     Entry("about.compare.faq.postage.q", T, "Compare page: question 2", "Does RipRaptor include postage in its prices?",
           "A question on the compare page."),
     Entry(

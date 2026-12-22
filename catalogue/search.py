@@ -634,11 +634,41 @@ def suggestions(query, queryset, limit=SUGGESTIONS):
     return sorted(finding(fewer), key=lambda item: (-len(item[0].split()), item[1]))[:limit]
 
 
+# Words that ask about products and name none: where, how good a price, what kind of offer. The owner's list of searches,
+# 22 Dec 2026: "cheapest pokemon tin uk" and "where to buy lorcana cards at rrp uk" matched no product, for "uk", "to",
+# "at" and "rrp". Left out only when a search finds nothing with them, so a name with one in it still finds its product.
+ASKING_WORDS = {"uk", "to", "on", "at", "in", "do", "good", "best", "fair", "value", "deal", "deals", "delivered", "delivery",
+                "rrp", "sealed", "restock", "restocks", "alert", "alerts", "back", "stock", "pre", "order", "orders",
+                "preorder", "preorders", "compare", "comparison", "today", "now", "online", "free", "should", "cant", "im",
+                "looking", "place", "per", "guide", "list", "market", "under", "near", "or", "worth", "it", "does", "many",
+                "way", "sold", "out", "next", "release", "date", "shop", "shops", "trusted", "every", "everywhere"}
+# And what the products are all called, left out after those: "digimon card game booster box" is a Digimon booster box.
+COMMON_WORDS = {"card", "cards", "game", "tcg", "ccg", "trading"}
+
+
+def without_asking(query, queryset):
+    """``query`` without the words that only ask (ASKING_WORDS, then COMMON_WORDS too), when that finds something,
+    else "". Two quick queries at most."""
+    terms = terms_for(query)
+    tried = {len(terms)}
+    for asking in (ASKING_WORDS, ASKING_WORDS | COMMON_WORDS):
+        kept = [term for term in terms if term not in asking]
+        if kept and len(kept) not in tried:
+            tried.add(len(kept))
+            if apply_search(queryset, " ".join(kept))[0].exists():
+                return " ".join(kept)
+    return ""
+
+
 def nearest(query, queryset):
     """The nearest search that finds something when ``query`` finds nothing (the owner, 14 Nov 2026: "Never end on
     No luck when there's an obvious near match"): the words it most likely meant (corrected), then those with the
     kind of product and the like dropped (relaxed), so "rain of jafar booster box english sealed" is "reign jafar
-    booster box". "" when nothing near is found: a name such as "pikachu" is never dropped to find something else."""
+    booster box". "" when nothing near is found: a name such as "pikachu" is never dropped to find something else.
+    The words that only ask go first, so "uk" is never respelled as a product's."""
+    plain = without_asking(query, queryset)
+    if plain:
+        return plain
     fixed = corrected(query, queryset, partial=True) or query
     if fixed != query and apply_search(queryset, fixed)[0].exists():
         return fixed

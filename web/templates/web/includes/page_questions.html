@@ -1,0 +1,6 @@
+{% load sitecopy %}{# A page's questions, folded at its foot (web/page_questions.py), in the game page's own question part. faq: [(question, answer)]. #}{% if faq %}
+<section class="block hub-faq" aria-labelledby="page-faq-title">
+  <h2 id="page-faq-title" class="section-title hub-faq__title">{% copy "browse.faq.title" %}</h2>
+  {% for question, answer in faq %}<details class="hub-faq__item" open data-fold><summary class="hub-faq__summary"><h3 class="hub-faq__q">{{ question }}</h3></summary><p class="hub-faq__a">{{ answer }}</p></details>{% endfor %}
+</section>
+{% endif %}

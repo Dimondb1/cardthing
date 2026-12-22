@@ -272,7 +272,7 @@ class GameAnswerTests(AnswersCase):
 
     def test_the_answer_costs_a_few_queries_however_big_the_game(self):
         kinds = answers.main_types(self.pokemon)
-        with self.assertNumQueries(len(kinds) + 3):   # the counts, the cheapest of each kind, the pack, the last check
+        with self.assertNumQueries(len(kinds) + 5):   # the counts, the cheapest of each kind, the pack, the last check, two for RRPs
             facts = answers.game_facts(self.pokemon)
         self.assertEqual([pick.kind for pick in facts["picks"]], kinds)
 

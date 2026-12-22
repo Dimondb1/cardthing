@@ -21,7 +21,7 @@ from django.utils.safestring import mark_safe
 
 from catalogue.models import Listing, Product, fresh
 from catalogue.pricing import MARKETPLACES
-from catalogue.types import DEFAULT as DEFAULT_TYPES, plural_words, type_choices
+from catalogue.types import DEFAULT as DEFAULT_TYPES, plural_words, type_choices, type_label
 
 # Search engines show about this many characters of a title before the site name, and of a description.
 TITLE_LIMIT = 60
@@ -734,10 +734,57 @@ def price_range(game, code):
     return min(lows), max(lows), len(lows)
 
 
-def type_faq(words, game, kinds, stats, prices, checked):
+def at_rrp(game, code=None):
+    """(how many of the game's products, of kind ``code`` or any, a UK shop has in stock with an RRP we know, how many
+    of those a UK shop sells at or under it). Before delivery, as an RRP is; never a doubtful price. Two queries."""
+    from django.db.models import Min
+
+    offers = (in_stock_listings().filter(product__game=game, product__is_active=True)
+              .exclude(retailer__source_type__in=MARKETPLACES).exclude(sanity=Listing.Sanity.DOUBTFUL))
+    if code:
+        offers = offers.filter(product__product_type=code)
+    lows = dict(offers.order_by().values("product").annotate(low=Min("price")).values_list("product", "low"))
+    known = [(lows[product.pk], product.rrp_now[0]) for product in
+             Product.objects.filter(game=game, pk__in=offers.values("product"))
+             .only("pk", "rrp", "shop_rrp", "shop_rrp_shops", "found_rrp") if product.rrp_now and product.pk in lows]
+    return len(known), sum(1 for low, rrp in known if low <= rrp)
+
+
+# Fewer products than this with an RRP say little about a kind, so nothing is said of it.
+RRP_LEAST = 3
+# The short name people type for a kind, given once beside its full name.
+SHORT_NAMES = {Product.Type.BOOSTER_BOX: "BB", Product.Type.ELITE_TRAINER_BOX: "ETB"}
+
+
+def cards_of(name):
+    """A game's cards as people say them: "Pokémon cards", and "Sports cards" for the game already called that."""
+    return name if name.lower().endswith("cards") else f"{name} cards"
+
+
+def rrp_answer(words, priced, under):
+    """The answer to where something sells at RRP or what a fair price is, from at_rrp, or "" with too few."""
+    if priced < RRP_LEAST:
+        return ""
+    key = "browse.faq.rrp.a" if under else "browse.faq.rrp.a_none"
+    return words(key, count=f"{priced:,}", under=f"{under:,}")
+
+
+def restock_question(words, name):
+    """(question, answer) on hearing when ``name`` ("Pokémon booster boxes") is back in stock, or None while the site
+    can send no email."""
+    from catalogue import mail
+
+    if not mail.enabled():
+        return None
+    return words("browse.faq.restock.q", name=name), words("browse.faq.restock.a")
+
+
+def type_faq(words, game, kinds, stats, prices, checked, code="", rrps=(0, 0)):
     """[(question, answer)] for a game's page of one kind, as plain text: the page shows them and its FAQPage block
     gives the same strings. ``prices``: price_range. ``checked``: the latest check of one of its prices, or None. A
-    question whose figures are missing is left out."""
+    question whose figures are missing is left out. ``rrps``: at_rrp for the kind (``code``)."""
+    from .answers import singular
+
     name = game.display_short
     faq = []
     lead = stats.cheapest
@@ -753,6 +800,12 @@ def type_faq(words, game, kinds, stats, prices, checked):
             answer.append(words("browse.type.faq.cost.a_range", game=name, types=kinds, low=money(low), high=money(high),
                                 count=f"{priced:,}"))
         faq.append((words("browse.type.faq.cost.q", game=name, types=kinds), " ".join(answer)))
+    fair = rrp_answer(words, *rrps)
+    if fair and code:
+        one = singular(type_label(game.slug, code))
+        short = SHORT_NAMES.get(code)
+        faq.append((words("browse.type.faq.fair.q", game=name, type=f"{one} ({short})" if short and short != one else one),
+                    fair))
     delivery = [words("browse.hub.faq.delivery.a")]
     if lead is not None:
         key = "browse.hub.faq.delivery.a_example" if lead.delivery_cost else "browse.hub.faq.delivery.a_free"
@@ -770,6 +823,9 @@ def type_faq(words, game, kinds, stats, prices, checked):
     if checked:
         often.append(words("browse.hub.faq.checked.a_latest", game=name, checked=stamp(checked)))
     faq.append((words("browse.hub.faq.checked.q", game=name), " ".join(often)))
+    restock = restock_question(words, f"{name} {kinds}")
+    if restock:
+        faq.append(restock)
     return [(question, tidy_stops(answer)) for question, answer in faq]
 
 
@@ -781,9 +837,9 @@ def stamp(moment):
 
 
 def type_figures(game, code):
-    """(price_range, the latest check of one of its prices) for a game's page of one kind. Two queries."""
+    """(price_range, the latest check of one of its prices, at_rrp) for a game's page of one kind. Four queries."""
     from django.db.models import Max
 
     latest = (Listing.objects.filter(product__game=game, product__product_type=code, product__is_active=True)
               .aggregate(at=Max("last_checked"))["at"])
-    return price_range(game, code), latest
+    return price_range(game, code), latest, at_rrp(game, code)

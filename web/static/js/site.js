@@ -955,10 +955,10 @@ document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail 
   });
 })();
 
-// Questions that fold on a desktop screen (hub-faq, data-fold; the owner's brief of 26 Nov 2026: "expandable FAQ
-// sections"). The page is sent with every answer open, so a phone, a search engine and a page without this file read
-// them all as before; a desktop screen folds them to their questions, each opened with a click.
+// Questions that fold (hub-faq, data-fold; the owner's brief of 26 Nov 2026: "expandable FAQ sections"). The page is
+// sent with every answer open, so a search engine and a page without this file read them all; this folds them to their
+// questions, each opened with a tap. Until 22 Dec 2026 only on a desktop screen; the owner then asked for the searches
+// people make to be answered "without ... banging text everywhere", so a phone folds them too.
 (() => {
-  if (!window.matchMedia || !window.matchMedia("(min-width: 64rem)").matches) return;
   document.querySelectorAll("details[data-fold]").forEach((item) => { item.open = false; });
 })();

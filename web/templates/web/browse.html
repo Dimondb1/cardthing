@@ -319,6 +319,7 @@
 <section class="block hub-faq" aria-labelledby="hub-faq-title">
   <h2 id="hub-faq-title" class="section-title hub-faq__title">{% copy "browse.type.faq.title" name=heading %}</h2>
   {% for question, answer in faq %}<details class="hub-faq__item" open data-fold><summary class="hub-faq__summary"><h3 class="hub-faq__q">{{ question }}</h3></summary><p class="hub-faq__a">{{ answer }}</p></details>{% endfor %}
+  {% if game %}{% include "web/includes/guide_links.html" %}{% endif %}
 </section>
 {% endif %}
 </div><!--/rr-browse-->

@@ -629,3 +629,19 @@ def rip_side(context):
     from web import rip_side as side
 
     return side.panel(context)
+
+
+@register.simple_tag
+def guides_for(game):
+    """The live guides about a game's cards, for the line under its questions (guides/state.py). No query."""
+    from guides import state
+
+    return state.for_game(game.slug) if game else []
+
+
+@register.simple_tag
+def other_guides(slug):
+    """The live guides besides this one, for the foot of its page. No query."""
+    from guides import state
+
+    return state.others(slug)

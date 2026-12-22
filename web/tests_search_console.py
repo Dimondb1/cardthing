@@ -211,14 +211,18 @@ class OldAddressTwinTests(CompactCase):
         # The fix list, 15 Dec 2026: "bad product URL silently redirects category with no notice". The line is on
         # every page and shown by its address alone (:target), so it needs no script and no page built for it.
         html = self.client.get("/games/pokemon/booster-boxes/").content.decode()
-        self.assertEqual(html.count('<p id="moved" class="section-note moved-note">That product&#x27;s page is no '
-                                    'longer here. This is the closest page we have.</p>'), 1)
+        # Drawn by the stylesheet, never text in the page: every page said it was gone to anything that reads the HTML,
+        # and Google crawled the category pages and left them out (22 Dec 2026).
+        self.assertEqual(html.count('<p id="moved" class="section-note moved-note" data-note="That product&#x27;s page is '
+                                    'no longer here. This is the closest page we have."></p>'), 1)
+        self.assertNotIn("no longer here", re.sub(r"<[^>]+>", " ", html))
         self.assertLess(html.index('id="moved"'), html.index("<h1"))
         from pathlib import Path
 
         from django.conf import settings
         css = (Path(settings.BASE_DIR) / "web/static/css/site.css").read_text()
         self.assertIn(".moved-note { display: none;", css)
+        self.assertIn(".moved-note::before { content: attr(data-note); }", css)
         self.assertIn(".moved-note:target { display: block; scroll-margin-top: 100vh; }", css)
 
     def test_a_removed_box_goes_to_the_one_still_listed(self):

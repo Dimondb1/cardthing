@@ -8671,6 +8671,7 @@ ENTRIES = [
     Entry("guides.come_back", T, "Check again line",
           "Shop prices change often, so check again before you buy. Watch a price and we will email you when it drops.",
           "At the end of every guide, before its sources: why to come back."),
+    Entry("guides.others", H, "Other guides heading", "More guides", "Over the links to the other guides, at the end of a guide."),
     Entry("guides.sources", H, "Sources heading", "Sources", "Over the list of sources at the end of a guide."),
     Entry("guides.source_read", T, "Source date", "read {day}", "After each source.", placeholders=("day",)),
     Entry("guides.source_note", T, "Source link label", "Source", "Before the links under a question that states facts."),

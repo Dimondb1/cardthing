@@ -97,6 +97,7 @@ ul, ol { margin: 0; padding: 0; }
 /* A heading or section a link jumps to clears the sticky header (the fix list, 15 Dec 2026: "Anchor headings clipped
    under sticky header, about promise and terms data"). */
 :target { scroll-margin-top: calc(var(--sticky-top) + var(--space-3)); }
+.moved-note::before { content: attr(data-note); }
 .moved-note:target { display: block; scroll-margin-top: 100vh; }   /* the page stays at its top, the header in sight */
 .block { margin-top: var(--rhythm-section); }
 .small-print { margin-top: var(--space-4); max-width: 44rem; font-size: var(--text-sm); color: var(--color-ink-subtle); }

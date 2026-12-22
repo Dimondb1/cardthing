@@ -49,3 +49,18 @@ class LoadGuidesTests(TestCase):
         for path in FOLDER.glob("*.txt"):
             for address in re.findall(r"\]\(([^)]*)\)", path.read_text()):
                 self.assertTrue(address.startswith("/"), address)
+
+    def test_they_are_linked_from_the_pokemon_pages_and_from_each_other(self):
+        # Search Console, 22 Dec 2026: "unknown to Google", with a link from the Guides page alone.
+        from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
+
+        self.run_it()
+        for game, name in ((make_game(), "Surging Sparks"), (make_game("Lorcana", "lorcana"), "Azurite Sea")):
+            box = make_product(make_set(game, name), name=f"{name} Booster Box", slug=f"{game.slug}-box", product_type="booster_box")
+            make_listing(box, make_retailer(f"{game.name} Shop"), price="100.00")
+        page = self.client.get("/games/pokemon/booster-boxes/").content.decode()
+        for guide in Guide.objects.all():
+            self.assertIn(f'<a href="{guide.get_absolute_url()}">', page)
+            for other in Guide.objects.exclude(pk=guide.pk):
+                self.assertContains(self.client.get(guide.get_absolute_url()), f'<a href="{other.get_absolute_url()}">')
+        self.assertNotIn("/guides/pokemon-cards-for-kids/", self.client.get("/games/lorcana/booster-boxes/").content.decode())

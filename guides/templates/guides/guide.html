@@ -81,6 +81,12 @@
       <ol class="guide-sources__list">{% for source in sources %}<li><a href="{{ source.url }}" rel="noopener">{{ source.title }}</a>, {% copy "guides.source_read" day=source.read|date:"j M Y" %}</li>{% endfor %}</ol>
     </section>
     {% endif %}
+    {% other_guides guide.slug as others %}{% if others %}
+    <section class="guide-sources" aria-labelledby="others-title">
+      <h2 id="others-title" class="guide-foot__title">{% copy "guides.others" %}</h2>
+      <ul class="guide-sources__list">{% for other in others %}<li><a href="{{ other.url }}">{{ other.title }}</a></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
     <p class="small-print">{% copy "guides.commission" %}</p>
     <section class="guide-share" aria-labelledby="share-title" data-guide-share data-share-url="{{ share_url }}" data-share-title="{{ guide.title }}">
       <h2 id="share-title" class="guide-foot__title">{% copy "guides.share" %}</h2>

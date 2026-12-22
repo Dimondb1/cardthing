@@ -4178,6 +4178,10 @@ for them on the site without text everywhere. So nothing is added above or among
 - **Three guides** (`guides/data/*.txt`): cards at RRP, box or Elite Trainer Box or bundle, and cards for kids by age. The
   update publishes each once (`manage.py load_guides`); after that they are edited in Admin, and one deleted there stays
   deleted. Pack counts and contents are from Pokémon's own pages, refunds from Citizens Advice; the age advice is ours.
+- **Guides are linked** under the questions on their game's pages (`guides/state.py` `FOR_GAME`) and from each other, not
+  from the Guides page alone.
+- **The "no longer here" line** (`#moved`) is drawn by the stylesheet from `data-note`. It was hidden text on every page,
+  so anything reading the HTML was told that each page was gone.
 - **Not done:** no page for a set with nothing in stock, and no wording for shops the site does not compare.
 
 ### PageSpeed: the page drawn once, lighter files (21 Dec 2026)

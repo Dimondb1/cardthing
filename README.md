@@ -4175,6 +4175,9 @@ for them on the site without text everywhere. So nothing is added above or among
   have an RRP and how many are at or under it. Both answer restock alerts, only while the site can send email. Deals and
   Drops have three each (`web/page_questions.py`). With fewer than three RRPs known, nothing is said.
 - **Folded on phones too** (`site.js`), where only a desktop screen folded them before.
+- **Three guides** (`guides/data/*.txt`): cards at RRP, box or Elite Trainer Box or bundle, and cards for kids by age. The
+  update publishes each once (`manage.py load_guides`); after that they are edited in Admin, and one deleted there stays
+  deleted. Pack counts and contents are from Pokémon's own pages, refunds from Citizens Advice; the age advice is ours.
 - **Not done:** no page for a set with nothing in stock, and no wording for shops the site does not compare.
 
 ### PageSpeed: the page drawn once, lighter files (21 Dec 2026)

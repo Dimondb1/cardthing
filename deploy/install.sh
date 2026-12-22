@@ -298,6 +298,8 @@ site $STEP .venv/bin/python manage.py set_languages >/dev/null
 site $STEP .venv/bin/python manage.py set_types >/dev/null
 # The category copy the owner was given (14 Dec 2026), for the pages that have none yet. Never changes one that has.
 site $STEP .venv/bin/python manage.py load_category_copy >/dev/null || true
+# The guides written for the owner (guides/data), published once each. Never changes one already there.
+site $STEP .venv/bin/python manage.py load_guides || true
 # Banner pictures uploaded before 22 Dec 2026 made the size they are drawn (new ones are when saved). Before the
 # pages are built, so they name the small files.
 site $STEP .venv/bin/python manage.py shrink_banners || true

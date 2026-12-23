@@ -3028,6 +3028,13 @@ never paired it. Now:
   "Best Choice", "For Sale", "New" or a year straight after the box, bundle or
   Elite Trainer Box. One Piece's The Time of Battle box had five pages this
   way. A year anywhere else stays ("Trick or Trade Booster Pack 2025").
+- So do a purchase limit, "(released on ...)", "English" at the end, and one
+  shop's "G20" code; "Booster Pack Display (24)" is a booster box, and a
+  Riftbound name loses its set's number ("Set 2 Spiritforged ...",
+  `classify.riftbound_name`).
+- A name with words of its own that never says booster box is another product
+  (`matching.another_kind_of_box`): "Origins Proving Grounds", a £28 starter
+  box, is never joined to the £148 Origins Booster Box.
 - A box named by its set and code alone ("The Time Of Battle OP16") is given
   "Booster Box" by the hourly tidy when its cheapest price is £40 or more
   (`tidy_catalogue.says_no_kind`), so it meets the set's own box. Cheaper, it

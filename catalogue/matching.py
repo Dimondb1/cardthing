@@ -800,6 +800,12 @@ def box_words(name, game="", set_words=frozenset()):
 BOOSTER_KIND_WORDS = {"set", "draft", "play", "collector", "jumpstart", "gift", "prerelease"}
 
 
+def another_kind_of_box(name, game="", set_words=frozenset()):
+    """Whether a name filed as a booster box has words of its own and never says booster box: "Origins Proving Grounds"
+    and its "Box Set", a £28 starter box, are not the set's £148 Booster Box said another way."""
+    return bool(box_words(name, game, set_words)) and not re.search(r"\bbooster\b.*\bbox\b", key_text(name, game))
+
+
 def one_box(a, b, game="", set_words=frozenset(), other_sets=frozenset()):
     """Whether two names of booster boxes filed under one set, each without the set's own words, name the set's one
     box of a size, edition and kind (ONE_A_SET above). Their language is the caller's to compare. Words beyond those
@@ -820,6 +826,8 @@ def one_box(a, b, game="", set_words=frozenset(), other_sets=frozenset()):
         return False
     first, second = box_words(a, game, set_words), box_words(b, game, set_words)
     if (first ^ second) & other_sets:
+        return False
+    if first != second and (another_kind_of_box(a, game, set_words) or another_kind_of_box(b, game, set_words)):
         return False
     return first == second or not first or not second
 

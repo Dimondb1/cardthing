@@ -72,3 +72,66 @@ class OnePageTests(TestCase):
         self.product("2026 Bandai One Piece The Time Of Battle Booster Box Japanese", "60.44")
         self.tidy()
         self.assertEqual(self.shown(), {"The Time of Battle Booster Box", "One Piece The Time Of Battle Booster Box Japanese"})
+
+
+class LiveListTests(TestCase):
+    """The pages a tester found on the site for one product each (23 Dec 2026), as they were named, and the ones beside
+    them that are other products."""
+
+    def tidied(self, game, slug, set_name, code, names, product_type="booster_box"):
+        """The names still shown after the hourly tidy, ``names`` being (name, price, shops)."""
+        in_set = make_set(make_game(game, slug), set_name, set_name.lower().replace(" ", "-"), code=code)
+        for number, (name, price, shops) in enumerate(names):
+            made = make_product(in_set, name, slug=f"{slug}-{number}", product_type=product_type)
+            for shop in range(shops):
+                make_listing(made, make_retailer(f"{slug} {number} {shop}"), price=price)
+        for command in ("tidy_catalogue", "merge_duplicates"):
+            call_command(command, stdout=StringIO())
+        return {product.name: product.listings.count() for product in Product.objects.filter(is_active=True)}
+
+    def test_riftbound_origins(self):
+        shown = self.tidied("Riftbound", "riftbound", "Origins", "OGN", [
+            ("Set One: Origins Booster Box", "148.84", 3), ("Origins (Set 1) Booster Box", "163.94", 1),
+            ("Shop Riftbound Origins Booster Box UK 24 Packs NEW", "150.00", 1), ("Set One: Origins Booster", "122.76", 1),
+            ("Origins Proving Grounds", "28.37", 2), ("Origins Proving Grounds Box Set", "29.99", 1),
+            ("Set 1 Origins Booster Display (2nd Print)", "180.00", 1), ("Origins Korean Booster Box", "39.99", 1),
+            ("Origins Korean Booster Box Sealed Box 24 Packs", "62.45", 1),
+            ("League of Legends Origins Booster Box (Cosmetic Damage)", "119.95", 1)])
+        self.assertEqual(shown["Origins Booster Box"], 6)
+        self.assertEqual(shown["Origins Korean Booster Box"], 2)
+        # A £28 starter box is never the £148 booster box said another way.
+        self.assertIn("Origins Proving Grounds", shown)
+        self.assertIn("Origins Booster Display (2nd Print)", shown)
+        self.assertIn("League of Legends Origins Booster Box (Cosmetic Damage)", shown)
+
+    def test_riftbound_spiritforged(self):
+        self.assertEqual(self.tidied("Riftbound", "riftbound", "Spiritforged", "SFD", [
+            ("Spiritforged Booster Box", "99.99", 3), ("Set 2 Spiritforged Booster Display", "99.95", 2),
+            ("Spiritforged Booster Box Riftbound: League of Legends TCG G20", "180.00", 1),
+            ("League of Legends Trading Card Game Spiritforged", "120.00", 1), ("Spiritforged SFD Booster Box", "124.95", 1),
+            ("League of Legends Spiritforged Booster Box (released on 20th Feb)", "133.99", 1),
+        ]), {"Spiritforged Booster Box": 9})
+
+    def test_destined_rivals(self):
+        self.assertEqual(self.tidied("Pokémon", "pokemon", "Destined Rivals", "SV10", [
+            ("Scarlet & Violet 10 Destined Rivals Booster Box", "292.50", 3), ("Destined Rivals Booster Box G20", "305.00", 1),
+            ("Destined Rivals Booster Box Limited to One Per Person", "284.00", 1),
+            ("Scarlet & Violet Destined Rivals Booster Box 2026", "280.00", 1), ("Destined Rivals Half Booster Box", "129.42", 1),
+            ("Scarlet & Violet Destined Rivals Booster Box (German)", "483.99", 1),
+        ]), {"Scarlet & Violet 10 Destined Rivals Booster Box": 6, "Destined Rivals Half Booster Box": 1,
+             "Scarlet & Violet Destined Rivals Booster Box (German)": 1})
+
+    def test_ascended_heroes(self):
+        self.assertEqual(self.tidied("Pokémon", "pokemon", "Ascended Heroes", "ME2.5", [
+            ("Mega Evolution Ascended Heroes Elite Trainer Box", "102.88", 3),
+            ("Shop Ascended Heroes Elite Trainer Box Pokémon Ascended Heroes Elite Trainer Box", "99.00", 1),
+            ("Ascended Heroes Pokémon Center Elite Trainer Box English", "249.99", 2),
+            ("Ascended Heroes Pokemon Center Elite Trainer Box (Exclusive)", "213.99", 1),
+        ], "elite_trainer_box"), {"Mega Evolution Ascended Heroes Elite Trainer Box": 4,
+                                  "Ascended Heroes Pokémon Center Elite Trainer Box": 3})
+
+    def test_lorcana_fabled(self):
+        self.assertEqual(self.tidied("Disney Lorcana", "lorcana", "Fabled", "", [
+            ("Fabled Booster Box", "89.99", 2), ("Available Lorcana Fabled Booster Box For Sale 2026", "120.00", 1),
+            ("Fabled Booster Pack Display (24) Set 9", "100.00", 1),
+            ("Booster Pack Display (24pcs @ £4.99 each) Set 9 Fabled", "119.76", 1)]), {"Fabled Booster Box": 5})

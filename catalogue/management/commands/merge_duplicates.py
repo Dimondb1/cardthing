@@ -39,7 +39,8 @@ from django.utils import timezone
 
 from catalogue.languages import CHINESE, SIMPLIFIED, TRADITIONAL, name as language_name, plain, product_language
 from catalogue.matching import (
-    BOX_EDITIONS, BOX_SIZES, GENERIC_WORDS, KIND_MARKS, KIND_WORDS, ONE_A_SET, VARIANT_WORDS, booster_kinds, box_words,
+    BOX_EDITIONS, BOX_SIZES, GENERIC_WORDS, KIND_MARKS, KIND_WORDS, ONE_A_SET, VARIANT_WORDS, another_kind_of_box,
+    booster_kinds, box_words,
     chinese_code, code_key, codes_differ, contradiction, half_box, one_box,
     key_text, key_words, lorcana_set_numbers_differ, marked_different, match_key, naming_words, numbers_differ, same_letters,
     same_product, set_codes, singular, squash_key,
@@ -599,6 +600,10 @@ def box_names_differ(keep, other):
     slug = game_slug_of(keep)
     words = [{singular(word) for word in key_text(name, slug).split()} for name in (first, second)]
     if half_box(first) != half_box(second) or (words[0] ^ words[1]) & (BOX_EDITIONS - {"half"}):
+        return True
+    own = set_words(keep.product_set, slug) if getattr(keep, "product_set_id", None) else frozenset()
+    if box_words(first, slug, own) != box_words(second, slug, own) and (
+            another_kind_of_box(first, slug, own) or another_kind_of_box(second, slug, own)):
         return True
     if set_codes(first, slug) & set_codes(second, slug):
         return False   # one set code in both names: the code says which box, whatever else they say

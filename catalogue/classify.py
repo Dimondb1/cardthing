@@ -725,7 +725,18 @@ ADVERT_KIND = r"booster box|booster display|booster bundle|elite trainer box|etb
 ADVERT_HEAD = re.compile(rf"^(?:shop|available)\s+(?=(?!now\b).*\b(?:{ADVERT_KIND})\b)", re.I)
 ADVERT_TAIL = re.compile(
     rf"\b(?P<kind>{ADVERT_KIND})(?P<language>(?:\s+(?:japanese|korean|(?:(?:simplified|traditional)\s+)?chinese))?)"
-    r"(?:\s+(?:uk|best\s+choice|for\s+sale|new|20\d\d|(?<=uk )(?:24|30|36)\s+packs))+$", re.I)
+    r"(?:\s+(?:uk|best\s+choice|for\s+sale|new|english|20\d\d|(?<=uk )(?:24|30|36)\s+packs))+$", re.I)
+# A shop's note of how many each may buy, of the day it came out, of the box it is in again, or its own code after the
+# name (Collectorscardhouse's "G20"): each had a page beside the set's box in the tester's list of 23 Dec 2026.
+ADVERT_NOTES = re.compile(
+    r"\s*[(\[]?\s*\blimited\s+to\s+(?:one|two|three|\d{1,2})\s+per\s+(?:person|customer|household|order)\b\s*[)\]]?"
+    r"|\s*\(\s*released?\s+on\s+[^()]*\)"
+    r"|(?<=booster box)\s+sealed\s+box\s+(?:24|30|36)\s+packs$"
+    r"|(?<=booster box)(?:\s+riftbound:\s+league\s+of\s+legends\s+tcg)?\s+g20$", re.I)
+# "Booster Pack Display (24)", "(24pcs @ £4.99 each)": a full box by its count.
+PACK_DISPLAY = re.compile(r"\bbooster\s+pack\s+display\s*\(\s*(?:24|30|36)\s*(?:(?:pcs|packs|x)\b[^()]*)?\)", re.I)
+# "(Exclusive)" after a Pokémon Center edition says it again.
+CENTER_EXCLUSIVE = re.compile(r"(\bcent(?:er|re)\b.*?)\s*\(\s*exclusive\s*\)", re.I)
 # The year and the maker in front ("2026 Bandai One Piece The Time Of Battle Booster Box"). Never an event's product,
 # which the year names.
 MAKER_HEAD = re.compile(r"^20\d\d\s+bandai\s+(?!.*\b(?:fest|championships?|tournament|event|anniversary|promo)\b)(?=\S)", re.I)
@@ -734,6 +745,7 @@ MAKER_HEAD = re.compile(r"^20\d\d\s+bandai\s+(?!.*\b(?:fest|championships?|tourn
 def advert_off(name):
     """``name`` without a shop's advert round it (ADVERT_HEAD, ADVERT_TAIL, MAKER_HEAD above)."""
     name = MAKER_HEAD.sub("", ADVERT_HEAD.sub("", name))
+    name = PACK_DISPLAY.sub("Booster Box", CENTER_EXCLUSIVE.sub(r"\1", ADVERT_NOTES.sub("", name)))
     return ADVERT_TAIL.sub(lambda m: m["kind"] + m["language"], name)
 
 
@@ -832,6 +844,18 @@ def language_of(title, game="", loose=False):
     return languages.name(code) if code else ""
 
 
+RIFTBOUND_SET = re.compile(
+    r"^set\s+(?:\d{1,2}|one|two|three|four|five|six)\b\s*[:\-–]?\s*(?=\S)"
+    r"|\s*\(\s*set\s+(?:\d{1,2}|one|two|three|four|five|six)\s*\)", re.I)
+
+
+def riftbound_name(name):
+    """A Riftbound name without its set's number, which some shops give and some do not: "Set 2 Spiritforged Booster
+    Display" (19 shops) stood beside "Spiritforged Booster Box" (15). As it was when no set's name is left."""
+    left = RIFTBOUND_SET.sub("", name).strip(" :,-")
+    return name if not left or is_generic(left) else left
+
+
 # Union Arena titles carry the game's name, "English Version" and the set code anywhere in them
 # ("Jujutsu Kaisen Union Arena English Version Booster Box", "UE03BT Jujutsu Kaisen Booster Box"). English is
 # the default and the language is read from the title before this, so none of it belongs in the name.
@@ -877,6 +901,8 @@ def clean_name(title, game=""):
     name = re.sub(r"\s+", " ", name).strip(" :,-")
     if game == "union-arena":
         name = union_arena_name(name)
+    elif game == "riftbound":
+        name = riftbound_name(name)
     name = name.replace("Elite Trainer Box", "Elite Trainer Box").replace(" Etb", " ETB").replace(" ETB", " Elite Trainer Box")
     # A language edition is a different product; keep it in the name in words even when the shop wrote
     # it in brackets, which are otherwise noise, or gave only a set code ("151 (sv2a)" is Japanese).

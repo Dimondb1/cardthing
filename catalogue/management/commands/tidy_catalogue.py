@@ -16,7 +16,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.db.models import Count, Min
 
-from catalogue.classify import KIND_WORD, find_type, MIN_PRICE, NOT_SEALED, is_generic, tidy_name
+from catalogue.classify import KIND_WORD, find_type, MIN_PRICE, NOT_SEALED, is_generic, riftbound_name, tidy_name
 from catalogue.languages import product_language
 from catalogue.management.commands.merge_duplicates import merge_with_undo, names_set, plain_box, undone_merges
 from catalogue.matching import PRICE_VARIANT, own_name_off
@@ -34,8 +34,10 @@ BOX_PRICE = 40
 
 
 def says_no_kind(product, cheapest):
-    """Whether ``product`` is a booster box whose name is its set's name or code and no more (plain_box)."""
-    return bool(product.product_type == "booster_box" and product.product_set_id and not KIND_WORD.search(product.name)
+    """Whether ``product`` is a booster box whose name is its set's name or code and no more (plain_box), or that and
+    "Booster" ("Set One: Origins Booster" at £122.76)."""
+    named = re.sub(r"\s+booster$", "", product.name, flags=re.I)
+    return bool(product.product_type == "booster_box" and product.product_set_id and not KIND_WORD.search(named)
                 and cheapest is not None and cheapest >= BOX_PRICE
                 and names_set(product.name, product.product_set, product.game.slug) and plain_box(product))
 
@@ -137,8 +139,10 @@ class Command(BaseCommand):
         if product.game_id == getattr(self, "pokemon", None) and CENTER_HEAD.match(name):
             # A Pokémon Center edition whose "Pokémon" a read took for the game's name (classify.PREFIXES).
             name = f"Pokémon {name}"
+        if product.game.slug == "riftbound":
+            name = riftbound_name(name)
         if says_no_kind(product, product.cheapest) and product.pk not in typed:
-            name = f"{name} Booster Box"
+            name = f"{re.sub(r'(?i) booster$', '', name)} Booster Box"
         reason = None
         # The count was taken before the walk; a product merged into this one earlier in the run now
         # has its listings, so ask again before removing it and taking a live price with it.

@@ -499,6 +499,12 @@ SETTLED_KINDS = (
     (re.compile(r"\bdouble[\s-]+packs?\s+sets?\b", re.I), "bundle"),
     (re.compile(r"\bbuild\s*(?:&|and|\+)\s*battle\s+(?:box(?:es)?\s+)?display\b|(?<!booster )\bdisplay\s+set\b|"
                 r"\bgift\s+blind\s+box(?:es)?\b|\bcharm\s+box(?:es)?\b", re.I), "collection_box"),
+    # Found leading the booster boxes, or priced among them, by the 50 browser tests of 23 Dec 2026: a Chinese card
+    # frame set, a display of checklane packs and a display of Riftbound champion decks. A "Blind Box Tin" is a tin,
+    # and a gem pack's "Blind Box Booster Box" is a booster box.
+    (re.compile(r"\bdisplay\s+frame\s+set\b|^(?!.*\b(?:booster|tins?)\b).*\bblind\s+box(?:es)?\b", re.I), "collection_box"),
+    (re.compile(r"\bchecklanes?\s+(?:blisters?\s+)?display\b", re.I), "bundle"),
+    (re.compile(r"\bchampion\s+decks?\b.*\bdisplay\b", re.I), "deck"),
 )
 
 

@@ -427,6 +427,9 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
    with reduced motion the ring and the spinner stay still. */
 .search__tool.is-listening, .feed-search__mic.is-listening, .voice.is-listening, .voice--icon.is-listening { position: relative; border-color: var(--color-brand-action); background: var(--color-brand-action); color: var(--color-brand-ink); }
 .search__tool.is-listening::after, .feed-search__mic.is-listening::after, .voice.is-listening::after { content: ""; position: absolute; inset: calc(-1 * var(--space-1)); border: var(--voice-ring) solid var(--color-brand); border-radius: inherit; pointer-events: none; animation: voice-pulse var(--motion-slow) var(--ease-out) infinite alternate; }
+/* The microphone's picture gives way to a stop square, so it is plain a tap ends it (50 browser tests, 23 Dec 2026). */
+.search__tool.is-listening > svg, .feed-search__mic.is-listening > svg, .voice.is-listening > svg, .voice--icon.is-listening > svg { display: none; }
+.search__tool.is-listening::before, .feed-search__mic.is-listening::before, .voice.is-listening::before, .voice--icon.is-listening::before { content: ""; flex: none; width: var(--voice-stop-mark); height: var(--voice-stop-mark); border-radius: var(--voice-stop-corner); background: currentColor; }
 @keyframes voice-pulse { from { opacity: 0.9; transform: scale(0.92); } to { opacity: 0.2; transform: scale(1.12); } }
 .search__tool:disabled, .feed-search__mic:disabled { opacity: var(--opacity-waiting); cursor: progress; }
 .search.is-searching .search__icon { -webkit-mask: none; mask: none; background: none; border: var(--voice-ring) solid var(--color-brand); border-right-color: transparent; border-radius: 50%; animation: voice-spin var(--motion-slow) linear infinite; }

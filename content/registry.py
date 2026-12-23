@@ -8704,10 +8704,11 @@ ENTRIES = [
     Entry("guides.staff.draft", T, "Draft note for staff", "Draft: only staff can see this page. Before it can be published:",
           "Only staff see it, over a guide that is not published."),
     Entry("guides.staff.review_due", T, "Review due note for staff",
-          "The fact check was due on {day}. Check the facts and set a new review date in Admin.",
+          "Only staff see this note. The fact check was due on {day}. Check the facts and set a new review date in Admin.",
           "Only staff see it, over a published guide whose review date has passed.", placeholders=("day",)),
     Entry("guides.staff.picture", T, "Missing picture note for staff",
-          "A picture is not shown, because no question has its address any more: {addresses}. A picture follows the "
+          "Only staff see this note. A picture is not shown, because no question has its address any more: {addresses}. "
+          "A picture follows the "
           "wording of its question, so put the question back as it was or ask for the picture to be moved.",
           "Only staff see it, over a guide whose question was reworded in Admin so its picture has nowhere to sit.",
           placeholders=("addresses",)),

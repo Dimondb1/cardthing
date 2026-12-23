@@ -1314,6 +1314,8 @@ class SettledKindTests(TestCase):
             ("White Flare Booster Bundle Display Box", "bundle"),
             ("Paradox Rift SV4 Checklane Blister Display 12 Blisters", "bundle"),
             ("Scarlet & Violet Prismatic Evolutions 8 Tin Mini Display", "tin"),
+            ("Terastal Grand Crystal Gathering Simplified Chinese Card Display Frame Set Blind Box", "collection_box"),
+            ("Destined Rivals Premium Checklane Display", "bundle"),
         ):
             with self.subTest(title=title):
                 self.assertEqual(classify(f"Pokemon {title}", price=Decimal("30")).product_type, kind)
@@ -1324,9 +1326,17 @@ class SettledKindTests(TestCase):
                             ("Paradox Veil csv6 C Simplified Chinese Slim Booster Box", "booster_box"),
                             ("A Lawless Time Booster Display Set 7 (24)", "booster_box"),
                             ("Delta Reign Build & Battle Box", "collection_box"),
+                            ("Gem Pack Vol 4 Simplified Chinese Blind Box Booster Box", "booster_box"),
+                            ("Gem Pack Vol 4 Simplified Chinese Booster Box Blind Box", "booster_box"),
                             ("Electric Plush Blind Box Tin", "tin")):
             with self.subTest(title=title):
                 self.assertEqual(classify(f"Pokemon {title}", price=Decimal("30")).product_type, kind)
+
+    def test_a_display_of_champion_decks_is_decks(self):
+        from .classify import plain_type
+
+        self.assertEqual(plain_type("Riftbound Champion Deck Jinx Display", "booster_box"), "deck")
+        self.assertEqual(classify("Riftbound Champion Deck Jinx Display (6)", price=Decimal("90")).product_type, "deck")
 
     def test_the_ones_already_on_the_site_are_retyped_at_the_next_update(self):
         from io import StringIO

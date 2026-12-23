@@ -716,6 +716,27 @@ BUY_HEAD = re.compile(r"^buy\s+(?!(?:both|one(?!\s+piece\b)|two|three|any|all|mo
 BUY_YEAR = re.compile(r"\s+20\d\d$")
 # "Card Game" left in front once the game's own name has gone ("Pokemon Card Game SV Destined Rivals").
 CARD_GAME_HEAD = re.compile(r"^(?:trading )?card game\b\s*[:\-–|]*\s*(?=\S)", re.I)
+# A shop's advert round the name of a box, a bundle or an Elite Trainer Box: "Shop" or "Available" in front, and after
+# the product "UK", "Best Choice", "For Sale", "New" or the year it was listed in. "Shop One Piece OP 16 Booster Box UK
+# Best Choice 2026" and "Destined Rivals Booster Box 2026" had pages beside the set's own box (a brief the owner sent,
+# 22 Dec 2026). Only straight after the kind of product and its language: "Trick or Trade Booster Pack 2025", "Festival
+# Booster 2025" and "Holiday Calendar 2025" are each year's own product, and "Core Set 2020 Booster Box" a set's name.
+ADVERT_KIND = r"booster box|booster display|booster bundle|elite trainer box|etb"
+ADVERT_HEAD = re.compile(rf"^(?:shop|available)\s+(?=(?!now\b).*\b(?:{ADVERT_KIND})\b)", re.I)
+ADVERT_TAIL = re.compile(
+    rf"\b(?P<kind>{ADVERT_KIND})(?P<language>(?:\s+(?:japanese|korean|(?:(?:simplified|traditional)\s+)?chinese))?)"
+    r"(?:\s+(?:uk|best\s+choice|for\s+sale|new|20\d\d|(?<=uk )(?:24|30|36)\s+packs))+$", re.I)
+# The year and the maker in front ("2026 Bandai One Piece The Time Of Battle Booster Box"). Never an event's product,
+# which the year names.
+MAKER_HEAD = re.compile(r"^20\d\d\s+bandai\s+(?!.*\b(?:fest|championships?|tournament|event|anniversary|promo)\b)(?=\S)", re.I)
+
+
+def advert_off(name):
+    """``name`` without a shop's advert round it (ADVERT_HEAD, ADVERT_TAIL, MAKER_HEAD above)."""
+    name = MAKER_HEAD.sub("", ADVERT_HEAD.sub("", name))
+    return ADVERT_TAIL.sub(lambda m: m["kind"] + m["language"], name)
+
+
 # A language as a shop's heading in front of a name that says it again: "Japanese TCG: Super Electric Breaker SV8
 # Japanese Booster Box", "Korean TCG 151 Korean Booster Pack". Said once, it is the name's only word for it and stays.
 LANGUAGE_HEAD = re.compile(
@@ -800,7 +821,7 @@ def tidy_name(title):
     bought = BUY_HEAD.sub("", name)
     if bought != name:
         name = BUY_YEAR.sub("", bought)
-    name = LANGUAGE_HEAD.sub("", CARD_GAME_HEAD.sub("", name))
+    name = LANGUAGE_HEAD.sub("", CARD_GAME_HEAD.sub("", advert_off(name)))
     return proper_case(name)
 
 

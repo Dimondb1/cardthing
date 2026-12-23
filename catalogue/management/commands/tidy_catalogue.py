@@ -16,9 +16,9 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.db.models import Count, Min
 
-from catalogue.classify import find_type, MIN_PRICE, NOT_SEALED, is_generic, tidy_name
+from catalogue.classify import KIND_WORD, find_type, MIN_PRICE, NOT_SEALED, is_generic, tidy_name
 from catalogue.languages import product_language
-from catalogue.management.commands.merge_duplicates import merge_with_undo, undone_merges
+from catalogue.management.commands.merge_duplicates import merge_with_undo, names_set, plain_box, undone_merges
 from catalogue.matching import PRICE_VARIANT, own_name_off
 from catalogue.models import Game, Listing, Product, ProductAlias, RemovedProduct
 from catalogue.pricing import MARKETPLACES
@@ -27,6 +27,18 @@ from catalogue.types import owner_typed
 
 # "Center Chaos Rising Elite Trainer Box": what is left of "Pokémon Center ..." once the game's name went.
 CENTER_HEAD = re.compile(r"Cent(?:er|re)\s+\S")
+
+# A shop's box named by its set alone ("The Time Of Battle OP16", the shop's category saying Booster Box) says it is a
+# box when every shop's price is a box's. Under this it may be a pack in the wrong category, and is left as it is.
+BOX_PRICE = 40
+
+
+def says_no_kind(product, cheapest):
+    """Whether ``product`` is a booster box whose name is its set's name or code and no more (plain_box)."""
+    return bool(product.product_type == "booster_box" and product.product_set_id and not KIND_WORD.search(product.name)
+                and cheapest is not None and cheapest >= BOX_PRICE
+                and names_set(product.name, product.product_set, product.game.slug) and plain_box(product))
+
 
 # Why the tidy joined two products, as Sorted for you on Things to check says it.
 TIDY_WHY = "The hourly tidy merged them: with the shop's wording taken off, the two names are the same"
@@ -59,7 +71,7 @@ class Command(BaseCommand):
                                  .values_list("product_id", "retailer__name").order_by()):
             self.shops.setdefault(product_id, set()).add(shop)
         rows = (
-            Product.objects.filter(image="")
+            Product.objects.filter(image="").select_related("game", "product_set")
             # A product an undoable merge switched off has no listings; deleting it would leave nothing
             # for Undo to put back. Its own address is then an old address of the kept product.
             .exclude(is_active=False, slug__in=ProductAlias.objects.values("slug"))
@@ -125,6 +137,8 @@ class Command(BaseCommand):
         if product.game_id == getattr(self, "pokemon", None) and CENTER_HEAD.match(name):
             # A Pokémon Center edition whose "Pokémon" a read took for the game's name (classify.PREFIXES).
             name = f"Pokémon {name}"
+        if says_no_kind(product, product.cheapest) and product.pk not in typed:
+            name = f"{name} Booster Box"
         reason = None
         # The count was taken before the walk; a product merged into this one earlier in the run now
         # has its listings, so ask again before removing it and taking a live price with it.

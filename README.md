@@ -3023,6 +3023,15 @@ never paired it. Now:
   box's "12/18 Count" when it says Half ("Factory Sealed" stays on a case,
   and a plain "(36 Packs)" stays). The hourly tidy renames pages already
   made, and merges a page renamed to another's name (`tidy_catalogue`).
+- A shop's advert round the name comes off too (`classify.advert_off`, 23 Dec
+  2026): "Shop" or "Available" in front, "2026 Bandai" in front, and "UK",
+  "Best Choice", "For Sale", "New" or a year straight after the box, bundle or
+  Elite Trainer Box. One Piece's The Time of Battle box had five pages this
+  way. A year anywhere else stays ("Trick or Trade Booster Pack 2025").
+- A box named by its set and code alone ("The Time Of Battle OP16") is given
+  "Booster Box" by the hourly tidy when its cheapest price is £40 or more
+  (`tidy_catalogue.says_no_kind`), so it meets the set's own box. Cheaper, it
+  may be a pack in the wrong category and is left alone.
 - A set has one booster box of each size, edition and kind of booster in each
   language. A shop's box filed under a set that has one goes on that page,
   whatever else the shop calls it (`importers.set_box`), unless the two differ

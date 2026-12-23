@@ -161,7 +161,7 @@ class TidyNameTests(SimpleTestCase):
     def test_what_is_part_of_the_name_stays(self):
         for title in (
             "Holiday Calendar 2025",                             # the year names the product
-            "Scarlet & Violet Destined Rivals Booster Box 2026",  # a year without "Buy" is left: it may name it
+            "Trick or Trade Booster Pack 2025",                  # one a year; after a booster box it is an advert's
             "Buy 12 Booster Packs Get 5 Off",                    # an offer, which is no product: never made to look like one
             "Buy Both Marvel Super Heroes Scene Boxes for 45",
             "Japanese Pokemon: 30th Celebration Booster Box",    # its only word for the language

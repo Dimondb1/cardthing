@@ -3435,6 +3435,12 @@ a pre-order after a single-product check until the product's release date
 otherwise. A Shopify product whose own title or tags say pre-order is a
 pre-order after a single-product check too, as in a shop read, so a shop
 opening pre-orders is never shown as a restock.
+A pre-order tag alone stops counting once the shop's own description gives a
+release day, with its year, that has come and says nothing of a restock or
+another wave (`importers.released_already`, 23 Dec 2026): shops leave the tag
+on, and a £39.99 Hobbit Bundle in stock was shown as a pre-order under £44.99.
+A title, a pre-order collection, a selling plan or a later date still makes it
+one.
 
 Lotteries: some shops sell a scarce product by a draw (Obsidia TCG tags
 these "Lottery"). Entering is not buying, so an available product whose

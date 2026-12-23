@@ -109,7 +109,7 @@ def ask(listing, fetch=None, today=None):
         # probe never turns a newly opened pre-order into stock and a restock.
         # Its words may give a release day still to come, and a pre-order app sells it on a pre-order plan
         # (importers.shows_preorder, selling_plan_preorder).
-        if (importers.says_preorder(data) or importers.selling_plan_preorder(data)
+        if (importers.says_preorder(data, today) or importers.selling_plan_preorder(data)
                 or importers.shows_preorder(data.get("title", ""), description, data.get("tags") or (), today)):
             return price, Listing.Availability.PREORDER
         return price, settle_preorder(listing, Listing.Availability.IN_STOCK, today)

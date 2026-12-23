@@ -1017,14 +1017,11 @@ def month_number(name):
 RELEASE_AHEAD_MOST = timedelta(days=730)
 
 
-def release_ahead(text, today=None):
-    """The release day a shop's words give when it is still to come ("Expected Release: 06/02/2027", "Release date:
-    6th February", "Pre-order · out Sat 6 Feb"), else None. Dates are read the British way, day first. A date with no
-    year is the coming one unless it passed in the last half year; a month alone counts until it begins."""
-    if not text:
-        return None
-    today = today or timezone.localdate()
-    for found in RELEASE_AHEAD.finditer(text):
+def release_days(text, today):
+    """Each release day a shop's words give, as (day, whether the words gave its year). Dates are read the British
+    way, day first. A date with no year is the coming one unless it passed in the last half year; a month alone is
+    its first day."""
+    for found in RELEASE_AHEAD.finditer(text or ""):
         parts = found.groupdict()
         try:
             if parts["d1"]:
@@ -1041,6 +1038,7 @@ def release_ahead(text, today=None):
                 day, month, year = 1, month_number(parts["m5"]), int(parts["y5"])
             if year and year < 100:
                 year += 2000
+            dated = bool(year)
             if not year:
                 found_day = date(today.year, month, day)
                 if found_day < today - timedelta(days=183):
@@ -1049,9 +1047,30 @@ def release_ahead(text, today=None):
                 found_day = date(year, month, day)
         except (KeyError, ValueError):
             continue
-        if today < found_day <= today + RELEASE_AHEAD_MOST:
-            return found_day
-    return None
+        yield found_day, dated
+
+
+def release_ahead(text, today=None):
+    """The release day a shop's words give when it is still to come ("Expected Release: 06/02/2027", "Release date:
+    6th February", "Pre-order · out Sat 6 Feb"), else None (release_days)."""
+    today = today or timezone.localdate()
+    return next((day for day, _dated in release_days(text, today) if today < day <= today + RELEASE_AHEAD_MOST), None)
+
+
+# Words in a description that keep a pre-order tag true after the first release: a second wave or a restock to come.
+MORE_TO_COME = re.compile(
+    r"pre[\s-]?order|back[\s-]?order|\b(?:reprint|restock|second wave|wave (?:2|two)|allocation|expected|estimated|"
+    r"due (?:in|on|out)|arriv\w+|awaiting)\b", re.I)
+
+
+def released_already(description, today=None):
+    """Whether a shop's own description says its product is out: it gives a release day, with its year, that has come,
+    none still to come, and nothing of a restock or another wave on the way (MORE_TO_COME)."""
+    if not description or MORE_TO_COME.search(description):
+        return False
+    today = today or timezone.localdate()
+    days = [(day, dated) for day, dated in release_days(description, today)]
+    return bool(days) and all(dated and day <= today for day, dated in days)
 
 
 def title_says_preorder(title):
@@ -1098,11 +1117,17 @@ def selling_plan_preorder(data):
     return False
 
 
-def says_preorder(product):
-    """True when a Shopify product's own title or tags say pre-order."""
-    return bool(PREORDER_WORDS.search(product.get("title", "") or "")) or any(
-        PREORDER_TAG.match(str(tag)) for tag in product.get("tags", []) or []
-    )
+def says_preorder(product, today=None):
+    """True when a Shopify product's own title or tags say pre-order. A tag alone is no sign once the shop's own
+    description says the product is out (released_already): shops leave the tag on. Neo Cards & Collectables had The
+    Hobbit Bundle in stock at £39.99, "Release date: 14 August 2026", and still tagged Pre-Order in December, so the
+    page led with a dearer shop (a check by the owner's tester, 23 Dec 2026)."""
+    if PREORDER_WORDS.search(product.get("title", "") or ""):
+        return True
+    if not any(PREORDER_TAG.match(str(tag)) for tag in product.get("tags", []) or []):
+        return False
+    # products.json calls it body_html, a product's own .js description.
+    return not released_already(clean_description(product.get("body_html") or product.get("description")), today)
 
 
 def product_offers(base, product, preorder=False):

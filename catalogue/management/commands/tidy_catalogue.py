@@ -135,7 +135,10 @@ class Command(BaseCommand):
         """Remove, retype, merge or rename one product. Returns what was done, or "" for nothing."""
         name = tidy_name(product.name)
         for shop in sorted(getattr(self, "shops", {}).get(product.pk, ())):
-            name = tidy_name(own_name_off(name, shop)) or name
+            # Only a name that held the shop's is tidied again: every product at every shop, each hour, was.
+            without = own_name_off(name, shop)
+            if without != name:
+                name = tidy_name(without) or name
         if product.game_id == getattr(self, "pokemon", None) and CENTER_HEAD.match(name):
             # A Pokémon Center edition whose "Pokémon" a read took for the game's name (classify.PREFIXES).
             name = f"Pokémon {name}"

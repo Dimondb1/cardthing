@@ -239,9 +239,11 @@ class BotLimitTests(PageTestCase):
 class BusyTests(PageTestCase):
     def test_the_load_is_averaged_and_an_old_look_is_dropped(self):
         stats = iter(["cpu  100 0 0 900 0 0 0 0\n", "cpu  200 0 0 900 0 0 0 0\n", "cpu  300 0 0 900 0 0 0 0\n"])
-        clock = iter([0.0, 0.0, 20.0, 20.0, 100.0, 100.0])
-        meter = bot_limit.CpuMeter(read=lambda _path: next(stats), clock=lambda: next(clock))
+        now = [0.0]
+        meter = bot_limit.CpuMeter(read=lambda _path: next(stats), clock=lambda: now[0])
         with mock.patch.object(bot_limit, "_meter", meter):
             self.assertIsNone(bot_limit.busy())           # one look: nothing to average yet
+            now[0] = 20.0
             self.assertEqual(bot_limit.busy(), 100.0)     # 20 seconds of looks, all busy
+            now[0] = 100.0
             self.assertIsNone(bot_limit.busy())           # 80 seconds with no bot: start again

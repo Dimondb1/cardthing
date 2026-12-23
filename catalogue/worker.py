@@ -579,6 +579,8 @@ class Job:
 # A start this long after the last heartbeat follows an outage, which Crawl health then says. A restart of the
 # reader's own (a stuck read, memory) is back within seconds and keeps the note that says why.
 DOWN_NOTE = timedelta(minutes=10)
+# New jobs are never held on a reading older than this: when the processors cannot be read, the reader reads shops.
+CPU_OLD = timedelta(minutes=2)
 
 
 def down_for(delta):
@@ -719,6 +721,7 @@ class Worker:
         # held or slowed), their average over the settings' window, since when new jobs are held, whether running jobs
         # are slowed, and when the last job started, for the gap between jobs (too_soon).
         self.meter = meter
+        self.cpu_read_at = None   # when the processors were last read (watch_processors)
         self.controls = None
         self.controls_at = None
         self.cpu = None
@@ -1584,8 +1587,14 @@ class Worker:
             logger.exception("Could not look at the processors")
             return
         if cpu is None:
+            if self.cpu_read_at is None or now - self.cpu_read_at >= CPU_OLD:
+                self.cpu, self.slowed = None, False
+                if self.held_since is not None:
+                    logger.warning("The processors have not been read for %d minutes: jobs start again",
+                                   int(minutes(CPU_OLD)))
+                    self.held_since = self.last_plan = None
             return
-        self.cpu = cpu
+        self.cpu, self.cpu_read_at = cpu, now
         if self.held_since is None and cpu >= controls.cpu_pause_percent:
             self.held_since = now
             with self.lock:
@@ -1821,6 +1830,9 @@ class Worker:
 
         if self.executor is None:
             self.executor = ThreadPoolExecutor(self.threads, thread_name_prefix="reader")
+        if self.meter is not None:
+            # The settings read last, never the database: this thread goes on looking while the database is busy.
+            self.meter.keep_looking(lambda: (self.controls or CrawlerSettings()).cpu_window_seconds)
         self.lists_aside = True   # the page lists in their own thread, so this loop goes on starting jobs
         try:
             while True:

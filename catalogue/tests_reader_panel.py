@@ -3,6 +3,7 @@ to show and the progress in percentage so the 8 slots and who is being read, und
 And a reason why it's not reading something. Should show processor and the acceptable ranges"."""
 
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -10,7 +11,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogue import reader_panel, worklog
+from catalogue import crawl, reader_panel, worklog
 from catalogue.models import CrawlerSettings, ImportRun, Retailer, ServerSample, WorkerState
 from catalogue.testing import make_retailer
 
@@ -82,7 +83,23 @@ class PanelTests(TestCase):
         p = reader_panel.build(self.now)["processors"]
         self.assertEqual([(band["left"], band["width"]) for band in p["bands"]], [(0, 70), (70, 15), (85, 15)])
         self.assertEqual((p["cpu"], p["slow"]), (62, 90))
-        self.assertEqual(p["where"], "62% now: new jobs start freely.")
+        self.assertEqual(p["where"], f"62% now: new jobs start freely. Read at {timezone.localtime(self.now):%H:%M:%S}.")
+        self.assertEqual(p["bands"][2]["words"], "The limit: only at 85% and over are new jobs held")
+
+    def test_an_old_figure_is_never_called_now(self):
+        """The owner, 23 Dec 2026: Crawl health said 85% while the processors were at about 60%."""
+        WorkerState.objects.filter(pk=1).update(heartbeat_at=self.now - timedelta(minutes=2), cpu_now=85.0)
+        with mock.patch("catalogue.server_health.measure", return_value=60.0):
+            p = reader_panel.build(self.now)["processors"]
+            self.assertEqual(p["cpu"], 60)
+            # And with the reader not running at all, the processors are still read.
+            WorkerState.objects.filter(pk=1).update(heartbeat_at=self.now - timedelta(hours=2))
+            p = reader_panel.build(self.now)["processors"]
+            self.assertTrue(p["where"].startswith("60% now. The reader is not running"))
+            lines = crawl.processor_lines(WorkerState.current(), CrawlerSettings.current(), self.now)
+            self.assertIn("processors: 60% busy, read at", lines[0])
+            self.assertIn("only at 85% or over: not held now", lines[0])
+            self.assertIn("Website (the pages visitors open) 30%", lines[1])
 
     def test_under_the_settings_with_the_allowed_ranges_and_refreshing_itself(self):
         page = self.client.get(reverse("admin:catalogue_crawlersettings_change", args=[1])).content.decode()

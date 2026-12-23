@@ -180,21 +180,24 @@ def reasons(state, controls, plan, limit, now):
     return found
 
 
-def processors(state, controls, sample):
-    """The processors now against the settings: the bar's bands (start, keep going, held) with the slow-down mark, where
+def processors(state, controls, sample, now=None):
+    """The processors now (server_health.live: read within the last minute, or as the page opens) against the settings: the bar's bands (start, keep going, held) with the slow-down mark, where
     the processors are now, and what the last minute's sample says used them."""
-    from .server_health import top_programs
+    from .server_health import live, top_programs
 
+    now = now or timezone.now()
     resume, pause, slow = controls.cpu_resume_percent, controls.cpu_pause_percent, controls.cpu_max_percent
-    cpu = state.cpu_now if state is not None else None
+    cpu, read_at = live(state, now)
     bands = [
         {"cls": "start", "left": 0, "width": resume, "words": f"Under {resume}%: new jobs start"},
         {"cls": "keep", "left": resume, "width": max(0, pause - resume),
          "words": f"{resume}% to {pause}%: jobs keep going as they were"},
-        {"cls": "hold", "left": pause, "width": max(0, 100 - pause), "words": f"{pause}% and over: new jobs held"},
+        {"cls": "hold", "left": pause, "width": max(0, 100 - pause), "words": f"The limit: only at {pause}% and over are new jobs held"},
     ]
     if cpu is None:
-        where = "Not measured yet: the reader measures the processors once it has run a minute."
+        where = "The processors cannot be read here, so no job is held for them."
+    elif state is None:
+        where = f"{cpu:.0f}% now. The reader is not running, so the processors are not what stops it."
     elif state.held_since:
         where = f"{cpu:.0f}% now: new jobs are held."
     elif cpu >= pause:
@@ -203,6 +206,8 @@ def processors(state, controls, sample):
         where = f"{cpu:.0f}% now: in the band where jobs keep going as they were."
     else:
         where = f"{cpu:.0f}% now: new jobs start freely."
+    if read_at is not None:
+        where += f" Read at {timezone.localtime(read_at):%H:%M:%S}."
     return {
         "cpu": None if cpu is None else round(cpu), "bands": bands, "slow": slow, "where": where,
         "window": controls.cpu_window_seconds,
@@ -291,7 +296,7 @@ def build(now=None):
         "limit": limit, "set": controls.max_jobs, "threads": threads,
         "slots": slots(state, limit, now) if alive else [{"free": True}] * limit,
         "reasons": reasons(state, controls, plan, limit, now),
-        "processors": processors(state if alive else None, controls, sample),
+        "processors": processors(state if alive else None, controls, sample, now),
         "memory": ({"used": state.memory_mb, "limit": state.memory_limit_mb} if alive and state.memory_mb else None),
         "in_line": in_line(plan if alive else {}, now),
         "shops": last_reads(state, now), "bar_hours": BAR_HOURS,

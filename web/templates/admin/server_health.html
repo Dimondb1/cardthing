@@ -130,7 +130,7 @@
   <section aria-labelledby="tidy-title">
     <h2 id="tidy-title">The hourly tidy</h2>
     {% if tidy %}
-    <p>Last run ended {{ tidy.at }}: it took {{ tidy.took }} and {{ tidy.cpu }} of processor time. No shop is read while it runs.</p>
+    <p>Last run ended {{ tidy.at }}: it took {{ tidy.took }} and {{ tidy.cpu }} of processor time. {% if tidy.locked %}Shop reads waited {{ tidy.locked }} of it.{% endif %}</p>
     {% if tidy.steps %}
     <ul class="using">
       {% for name, seconds in tidy.steps %}<li><span>{{ name }}</span><span class="share">{{ seconds|floatformat:0 }} s</span><meter min="0" max="{{ tidy.cpu_seconds|floatformat:0 }}" value="{{ seconds|floatformat:0 }}" aria-label="{{ name }}">{{ seconds|floatformat:0 }} seconds</meter></li>{% endfor %}

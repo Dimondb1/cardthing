@@ -25,6 +25,7 @@ a low CPUWeight (deploy/ripraptor-worker.service): when both want the processors
 """
 
 import os
+import threading
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -222,6 +223,7 @@ class CpuMeter:
         self.read = read or read_text
         self.clock = clock or time.monotonic
         self.looks = deque()
+        self.lock = threading.Lock()
 
     def look(self, window):
         """Look now, keeping the looks that span the last ``window`` seconds."""
@@ -229,22 +231,98 @@ class CpuMeter:
         if times is None:
             return
         now = self.clock()
-        self.looks.append((now, *times))
-        # Keep one look at or before the window's start, so the average spans all of it.
-        while len(self.looks) > 2 and self.looks[1][0] <= now - window:
-            self.looks.popleft()
+        with self.lock:
+            if self.looks and now - self.looks[-1][0] > max(window, GAP_SECONDS):
+                # Nothing was looked at for longer than the window: an average across the gap would give how busy the
+                # processors were then, not now.
+                self.looks.clear()
+            self.looks.append((now, *times))
+            # Keep one look at or before the window's start, so the average spans all of it.
+            while len(self.looks) > 2 and self.looks[1][0] <= now - window:
+                self.looks.popleft()
 
     def average(self, window):
         """The busy percent over the last ``window`` seconds, or None until the looks span enough of it."""
-        if len(self.looks) < 2:
-            return None
-        first, last = self.looks[0], self.looks[-1]
+        with self.lock:
+            if len(self.looks) < 2:
+                return None
+            first, last = self.looks[0], self.looks[-1]
+        if self.clock() - last[0] > max(window, GAP_SECONDS):
+            return None   # an old look says nothing of now
         if last[0] - first[0] < min(window, self.LEAST):
             return None
         busy, total = last[1] - first[1], last[2] - first[2]
         if total <= 0:
             return None
         return max(0.0, min(100.0, busy * 100 / total))
+
+    def keep_looking(self, window, every=5, sleep=time.sleep):
+        """Look every few seconds from a thread of its own, for as long as the reader runs, and keep the reading where
+        the pages find it (keep_live). In the reader's own loop alone, a database busy for minutes stopped the
+        looks too. The owner, 23 Dec 2026: "we need to make sure the processor usage is always being read".
+        ``window`` gives the seconds to average over."""
+        def go():
+            while True:
+                try:
+                    self.look(window())
+                    keep_live(self.average(window()))
+                except Exception:  # noqa: BLE001 - a look is never worth stopping for: the next is seconds away
+                    pass
+                sleep(every)
+
+        thread = threading.Thread(target=go, name="processors", daemon=True)
+        thread.start()
+        return thread
+
+
+# Longer than this between looks, and the older ones are dropped rather than averaged across.
+GAP_SECONDS = 60
+# The reader's latest reading, in the shared cache so a busy database never keeps it from the pages: (time, percent).
+LIVE_KEY = "processors:now:v1"
+LIVE_FRESH = 60       # seconds a kept reading counts as now
+_kept = {"at": 0.0}
+
+
+def keep_live(cpu, every=20):
+    """Keep the reading for the pages, at most once in ``every`` seconds."""
+    now = time.time()
+    if cpu is None or now - _kept["at"] < every:
+        return
+    from django.core.cache import cache
+
+    _kept["at"] = now
+    cache.set(LIVE_KEY, (now, round(cpu, 1)), 3600)
+
+
+def measure(seconds=0.6, read=None, sleep=time.sleep):
+    """How busy the processors are over the next moment, looked at here and now, or None where they cannot be read."""
+    read = read or read_text
+    first = cpu_times(read("/proc/stat"))
+    if first is None:
+        return None
+    sleep(seconds)
+    last = cpu_times(read("/proc/stat"))
+    if last is None or last[1] <= first[1]:
+        return None
+    return max(0.0, min(100.0, (last[0] - first[0]) * 100 / (last[1] - first[1])))
+
+
+def live(state, now):
+    """(percent, when read) for a page: the reader's own latest reading, or its last heartbeat's, while under
+    LIVE_FRESH old, else one taken now. Never an old figure: a page called one "now" long after the reader had stopped.
+    (None, None) where the processors cannot be read."""
+    from datetime import datetime, timezone as zones
+
+    from django.core.cache import cache
+
+    kept = cache.get(LIVE_KEY)
+    if isinstance(kept, tuple) and 0 <= now.timestamp() - kept[0] <= LIVE_FRESH:
+        return kept[1], datetime.fromtimestamp(kept[0], zones.utc)
+    if state is not None and state.cpu_now is not None and state.heartbeat_at is not None \
+            and (now - state.heartbeat_at).total_seconds() <= LIVE_FRESH:
+        return state.cpu_now, state.heartbeat_at
+    cpu = measure()
+    return (None, None) if cpu is None else (cpu, now)
 
 
 def default_disk():

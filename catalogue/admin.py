@@ -1541,6 +1541,7 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         from . import crawl
         from .insights import clock
         from .models import WorkerState
+        from .server_health import live
 
         now = timezone.now()
         state = WorkerState.current()
@@ -1555,12 +1556,14 @@ class CrawlerSettingsAdmin(admin.ModelAdmin):
         if crawl.all_paused(state):
             lines.append("Pause all is on: no shop is read or checked until you tap Resume all.")
         window = obj.cpu_window_seconds
-        busy = "" if state.cpu_now is None else f"{state.cpu_now:.0f}% busy over the last {window} seconds"
+        cpu, read_at = live(state, now)
+        busy = "" if cpu is None else (f"{cpu:.0f}% busy over the last {window} seconds, read at "
+                                       f"{timezone.localtime(read_at):%H:%M:%S}")
         if state.held_since:
             lines.append(f"New jobs held since {clock(state.held_since, now)}: the processors are {busy or 'busy'}. Jobs "
                          f"start again under {obj.cpu_resume_percent}%.")
         elif busy:
-            lines.append(f"Processors {busy}: jobs start as usual. New jobs are held from {obj.cpu_pause_percent}%.")
+            lines.append(f"Processors {busy}: jobs start as usual. New jobs are held only at {obj.cpu_pause_percent}% or over.")
         if state.slowed:
             lines.append(f"Running jobs are slowed by {obj.slow_seconds} seconds a request.")
         threads = getattr(settings, "RIPRAPTOR_WORKER_THREADS", 6)

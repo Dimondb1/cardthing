@@ -274,6 +274,7 @@ def tidy_run(now):
         steps = sorted(((str(name), float(seconds)) for name, seconds in kept["steps"]), key=lambda step: -step[1])
         return {"at": clock(at, now), "took": minutes_and_seconds(float(kept["seconds"])),
                 "cpu": minutes_and_seconds(float(kept["cpu"])), "cpu_seconds": float(kept["cpu"]),
+                "locked": minutes_and_seconds(float(kept["locked"])) if kept.get("locked") is not None else "",
                 "steps": [(name, seconds) for name, seconds in steps if seconds >= 0.5]}
     except (KeyError, TypeError, ValueError):
         return None
@@ -352,7 +353,8 @@ def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=
             lines.append(f"{words}: {requests_words(found)}")
     if tidy:
         lines.append(f"Hourly tidy, last run ended {tidy['at']}: took {tidy['took']}, {tidy['cpu_seconds']:.0f} "
-                     "seconds of processor time; by step, seconds: "
+                     "seconds of processor time" + (f", shop reads waited {tidy['locked']}" if tidy["locked"] else "")
+                     + "; by step, seconds: "
                      + ("; ".join(f"{name} {seconds:.0f}" for name, seconds in tidy["steps"]) or "none over half a second"))
     lines.append("Last 24 hours, 10 minutes a line: processors average and peak %, pages and their average ms, "
                  "requests to shops a minute, minutes held, then the share of the processors by program: reader %, "
@@ -373,7 +375,8 @@ def reader_now(state, controls, now):
     if state is None or not state.alive(now):
         return None
     paused = crawl.all_paused(state)
-    busy = f"{state.cpu_now:.0f}%" if state.cpu_now is not None else "not measured yet"
+    cpu, _read_at = server_health.live(state, now)
+    busy = f"{cpu:.0f}%" if cpu is not None else "not measured yet"
     if paused:
         words = "Pause all is on: no shop is read or checked."
     elif state.held_since:

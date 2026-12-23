@@ -352,6 +352,22 @@ class HoldTests(ReaderTestCase):
         reader.watch_processors(self.clock())
         self.assertIsNone(reader.held_since)
 
+    def test_processors_that_cannot_be_read_never_go_on_holding_jobs(self):
+        meter = Meter(90)
+        reader = self.make_worker(executor=HeldExecutor(), meter=meter)
+        reader.watch_processors(self.clock())
+        self.assertIsNotNone(reader.held_since)
+        meter.cpu = None
+        self.clock.advance(seconds=60)
+        reader.watch_processors(self.clock())
+        self.assertIsNotNone(reader.held_since)     # a minute old: still what is known
+        self.clock.advance(seconds=60)
+        with self.assertLogs("catalogue.worker", level="WARNING") as logs:
+            reader.watch_processors(self.clock())
+        self.assertIn("have not been read for 2 minutes: jobs start again", logs.output[0])
+        self.assertIsNone(reader.held_since)
+        self.assertIsNone(reader.cpu)
+
     def test_very_busy_processors_slow_the_running_jobs(self):
         meter = Meter(95)
         reader = self.make_worker(meter=meter)

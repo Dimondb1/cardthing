@@ -149,6 +149,52 @@ class SamplerTests(TestCase):
         self.assertLessEqual(len(meter.looks), 14)   # only the looks in the window are kept
         self.assertAlmostEqual(look(5, 10, 90, window=10), 50)   # a shorter window sees the last ten seconds only
 
+    def test_a_gap_in_the_looks_is_never_averaged_across(self):
+        """The reader's loop waited minutes for a busy database, and its next figure was mostly how busy the server
+        had been before the wait."""
+        seconds, stat = [0.0], [""]
+        meter = server_health.CpuMeter(read=lambda path: stat[0], clock=lambda: seconds[0])
+
+        def look(at, busy, idle):
+            seconds[0], stat[0] = at, f"cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\n"
+            meter.look(60)
+            return meter.average(60)
+
+        look(0, 0, 0)
+        self.assertAlmostEqual(look(20, 1900, 100), 95)
+        seconds[0] = 120
+        self.assertIsNone(meter.average(60))            # an old look says nothing of now
+        self.assertIsNone(look(320, 28900, 1100))       # five minutes later: afresh, not across the gap
+        self.assertAlmostEqual(look(340, 30100, 1900), 60)
+
+    def test_the_reading_is_taken_from_its_own_thread_and_kept_for_the_pages(self):
+        from django.core.cache import cache
+
+        cache.delete(server_health.LIVE_KEY)
+        self.addCleanup(cache.delete, server_health.LIVE_KEY)
+        now = timezone.now()
+        with mock.patch.dict(server_health._kept, {"at": 0.0}):
+            server_health.keep_live(61.26)
+        cpu, at = server_health.live(None, timezone.now())
+        self.assertEqual(cpu, 61.3)
+        self.assertLess(abs((at - now).total_seconds()), 5)
+        # A minute old, it is not now: read again there and then.
+        with mock.patch.object(server_health, "measure", return_value=40.0):
+            self.assertEqual(server_health.live(None, now + timedelta(minutes=2))[0], 40.0)
+
+        class Stop(BaseException):
+            pass
+
+        looks, meter = [], server_health.CpuMeter(read=lambda path: looks.append(1), clock=lambda: 0)
+        with mock.patch("threading.excepthook"):
+            meter.keep_looking(lambda: 60, sleep=mock.Mock(side_effect=[None, None, Stop])).join(5)
+        self.assertEqual(len(looks), 3)
+
+    def test_measured_here_and_now(self):
+        stats = iter(["cpu 100 0 0 100 0 0 0 0", "cpu 160 0 0 140 0 0 0 0"])
+        self.assertEqual(server_health.measure(read=lambda path: next(stats), sleep=lambda s: None), 60)
+        self.assertIsNone(server_health.measure(read=lambda path: None, sleep=lambda s: None))
+
     def test_the_meter_gives_nothing_without_proc(self):
         meter = server_health.CpuMeter(read=lambda path: None, clock=lambda: 0)
         meter.look(60)

@@ -698,6 +698,27 @@ def worker_status(state, now):
     }
 
 
+def processor_lines(state, controls, now):
+    """The processors now, whether they hold the reader back, and what used them in the last sample, for the log. The
+    owner's log of 23 Dec 2026 said a reader was behind and nothing of the processors, which he took to be why."""
+    from . import server_health
+    from .models import ServerSample
+
+    cpu, read_at = server_health.live(state, now)
+    held = state is not None and state.held_since is not None and state.alive(now)
+    out = ["processors: " + ("could not be read" if cpu is None else
+                             f"{cpu:.0f}% busy, read at {timezone.localtime(read_at):%H:%M:%S}")
+           + f"; new jobs are held only at {controls.cpu_pause_percent}% or over: "
+           + (f"held since {clock(state.held_since, now)}" if held else "not held now")]
+    sample = ServerSample.objects.order_by("-at").first()
+    if sample is not None:
+        used = [f"{name} {share:.0f}%" for name, share in server_health.top_programs(sample.programs)]
+        jobs = [f"{name} {share:.0f}%" for name, share in server_health.top_jobs(sample.programs)]
+        out.append(f"  by program at {clock(sample.at, now)}: {', '.join(used) or 'nothing much'}"
+                   + (f"; scheduled jobs: {', '.join(jobs)}" if jobs else ""))
+    return out
+
+
 # The Log to copy on Crawl health (the owner, 24 Nov 2026, of eBay health first: "keep the log for you"): everything
 # about the reading as plain text, for the owner to paste to Claude.
 LOG_PROBLEMS = 40
@@ -760,6 +781,7 @@ def log_text(now, state, rows, worker, everything_paused):
     out.append(f"limits: {reads} whole-shop read{'s' if reads != 1 else ''} at once now"
                + (f" (memory over the {controls.one_read_memory_percent}% in Crawler settings)" if held else "")
                + f", {reader.MAX_WEBSITE_READS} of website shops, {reader.GLOBAL_RATE[0]:g} requests a second in all")
+    out += processor_lines(state, controls, now)
     plan = worklog.last_plan()
     if not plan:
         out.append("last plan: none noted")

@@ -21,6 +21,11 @@ so a rule added in code is applied to data already in the database.
 While an uploaded spreadsheet is part made (its runner was stopped part way, by a deploy say), the products
 and the autopilot are left alone for the hour, and the runner is started to finish the file.
 
+The server's hourly run is in two parts. ``--part products`` moves, merges and removes products, so it holds the import
+lock and no shop read starts meanwhile; ``--part rest`` (pictures, scores, counts, the autopilot, the page lists) runs
+after it with the lock free, beside the reads. Until 23 Dec 2026 the whole run held the lock, and the reader stood still
+for 15 to 25 minutes of every hour: a round of every shop could not be done in the owner's three hours.
+
 Each step's processor time is counted and the last run's figures kept (LAST_KEY) for the Server health page, so
 an hour whose first minutes ran the processors hard can be put down to the step that did it. The owner, 28 Nov
 2026: "here we are cpu sitting at 99 percent again"; his log showed the peaks in the first ten to twenty minutes of
@@ -42,6 +47,7 @@ from django.utils import timezone
 # The last real run's figures: {"at": when it ended (ISO), "seconds": how long it took, "cpu": its processor
 # seconds, "steps": [[name, processor seconds], ...] in the order run}. Read by web/server_health.py.
 LAST_KEY = "tidy:last-run:v1"
+PRODUCTS, REST = "products", "rest"
 
 
 # The mark an update keeps fresh every half minute while it runs (deploy/install.sh). One older than UPDATE_FRESH was
@@ -73,6 +79,8 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true", help="Report what each would do and change nothing.")
+        parser.add_argument("--part", choices=[PRODUCTS, REST], default="",
+                            help="Only the steps that need shop reads to wait (products), or only the others (rest).")
 
     def section(self, name):
         """Say that the step ``name`` starts, and count the processor time of the step before it."""
@@ -86,19 +94,28 @@ class Command(BaseCommand):
             self.steps.append([name, round(time.process_time() - started, 2)])
         self.step = None
 
-    def handle(self, *args, dry_run=False, **options):
+    def handle(self, *args, dry_run=False, part="", **options):
         if not dry_run and updating():
             self.stdout.write("An update is running, so this hour's tidy is left for the next hour.")
             return
         self.steps, self.step = [], None
         began, cpu_began = time.monotonic(), time.process_time()
         try:
-            self.tidy(dry_run)
+            self.tidy(dry_run, part)
         finally:
             self.close_section()
             if not dry_run:
                 took = {"at": timezone.now().isoformat(), "seconds": round(time.monotonic() - began, 1),
-                        "cpu": round(time.process_time() - cpu_began, 1), "steps": self.steps}
+                        "cpu": round(time.process_time() - cpu_began, 1), "steps": self.steps, "part": part}
+                if part != REST:
+                    # How long shop reads waited: the whole run, or its products part.
+                    took["locked"] = took["seconds"]
+                else:
+                    before = last_run()
+                    if before and before.get("part") == PRODUCTS and self.this_hour(before):
+                        took = {**took, "seconds": round(took["seconds"] + before["seconds"], 1),
+                                "cpu": round(took["cpu"] + before["cpu"], 1), "steps": before["steps"] + self.steps,
+                                "locked": before.get("locked")}
                 try:
                     cache.set(LAST_KEY, took, 7 * 24 * 3600)
                 except Exception:  # noqa: BLE001 - only a figure for a page
@@ -108,10 +125,24 @@ class Command(BaseCommand):
                                   + (": " + ", ".join(f"{name} {seconds:.0f} s" for name, seconds in heaviest)
                                      if heaviest else "") + ".")
 
-    def tidy(self, dry_run):
+    @staticmethod
+    def this_hour(kept):
+        """Whether the products part kept as the last run is this run's own, not one from hours ago."""
+        from datetime import datetime, timedelta
+
+        try:
+            return timezone.now() - datetime.fromisoformat(kept["at"]) < timedelta(minutes=50)
+        except (KeyError, TypeError, ValueError):
+            return False
+
+    def tidy(self, dry_run, part=""):
         tidying = not self.spreadsheet_part_made()
-        if tidying:
+        if tidying and part != REST:
             self.tidy_products(dry_run)
+        if part == PRODUCTS:
+            return
+        if tidying:
+            self.after_products(dry_run)
         from catalogue.importers import forget_pages
 
         self.section("shop pages")
@@ -339,6 +370,8 @@ class Command(BaseCommand):
         self.stdout.write(f"{changed} products' packs and cards {'would change' if dry_run else 'set'} from shops' "
                           "descriptions.")
 
+    def after_products(self, dry_run):
+        """What reads the tidied products but moves none of them, so shop reads go on beside it."""
         if not dry_run:
             # The hour's sample of what UK shops have in stock (catalogue/stock_record.py), for the Fair-Price Index.
             from catalogue import stock_record

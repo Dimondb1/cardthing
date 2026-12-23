@@ -928,7 +928,8 @@ the reader is not running.
   left out of them.
 - **The hourly tidy**: `tidy_all` counts the processor time of each of its
   steps and keeps the last run's figures in the cache; the page lists them,
-  heaviest first, with how long the run took. No shop is read while it runs.
+  heaviest first, with how long the run took and how long shop reads waited for it.
+  Only its first part holds them (`tidy_all --part products`).
 - **The log** gives each ten minutes' share of the processors by program
   (reader, website, scheduled jobs) after its other figures, so a busy
   spell can be put down to one of them after the fact.
@@ -1054,7 +1055,7 @@ target also decides the lights on Crawl health (below).
 | Read card prices every morning | on | Cardmarket's prices and the chase cards with their pictures, from 6:44, and missing pictures each hour. Read card prices now and Stop are beside it. Read by cron, not the reader (see Card prices: Crawler settings). |
 | Hold new jobs at | 75% | At this average or over, no new job starts and nothing is planned. Jobs already running finish as usual. |
 | Start again under | 55% | Held jobs start again below this. Must be lower than the hold figure. |
-| Measured over | 60 s | The window the processors are averaged over. They are looked at every 5 seconds (`server_health.CpuMeter`, one small read of `/proc/stat`). |
+| Measured over | 60 s | The window the processors are averaged over. They are looked at every 5 seconds (`server_health.CpuMeter`, one small read of `/proc/stat`), from a thread of their own so a busy database never stops it. A page shows a reading under a minute old or takes one as it opens, with its time; jobs are never held on one over 2 minutes old. |
 | Slow running jobs at | 90% | At this or over, every request a running job makes waits the next setting longer. |
 | Slow down by | 2 s | 0 never slows them. |
 | Read every shop at least every | 60 min | The target: no shop should go unread for longer. A shop set to be read less often is read this often anyway, unless it is quiet (next row). 0 lets each shop's own Read every decide, and Crawl health's lights then go by an hour. |
@@ -5912,7 +5913,11 @@ nothing reads the shops; systemd normally restarts the reader within that
 time. `tidy_all` runs at five past every hour on its own lock and then waits
 up to 30 minutes for the import lock, so it never merges or moves products
 while a shop read is saving offers (its timeout starts once it holds the
-lock; no new read starts while it runs, single-listing checks go on). The back-in-stock emails
+lock; no new read starts while its first part runs, single-listing checks go on). Since 23 Dec
+2026 that is only `--part products`, which moves, merges and removes products;
+`--part rest` (pictures, scores, counts, the autopilot, the page lists) runs
+after it with the lock free, beside the reads. The whole run had held the
+reader still for 15 to 25 minutes of every hour. The back-in-stock emails
 every ten minutes whatever the reader is doing, the price history and a
 backup (`backup_db --keep 5`) nightly, and the delivery check weekly.
 

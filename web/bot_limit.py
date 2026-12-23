@@ -16,6 +16,7 @@ two rules, set in Crawler settings (catalogue.CrawlerSettings, "Bots on the webs
 
 A bot over either is answered at once, before anything is looked up, with 503 and Retry-After: the answer Google
 documents for slowing its crawl. It comes back later, and a short spell of them does not take pages out of its index.
+A search engine asking for a page that is kept ready is given the copy however busy the server is (kept_ready).
 People are never limited, and robots.txt, the sitemaps, the search engines' verification files, the IndexNow key file and the site's
 files are always answered: a robots.txt that fails stops Google reading the whole site, and a key file that fails has
 Bing refuse the pages sent to it.
@@ -246,6 +247,15 @@ def over_pages(ip, limit, now=None):
     return False
 
 
+def kept_ready(request):
+    """Whether a search engine's page is kept ready (web/pagecache.py): a game's, a set's or a kind's list, the home
+    page, Deals. Giving it the copy takes no work worth saving, and Search Console's live test of
+    /games/pokemon/booster-boxes/ was told 5xx on 23 Dec 2026 while the processors were busy."""
+    from . import pagecache   # it reads settings this module is imported before
+
+    return pagecache.ready(request)
+
+
 def come_back_later():
     response = HttpResponse("Busy. Please come back later.\n", status=503, content_type="text/plain; charset=utf-8")
     response["Retry-After"] = str(RETRY_AFTER)
@@ -273,7 +283,7 @@ class BotLimitMiddleware:
                 return come_back_later()
             return self.get_response(request)
         reason = verdict(group)
-        if reason is not None:
+        if reason is not None and not (group == SEARCH and kept_ready(request)):
             request.bot_turned_away = reason
             return come_back_later()
         # This thread's own processor time: a page being built again behind a visitor (web/pagecache.py), in another

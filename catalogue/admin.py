@@ -509,6 +509,9 @@ class ProductAdmin(admin.ModelAdmin):
 class RetailerAdmin(admin.ModelAdmin):
     list_display = ("name", "website", "source_type", "delivery_cost", "free_delivery_over", "has_affiliate_link",
                     "is_active", "read_every_minutes", "read_priority")
+    # Typed as text: a browser changes a focused number box as the page is scrolled over it, a penny a notch, and saving
+    # £100 for Free delivery over twice stored £99.75 (a tester, 23 Dec 2026). What is typed is checked as before.
+    formfield_overrides = {models.DecimalField: {"widget": forms.TextInput(attrs={"inputmode": "decimal", "size": 8})}}
     # How often each shop is read, and which goes first, can be changed straight from the list. The rest of the reading
     # record is written by the reads themselves.
     list_editable = ("read_every_minutes", "read_priority")

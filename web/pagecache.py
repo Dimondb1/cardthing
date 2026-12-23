@@ -151,6 +151,15 @@ def age_of(found, now=None):
     return max(0.0, (time.time() if now is None else now) - found.get("at", time.time()))
 
 
+def ready(request):
+    """Whether a kept copy of the page ``request`` asks for can be given now, so answering it costs next to nothing."""
+    if request.method not in ("GET", "HEAD") or not on() or seasons.PREVIEW in request.GET or look.PREVIEW in request.GET \
+            or not keepable(request):
+        return False
+    found = cache.get(page_key(request.get_full_path(), request.get_host().lower(), request.scheme))
+    return found is not None and (not behind() or age_of(found) <= oldest())
+
+
 def due(path):
     """Whether the jobs should build the page at ``path`` now (web.warming): none is kept, or the copy is WARM_AT of
     the page seconds old or more, so it is replaced before it runs out."""

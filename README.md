@@ -1201,6 +1201,8 @@ name, a request with no name included) to two rules from the settings above:
   30 seconds. Search engines wait from 85%, other bots from 70%, so people
   and the reader come first.
 
+A search engine asking for a page that is kept ready is given the copy however
+busy the server is (`bot_limit.kept_ready`, 23 Dec 2026).
 A bot asked to come back gets `503` with `Retry-After: 120` and
 `Cache-Control: no-store`, answered before anything is looked up: the answer
 Google documents for slowing its crawl. It comes back, and a short spell
@@ -3036,6 +3038,9 @@ never paired it. Now:
 - A name with words of its own that never says booster box is another product
   (`matching.another_kind_of_box`): "Origins Proving Grounds", a £28 starter
   box, is never joined to the £148 Origins Booster Box.
+- A shop's own name comes off its titles however either side spells it
+  (`matching.own_name_off`): "- Trainer's Haven" for the shop saved as
+  "Trainershaven", whose every product had a page of its own.
 - A box named by its set and code alone ("The Time Of Battle OP16") is given
   "Booster Box" by the hourly tidy when its cheapest price is £40 or more
   (`tidy_catalogue.says_no_kind`), so it meets the set's own box. Cheaper, it

@@ -53,6 +53,17 @@ class BotLimitTests(PageTestCase):
         self.assertEqual(bot_limit.group_of(""), bot_limit.OTHER)
         self.assertIsNone(bot_limit.group_of(PERSON))
 
+    @override_settings(RIPRAPTOR_PAGE_CACHE_SECONDS=600)
+    def test_a_search_engine_is_given_a_kept_page_however_busy_the_server_is(self):
+        """Search Console's live test of the booster boxes page was told 5xx while the processors were busy."""
+        url = self.etb.game.get_absolute_url()
+        self.load = 95.0
+        self.assertEqual(self.get(url, GOOGLE).status_code, 503)        # none kept: not built for a bot now
+        self.assertEqual(self.get(url, PERSON).status_code, 200)        # a person's visit keeps it
+        self.assertEqual(self.get(url, GOOGLE).status_code, 200)
+        self.assertEqual(self.get(url, META).status_code, 503)          # only search engines
+        self.assertEqual(self.get(self.etb.get_absolute_url(), GOOGLE).status_code, 503)   # a product's page is never kept
+
     def test_a_quiet_server_answers_everyone(self):
         url = self.etb.get_absolute_url()
         for agent in (GOOGLE, META, PERSON):

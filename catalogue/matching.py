@@ -137,8 +137,10 @@ def _shop_pattern(shop_name):
         return None
     if words and words[0] == "the":
         words = words[1:]
-    # As the shop writes it or run together, with whatever stands between its words.
-    name = r"[\W_]*".join(re.escape(w) for w in words)
+    # As the shop writes it or run together, with whatever stands between its words, and an apostrophe or a space
+    # wherever we left one out: we had "Trainershaven" for the shop that ends every title "- Trainer's Haven", so its
+    # £269.99 Destined Rivals box had a page of its own while the box's page led with £292.50 (23 Dec 2026).
+    name = r"[\W_]*".join(re.escape(letter) for letter in "".join(words))
     return (re.compile(rf"^\s*(?:the\s+)?{name}(?:\s*[-–—|:,]\s*|\s+)(?=\S)", re.I),
             re.compile(rf"(?P<before>\S)(?P<gap>\s*[-–—|:,(\[@]\s*|\s+(?:at|by|from)\s+|\s+)(?:the\s+)?{name}\s*[)\]]?\s*$", re.I))
 

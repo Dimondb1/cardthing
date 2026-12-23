@@ -730,6 +730,7 @@ ADVERT_TAIL = re.compile(
 # name (Collectorscardhouse's "G20"): each had a page beside the set's box in the tester's list of 23 Dec 2026.
 ADVERT_NOTES = re.compile(
     r"\s*[(\[]?\s*\blimited\s+to\s+(?:one|two|three|\d{1,2})\s+per\s+(?:person|customer|household|order)\b\s*[)\]]?"
+    r"|\s*[(\[*]*\s*\blimited\s+stock\b\s*[)\]*:\-–]*"
     r"|\s*\(\s*released?\s+on\s+[^()]*\)"
     r"|(?<=booster box)\s+sealed\s+box\s+(?:24|30|36)\s+packs$"
     r"|(?<=booster box)(?:\s+riftbound:\s+league\s+of\s+legends\s+tcg)?\s+g20$", re.I)

@@ -2,12 +2,15 @@
 One Piece's The Time of Battle booster box on five pages: "The Time Of Battle OP16", "2026 Bandai One Piece The Time Of
 Battle Booster Box", "Shop One Piece OP 16 Booster Box UK Best Choice 2026" and "Booster Box (OP-16)" beside its own."""
 
+from decimal import Decimal
 from io import StringIO
 
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
 from .classify import tidy_name
+from .importers import Offer, apply_offers
+from .matching import own_name_off
 from .models import Product, ProductAlias
 from .testing import make_game, make_listing, make_product, make_retailer, make_set
 
@@ -19,6 +22,8 @@ class NamesTests(SimpleTestCase):
                 ("Shop Riftbound Origins Booster Box UK 24 Packs New", "Riftbound Origins Booster Box"),
                 ("Available Lorcana Fabled Booster Box For Sale 2026", "Lorcana Fabled Booster Box"),
                 ("Destined Rivals Booster Box 2026", "Destined Rivals Booster Box"),
+                ("LIMITED STOCK Pitch Black Booster Box", "Pitch Black Booster Box"),
+                ("Pitch Black Booster Box (Limited Stock)", "Pitch Black Booster Box"),
                 ("White Flare Booster Bundle Japanese 2026", "White Flare Booster Bundle Japanese"),
                 ("2026 Bandai One Piece The Time Of Battle Booster Box", "One Piece The Time Of Battle Booster Box")):
             with self.subTest(name=name):
@@ -135,3 +140,44 @@ class LiveListTests(TestCase):
             ("Fabled Booster Box", "89.99", 2), ("Available Lorcana Fabled Booster Box For Sale 2026", "120.00", 1),
             ("Fabled Booster Pack Display (24) Set 9", "100.00", 1),
             ("Booster Pack Display (24pcs @ £4.99 each) Set 9 Fabled", "119.76", 1)]), {"Fabled Booster Box": 5})
+
+
+class ShopNameSpeltAnotherWayTests(TestCase):
+    """Trainer's Haven ends every title "- Trainer's Haven" and was added as "Trainershaven", so each of its products had
+    a page of its own and its £269.99 Destined Rivals box was never on the box's page, which led with £292.50."""
+
+    def setUp(self):
+        self.set = make_set(make_game("Pokémon", "pokemon"), "Destined Rivals", "destined-rivals", code="SV10")
+        self.box = make_product(self.set, "Scarlet & Violet 10 Destined Rivals Booster Box", slug="box",
+                                product_type="booster_box")
+        for number in range(3):
+            make_listing(self.box, make_retailer(f"Shop {number}"), price=str(292 + number))
+
+    def test_the_name_comes_off_however_either_of_us_spells_it(self):
+        for shop, title in (("Trainershaven", "Destined Rivals Booster Box - Trainer's Haven"),
+                            ("Trainer's Haven", "Destined Rivals Booster Box - Trainer’s Haven"),
+                            ("Trainer's Haven", "Destined Rivals Booster Box | Trainershaven"),
+                            ("Sleepyfoxcards", "Sleepy Fox Cards - Destined Rivals Booster Box")):
+            with self.subTest(shop=shop, title=title):
+                self.assertEqual(own_name_off(title, shop), "Destined Rivals Booster Box")
+        for shop, title in (("Haven", "Destined Rivals Booster Box Trainers"),
+                            ("Trainershaven", "Destined Rivals Elite Trainer Box"),
+                            ("Ember Vault", "Vault of Embers Booster Box")):
+            with self.subTest(shop=shop, title=title):
+                self.assertEqual(own_name_off(title, shop), title)
+
+    def test_its_price_goes_on_the_products_page(self):
+        haven = make_retailer("Trainershaven", source_type="website", source_url="https://haven.example/")
+        apply_offers(haven, [Offer(title="Pokemon Destined Rivals Booster Box - Trainer's Haven",
+                                   url="https://haven.example/destined-rivals-booster-box/", price=Decimal("269.99"))],
+                     complete=False)
+        self.assertEqual(haven.listings.get().product, self.box)
+
+    def test_a_page_made_before_joins_it(self):
+        haven = make_retailer("Trainershaven")
+        made = make_product(self.set, "Destined Rivals Booster Box Trainer's Haven", slug="haven", product_type="booster_box")
+        make_listing(made, haven, price="269.99")
+        for command in ("tidy_catalogue", "merge_duplicates"):
+            call_command(command, stdout=StringIO())
+        self.assertEqual(haven.listings.get().product, self.box)
+        self.assertEqual(ProductAlias.objects.get(slug="haven").product, self.box)

@@ -1,12 +1,16 @@
 """The hourly tidy in two parts, so shops are read beside all but the first (tidy_all --part)."""
 
+import os
+import signal
 from io import StringIO
+from unittest import mock
 
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase
 
 from .management.commands import tidy_all
+from .models import Listing, Product
 from .testing import make_game, make_listing, make_product, make_retailer, make_set
 
 
@@ -37,3 +41,50 @@ class PartsTests(TestCase):
         kept = tidy_all.last_run()
         self.assertEqual([name for name, _seconds in kept["steps"]], products + rest)
         self.assertEqual(kept["locked"], waited)
+
+    def test_listings_are_judged_ahead_and_nothing_is_changed(self):
+        from .management.commands import tidy_listings
+
+        cache.delete(tidy_listings.Judged.KEY)
+        self.addCleanup(cache.delete, tidy_listings.Judged.KEY)
+        self.assertEqual(self.steps("--part", "ready"), [])
+        self.assertIsNone(tidy_all.last_run())
+        with mock.patch.object(tidy_listings, "fits") as fits:
+            self.steps("--part", "products")
+        fits.assert_not_called()
+
+    def test_a_run_stopped_part_way_is_gone_on_with(self):
+        """23 Dec 2026: stopped at 25 minutes each hour with nothing kept, it began again and never joined a duplicate."""
+        from .management.commands import tidy_listings
+
+        cache.delete(tidy_listings.Judged.KEY)
+        self.addCleanup(cache.delete, tidy_listings.Judged.KEY)
+        product = Listing.objects.get().product
+        for number in range(4):
+            make_listing(product, make_retailer(f"Shop {number}"), price="150.00")
+        judged = []
+
+        def slow(listing):
+            if len(judged) == 3:
+                os.kill(os.getpid(), signal.SIGTERM)
+            judged.append(listing.pk)
+            return True
+
+        before = signal.getsignal(signal.SIGTERM)
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+        with mock.patch.object(tidy_listings, "fits", side_effect=slow), \
+                mock.patch.object(tidy_listings.Judged, "KEEP_EVERY", 0), self.assertRaises(SystemExit):
+            self.steps("--part", "products")
+        self.assertEqual(tidy_all.last_run()["stopped"], "tidy_listings")
+        with mock.patch.object(tidy_listings, "fits", return_value=True) as fits:
+            self.steps("--part", "products")
+        self.assertEqual(fits.call_count, 2)       # the two not judged yet
+        self.assertEqual(tidy_all.last_run()["stopped"], "")
+
+    def test_a_mended_name_meets_its_duplicate_the_same_hour(self):
+        product_set = Listing.objects.get().product.product_set
+        advert = make_product(product_set, name="Shop Surging Sparks Booster Box UK Best Choice 2026", slug="advert",
+                              product_type="booster_box")
+        make_listing(advert, make_retailer("Quay Cards"), price="150.00")
+        self.steps("--part", "products")
+        self.assertEqual(Product.objects.filter(is_active=True).count(), 1)

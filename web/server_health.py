@@ -274,6 +274,7 @@ def tidy_run(now):
         steps = sorted(((str(name), float(seconds)) for name, seconds in kept["steps"]), key=lambda step: -step[1])
         return {"at": clock(at, now), "took": minutes_and_seconds(float(kept["seconds"])),
                 "cpu": minutes_and_seconds(float(kept["cpu"])), "cpu_seconds": float(kept["cpu"]),
+                "stopped": str(kept.get("stopped") or ""),
                 "locked": minutes_and_seconds(float(kept["locked"])) if kept.get("locked") is not None else "",
                 "steps": [(name, seconds) for name, seconds in steps if seconds >= 0.5]}
     except (KeyError, TypeError, ValueError):
@@ -354,6 +355,7 @@ def log_text(now, state, latest, busy, using, day_slots, controls, reader, work=
     if tidy:
         lines.append(f"Hourly tidy, last run ended {tidy['at']}: took {tidy['took']}, {tidy['cpu_seconds']:.0f} "
                      "seconds of processor time" + (f", shop reads waited {tidy['locked']}" if tidy["locked"] else "")
+                     + (f", STOPPED at its time limit in {tidy['stopped']}" if tidy["stopped"] else "")
                      + "; by step, seconds: "
                      + ("; ".join(f"{name} {seconds:.0f}" for name, seconds in tidy["steps"]) or "none over half a second"))
     lines.append("Last 24 hours, 10 minutes a line: processors average and peak %, pages and their average ms, "

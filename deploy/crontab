@@ -31,7 +31,7 @@
 PYTHONUNBUFFERED=1
 RIPRAPTOR_NICE=10
 0 * * * *  cd /srv/ripraptor && set -a && . ./.env && set +a && timeout -k 60 3300 .venv/bin/python manage.py import_prices --due --if-worker-dead 30 --lock 1800 >> /var/log/ripraptor-import.log 2>&1
-5 * * * *  cd /srv/ripraptor && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-tidy.lock sh -c 'flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part products; timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part rest' >> /var/log/ripraptor-import.log 2>&1
+5 * * * *  cd /srv/ripraptor && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-tidy.lock sh -c 'RIPRAPTOR_NICE=0 timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part ready; RIPRAPTOR_NICE=0 flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part products; timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part rest' >> /var/log/ripraptor-import.log 2>&1
 15 0 * * * cd /srv/ripraptor && set -a && . ./.env && set +a && flock /tmp/ripraptor-import.lock timeout -k 60 1800 .venv/bin/python manage.py snapshot_daily_prices >> /var/log/ripraptor-import.log 2>&1
 30 3 * * 0 cd /srv/ripraptor && set -a && . ./.env && set +a && flock /tmp/ripraptor-import.lock timeout -k 60 3000 .venv/bin/python manage.py check_delivery --apply >> /var/log/ripraptor-import.log 2>&1
 30 4 * * * cd /srv/ripraptor && set -a && . ./.env && set +a && flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 3000 .venv/bin/python manage.py check_delivery --apply --unknown >> /var/log/ripraptor-import.log 2>&1

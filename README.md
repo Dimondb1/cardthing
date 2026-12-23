@@ -5919,7 +5919,12 @@ time. `tidy_all` runs at five past every hour on its own lock and then waits
 up to 30 minutes for the import lock, so it never merges or moves products
 while a shop read is saving offers (its timeout starts once it holds the
 lock; no new read starts while its first part runs, single-listing checks go on). Since 23 Dec
-2026 that is only `--part products`, which moves, merges and removes products;
+2026 that is only `--part products`, which moves, merges and removes products,
+at the website's own priority; `--part ready` judges the listings before it, and
+what it judges is kept every 20 seconds, so a run stopped at its limit is gone
+on with rather than begun again (it was, every hour of 23 Dec 2026, and no
+duplicate was joined). A run that is stopped says so on Server health and in
+Crawl health's log;
 `--part rest` (pictures, scores, counts, the autopilot, the page lists) runs
 after it with the lock free, beside the reads. The whole run had held the
 reader still for 15 to 25 minutes of every hour. The back-in-stock emails

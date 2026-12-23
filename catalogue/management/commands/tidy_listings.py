@@ -20,6 +20,7 @@ an answer that could not differ. The owner then, of the server: "here we are cpu
 
 import hashlib
 import re
+import time
 from contextlib import nullcontext
 from pathlib import Path
 
@@ -154,6 +155,7 @@ class Judged:
         kept = cache.get(self.KEY)
         self.fine = kept[1] if isinstance(kept, tuple) and len(kept) == 2 and kept[0] == self.rules else {}
         self.now = {}
+        self.kept_at = time.monotonic()
 
     @classmethod
     def rules_now(cls):
@@ -183,9 +185,19 @@ class Judged:
     def found_fine(self, pk, mark):
         self.now[pk] = mark
 
+    KEEP_EVERY = 20   # seconds between keeps while it judges
+
+    def keep_now_and_then(self):
+        """Keep what is judged so far, so a run stopped part way is gone on with, not begun again. After an update every
+        listing is judged afresh; on 23 Dec 2026 the hourly run was stopped at its 25 minutes before it could keep
+        any of it, so each hour began the same work again and none ever got as far as joining duplicates."""
+        if time.monotonic() - self.kept_at >= self.KEEP_EVERY:
+            self.keep()
+
     def keep(self):
         """Remember this run's answers (only listings that still exist and were fine)."""
         cache.set(self.KEY, (self.rules, self.now), None)
+        self.kept_at = time.monotonic()
 
 
 def names_in_full(name, title, game):
@@ -251,10 +263,33 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true")
+        parser.add_argument("--judge-only", action="store_true",
+                            help="Only judge the listings not yet found fine and remember those that are; change nothing.")
 
-    def handle(self, *args, dry_run=False, **options):
+    def judge_ahead(self):
+        """Find the listings that are fine before the run that takes the others off, which holds shop reads up while it
+        runs (tidy_all --part ready): after an update that is nearly all of them, and nearly all of its work."""
+        judged = Judged()
+        placed = set(moves.placed())
+        rows = [(row[0], Judged.fingerprint(row[2:]))
+                for row in Listing.objects.values_list("pk", "retailer_id", *Judged.FIELDS).iterator()
+                if row[0] not in placed]
+        marks = {pk: mark for pk, mark in rows if not judged.known(pk, mark)}
+        waiting = list(marks)
+        for start in range(0, len(waiting), CHUNK):
+            for listing in Listing.objects.select_related("product__game", "retailer").filter(
+                    pk__in=waiting[start:start + CHUNK]):
+                if fits(listing):
+                    judged.found_fine(listing.pk, marks[listing.pk])
+            judged.keep_now_and_then()
+        judged.keep()
+        self.stdout.write(f"{len(waiting)} listings judged ahead.")
+
+    def handle(self, *args, dry_run=False, judge_only=False, **options):
         removed = 0
         clear_owned_barcodes()
+        if judge_only:
+            return self.judge_ahead()
         # Each change is its own short transaction, so a web request or another job never waits
         # for a whole table walk. A dry run wraps them all in one transaction and rolls it back.
         with transaction.atomic() if dry_run else nullcontext():
@@ -294,6 +329,8 @@ class Command(BaseCommand):
                     judged.found_fine(pk, marks[pk])
                 else:
                     gone.add(pk)
+                if not dry_run:
+                    judged.keep_now_and_then()
             misfit_pks = [pk for pk in to_judge if pk in gone]
             shared = shared_link_misfits([
                 (pk, retailer_id, url, title, name, game)

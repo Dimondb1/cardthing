@@ -3,9 +3,9 @@ Run every cleanup in the right order after an import or a code update.
 
     python manage.py tidy_all
 
-tidy_listings (a shop item linked to the wrong product), merge_duplicates
-(one product under two names), tidy_catalogue (products that no longer pass
-the rules), then files products without a set under the set their name or
+tidy_listings (a shop item linked to the wrong product), tidy_catalogue
+(products that no longer pass the rules, and names to mend), merge_duplicates
+(one product under two names), then files products without a set under the set their name or
 code names (catalogue/releases.py attach_sets) and puts the set codes in the names of products still without
 one, for games no release source lists, under Announced sets to check (raise_name_candidates), sets each product's language from its name and set
 (catalogue/languages.py), retypes products whose name plainly says another type (catalogue/types.py),
@@ -21,7 +21,7 @@ so a rule added in code is applied to data already in the database.
 While an uploaded spreadsheet is part made (its runner was stopped part way, by a deploy say), the products
 and the autopilot are left alone for the hour, and the runner is started to finish the file.
 
-The server's hourly run is in two parts. ``--part products`` moves, merges and removes products, so it holds the import
+The server's hourly run is in three parts. ``--part ready`` judges the listings and changes nothing; ``--part products`` moves, merges and removes products, so it holds the import
 lock and no shop read starts meanwhile; ``--part rest`` (pictures, scores, counts, the autopilot, the page lists) runs
 after it with the lock free, beside the reads. Until 23 Dec 2026 the whole run held the lock, and the reader stood still
 for 15 to 25 minutes of every hour: a round of every shop could not be done in the owner's three hours.
@@ -36,6 +36,7 @@ of the same work itself, and on 9 Dec 2026 the two together held the server at 1
 please help").
 """
 
+import signal
 import time
 from pathlib import Path
 
@@ -47,7 +48,7 @@ from django.utils import timezone
 # The last real run's figures: {"at": when it ended (ISO), "seconds": how long it took, "cpu": its processor
 # seconds, "steps": [[name, processor seconds], ...] in the order run}. Read by web/server_health.py.
 LAST_KEY = "tidy:last-run:v1"
-PRODUCTS, REST = "products", "rest"
+READY, PRODUCTS, REST = "ready", "products", "rest"
 
 
 # The mark an update keeps fresh every half minute while it runs (deploy/install.sh). One older than UPDATE_FRESH was
@@ -73,14 +74,19 @@ def last_run():
     return kept
 
 
+class OutOfTime(BaseException):
+    """Its time limit is up. Not an Exception, so no step's own care for errors takes it for one."""
+
+
 class Command(BaseCommand):
     help = ("Run tidy_listings, merge_duplicates and tidy_catalogue in order, file products under their sets, "
             "then forget pages gone from shop sitemaps.")
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true", help="Report what each would do and change nothing.")
-        parser.add_argument("--part", choices=[PRODUCTS, REST], default="",
-                            help="Only the steps that need shop reads to wait (products), or only the others (rest).")
+        parser.add_argument("--part", choices=[READY, PRODUCTS, REST], default="",
+                            help="Only what can be worked out before shop reads wait (ready), only the steps that need "
+                                 "them to wait (products), or only the others (rest).")
 
     def section(self, name):
         """Say that the step ``name`` starts, and count the processor time of the step before it."""
@@ -98,15 +104,28 @@ class Command(BaseCommand):
         if not dry_run and updating():
             self.stdout.write("An update is running, so this hour's tidy is left for the next hour.")
             return
+        if part == READY:
+            if not dry_run and not self.spreadsheet_part_made():
+                call_command("tidy_listings", judge_only=True, stdout=self.stdout)
+            return
         self.steps, self.step = [], None
         began, cpu_began = time.monotonic(), time.process_time()
+        stopped = ""
+        if part and not dry_run:
+            # Stopped at its time limit (timeout sends SIGTERM): the figures below are kept all the same, with the step
+            # it was in. Until 23 Dec 2026 it ended without a word, hour after hour, before it had joined a duplicate.
+            signal.signal(signal.SIGTERM, self.out_of_time)
         try:
             self.tidy(dry_run, part)
+        except OutOfTime:
+            stopped = self.step[0] if self.step else "the end"
+            self.stdout.write(f"Stopped at its time limit, in {stopped}. The next hour goes on.")
+            raise SystemExit(1) from None
         finally:
             self.close_section()
             if not dry_run:
                 took = {"at": timezone.now().isoformat(), "seconds": round(time.monotonic() - began, 1),
-                        "cpu": round(time.process_time() - cpu_began, 1), "steps": self.steps, "part": part}
+                        "cpu": round(time.process_time() - cpu_began, 1), "steps": self.steps, "part": part, "stopped": stopped}
                 if part != REST:
                     # How long shop reads waited: the whole run, or its products part.
                     took["locked"] = took["seconds"]
@@ -115,7 +134,7 @@ class Command(BaseCommand):
                     if before and before.get("part") == PRODUCTS and self.this_hour(before):
                         took = {**took, "seconds": round(took["seconds"] + before["seconds"], 1),
                                 "cpu": round(took["cpu"] + before["cpu"], 1), "steps": before["steps"] + self.steps,
-                                "locked": before.get("locked")}
+                                "locked": before.get("locked"), "stopped": before.get("stopped") or stopped}
                 try:
                     cache.set(LAST_KEY, took, 7 * 24 * 3600)
                 except Exception:  # noqa: BLE001 - only a figure for a page
@@ -124,6 +143,10 @@ class Command(BaseCommand):
                 self.stdout.write(f"Tidy took {took['seconds']:.0f} s, {took['cpu']:.0f} s of processor time"
                                   + (": " + ", ".join(f"{name} {seconds:.0f} s" for name, seconds in heaviest)
                                      if heaviest else "") + ".")
+
+    @staticmethod
+    def out_of_time(*_signal):
+        raise OutOfTime
 
     @staticmethod
     def this_hour(kept):
@@ -290,7 +313,9 @@ class Command(BaseCommand):
     def tidy_products(self, dry_run):
         # learn_barcodes before the merge: two pages of one product that now share a barcode are paired the same hour.
         # sort_multiples after tidy_listings: a display of several under the single's title moves to its own product.
-        for name in ("tidy_listings", "sort_multiples", "learn_barcodes", "merge_duplicates", "tidy_catalogue"):
+        # tidy_catalogue before the merge: a name it mends ("Shop ... UK Best Choice 2026") meets its duplicate the same
+        # hour, where until 23 Dec 2026 the merge had already gone by and it waited for the next.
+        for name in ("tidy_listings", "sort_multiples", "learn_barcodes", "tidy_catalogue", "merge_duplicates"):
             self.section(name)
             call_command(name, dry_run=dry_run, stdout=self.stdout)
         from django.db import transaction

@@ -407,7 +407,7 @@ class CronTests(TestCase):
         for schedule, command in install_cron():
             for part in re.split(r" && |; ", re.sub(r"^(flock \S+ \S+) sh -c '(.*)'$", r"\1 \2", command)):
                 # A flock may come first, so its wait is not counted; see the tests below.
-                found = re.match(r"(?:flock (?:-n |-w \d+ )?\S+ )*timeout -k (\d+) (\d+) .*manage\.py (\w+)", part)
+                found = re.match(r"(?:RIPRAPTOR_NICE=0 |flock (?:-n |-w \d+ )?\S+ )*timeout -k (\d+) (\d+) .*manage\.py (\w+)", part)
                 self.assertIsNotNone(found, f"No timeout before: {part}")
                 kill, seconds, name = int(found.group(1)), int(found.group(2)), found.group(3)
                 self.assertEqual(seconds, TIMEOUTS[name], name)
@@ -474,7 +474,7 @@ class CronTests(TestCase):
                 self.assertIsNone(waiter.poll())
                 fcntl.flock(held, fcntl.LOCK_UN)
             out, _ = waiter.communicate(timeout=20)
-        self.assertEqual((waiter.returncode, out.strip()), (0, "TIDY_RAN --part products\nTIDY_RAN --part rest"))
+        self.assertEqual((waiter.returncode, out.strip()), (0, "TIDY_RAN --part ready\nTIDY_RAN --part products\nTIDY_RAN --part rest"))
         self.assertGreaterEqual(time.monotonic() - started, 2)
 
     def test_the_hourly_import_takes_the_lock_itself_once_it_knows_it_will_read(self):
@@ -542,12 +542,13 @@ class CronTests(TestCase):
         self.assertEqual(lines["tidy_all"][0], "5 * * * *")
         # Tidying merges and moves products, so it waits for the reads in flight and none starts while it runs.
         self.assertIn(
-            "flock -n /tmp/ripraptor-tidy.lock sh -c 'flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 "
+            "flock -n /tmp/ripraptor-tidy.lock sh -c 'RIPRAPTOR_NICE=0 timeout -k 60 1500 .venv/bin/python manage.py "
+            "tidy_all --part ready; RIPRAPTOR_NICE=0 flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 "
             ".venv/bin/python manage.py tidy_all --part products; ",
             lines["tidy_all"][1],
         )
         # Only that part: the rest runs after it with the lock free, so shops are read beside it.
-        self.assertTrue(lines["tidy_all"][1].split("; ")[1].startswith("timeout -k 60 1500 .venv/bin/python manage.py "
+        self.assertTrue(lines["tidy_all"][1].split("; ")[2].startswith("timeout -k 60 1500 .venv/bin/python manage.py "
                                                                        "tidy_all --part rest'"))
         self.assertNotIn("tidy_all", lines["import_prices"][1])
         self.assertEqual(lines["check_worker"][0], "20 * * * *")

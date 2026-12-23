@@ -430,8 +430,10 @@ systemctl reload caddy
 # hourly import waits up to 30 minutes for the import lock rather than skipping, so the 10-minute
 # stock watcher (which fires at the same minute and skips while the lock is held) can never crowd it
 # out. tidy_all runs at five past on its own lock and then waits up to 30 minutes for the import
-# lock, so it never merges or moves products while a shop read is saving offers. Only that part (--part products) holds
-# the lock; the rest of the tidy (--part rest) runs after it with the lock free, beside the reads. The stock alerts
+# lock, so it never merges or moves products while a shop read is saving offers. Only its second part (--part products) holds
+# the lock, at the website's own priority (RIPRAPTOR_NICE=0) so the other jobs, which share cron's ceiling with it,
+# do not leave shop reads waiting on it; what can be judged first (--part ready) and the rest (--part rest) run with the
+# lock free, beside the reads. The stock alerts
 # (every 10 minutes), the drop reminders (every 15, at 9 past, on their own lock) and the search alerts (every 15,
 # at 4 past, on their own lock) never depend on the reader, the Claude judge looks every 5 minutes on its own lock and does nothing
 # until the owner saves a key and switches it on in Things to check, check_worker logs whether the reader is alive (and tells the owner,
@@ -468,7 +470,7 @@ systemctl reload caddy
 echo "PYTHONUNBUFFERED=1
 RIPRAPTOR_NICE=10
 0 * * * *  cd $DIR && set -a && . ./.env && set +a && timeout -k 60 3300 .venv/bin/python manage.py import_prices --due --if-worker-dead 30 --lock 1800 >> /var/log/ripraptor-import.log 2>&1
-5 * * * *  cd $DIR && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-tidy.lock sh -c 'flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part products; timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part rest' >> /var/log/ripraptor-import.log 2>&1
+5 * * * *  cd $DIR && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-tidy.lock sh -c 'RIPRAPTOR_NICE=0 timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part ready; RIPRAPTOR_NICE=0 flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part products; timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part rest' >> /var/log/ripraptor-import.log 2>&1
 15 0 * * * cd $DIR && set -a && . ./.env && set +a && flock /tmp/ripraptor-import.lock timeout -k 60 1800 .venv/bin/python manage.py snapshot_daily_prices >> /var/log/ripraptor-import.log 2>&1
 30 3 * * 0 cd $DIR && set -a && . ./.env && set +a && flock /tmp/ripraptor-import.lock timeout -k 60 3000 .venv/bin/python manage.py check_delivery --apply >> /var/log/ripraptor-import.log 2>&1
 30 4 * * * cd $DIR && set -a && . ./.env && set +a && flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 3000 .venv/bin/python manage.py check_delivery --apply --unknown >> /var/log/ripraptor-import.log 2>&1

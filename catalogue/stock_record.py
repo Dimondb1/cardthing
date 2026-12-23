@@ -13,13 +13,16 @@ good, but it is the day's lowest price in stock or on pre-order, marketplaces in
 a month's "in stock at or below RRP" and "sold out at every shop" can only be worked out from here, from this day on.
 """
 
-from django.db.models import Count, Min, Q
+from django.db.models import Count, F, Min, Q
 from django.utils import timezone
 
 from .models import DailyStock, Listing
 from .pricing import MARKETPLACES
 
 IN_STOCK, PREORDER = Listing.Availability.IN_STOCK, Listing.Availability.PREORDER
+
+
+BATCH = 200
 
 
 def now_by_product():
@@ -37,29 +40,37 @@ def now_by_product():
 
 def sample(today=None, found=None):
     """Add this hour's sample to today's rows: the most shops in stock and on pre-order seen today, and the lowest price.
-    Returns (rows made, rows changed). Two queries and two bulk writes, however many products."""
+    Returns (rows made, rows changed). Two queries, and a few hundred products to a write."""
     today = today or timezone.localdate()
     found = now_by_product() if found is None else found
     kept = {row.product_id: row for row in DailyStock.objects.filter(date=today)}
-    made, changed = [], []
+    made, changed, seen = [], [], []
     for product_id, (stocked, preorder, cheapest, item) in found.items():
         row = kept.get(product_id)
         if row is None:
             made.append(DailyStock(product_id=product_id, date=today, in_stock_shops=stocked, preorder_shops=preorder,
                                    cheapest=cheapest, cheapest_item=item, samples=1))
             continue
+        seen.append(row.pk)
+        before = (row.in_stock_shops, row.preorder_shops, row.cheapest, row.cheapest_item)
         row.in_stock_shops = max(row.in_stock_shops, stocked)
         row.preorder_shops = max(row.preorder_shops, preorder)
         if cheapest is not None and (row.cheapest is None or cheapest < row.cheapest):
             row.cheapest = cheapest
         if item is not None and (row.cheapest_item is None or item < row.cheapest_item):
             row.cheapest_item = item
-        row.samples += 1
-        changed.append(row)
-    DailyStock.objects.bulk_create(made, batch_size=500, ignore_conflicts=True)
-    DailyStock.objects.bulk_update(changed, ["in_stock_shops", "preorder_shops", "cheapest", "cheapest_item", "samples"],
-                                   batch_size=500)
-    return len(made), len(changed)
+        if before != (row.in_stock_shops, row.preorder_shops, row.cheapest, row.cheapest_item):
+            changed.append(row)
+    # A few rows at a time, each batch its own write: every row in one, which took all of them, had the shop reads and
+    # the website told "database is locked" each hour (the owner's log, 23 Dec 2026).
+    for start in range(0, len(made), BATCH):
+        DailyStock.objects.bulk_create(made[start:start + BATCH], ignore_conflicts=True)
+    for start in range(0, len(seen), BATCH):
+        DailyStock.objects.filter(pk__in=seen[start:start + BATCH]).update(samples=F("samples") + 1)
+    for start in range(0, len(changed), BATCH):
+        DailyStock.objects.bulk_update(changed[start:start + BATCH],
+                                       ["in_stock_shops", "preorder_shops", "cheapest", "cheapest_item"])
+    return len(made), len(seen)
 
 
 def started():

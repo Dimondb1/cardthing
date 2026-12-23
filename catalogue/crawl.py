@@ -716,6 +716,13 @@ def processor_lines(state, controls, now):
         jobs = [f"{name} {share:.0f}%" for name, share in server_health.top_jobs(sample.programs)]
         out.append(f"  by program at {clock(sample.at, now)}: {', '.join(used) or 'nothing much'}"
                    + (f"; scheduled jobs: {', '.join(jobs)}" if jobs else ""))
+    from .management.commands.tidy_all import last_run
+
+    tidy = last_run()
+    if tidy is not None:
+        out.append(f"  hourly tidy: last run noted {str(tidy.get('at', ''))[:16].replace('T', ' ')} UTC"
+                   + (f", shop reads waited {tidy['locked'] / 60:.0f} min" if tidy.get("locked") is not None else "")
+                   + (f", STOPPED at its time limit in {tidy['stopped']}" if tidy.get("stopped") else ", finished"))
     return out
 
 

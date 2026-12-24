@@ -57,6 +57,10 @@ SHARE = re.compile(r"\s+(?:of|from)\s+" + NUMBER, re.I)
 NAMES_RELEASE = re.compile(
     r"\b(?:vol|volume|series|season|wave|part|chapter|no|rarity\s+collection)\.?\s*#?\s*$|#\s*$", re.I)
 LOOK_BACK = 120
+# A booster box holds at least this many packs. Fewer in a shop's words is what comes with it or how it is sold ("2 packs
+# per person"): shared over that, a Japanese One Piece box read as £48.12 a pack and a Yu-Gi-Oh Rarity Collection box as
+# £21.62 (a test of the site, 24 Dec 2026). The owner's own figure may say fewer.
+LEAST_IN_BOX = 6
 CARDS = (
     # "10 cards per pack", "5 cards in each pack", "14 Magic cards per Play Booster".
     re.compile(NUMBER + r"\s*" + WORDS + r"{0,4}?cards?\s+(?:per|in\s+(?:each|every|a|the)|each|a)\s+" + WORDS +
@@ -382,6 +386,8 @@ def refresh_contents(dry_run=False):
         now = (agreed(packs for packs, _cards in given), agreed(cards for _packs, cards in given))
         if product.product_type in PACK_TYPES and not names_several_packs(product.name, now[0]):
             now = (None, now[1])
+        if product.product_type == "deck" or (product.product_type == "booster_box" and (now[0] or 0) < LEAST_IN_BOX):
+            now = (None, now[1])   # a deck is bought for its deck: a Commander deck read as £50.24 a pack
         if holds_several(product.name)[0]:
             now = (None, now[1])   # a display of tins or bundles: its shops count a unit's packs, not its own
         if (product.packs_found, product.cards_found) != now:

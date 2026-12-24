@@ -122,6 +122,19 @@ class RefreshTests(TestCase):
         self.assertEqual((self.box.packs_found, self.box.cards_found), (36, 10))
         self.assertEqual(self.refresh(), 0)   # written only when it changes
 
+    def test_a_deck_and_a_box_of_a_few_packs_get_no_count_from_shops(self):
+        """A test of the site, 24 Dec 2026: Commander decks "£50.24 a pack", a Japanese booster box £48.12."""
+        for shop in self.shops:
+            self.listing(shop, "Includes 2 booster packs of 10 cards.")
+        self.refresh()
+        self.assertEqual((self.box.packs_found, self.box.packs_inside), (None, None))
+        Product.objects.filter(pk=self.box.pk).update(product_type="bundle")
+        self.refresh()
+        self.assertEqual(self.box.packs_found, 2)
+        Product.objects.filter(pk=self.box.pk).update(product_type="deck")
+        self.refresh()
+        self.assertIsNone(self.box.packs_found)
+
     def test_a_display_of_tins_or_bundles_gets_no_count_from_a_single_units(self):
         """A Search Console review, 3 Dec 2026: "Verify pack counts before showing a cost per pack". "Ascended Heroes
         ME2.5 Mini Tin Display (10 Tins)" read "2 packs, £114.98 each", a single tin's count."""
@@ -135,7 +148,7 @@ class RefreshTests(TestCase):
                 self.refresh()
                 self.assertIsNone(self.box.packs_found)
         # A single mini tin keeps its count.
-        Product.objects.filter(pk=self.box.pk).update(name="Ascended Heroes Mini Tin Pikachu")
+        Product.objects.filter(pk=self.box.pk).update(product_type="tin", name="Ascended Heroes Mini Tin Pikachu")
         self.refresh()
         self.assertEqual(self.box.packs_found, 2)
 

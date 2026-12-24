@@ -1332,6 +1332,14 @@ class SettledKindTests(TestCase):
             with self.subTest(title=title):
                 self.assertEqual(classify(f"Pokemon {title}", price=Decimal("30")).product_type, kind)
 
+    def test_a_figure_makers_box_and_lorcanas_starter_game_never_lead_a_kind_of_box(self):
+        """A test of the site, 24 Dec 2026."""
+        from .classify import plain_type
+
+        self.assertIsNone(classify("One Piece Mighty Jaxx Blind Box Premium Collection", price=Decimal("15.99")))
+        self.assertEqual(plain_type("Shimmering Skies Gateway", "collection_box"), "deck")
+        self.assertIsNone(plain_type("Shimmering Skies Illumineer's Trove", "collection_box"))
+
     def test_riftbounds_champion_deck_displays_and_starter_box_are_not_booster_boxes(self):
         from .classify import plain_type
 

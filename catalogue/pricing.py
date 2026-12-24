@@ -469,23 +469,30 @@ def remember_listing(listing):
 WRONG_SHARE = Decimal("0.25")
 WRONG_RUN = 3
 WRONG_MIN_DAYS = 14
+# And a day's low over WRONG_TIMES that median, as short and followed by a normal price: the box's price filed on the
+# pack's page. A £5.49 booster's chart said "Highest £111" (a test of the site, 24 Dec 2026).
+WRONG_TIMES = Decimal("6")
 
 
-def wrong_lows(rows):
+def wrong_prices(rows):
     """The rows of ``rows`` ([(date, price)], oldest first, one product) that were wrong prices by the rule above."""
     if len(rows) < WRONG_MIN_DAYS:
         return []
     prices = sorted(price for _day, price in rows)
     middle = len(prices) // 2
     median = prices[middle] if len(prices) % 2 else (prices[middle - 1] + prices[middle]) / 2
-    floor = median * WRONG_SHARE
+    floor, ceiling = median * WRONG_SHARE, median * WRONG_TIMES
+
+    def side(price):
+        return -1 if price < floor else 1 if price > ceiling else 0
+
     wrong, start = [], 0
     while start < len(rows):
-        if rows[start][1] >= floor:
+        if not side(rows[start][1]):
             start += 1
             continue
         end = start
-        while end < len(rows) and rows[end][1] < floor:
+        while end < len(rows) and side(rows[end][1]):
             end += 1
         # Short, and followed by a normal price: a run still going may be a real fall.
         if end < len(rows) and end - start <= WRONG_RUN:
@@ -494,8 +501,8 @@ def wrong_lows(rows):
     return wrong
 
 
-def prune_wrong_lows(today=None):
-    """Remove the wrong prices (wrong_lows) from every product's daily record over the Price check's window. Returns
+def prune_wrong_prices(today=None):
+    """Remove the wrong prices (wrong_prices) from every product's daily record over the Price check's window. Returns
     how many rows went. refresh_price_checks runs it each hour before the bands are stored, and install.sh after an
     update, so the record the Price check and the chart rest on holds only prices a shop really charged."""
     from .fair_price import WINDOW_DAYS
@@ -508,7 +515,7 @@ def prune_wrong_lows(today=None):
         by_product[product_id].append((day, price))
     gone = 0
     for product_id, record in by_product.items():
-        wrong = wrong_lows(record)
+        wrong = wrong_prices(record)
         if wrong:
             gone += DailyLowestPrice.objects.filter(product_id=product_id, date__in=[day for day, _ in wrong]).delete()[0]
     return gone

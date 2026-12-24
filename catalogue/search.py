@@ -310,10 +310,11 @@ def understand(query):
     return found
 
 
-def suggest_sets(query, limit=SUGGESTED_SETS):
+def suggest_sets(query, limit=SUGGESTED_SETS, game=""):
     """(sets, type) for the search box as it is typed: the sets whose name the words name, the last word perhaps half
     typed ("pokemon delta re"), the newest first, with the type the words name. A set only once a word of its own
-    name is in, three letters at least when half typed, so "pokemon" alone is not every Pokémon set."""
+    name is in, three letters at least when half typed, so "pokemon" alone is not every Pokémon set. Only ``game``'s (a slug) when
+    one is given."""
     terms = terms_for(query)
     if not terms:
         return [], ""
@@ -323,6 +324,8 @@ def suggest_sets(query, limit=SUGGESTED_SETS):
     index = set_index()
     found = []
     for entry in index["sets"]:
+        if game and index["games"][entry["game"]]["slug"] != game:
+            continue
         game_words = index["games"][entry["game"]]["words"]
         known = entry["words"] | game_words | kind_words | FILLER
         if not whole <= known:

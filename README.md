@@ -8492,12 +8492,14 @@ it for every shop". The how it works page says so.
   of the median of the product's lows in the window, lasting at most three
   recorded days before a normal price follows, was a wrong price (a pack
   filed as the box, a typo at a shop), not a low: the hourly
-  `refresh_price_checks` removes it (`pricing.prune_wrong_lows`) before the
+  `refresh_price_checks` removes it (`pricing.prune_wrong_prices`) before the
   bands are stored, and `install.sh` runs that after an update. A real fall
   stays, since the price does not go straight back up, and a run still going
   is left until a later day says what it was. The owner, 6 Nov 2026, with a
   £230 One Piece box whose Price check said "Lowest £13.99" from one wrong
-  day, its chart diving to it: "which is pretty unlikely".
+  day, its chart diving to it: "which is pretty unlikely". Since 24 Dec
+  2026 a spike over six times the median goes by the same rule: a £5.49
+  booster's chart said "Highest £111".
 - A product the Price check calls dearer than usual (Above average or High
   price, `Product.dear`) is never a deal anywhere, whatever the next shop
   charges: not on Today's best deals, Featured deals (Rip's Deals) or the

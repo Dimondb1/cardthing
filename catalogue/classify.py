@@ -170,7 +170,8 @@ NOT_SEALED = re.compile(
     # "Jewelry Bonney (Most Free Future Ver.) Battle Record Collection Banpresto" at £22.99 on the site and on his
     # Christmas post as a One Piece collection box: "Shouldn't have made it on". The shop filed it under One Piece and
     # "Collection" made it a collection box. No card product is made by a figure maker or named after a figure line.
-    r"\bbanpresto\b|\bbandai spirits\b|\bgood smile\b|\bkotobukiya\b|\bmega ?house\b|\bmax factory\b|"
+    # Mighty Jaxx makes blind box figures: one led One Piece's premium collections (24 Dec 2026).
+    r"\bmighty\s?jaxx\b|\bbanpresto\b|\bbandai spirits\b|\bgood smile\b|\bkotobukiya\b|\bmega ?house\b|\bmax factory\b|"
     r"\btamashii nations\b|\bfuryu\b|\bsega prize\b|\btaito prize\b|\bnendoroids?\b|\bfigma\b|\bpop up parade\b|"
     r"\bbattle record collection\b|\bgrandista\b|\bdxf\b|\bking of artist\b|\bglitter (?:&|and) glamours\b|"
     r"\bichibansho\b|\b(?:s\.?\s?h\.?\s?)?figuarts\b|\bsofvips\b|\bq ?posket\b|\bvibration stars\b|\bmasterlise\b|"
@@ -393,7 +394,7 @@ NOT_SEALED_VENDORS = {"gb posters", "gb eye", "difuzed", "funko", "loungefly", "
                       "wizkids", "games workshop", "vallejo", "the noble collection", "pyramid international", "cinereplicas",
                       # Anime figure makers (the owner, 8 Dec 2026, of a Banpresto figure: "Shouldn't have made it on").
                       "banpresto", "good smile company", "good smile", "kotobukiya", "megahouse", "max factory",
-                      "tamashii nations", "furyu",
+                      "tamashii nations", "furyu", "mighty jaxx",
                       # Sportswear (football boots named "... World Cup Pack", 9 Nov 2026).
                       "adidas", "nike", "new balance", "puma", "a bathing ape", "bape", "reebok", "asics", "mizuno"}
 # One shop listing that covers several kinds at once ("Booster Pack / Booster
@@ -505,6 +506,8 @@ SETTLED_KINDS = (
     (re.compile(r"\bdisplay\s+frame\s+set\b|^(?!.*\b(?:booster|tins?)\b).*\bblind\s+box(?:es)?\b", re.I), "collection_box"),
     (re.compile(r"\bchecklanes?\s+(?:blisters?\s+)?display\b", re.I), "bundle"),
     (re.compile(r"\bchampion\s+decks?\b.*\bdisplay\b", re.I), "deck"),
+    # Lorcana's Gateway starter game is two decks and a board, not an Illumineer's Trove: it led the Troves at £23.44.
+    (re.compile(r"\bgateway\b(?!.*\b(?:booster|packs?|trove)\b)", re.I), "deck"),
     # Riftbound's £28 starter box: its own kind there (types.py calls a Riftbound collection box "Proving grounds"), and
     # it stood among the £148 booster boxes (24 Dec 2026).
     (re.compile(r"\bproving\s+grounds\b(?!.*\bbooster\b)", re.I), "collection_box"),

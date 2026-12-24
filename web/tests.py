@@ -458,6 +458,20 @@ class SearchApiTests(PageTestCase):
     def test_empty_query_returns_nothing(self):
         self.assertEqual(self.client.get(reverse("web:search_api")).json()["results"], [])
 
+    def test_a_games_box_offers_that_games_products_and_sets_alone(self):
+        """A test of the site, 24 Dec 2026: the box said Search Digimon and offered Magic."""
+        from catalogue.testing import make_game, make_product, make_set
+
+        magic = make_set(make_game("Magic: The Gathering", "magic-the-gathering"), name="Prismatic Dawn", slug="prismatic-dawn")
+        make_product(magic, name="Prismatic Dawn Booster Box", slug="prismatic-dawn-box", product_type="booster_box")
+        names = lambda **q: [row["name"] for row in self.client.get(reverse("web:search_api"), {"q": "prismatic", **q}).json()["results"]]
+        self.assertIn("Prismatic Dawn", names())
+        self.assertIn(self.etb.name, names())
+        self.assertEqual(set(names(game="magic-the-gathering")), {"Prismatic Dawn", "Prismatic Dawn Booster Box"})
+        self.assertNotIn("Prismatic Dawn Booster Box", names(game=self.game.slug))
+        script = (settings.BASE_DIR / "web/static/js/site.js").read_text()
+        self.assertIn('form.querySelector(\'input[name="game"]\')', script)
+
     def test_home_no_longer_says_when_prices_were_last_checked(self):
         # The owner, 31 Oct 2026: "Remove that line". Each product page still says when its prices were checked.
         self.assertNotContains(self.client.get(reverse("web:home")), "Latest shop price check")

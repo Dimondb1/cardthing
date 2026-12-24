@@ -3381,11 +3381,14 @@ def search_api(request):
         asked = read_query(query)   # "cheap delta booster packs": the words, cheapest first
         words = asked.words or query
         # "korean black bolt": Korean products only, as the results page lists them (read_language).
-        pool = apply_languages(Product.objects.for_lists(), [asked.language])
+        every = apply_languages(Product.objects.for_lists(), [asked.language])
+        # The box on a game's page searches that game alone, as its hint and its results page say.
+        game = request.GET.get("game", "").strip()[:50]
+        pool = every.filter(game__slug=game) if game else every
         # A barcode or a shop's stock code as it is typed finds its product too (catalogue/codes.py).
-        coded = codes.by_barcode(codes.barcode(query), pool)
+        coded = codes.by_barcode(codes.barcode(query), every)
         if coded:
-            products, terms = in_order(pool, coded), terms_for(query)
+            products, terms = in_order(every, coded), terms_for(query)
         else:
             products, terms = apply_search(pool, words)
             if terms and not products.exists():
@@ -3405,7 +3408,7 @@ def search_api(request):
         store = copy.for_request(request)
         # A set the words name comes first, opening its page (with the type named, if one is): the way from game
         # to set to type as it is typed (catalogue.search.suggest_sets, from a cached index: no query).
-        sets, kind = suggest_sets(query)
+        sets, kind = suggest_sets(query, game=game)
         for entry in sets:
             count = entry["products"]
             results.append({
@@ -3969,7 +3972,12 @@ def search_alert_ask(request):
     form = SearchAlertForm(request.POST, request=request)
     if not form.is_valid():
         if wants_json:
-            return JsonResponse({"state": "invalid"}, status=400)
+            # What is wrong, said in the form (search-alert.js): one line, the price's own when that is it.
+            wrong = [str(line) for line in form.errors.get("max", [])]
+            if "email" in form.errors:
+                wrong.append(text(request, "alerts.form.invalid"))
+            return JsonResponse({"state": "invalid", "message": " ".join(wrong)
+                                 or text(request, "watchlist.alert.invalid")}, status=400)
         return watchlist_page(request, alert_form=form, status=400)
     data = form.cleaned_data
     if not search_alerts.address_allowed(insights.client_ip(request)):

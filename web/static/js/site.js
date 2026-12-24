@@ -177,6 +177,8 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
   // The form goes through Rip (via=box); the script's own links (all results, recent searches) are plain searches.
   const plainSearch = form.dataset.plainSearch || form.action;
   const wording = { checking: form.dataset.checking, none: form.dataset.none, all: form.dataset.all };
+  // On a game's page the box searches that game (its hidden field), so what it offers as you type is that game's too.
+  const inGame = form.querySelector('input[name="game"]')?.value || "";
   let timer = null;
   let latest = 0;
   let index = null; // filled only when the endpoint returns everything (static preview)
@@ -363,7 +365,7 @@ document.querySelectorAll("form[data-live-search]").forEach((form) => {
     try {
       const sep = endpoint.includes("?") ? "&" : "?";
       pending = "AbortController" in window ? new AbortController() : null;
-      const response = await fetch(`${endpoint}${sep}q=${encodeURIComponent(query)}`,
+      const response = await fetch(`${endpoint}${sep}q=${encodeURIComponent(query)}${inGame ? `&game=${encodeURIComponent(inGame)}` : ""}`,
         { headers: { Accept: "application/json" }, signal: pending ? pending.signal : undefined });
       const data = await response.json();
       if (id !== latest) return;

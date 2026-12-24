@@ -78,6 +78,14 @@ class FormTests(AlertData):
         headers = {"HTTP_ACCEPT": "application/json"} if json else {}
         return self.client.post(reverse("web:search_alert_ask"), values, **headers)
 
+    def test_a_choice_to_fix_is_said_in_the_form(self):
+        """A test of the site, 24 Dec 2026: a price of -5 came back with nothing in view saying what was wrong."""
+        answer = self.ask(json=True, max="-5")
+        self.assertEqual(answer.status_code, 400)
+        self.assertRegex(answer.json()["message"], r"^Enter a price from £.+, or leave it empty\.$")
+        self.assertIn("email", self.ask(json=True, email="not-an-address").json()["message"].lower())
+        self.assertIn("Enter a price from", self.ask(max="-5").content.decode())
+
     def test_the_form_is_on_the_watchlist_page_with_english_suggested(self):
         html = self.client.get(reverse("web:watchlist")).content.decode()
         self.assertIn('id="alert"', html)

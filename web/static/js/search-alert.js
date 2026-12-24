@@ -1,8 +1,8 @@
 /*
   Alert me on the watchlist page, sent in place. Without this file the form posts the ordinary way and the
   page comes back saying "Check your inbox". With it the form asks for JSON: "sent" swaps the form for the
-  same answer, a busy or failed send shows its message above the form, and anything else (a choice to fix,
-  a network failure) sends the form the ordinary way so the page can mark what is wrong.
+  same answer, a busy or failed send or a choice to fix shows its message above the form, and anything else (a
+  network failure) sends the form the ordinary way so the page can mark what is wrong.
 */
 (function () {
   "use strict";
@@ -22,14 +22,16 @@
       credentials: "same-origin"
     })
       .then(function (response) {
-        if (!response.ok) throw new Error(response.status);
+        if (!response.ok && response.status !== 400) throw new Error(response.status);
         return response.json();
       })
       .then(function (data) {
         form.classList.remove("is-busy");
+        if (!data.message) throw new Error(data.state);
         if (data.state !== "sent") {
           status.textContent = data.message;
           status.hidden = false;
+          status.scrollIntoView({ block: "center" });   // on a phone the button is a screen below it
           return;
         }
         var done = document.createElement("div");

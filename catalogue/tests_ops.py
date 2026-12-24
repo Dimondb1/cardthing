@@ -476,6 +476,12 @@ class CronTests(TestCase):
             out, _ = waiter.communicate(timeout=20)
         self.assertEqual((waiter.returncode, out.strip()), (0, "TIDY_RAN --part ready\nTIDY_RAN --part products\nTIDY_RAN --part rest"))
         self.assertGreaterEqual(time.monotonic() - started, 2)
+        # In an hour the products are not due, the first part fails: no wait for the lock, and the rest still runs.
+        skipped = line.replace("/tmp/ripraptor-tidy.lock", "/dev/null")
+        skipped = re.sub(r"\S+python manage\.py tidy_all --part ready", "false", skipped)
+        skipped = skipped.replace(".venv/bin/python manage.py tidy_all", "echo TIDY_RAN")
+        done = subprocess.run(["sh", "-c", skipped], capture_output=True, text=True, timeout=20)
+        self.assertEqual(done.stdout.strip(), "TIDY_RAN --part rest")
 
     def test_the_hourly_import_takes_the_lock_itself_once_it_knows_it_will_read(self):
         """Waiting in flock before the command had looked whether the reader was alive made the reader start no read
@@ -543,12 +549,12 @@ class CronTests(TestCase):
         # Tidying merges and moves products, so it waits for the reads in flight and none starts while it runs.
         self.assertIn(
             "flock -n /tmp/ripraptor-tidy.lock sh -c 'RIPRAPTOR_NICE=0 timeout -k 60 1500 .venv/bin/python manage.py "
-            "tidy_all --part ready; RIPRAPTOR_NICE=0 flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 "
+            "tidy_all --part ready && RIPRAPTOR_NICE=0 flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 "
             ".venv/bin/python manage.py tidy_all --part products; ",
             lines["tidy_all"][1],
         )
         # Only that part: the rest runs after it with the lock free, so shops are read beside it.
-        self.assertTrue(lines["tidy_all"][1].split("; ")[2].startswith("timeout -k 60 1500 .venv/bin/python manage.py "
+        self.assertTrue(lines["tidy_all"][1].split("; ")[1].startswith("timeout -k 60 1500 .venv/bin/python manage.py "
                                                                        "tidy_all --part rest'"))
         self.assertNotIn("tidy_all", lines["import_prices"][1])
         self.assertEqual(lines["check_worker"][0], "20 * * * *")

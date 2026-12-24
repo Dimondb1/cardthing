@@ -929,7 +929,7 @@ the reader is not running.
 - **The hourly tidy**: `tidy_all` counts the processor time of each of its
   steps and keeps the last run's figures in the cache; the page lists them,
   heaviest first, with how long the run took and how long shop reads waited for it.
-  Only its first part holds them (`tidy_all --part products`).
+  Only its middle part holds them (`tidy_all --part products`), every three hours.
 - **The log** gives each ten minutes' share of the processors by program
   (reader, website, scheduled jobs) after its other figures, so a busy
   spell can be put down to one of them after the fact.
@@ -5923,7 +5923,11 @@ lock; no new read starts while its first part runs, single-listing checks go on)
 at the website's own priority; `--part ready` judges the listings before it, and
 what it judges is kept every 20 seconds, so a run stopped at its limit is gone
 on with rather than begun again (it was, every hour of 23 Dec 2026, and no
-duplicate was joined). A run that is stopped says so on Server health and in
+duplicate was joined). Both run every three hours, not every hour
+(`PRODUCTS_EVERY`, since 24 Dec 2026): the lock was held about 20 minutes of
+each hour, a third of all the reading there is, and 106 shops had waited more
+than three hours. In the hours between, `--part ready` fails at once and only
+`--part rest` runs. A run that is stopped says so on Server health and in
 Crawl health's log;
 `--part rest` (pictures, scores, counts, the autopilot, the page lists) runs
 after it with the lock free, beside the reads. The whole run had held the
@@ -6486,7 +6490,11 @@ The background jobs that build the lists again (`web/warming.py`):
 - `tidy_all`, `import_prices` and `watch_stock` build what is due when they
   finish;
 - cron runs `python manage.py warm_pages --due` every five minutes on its
-  own lock, the floor for when the reader is not running;
+  own lock. Since 24 Dec 2026 it is what builds a list that is only due: a
+  build took the reader from 55 MB to 235 MB and left it about 90 MB heavier,
+  so within the hour it read one shop at a time and then restarted. The
+  reader now starts a build in a process of its own (`lists_command`), and
+  only for the owner's edits and missing lists;
 - `install.sh` runs `python manage.py warm_pages` for the new version's own
   cache folder before the site switches to it (since 21 Dec 2026; it ran
   after emptying the cache before).

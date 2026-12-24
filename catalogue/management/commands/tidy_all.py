@@ -21,7 +21,8 @@ so a rule added in code is applied to data already in the database.
 While an uploaded spreadsheet is part made (its runner was stopped part way, by a deploy say), the products
 and the autopilot are left alone for the hour, and the runner is started to finish the file.
 
-The server's hourly run is in three parts. ``--part ready`` judges the listings and changes nothing; ``--part products`` moves, merges and removes products, so it holds the import
+The server's hourly run is in three parts, the first two every three hours (PRODUCTS_EVERY). ``--part ready`` judges the
+listings and changes nothing; ``--part products`` moves, merges and removes products, so it holds the import
 lock and no shop read starts meanwhile; ``--part rest`` (pictures, scores, counts, the autopilot, the page lists) runs
 after it with the lock free, beside the reads. Until 23 Dec 2026 the whole run held the lock, and the reader stood still
 for 15 to 25 minutes of every hour: a round of every shop could not be done in the owner's three hours.
@@ -49,6 +50,13 @@ from django.utils import timezone
 # seconds, "steps": [[name, processor seconds], ...] in the order run}. Read by web/server_health.py.
 LAST_KEY = "tidy:last-run:v1"
 READY, PRODUCTS, REST = "ready", "products", "rest"
+# The products part holds the import lock, about 20 minutes on the live server, and no shop is read meanwhile. Every hour
+# that was a third of all the reading there is: on 24 Dec 2026 106 shops had waited over three hours. So it runs every
+# three hours, and --part ready fails in the hours between (deploy/crontab: ready && products).
+PRODUCTS_KEY = "tidy:products-done:v1"
+PRODUCTS_EVERY = 3 * 3600
+PRODUCTS_SLACK = 20 * 60     # it ends some minutes past the hour it began in
+NOT_DUE = 75
 
 
 # The mark an update keeps fresh every half minute while it runs (deploy/install.sh). One older than UPDATE_FRESH was
@@ -64,6 +72,12 @@ def updating(now=None):
     except OSError:
         return False
     return age < UPDATE_FRESH
+
+
+def products_due(now=None):
+    """Whether the products part last finished PRODUCTS_EVERY ago, or never did as far as the cache knows."""
+    done = cache.get(PRODUCTS_KEY)
+    return not isinstance(done, (int, float)) or (now or time.time()) - done >= PRODUCTS_EVERY - PRODUCTS_SLACK
 
 
 def last_run():
@@ -105,6 +119,9 @@ class Command(BaseCommand):
             self.stdout.write("An update is running, so this hour's tidy is left for the next hour.")
             return
         if part == READY:
+            if not dry_run and not products_due():
+                self.stdout.write("The products were tidied within three hours: shop reads are not kept waiting.")
+                raise SystemExit(NOT_DUE)
             if not dry_run and not self.spreadsheet_part_made():
                 call_command("tidy_listings", judge_only=True, stdout=self.stdout)
             return
@@ -117,6 +134,8 @@ class Command(BaseCommand):
             signal.signal(signal.SIGTERM, self.out_of_time)
         try:
             self.tidy(dry_run, part)
+            if part != REST and not dry_run:
+                cache.set(PRODUCTS_KEY, time.time(), PRODUCTS_EVERY * 2)
         except OutOfTime:
             stopped = self.step[0] if self.step else "the end"
             self.stdout.write(f"Stopped at its time limit, in {stopped}. The next hour goes on.")

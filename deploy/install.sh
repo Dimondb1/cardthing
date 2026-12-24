@@ -433,7 +433,8 @@ systemctl reload caddy
 # lock, so it never merges or moves products while a shop read is saving offers. Only its second part (--part products) holds
 # the lock, at the website's own priority (RIPRAPTOR_NICE=0) so the other jobs, which share cron's ceiling with it,
 # do not leave shop reads waiting on it; what can be judged first (--part ready) and the rest (--part rest) run with the
-# lock free, beside the reads. The stock alerts
+# lock free, beside the reads. The second part runs every three hours (tidy_all PRODUCTS_EVERY): --part ready fails in the
+# hours between, so its && stops it. The stock alerts
 # (every 10 minutes), the drop reminders (every 15, at 9 past, on their own lock) and the search alerts (every 15,
 # at 4 past, on their own lock) never depend on the reader, the Claude judge looks every 5 minutes on its own lock and does nothing
 # until the owner saves a key and switches it on in Things to check, check_worker logs whether the reader is alive (and tells the owner,
@@ -447,7 +448,8 @@ systemctl reload caddy
 # tidy_referrals runs hourly at 55 past on its own lock: it retries refer a friend address emails and deletes
 # details the offer no longer needs (see the Terms page).
 # warm_pages --due runs at 1 past the fives on its own lock: it builds the cached page lists again when an
-# import or an edit cleared them or they are nearly expired, so the floor holds when the reader is not running.
+# import or an edit cleared them or they are nearly expired. The reader only asks for one sooner (an owner's edit, a
+# missing list), in a process of its own.
 # The alerts start at 3 past the tens and the judge at 2 past the fives, so no more than two of these
 # Django processes start in the same minute: on 14 Oct 2026 three at once beside the reader and the
 # site ran a 1 GB server out of memory.
@@ -470,7 +472,7 @@ systemctl reload caddy
 echo "PYTHONUNBUFFERED=1
 RIPRAPTOR_NICE=10
 0 * * * *  cd $DIR && set -a && . ./.env && set +a && timeout -k 60 3300 .venv/bin/python manage.py import_prices --due --if-worker-dead 30 --lock 1800 >> /var/log/ripraptor-import.log 2>&1
-5 * * * *  cd $DIR && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-tidy.lock sh -c 'RIPRAPTOR_NICE=0 timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part ready; RIPRAPTOR_NICE=0 flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part products; timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part rest' >> /var/log/ripraptor-import.log 2>&1
+5 * * * *  cd $DIR && set -a && . ./.env && set +a && flock -n /tmp/ripraptor-tidy.lock sh -c 'RIPRAPTOR_NICE=0 timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part ready && RIPRAPTOR_NICE=0 flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part products; timeout -k 60 1500 .venv/bin/python manage.py tidy_all --part rest' >> /var/log/ripraptor-import.log 2>&1
 15 0 * * * cd $DIR && set -a && . ./.env && set +a && flock /tmp/ripraptor-import.lock timeout -k 60 1800 .venv/bin/python manage.py snapshot_daily_prices >> /var/log/ripraptor-import.log 2>&1
 30 3 * * 0 cd $DIR && set -a && . ./.env && set +a && flock /tmp/ripraptor-import.lock timeout -k 60 3000 .venv/bin/python manage.py check_delivery --apply >> /var/log/ripraptor-import.log 2>&1
 30 4 * * * cd $DIR && set -a && . ./.env && set +a && flock -w 1800 /tmp/ripraptor-import.lock timeout -k 60 3000 .venv/bin/python manage.py check_delivery --apply --unknown >> /var/log/ripraptor-import.log 2>&1

@@ -69,6 +69,7 @@ import fcntl
 import logging
 import os
 import socket
+import subprocess
 import threading
 import time
 from collections import deque
@@ -167,6 +168,11 @@ WARM_CHECK = timedelta(seconds=30)
 # The lists are built in a thread of their own (Worker.keep_pages_warm). A build takes minutes when the processors are
 # busy; one still going after this long is stuck, and the reader restarts, as it does for a job past its deadline.
 LIST_BUILD_LIMIT = timedelta(minutes=30)
+# On the server the lists are built outside this process (Worker.lists_command): building them took the reader from 55 MB
+# to 235 MB and left it about 90 MB heavier each time, so within an hour it read one shop at a time, then restarted, part
+# way through whatever it was reading (the owner's log, 24 Dec 2026). Cron builds what is due every five minutes; the
+# reader starts a build only for what cannot wait, at most this often for a list that is missing.
+LIST_MISSING_EVERY = timedelta(minutes=2)
 # Every this often the reader marks today's automated visitors and clicks (catalogue/automated.py), and forgets the
 # addresses of those who have gone (catalogue/online.py); who is online is counted once every five minutes of it.
 VISITS_EVERY = timedelta(minutes=1)
@@ -194,6 +200,10 @@ MEMORY_SHARE = 0.75
 # Past the share of its limit Crawler settings give (one_read_memory_percent), one whole-shop read at a time, so two big
 # reads never peak together.
 MEMORY_DRAIN = timedelta(minutes=15)
+# A long read is waited for past MEMORY_DRAIN, to when it should end by its last time, while memory is under this share.
+# Until 24 Dec 2026 it was ended at 15 minutes, handed back and begun again: Magic Madhouse takes 44, so it never ended,
+# and every other shop waited behind it.
+MEMORY_PATIENT = 0.9
 MEMORY_CHECK = timedelta(seconds=30)
 FREE_EVERY = timedelta(seconds=60)
 # Reads kept waiting for the import lock this long are said in the log (worklog, the eBay health page's Log to copy),
@@ -659,7 +669,7 @@ def megabytes(size):
 class Worker:
     def __init__(self, clock=None, fetch=None, sleep=None, threads=THREADS, executor=None, import_lock=None,
                  page_pause=None, release_fetch=None, warm=False, memory=None, limit=None,
-                 free=None, exit=None, sampler=None, meter=None):
+                 free=None, exit=None, sampler=None, meter=None, lists_command=None):
         self.clock = clock or timezone.now
         self.sleep = sleep or time.sleep
         self.fetch = fetch
@@ -700,6 +710,9 @@ class Worker:
         self.lists_aside = False
         self.list_thread = None
         self.list_started = None
+        # The command that builds the lists in a process of its own (run_worker), and that process while it runs.
+        self.lists_command = lists_command
+        self.list_process = None
         # Memory (MEMORY_SHARE): what this process uses and is held to (run_worker passes memory_limit(); without
         # one it never restarts for memory), how it hands memory back and ends itself.
         self.memory = memory or memory_used
@@ -1035,7 +1048,9 @@ class Worker:
         """Start every queued job there is room for: none while new jobs are held for the processors, no more than
         the settings allow at once, and with ``spaced`` (not in run_once), one at most each gap. Returns how many
         started."""
-        if not self.queue or self.draining_since is not None:
+        if not self.queue:
+            return 0
+        if self.draining_since is not None and not self.patient():
             return 0
         if crawl.all_paused():
             self.queue = []
@@ -1048,6 +1063,8 @@ class Worker:
         started = 0
         for task in self.in_turn():
             market_read = task.kind == SHOP_READ and task.source_type in MARKETPLACES
+            if self.draining_since is not None and task.kind not in (PROBE, PULSE):
+                continue   # about to restart: only a check, over within a minute, while a read is waited for
             with self.lock:
                 if len(self.running) >= self.threads:
                     break   # every thread is busy
@@ -1656,8 +1673,25 @@ class Worker:
                 logger.warning("Using %s MB of its %s MB limit: no new jobs, and a restart once those running finish",
                                megabytes(self.memory_now), megabytes(self.limit))
             return
-        if not busy or now - self.draining_since >= MEMORY_DRAIN:
+        if not busy or now >= self.drain_until():
             self.restart_for_memory(now)
+
+    def patient(self):
+        """Whether a restart for memory waits for a long read: one is running and memory is under MEMORY_PATIENT."""
+        with self.lock:
+            reading = any(job.task.kind == SHOP_READ for job in self.running.values())
+        return reading and (self.memory_now or 0) < (self.limit or 0) * MEMORY_PATIENT
+
+    def drain_until(self):
+        """When a restart for memory waits no longer: MEMORY_DRAIN after it was wanted, or, while memory allows
+        (patient), when the longest read running should be over, half as long again as it took last time."""
+        until = self.draining_since + MEMORY_DRAIN
+        if not self.patient():
+            return until
+        with self.lock:
+            ends = [job.started + timedelta(seconds=job.task.last_read_seconds * HANDOVER_ROOM)
+                    for job in self.running.values() if job.task.kind == SHOP_READ and job.task.last_read_seconds]
+        return max([until, *ends])
 
     def restart_for_memory(self, now):
         """End the process for systemd to start a fresh one (Restart=always), saying why on Crawl health. Reads still
@@ -1743,6 +1777,10 @@ class Worker:
             return
         from web import listcache, warming
 
+        if self.lists_command:
+            self.ask_for_lists(now)
+            return
+
         if self.list_thread is not None:
             if self.list_thread.is_alive():
                 if now - self.list_started >= LIST_BUILD_LIMIT:
@@ -1767,6 +1805,35 @@ class Worker:
         self.list_thread = threading.Thread(target=self.build_lists_aside, args=(now, hard, patient),
                                             name="page-lists", daemon=True)
         self.list_thread.start()
+
+    def ask_for_lists(self, now):
+        """Start a build of the lists in a process of its own (lists_command) when the owner's edit cleared one or one
+        is missing; cron builds the rest every five minutes. One at a time, and never one past LIST_BUILD_LIMIT."""
+        from web import listcache, warming
+
+        if self.list_process is not None:
+            if self.list_process.poll() is None:
+                if now - self.list_started >= LIST_BUILD_LIMIT:
+                    logger.error("The page lists had been building for %d minutes: that build was stopped",
+                                 int(minutes(LIST_BUILD_LIMIT)))
+                    self.list_process.kill()
+                return
+            self.list_process = None
+        try:
+            hard = listcache.cleared().get("hard_at")
+            if self.last_warm is not None and now - self.last_warm < WARM_CHECK:
+                return
+            if hard == self.warm_forced:
+                if self.last_warm is not None and now - self.last_warm < LIST_MISSING_EVERY:
+                    return
+                if not warming.missing():
+                    self.last_warm = now
+                    return
+            self.last_warm, self.warm_forced = now, hard
+            self.list_started = now
+            self.list_process = subprocess.Popen(self.lists_command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        except Exception:  # noqa: BLE001 - asked for again at a later turn, and cron builds them meanwhile
+            logger.exception("Could not start a build of the page lists")
 
     def build_lists(self, now, hard, patient, progress=None):
         """One build of what is due, counted as building the page lists (LISTS) on the thread that runs it. ``now``

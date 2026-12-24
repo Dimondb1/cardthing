@@ -2,6 +2,7 @@
 
 import os
 import signal
+import time
 from io import StringIO
 from unittest import mock
 
@@ -17,6 +18,8 @@ from .testing import make_game, make_listing, make_product, make_retailer, make_
 class PartsTests(TestCase):
     def setUp(self):
         cache.delete(tidy_all.LAST_KEY)
+        cache.delete(tidy_all.PRODUCTS_KEY)
+        self.addCleanup(cache.delete, tidy_all.PRODUCTS_KEY)
         self.addCleanup(cache.delete, tidy_all.LAST_KEY)
         box = make_product(make_set(make_game()), name="Surging Sparks Booster Box", slug="box", product_type="booster_box")
         make_listing(box, make_retailer("Harbour Games"), price="140.00")
@@ -88,3 +91,28 @@ class PartsTests(TestCase):
         make_listing(advert, make_retailer("Quay Cards"), price="150.00")
         self.steps("--part", "products")
         self.assertEqual(Product.objects.filter(is_active=True).count(), 1)
+
+
+class ProductsEveryThreeHoursTests(TestCase):
+    """The products part keeps every shop read waiting, so it runs every three hours (the owner's log, 24 Dec 2026)."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_the_first_part_fails_until_three_hours_after_the_products_were_done(self):
+        now = time.time()
+        self.assertTrue(tidy_all.products_due(now))
+        with mock.patch.object(tidy_all.Command, "tidy"):
+            call_command("tidy_all", part="products", stdout=StringIO())
+        self.assertFalse(tidy_all.products_due(now + 2 * 3600))
+        self.assertTrue(tidy_all.products_due(now + 3 * 3600))
+        with self.assertRaises(SystemExit) as ended, mock.patch.object(tidy_all, "call_command") as judged:
+            call_command("tidy_all", part="ready", stdout=StringIO())
+        self.assertEqual(ended.exception.code, tidy_all.NOT_DUE)
+        judged.assert_not_called()
+
+    def test_a_products_part_stopped_at_its_limit_is_due_again_the_next_hour(self):
+        with mock.patch.object(tidy_all.Command, "tidy", side_effect=tidy_all.OutOfTime), self.assertRaises(SystemExit):
+            call_command("tidy_all", part="products", stdout=StringIO())
+        self.assertTrue(tidy_all.products_due())

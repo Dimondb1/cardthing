@@ -9,6 +9,7 @@ See catalogue/worker.py for what it does and the README for how to stop and star
 """
 
 import os
+import sys
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -39,7 +40,9 @@ class Command(BaseCommand):
             # Held to the service's MemoryMax: past three quarters of it the reader restarts itself between reads.
             # The processors measured every turn, for Crawler settings' hold (CrawlerSettings).
             reader = worker.Worker(threads=max_threads, warm=True, limit=worker.memory_limit(),
-                                   sampler=server_health.Sampler(), meter=server_health.CpuMeter())
+                                   sampler=server_health.Sampler(), meter=server_health.CpuMeter(),
+                                   # In a process of its own, so what it takes goes back to the server when it ends.
+                                   lists_command=None if once else [sys.executable, sys.argv[0], "warm_pages", "--due"])
             closed = reader.begin()
             if closed:
                 self.stdout.write(f"Closed {closed} earlier runs that stopped before they finished.")

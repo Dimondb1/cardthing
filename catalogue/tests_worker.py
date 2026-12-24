@@ -1949,9 +1949,57 @@ class MemoryTests(WorkerTestCase):
         state = WorkerState.load()
         self.assertIn("to free memory: it was using 470 MB of its 600 MB limit", state.note)
 
+    def test_a_long_read_is_waited_for_and_checks_go_on_meanwhile(self):
+        """The owner's log, 24 Dec 2026: Magic Madhouse takes 44 minutes, was ended at 15 and began again, for hours."""
+        reader = self.reader(used=470, limit=600)
+        began = self.clock()
+        long_read = worker.Task(worker.SHOP_READ, 1, "website", 500, "Read Long Shop", last_read_seconds=2640)
+        reader.running[1] = worker.Job(long_read, began, began + timedelta(hours=1))
+        reader.keep_memory_down(self.clock())
+        self.assertIsNotNone(reader.draining_since)
+        check = worker.Task(worker.PROBE, 2, "shopify", 100, "Check 1 at Other Shop")
+        reader.queue = [worker.Task(worker.SHOP_READ, 3, "shopify", 500, "Read Other Shop"), check]
+        with mock.patch.object(reader, "start") as start:
+            self.assertEqual(reader.dispatch(self.clock()), 1)
+        self.assertEqual(start.call_args[0][0], check)
+        self.clock.advance(minutes=40)
+        reader.keep_memory_down(self.clock())
+        self.assertEqual(self.exits, [])
+        self.used = 560                      # past nine tenths of its limit it waits no longer
+        self.clock.advance(seconds=31)
+        with mock.patch.object(reader, "hand_back"), self.assertLogs("catalogue.worker", "WARNING"):
+            reader.keep_memory_down(self.clock())
+        self.assertEqual(self.exits, [0])
+
+    def test_the_lists_are_built_in_a_process_of_their_own_only_for_what_cannot_wait(self):
+        reader = self.make_worker(warm=True, lists_command=["build", "lists"])
+        building = mock.Mock(**{"poll.return_value": None})
+        with mock.patch("catalogue.worker.subprocess.Popen", return_value=building) as start, \
+                mock.patch("web.warming.missing", return_value=[]) as missing, \
+                mock.patch("web.warming.warm_pages") as here, \
+                mock.patch("web.listcache.cleared", return_value={}) as cleared:
+            reader.keep_pages_warm(self.clock())
+            start.assert_not_called()                      # cron builds what is only due
+            self.clock.advance(minutes=3)
+            cleared.return_value = {"hard_at": 5}          # the owner's edit
+            reader.keep_pages_warm(self.clock())
+            self.assertEqual(start.call_args[0][0], ["build", "lists"])
+            missing.return_value = ["a list"]
+            self.clock.advance(minutes=3)
+            reader.keep_pages_warm(self.clock())
+            self.assertEqual(start.call_count, 1)          # one at a time
+            self.clock.advance(minutes=30)
+            with self.assertLogs("catalogue.worker", "ERROR"):
+                reader.keep_pages_warm(self.clock())
+            building.kill.assert_called_once()
+            building.poll.return_value = -9
+            reader.keep_pages_warm(self.clock())
+            self.assertEqual(start.call_count, 2)          # the missing list
+            here.assert_not_called()
+
     def test_a_read_that_runs_on_is_handed_back_after_the_wait(self):
         reader = self.reader(used=500)
-        reader.running[1] = mock.Mock(task=mock.Mock(kind=worker.SHOP_READ))
+        reader.running[1] = mock.Mock(task=mock.Mock(kind=worker.SHOP_READ, last_read_seconds=None))
         reader.keep_memory_down(self.clock())
         with mock.patch.object(reader, "hand_back") as hand_back:
             self.clock.advance(seconds=int(worker.MEMORY_DRAIN.total_seconds()) + 1)

@@ -228,6 +228,17 @@ class RefuseTests(TestCase):
         box = Product.objects.get(pk=self.box.pk)
         self.assertEqual((box.image_url, box.image_refused, box.image_checked_at), (NEW, CARTON, self.now))
 
+    def test_another_languages_box_is_refused_on_the_english_product_only(self):
+        french = f"https://harbour.example/files/ETB_Front_{pictures.WRONG_LANGUAGE[0]}.jpg?v=1"
+        ShopProduct.objects.create(retailer=self.other, title="Pitch Black Booster Box", url="https://kestrel.example/p/pb",
+                                   image_url=NEW, suggested=self.box, status=ShopProduct.Status.LINKED)
+        Product.objects.filter(pk=self.box.pk).update(image_url=french, language="fr")
+        self.assertEqual(pictures.refuse_wrong_language(look=lambda url: pictures.OK), 0)
+        Product.objects.filter(pk=self.box.pk).update(language="")
+        pictures.check(now=self.now, look=lambda url: pictures.OK)
+        box = Product.objects.get(pk=self.box.pk)
+        self.assertEqual((box.image_url, box.image_refused), (NEW, french))
+
     def test_two_refused_pictures_both_stay_away(self):
         ShopProduct.objects.create(retailer=self.other, title="Pitch Black Booster Box", url="https://kestrel.example/p/pb",
                                    image_url=NEW, suggested=self.box, status=ShopProduct.Status.LINKED)

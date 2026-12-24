@@ -8105,7 +8105,9 @@ budget section with Christmas gifts in the same position".
   first within each): `/search/?gift=new-to-cards&in_stock=on&sort=fair`. On
   a game's page the heading names the game ("Pokémon Christmas gifts",
   `home.gifts.game_title`) and each tile opens that game's list
-  (`?game=pokemon&gift=...`); from the home page a list is over every game.
+  (`?game=pokemon&gift=...`); from the home page a list is over every game,
+  though New to cards leaves out Weiss Schwarz, Cardfight!! Vanguard and Union
+  Arena there (`web/gifts.py` `NICHE`) and never holds a display of decks.
   The list page is headed by the tile's name with a line saying what it
   holds, and stays that list while it is sorted, switched or paged. The
   address works all year, so a link someone kept still opens. Clear filters

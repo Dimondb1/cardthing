@@ -18,7 +18,8 @@ own search pages, 3 Dec 2026), and README.md says which:
   list pages' own £50 to £100 band (web.views.PRICE_BANDS) stops a penny short, so the tiles do not use it.
 * New to cards: no type means "for a beginner". Decks and sets whose name says so: starter, start deck, trial
   deck, beginner, Battle Academy, trainer kit, intro pack, Pokémon's battle decks and Lorcana's Gateway. Never a
-  display of them (a booster box).
+  display or case of them. Over every game it leaves out the games in NICHE, whose anime decks a parent took for the
+  usual cards (a test of the site, 24 Dec 2026); on such a game's own page they are its list.
 * Loves opening packs: booster packs, collector booster packs and bundles. Three types.
 * Plays with friends: decks. One type: every deck is ready to play.
 * Already collects: collection boxes and collector booster boxes. Two types.
@@ -48,6 +49,10 @@ TABS = (BUDGET, WHO, IDEAS)   # in the order shown; each one's name is home.gift
 PACKS = ("booster_pack", "collector_booster_pack")
 TWO_PLAYERS = ("two player", "two-player", "2 player", "2-player", "battle academy", "trainer kit", "duel deck",
                "showdown deck", "clash pack")
+
+
+# Games for someone who already follows the anime: never put to a parent who has named no game.
+NICHE = ("weiss-schwarz", "cardfight-vanguard", "union-arena")
 
 
 @dataclass(frozen=True)
@@ -98,6 +103,8 @@ class Gift:
     high: Decimal = None
     high_in: bool = False
     groups: tuple = ()
+    without: tuple = ()     # words that keep a product out, lower case and plain letters
+    niche: bool = True      # whether the list over every game holds the games in NICHE
 
     @property
     def word(self):
@@ -126,14 +133,20 @@ class Gift:
             return False
         return True
 
-    def holds(self, price, kind, name, game):
+    def holds(self, price, kind, name, game, every=True):
         """Whether a product at ``price`` of type ``kind`` named ``name`` in the game with slug ``game`` is in the
-        list: the same rule as narrow, in Python."""
+        list over ``every`` game, else in its own game's: the same rule as narrow, in Python."""
         name = (name or "").lower()
+        if any(word in name for word in self.without) or (every and not self.niche and game in NICHE):
+            return False
         return self.priced(price) and (not self.groups or any(group.holds(kind, name, game) for group in self.groups))
 
-    def narrow(self, products):
-        """``products`` (carrying for_lists' lowest_price) kept to the list."""
+    def narrow(self, products, every=True):
+        """``products`` (carrying for_lists' lowest_price) kept to the list; ``every`` when no game was chosen."""
+        if every and not self.niche:
+            products = products.exclude(game__slug__in=NICHE)
+        for word in self.without:
+            products = products.exclude(name__icontains=word)
         if self.low is not None:
             products = products.filter(lowest_price__gte=self.low)
         if self.high is not None:
@@ -155,7 +168,7 @@ GIFTS = (
               words=("starter", "start deck", "trial deck", "beginner", "battle academy", "trainer kit", "intro pack")),
         Group(types=("deck",), words=("battle deck",), game="pokemon"),
         Group(words=("gateway",), game="lorcana"),
-    )),
+    ), without=("display", "case of"), niche=False),
     Gift("opening-packs", WHO, "recipient-loves-opening-packs.png", groups=(Group(types=PACKS + ("bundle",)),)),
     Gift("plays-with-friends", WHO, "recipient-plays-with-friends.png", groups=(Group(types=("deck",)),)),
     Gift("already-collects", WHO, "recipient-already-collects.png",
@@ -210,8 +223,9 @@ def stocked():
             .values_list("game_id", "game__slug", "lowest_price", "product_type", "name"))
     for game_id, slug, price, kind, name in rows:
         for gift in GIFTS:
-            if gift.holds(price, kind, name, slug):
+            if gift.holds(price, kind, name, slug, every=False):
                 found.setdefault(game_id, set()).add(gift.key)
+            if gift.holds(price, kind, name, slug):
                 found[ALL_GAMES].add(gift.key)
     return {key: [gift.key for gift in GIFTS if gift.key in keys] for key, keys in found.items()}
 

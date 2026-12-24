@@ -563,7 +563,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     # A Christmas gift list (web/gifts.py): its price range, its types and, where no type says it, its names.
     gift = gifts.get(form.value("gift"))
     if gift is not None:
-        products = gift.narrow(products)
+        products = gift.narrow(products, every=game is None and not several)
     rip = bool(form.value("rip"))
     if rip:
         products = products.filter(CARDS_KNOWN)

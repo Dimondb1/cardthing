@@ -147,6 +147,23 @@ def refuse(product, now=None, look=look):
     return "replaced" if replacement else "outline"
 
 
+# Shops' pictures of another language's box, by a part of the address no other picture has: refused wherever a product
+# in English shows one. A test of the site, 24 Dec 2026: the English Prismatic Evolutions Elite Trainer Box pictured
+# as the French "Coffret Dresseur d'Elite".
+WRONG_LANGUAGE = ("ef73ba17-3afe-4f12-965d-b874a32af729",)
+
+
+def refuse_wrong_language(look=look):
+    """Refuse each picture in WRONG_LANGUAGE on an English product (its language is blank). Returns how many."""
+    from .models import Product
+
+    done = 0
+    for part in WRONG_LANGUAGE:
+        for product in Product.objects.filter(is_active=True, language="", image="", image_url__contains=part):
+            done += bool(refuse(product, look=look))
+    return done
+
+
 def check(now=None, limit=PER_RUN, budget=BUDGET_SECONDS, look=look, dry_run=False, log=None):
     """Look at the pictures due a look (due). Returns {"checked", "gone", "replaced"}."""
     from .models import Product
@@ -154,6 +171,8 @@ def check(now=None, limit=PER_RUN, budget=BUDGET_SECONDS, look=look, dry_run=Fal
     now = now or timezone.now()
     stop = time.monotonic() + budget
     done = {"checked": 0, "gone": 0, "replaced": 0}
+    if not dry_run:
+        refuse_wrong_language(look=look)
     for product in due(now, limit):
         if time.monotonic() > stop:
             break

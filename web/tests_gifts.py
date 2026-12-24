@@ -275,6 +275,21 @@ class ListAndCountAgreeTests(TestCase):
                 self.assertEqual(narrowed, counted)
                 self.assertTrue(narrowed, gift.key)   # the catalogue here has something for every tile
 
+    def test_new_to_cards_leaves_out_the_anime_games_unless_one_is_chosen(self):
+        """A test of the site, 24 Dec 2026: a parent's list of Shadowverse, Lycoris and Miku decks."""
+        weiss = make_game(name="Weiss Schwarz", slug="weiss-schwarz")
+        wide = make_set(weiss, name="Lycoris Recoil", slug="lycoris-recoil", code="LYC")
+        for name in ("Lycoris Recoil Trial Deck", "Lycoris Recoil Trial Deck Display (6 Decks)"):
+            make_listing(make_product(wide, name=name, product_type="deck"), self.shop, price="20.00")
+        page = reverse("web:search")
+        every = self.client.get(page, {"gift": "new-to-cards", "in_stock": "on", "sort": "fair"}).content.decode()
+        self.assertIn("Charizard ex Battle Deck", every)
+        self.assertNotIn("Lycoris Recoil Trial Deck", every)
+        one = self.client.get(page, {"game": "weiss-schwarz", "gift": "new-to-cards", "in_stock": "on"}).content.decode()
+        self.assertIn("Lycoris Recoil Trial Deck", one)
+        self.assertNotIn("Display (6 Decks)", one)
+        self.assertIn("new-to-cards", gifts.stocked()[weiss.pk])
+
     def test_each_price_edge_lands_in_the_list_the_brief_names(self):
         def names(key):
             return set(gifts.get(key).narrow(Product.objects.for_lists().in_stock())

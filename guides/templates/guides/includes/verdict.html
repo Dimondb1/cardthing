@@ -19,6 +19,7 @@
     {% if result.usual_from == "record" %}<li>{% copy "guides.checker.usual.record" price=result.usual|gbp days=result.verdict.days %}</li>
     {% elif result.usual_from == "market" %}<li>{% copy "guides.checker.usual.market" price=result.usual|gbp %}</li>
     {% elif result.usual_from == "rrp" %}<li>{% copy "guides.checker.usual.rrp" price=result.usual|gbp %}</li>{% endif %}
+    {% if result.over_rrp %}<li>{% copy "guides.checker.over_rrp" times=result.over_rrp price=result.verdict.rrp|gbp %}</li>{% endif %}
   </ul>
   {% with url=result.product.get_absolute_url %}
   <div class="verdict__next">
@@ -28,7 +29,7 @@
       <p class="verdict__buttons"><a class="button" href="{{ url }}#track" data-compare="checker">{% copy "guides.checker.watch" %}</a> <a class="button button--quiet" href="{% url 'web:drops' %}">{% copy "guides.checker.drops" %}</a></p>
     {% elif not result.verdict %}<p>{% copy "guides.checker.next.unknown" %}</p>
       <p class="verdict__buttons"><a class="button" href="{{ url }}" data-compare="checker">{% copy "guides.checker.compare" %}</a> <a class="button button--quiet" href="{{ url }}#track" data-compare="checker">{% copy "guides.checker.watch" %}</a></p>
-    {% elif result.verdict.key == "high" or result.verdict.key == "above" %}<p>{% copy "guides.checker.next.shop_around" %}</p>
+    {% elif result.verdict.key == "high" or result.verdict.key == "above" %}<p>{% if result.all_dear %}{% copy "guides.checker.next.all_dear" %}{% else %}{% copy "guides.checker.next.shop_around" %}{% endif %}</p>
       <p class="verdict__buttons"><a class="button" href="{{ url }}" data-compare="checker">{% copy "guides.checker.compare" %}</a> <a class="button button--quiet" href="{{ url }}#track" data-compare="checker">{% copy "guides.checker.watch" %}</a></p>
     {% elif result.verdict.key == "fair" and not result.at_or_under %}<p>{% copy "guides.checker.next.compare" %}</p>
       <p class="verdict__buttons"><a class="button" href="{{ url }}" data-compare="checker">{% copy "guides.checker.compare" %}</a> <a class="button button--quiet" href="{{ url }}#track" data-compare="checker">{% copy "guides.checker.watch" %}</a></p>

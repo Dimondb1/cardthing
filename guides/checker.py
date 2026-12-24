@@ -57,6 +57,8 @@ class Check:
 
     @property
     def scalper(self):
+        if self.usual_from == "rrp" and self.at_or_under:
+            return False   # what every shop charges, with no usual price known but the RRP: dear, not a scalper's
         return self.usual is not None and self.offered >= self.usual * SCALPER_TIMES
 
     @property
@@ -80,6 +82,23 @@ class Check:
         if self.cheapest is None or self.offered <= self.cheapest:
             return None
         return self.offered - self.cheapest
+
+    @property
+    def over_rrp(self):
+        """How many times its RRP the offered price is, when the RRP is what holds the verdict down; else None. A test
+        of the site, 24 Dec 2026: £120 for a box read "High price" beside "at or under the cheapest price today" and a
+        usual price of £126.70, with nothing saying it is 2.4 times the £49.99 RRP."""
+        if self.verdict is None or self.scalper or not self.verdict.rrp:
+            return None
+        said = fair_price.why(self.verdict)
+        if said is None or said.basis != fair_price.RRP or said.side != "over":
+            return None
+        return (self.offered / self.verdict.rrp).quantize(Decimal("0.1"))
+
+    @property
+    def all_dear(self):
+        """Whether the offered price is dear and still no dearer than any shop's: shopping around finds nothing better."""
+        return self.at_or_under and self.verdict is not None and self.verdict.band <= fair_price.ABOVE
 
     @property
     def times(self):

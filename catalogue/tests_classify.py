@@ -1353,6 +1353,13 @@ class SettledKindTests(TestCase):
             with self.subTest(name=name):
                 self.assertEqual(plain_type(name, "collection_box"), kind)
 
+    def test_a_game_the_site_does_not_cover_never_takes_a_shops_category(self):
+        """A test of the site, 24 Dec 2026: two Gundam sets were labelled Dragon Ball on the Deals page."""
+        for title in ("Gundam Premium Card Collection Gundam Assemble Iron Blooded Orphans",
+                      "Future Card Buddyfight Booster Pack"):
+            self.assertIsNone(classify(title, shop_type="Dragon Ball Super", price=Decimal("30")), title)
+        self.assertIsNotNone(classify("Weiss Schwarz Gundam The Witch from Mercury Booster Box", price=Decimal("60")))
+
     def test_riftbounds_champion_deck_displays_and_starter_box_are_not_booster_boxes(self):
         from .classify import plain_type
 

@@ -94,6 +94,9 @@ NOT_PRODUCT_PATTERN = (
     # its title, so it took the game of the shop's own category and was Magic's cheapest play booster box at £53.50
     # (a test of the site, 15 Dec 2026). Not a Union Arena set that carries the name.
     r"^(?!.*\bunion[\s-]+arena\b).*\b(?:naruto|boruto|kayou)\b|"
+    # Gundam and Buddyfight, in the same way: two Gundam sets were labelled Dragon Ball on the Deals page (24 Dec 2026).
+    # Not a Union Arena or Weiss Schwarz set that carries the name.
+    r"^(?!.*\b(?:union[\s-]+arena|weiss|weiß)\b).*\b(?:gundam|buddy[\s-]?fight)\b|"
     # A subscription ("Pack Club Monthly Subscription", "Anime Club Subscription Monthly Booster Packs").
     r"\bsubscriptions?\b|"
     # A multi-buy offer ("Buy 12 Booster Packs Get 5 Off", "Buy 2 ... Play Booster Boxes Save 10", "Buy Both ...

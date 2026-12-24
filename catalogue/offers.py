@@ -301,14 +301,21 @@ def week_low_map(product_ids, days=None, today=None):
     return lows
 
 
+# A saving is put forward only while both of its prices were read this lately: twice the owner's target for a round of
+# the shops. A test of the site, 24 Dec 2026, found savings on the Deals page last checked 7 to 19 hours before.
+SAVING_FRESH = timedelta(hours=6)
+
+
 def biggest_savings(products, limit=6):
     """Products whose cheapest offer beats the runner-up by the most, as (product, summary). Never one the Price
     check calls dearer than usual (Product.dear): beating the next shop is no saving on a high price. Nor one whose
-    cheapest offer is at a shop marked Caution."""
+    cheapest offer is at a shop marked Caution, nor one read longer ago than SAVING_FRESH."""
     rows = []
+    since = timezone.now() - SAVING_FRESH
     for product in products:
         summary = summarise(product)
-        if summary.saving and not product.dear and not summary.held_back:
+        if (summary.saving and not product.dear and not summary.held_back
+                and all(offer.last_checked and offer.last_checked >= since for offer in (summary.best, summary.second))):
             rows.append((product, summary))
     rows.sort(key=lambda row: (-row[1].percent, -row[1].saving, row[0].name))
     return rows[:limit]

@@ -47,6 +47,17 @@ class DealEvidenceTests(TestCase):
         self.assertEqual((summary.saving, summary.percent), (Decimal("50.00"), 17))
         self.assertTrue(summary.is_deal)
 
+    def test_a_saving_on_a_price_read_hours_ago_is_not_put_forward(self):
+        from .models import Listing
+
+        product = self.product("fair-box", "250.00", "300.00")
+        loaded = lambda: Product.objects.for_lists().prefetch_related(offers.buyable_prefetch())
+        self.assertEqual(len(offers.biggest_savings(loaded())), 1)
+        for shop in self.shops[:2]:   # either price: the saving rests on both
+            Listing.objects.filter(product=product).update(last_checked=timezone.now())
+            Listing.objects.filter(product=product, retailer=shop).update(last_checked=timezone.now() - timedelta(hours=7))
+            self.assertEqual(offers.biggest_savings(loaded()), [])
+
     def test_a_tiny_saving_is_true_but_not_a_deal(self):
         summary = self.summary(self.product("tiny", "85.00", "85.49"))
         self.assertEqual(summary.saving, Decimal("0.49"))

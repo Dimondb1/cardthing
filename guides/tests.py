@@ -498,6 +498,34 @@ class CheckerTests(PageCase):
         found = self.check("130.00")
         self.assertEqual((found.usual, found.usual_from, found.times), (Decimal("50.00"), "record", Decimal("2.6")))
 
+    def test_a_price_no_shop_beats_that_is_far_over_the_rrp_says_why(self):
+        """A test of the site, 24 Dec 2026: £120 for a box "High price" while under the cheapest and the usual price."""
+        from catalogue.models import Product
+
+        record(self.etb, ["126.70"] * 20, timezone.localdate())
+        Listing.objects.filter(product=self.etb).update(price=Decimal("125.00"), delivery_cost=0, delivered_price=Decimal("125.00"))
+        Product.objects.filter(pk=self.etb.pk).update(rrp=Decimal("49.99"))
+        self.etb.refresh_from_db()
+        found = self.check("120.00")
+        self.assertEqual((found.key, found.over_rrp, found.all_dear), ("high", Decimal("2.4"), True))
+        html = self.client.get(reverse("web:fair_price") + f"?product={self.etb.slug}&price=120").content.decode()
+        self.assertIn("That is 2.4 times its RRP of £49.99. We never call a price this far over the RRP fair", html)
+        self.assertIn("No UK shop we track is cheaper today.", html)
+        self.assertNotIn("Shop around", html)
+        # With only the RRP to go by it is dear like every shop's, never a scalper's; well over them all, it is.
+        from catalogue.models import DailyLowestPrice
+
+        kept = list(DailyLowestPrice.objects.filter(product=self.etb))
+        DailyLowestPrice.objects.filter(product=self.etb).delete()
+        self.assertEqual((self.check("120.00").key, self.check("120.00").over_rrp), ("high", Decimal("2.4")))
+        self.assertEqual(self.check("180.00").key, "scalper")
+        DailyLowestPrice.objects.bulk_create(kept)
+        # A price the shops beat is still told to shop around, and one near its RRP says nothing of it.
+        self.assertFalse(self.check("140.00").all_dear)
+        Product.objects.filter(pk=self.etb.pk).update(rrp=Decimal("110.00"))
+        self.etb.refresh_from_db()
+        self.assertEqual((self.check("120.00").key, self.check("120.00").over_rrp), ("lowest", None))
+
     def test_sold_out_at_every_uk_shop_we_track(self):
         Listing.objects.filter(retailer__in=[self.harbour, self.quay]).update(availability=Listing.Availability.OUT_OF_STOCK)
         found = self.check("60.00")

@@ -108,3 +108,17 @@ class DealEvidenceTests(TestCase):
         self.assertEqual([product.slug for product, _ in rows], ["dropped", "fair-box"])
         # The Deals page's biggest savings (any true saving, deal or not) skip it too.
         self.assertEqual([product.slug for product, _ in offers.biggest_savings(candidates)], ["fair-box", "tiny"])
+
+    def test_a_drop_put_forward_is_from_the_usual_price_and_at_most_half(self):
+        """A test of the live site, 24 Dec 2026: "was £211.99 now £74.95" on Deals."""
+        from . import pricing
+
+        def dropped(worth):
+            return {p.slug for p in pricing.price_drops(limit=20, days=7, today=self.today, worth=worth)}
+
+        self.product("real-drop", "70.00", "95.00", history=["90.00"] * 30)
+        # Sold out everywhere but at one dear shop for ten days, then back at its usual price.
+        self.product("back-at-usual", "75.00", "76.00", history=["76.00"] * 20 + ["140.00"] * 10)
+        self.product("too-far", "74.95", "80.00", history=["211.99"] * 30)
+        self.assertEqual(dropped(worth=True), {"real-drop"})
+        self.assertEqual(dropped(worth=False), {"real-drop", "back-at-usual", "too-far"})   # the weekly wrap's

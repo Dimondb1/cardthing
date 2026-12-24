@@ -226,7 +226,7 @@ def price_drop_news(now, store, channel, games, sets=frozenset()):
     market, the RRP or its usual is a discount on an inflated price, not a deal, and with nothing to measure it
     by there is no saying it is one."""
     today = timezone.localdate(now)
-    for product in pricing.price_drops(limit=DROP_CANDIDATES, days=1, today=today):
+    for product in pricing.price_drops(limit=DROP_CANDIDATES, days=1, today=today, worth=True):
         if product.drop_ratio < channel.min_drop_percent / 100 or not in_scope(product.game_id, product.product_set_id,
                                                                                   games, sets):
             continue

@@ -15,7 +15,9 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import OperationalError
-from django.db.models import Count, DecimalField, Exists, ExpressionWrapper, F, FloatField, Min, OuterRef, Q, Subquery
+from django.db.models import (
+    Avg, Count, DecimalField, Exists, ExpressionWrapper, F, FloatField, Min, OuterRef, Q, Subquery,
+)
 from django.utils import timezone
 
 from .models import (
@@ -554,12 +556,21 @@ def doubtful_low():
     ))
 
 
+# A fall put forward as a deal is at most half, from a price the product usually had. A test of the live site, 24 Dec
+# 2026: "was £211.99 now £74.95" and "was £1,726.99 now £699.95" on Deals. For a week only a dear shop had had them in
+# stock; the usual shops coming back is no reduction.
+MOST_OFF = 0.5
+USUAL_TIMES = 1.25     # the most the earlier price may be of the product's average
+USUAL_DAYS = 90        # that average is over these days before today
+
+
 def price_drops(limit=6, days=None, today=None, game=None, worth=False):
     """Products whose cheapest delivered price is lower than ``days`` ago, optionally within one game, verified
     (offers.verified). ``worth``: only those whose Price check does not call the new price dear (Above average or
     High price), for a list that calls them deals; a fall from £87.99 to £29.44 on a pack whose RRP is £13.99 is a
     real movement but no deal (the owner's brief, 5 Dec 2026: "a price can be a 90-day low and still be a bad
-    deal"). The weekly wrap keeps every drop and shows today's Price check beside it."""
+    deal"), and the earlier price must be its usual one (MOST_OFF, USUAL_TIMES). The weekly wrap keeps
+    every drop and shows today's Price check beside it."""
     days = days or settings.RIPRAPTOR_TRENDING_DAYS
     today = today or timezone.localdate()
     target = today - timedelta(days=days)
@@ -582,9 +593,14 @@ def price_drops(limit=6, days=None, today=None, game=None, worth=False):
     products = without_caution_lead(Product.objects.for_lists().priced().filter(Exists(had_price)).filter(verified()))
     if game is not None:
         products = products.filter(game=game)
+    most = MAX_REAL_PERCENT / 100
     if worth:
-        products = products.filter(not_dear())
-    return (
+        most = MOST_OFF
+        usual = (DailyLowestPrice.objects.order_by()
+                 .filter(product=OuterRef("pk"), date__lt=today, date__gte=today - timedelta(days=USUAL_DAYS))
+                 .values("product").annotate(value=Avg("price")).values("value"))
+        products = products.filter(not_dear()).annotate(usual_price=Subquery(usual, output_field=money))
+    drops = (
         products
         .annotate(
             previous_price=Subquery(previous, output_field=money),
@@ -602,9 +618,11 @@ def price_drops(limit=6, days=None, today=None, game=None, worth=False):
             ),
         )
         # A fall this large is a wrong product link appearing, not a price drop, as with savings.
-        .filter(drop_ratio__lte=MAX_REAL_PERCENT / 100)
-        .order_by("-drop_ratio", "name")[:limit]
+        .filter(drop_ratio__lte=most)
     )
+    if worth:
+        drops = drops.filter(previous_price__lte=F("usual_price") * USUAL_TIMES)
+    return drops.order_by("-drop_ratio", "name")[:limit]
 
 
 def previous_price_map(product_ids, days=None, today=None):

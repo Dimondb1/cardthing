@@ -114,11 +114,11 @@ def dear(product):
     return product.guide_fair is not None and product.guide_fair.band <= fair_price.ABOVE
 
 
-def good_example(store, like=None, skip=()):
+def good_example(store, like=None, skip=(), game=""):
     """A product at a good price that is easy to explain, as a price card (price_cards), or None: one rated Good
     price or Lowest yet against its own usual price, in stock at the most UK shops (two at least), in one of its
     game's sets. ``like`` is a product whose game, type and language it must share (the one it stands in for);
-    without it, any English boxed product. Not one of ``skip``. The stored rating finds the few to look at, and the
+    without it, any English boxed product, of ``game`` (a slug) when one is given. Not one of ``skip``. The stored rating finds the few to look at, and the
     card's own rating, worked out for the price it shows, decides. Eight queries at most.
 
     The owner, 30 Nov 2026: "pick one with a good price on it and explain the price ... Just try and pick another
@@ -134,6 +134,8 @@ def good_example(store, like=None, skip=()):
         wanted = wanted.filter(game=like.game_id, product_type=like.product_type, language=like.language)
     else:
         wanted = wanted.filter(language="", product_type__in=compare_data.KINDS)
+        if game:
+            wanted = wanted.filter(game__slug=game)
     in_stock = Q(listings__in=Listing.objects.buyable().filter(
         availability=Listing.Availability.IN_STOCK, delivery_known=True, sanity=Listing.Sanity.OK)
         .exclude(retailer__source_type__in=MARKETPLACES))
@@ -152,11 +154,12 @@ def good_example(store, like=None, skip=()):
     return None
 
 
-def worked_examples(section, store, shown):
+def worked_examples(section, store, shown, game=""):
     """Make the price cards of the section that explains the ratings its worked examples: a card dearer than usual
     gives its place to a product of the same kind at a good price (good_example) when there is one, so the rating
     explained is one a shopper is glad to see, and a section with no card gains one. Each then shows its figures
-    (price_card.html, ``worked``). ``shown`` is every product on the page already."""
+    (price_card.html, ``worked``). ``shown`` is every product on the page already. ``game`` is the game the guide is
+    about: the Pokémon guide for parents had a Magic bundle as its example (a test of the site, 23 Dec 2026)."""
     cards = []
     for product in section.cards:
         swap = good_example(store, like=product, skip=shown) if dear(product) else None
@@ -164,7 +167,7 @@ def worked_examples(section, store, shown):
             shown.add(swap.pk)
         cards.append(swap or product)
     if not cards:
-        example = good_example(store, skip=shown)
+        example = good_example(store, skip=shown, game=game)
         if example is not None:
             cards.append(example)
     section.cards = cards
@@ -240,7 +243,8 @@ def shown_sections(request, guide):
              or next((section for section in sections if any(card.guide_check for card in section.cards)), None))
     if keyed is not None:
         keyed.ratings = rating_key(store)
-        worked_examples(keyed, store, {product.pk for section in sections for product in section.cards})
+        worked_examples(keyed, store, {product.pk for section in sections for product in section.cards},
+                        state.game_of(guide.slug))
     return sections
 
 

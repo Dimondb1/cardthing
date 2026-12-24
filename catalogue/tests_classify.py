@@ -1332,10 +1332,12 @@ class SettledKindTests(TestCase):
             with self.subTest(title=title):
                 self.assertEqual(classify(f"Pokemon {title}", price=Decimal("30")).product_type, kind)
 
-    def test_a_display_of_champion_decks_is_decks(self):
+    def test_riftbounds_champion_deck_displays_and_starter_box_are_not_booster_boxes(self):
         from .classify import plain_type
 
         self.assertEqual(plain_type("Riftbound Champion Deck Jinx Display", "booster_box"), "deck")
+        self.assertEqual(plain_type("Origins Proving Grounds", "booster_box"), "collection_box")
+        self.assertEqual(plain_type("Origins Proving Grounds Box Set", "other"), "collection_box")
         self.assertEqual(classify("Riftbound Champion Deck Jinx Display (6)", price=Decimal("90")).product_type, "deck")
 
     def test_the_ones_already_on_the_site_are_retyped_at_the_next_update(self):

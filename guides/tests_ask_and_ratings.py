@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from catalogue import fair_price
 from catalogue.models import Listing, Product
-from catalogue.testing import make_listing, make_product, make_retailer
+from catalogue.testing import make_game, make_set, make_listing, make_product, make_retailer
 from catalogue.tests_fair_price import record
 from web.tests_compact import switch
 
@@ -197,6 +197,20 @@ class CardReasonTests(PageCase):
         self.assertNotEqual(card_of(html, most), "")
         for other in (self.etb, bundle, japanese):
             self.assertEqual(card_of(html, other), "", other.name)
+
+    def test_a_guide_about_one_game_never_takes_its_example_from_another(self):
+        """A test of the site, 23 Dec 2026: the Pokémon guide for parents showed a Magic bundle as its live price."""
+        magic = make_product(make_set(make_game("Magic: The Gathering", slug="magic-the-gathering"), "The Hobbit"),
+                             name="The Hobbit Bundle", slug="the-hobbit-bundle", product_type="bundle")
+        for shop in (self.harbour, self.quay, self.moor):
+            make_listing(magic, shop, price="45.00")
+        record(magic, ["50.00"] * 19 + ["44.00"], self.today)
+        own = self.other_box("Surging Sparks Elite Trainer Box", "45.00", "50.00", shops=2)
+        fair_price.refresh_bands()
+        store = views.copy.for_request(self.client.get(self.guide.get_absolute_url()).wsgi_request)
+        self.assertEqual(views.good_example(store), magic)     # the most shops, for a guide about no one game
+        self.assertEqual(views.good_example(store, game=views.state.game_of("pokemon-cards-for-kids")), own)
+        self.assertEqual(views.state.game_of("compare"), "")
 
     def test_with_nothing_better_the_pick_stays_and_says_why_it_is_dear(self):
         record(self.etb, ["40.00"] * 20, self.today)

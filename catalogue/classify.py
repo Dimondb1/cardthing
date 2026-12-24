@@ -505,6 +505,9 @@ SETTLED_KINDS = (
     (re.compile(r"\bdisplay\s+frame\s+set\b|^(?!.*\b(?:booster|tins?)\b).*\bblind\s+box(?:es)?\b", re.I), "collection_box"),
     (re.compile(r"\bchecklanes?\s+(?:blisters?\s+)?display\b", re.I), "bundle"),
     (re.compile(r"\bchampion\s+decks?\b.*\bdisplay\b", re.I), "deck"),
+    # Riftbound's £28 starter box: its own kind there (types.py calls a Riftbound collection box "Proving grounds"), and
+    # it stood among the £148 booster boxes (24 Dec 2026).
+    (re.compile(r"\bproving\s+grounds\b(?!.*\bbooster\b)", re.I), "collection_box"),
 )
 
 

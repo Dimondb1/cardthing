@@ -43,6 +43,11 @@ def for_game(slug):
     return [guide for guide in current().get("all", []) if guide["slug"] in named]
 
 
+def game_of(slug):
+    """The slug of the game a guide is about (FOR_GAME), or ""."""
+    return next((game for game, slugs in FOR_GAME.items() if slug in slugs), "")
+
+
 def others(slug):
     """The live guides besides ``slug``, for the foot of its page."""
     return [guide for guide in current().get("all", []) if guide["slug"] != slug]

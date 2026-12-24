@@ -49,6 +49,13 @@ class FooterTests(TestCase):
         self.assertIn('<a href="/watchlist/" rel="nofollow">Watchlist</a>', nav)
         self.assertIn('<a href="/list-your-shop/remove/" rel="nofollow">Remove my shop</a>', nav)
 
+    @override_settings(RIPRAPTOR_ANDROID_PACKAGE="com.example.app")
+    def test_the_android_app_is_linked_on_google_play(self):
+        """The owner, 24 Dec 2026, of the app: "Yes it's public, add the app link"."""
+        footer = self.footer()
+        self.assertIn('<a href="https://play.google.com/store/apps/details?id=com.example.app" target="_blank" '
+                      'rel="noopener">App on Google Play<span class="visually-hidden"> (opens in a new tab)</span></a>', footer)
+
     @override_settings(RIPRAPTOR_GA_ID="G-TEST")
     def test_terms_privacy_the_analytics_choice_and_the_copyright_come_after_the_directories(self):
         footer = self.footer()

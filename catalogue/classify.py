@@ -584,6 +584,14 @@ def says_kind(title, kind):
     return any(f" {phrase} " in text for phrase in KIND_PHRASES.get(kind, ()))
 
 
+def set_named_collection(name):
+    """Whether "collection" is only in a name as part of its set's, beside the booster kind it is ("Rarity Collection 5
+    Booster Box", BOOSTER_NAMED): no premium collection, collection box or other phrase of that kind."""
+    text = " " + SET_NUMBER.sub(" ", expand(name)) + " "
+    said = [phrase for phrase in KIND_PHRASES["collection_box"] if f" {phrase} " in text]
+    return said == ["collection"] and bool(BOOSTER_NAMED.search(text))
+
+
 def plain_type(name, current):
     """The type a product's name plainly states when it is not ``current``, or None.
 
@@ -595,7 +603,10 @@ def plain_type(name, current):
     if settled:
         return None if settled == current else settled
     kind = find_type(box_contents(name))
-    if kind not in PLAIN_KINDS or kind == current or says_kind(name, current) or UNSURE_KIND.search(name):
+    # Yu-Gi-Oh's Rarity Collection boxes and packs made before find_type knew this stayed Collector's sets, a box
+    # reading "5 packs, £21.62 each" (a test of the site, 24 Dec 2026).
+    said = says_kind(name, current) and not (current == "collection_box" and set_named_collection(name))
+    if kind not in PLAIN_KINDS or kind == current or said or UNSURE_KIND.search(name):
         return None
     if kind == "booster_pack" and (not PACK_WORDS.search(name) or MULTI_PACK.search(name)):
         return None

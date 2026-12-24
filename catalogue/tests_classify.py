@@ -1340,6 +1340,19 @@ class SettledKindTests(TestCase):
         self.assertEqual(plain_type("Shimmering Skies Gateway", "collection_box"), "deck")
         self.assertIsNone(plain_type("Shimmering Skies Illumineer's Trove", "collection_box"))
 
+    def test_a_box_of_a_set_named_a_collection_is_refiled_as_a_booster_box(self):
+        """A test of the site, 24 Dec 2026: "Rarity Collection 5 Booster Box" stood among Collector's sets."""
+        from .classify import plain_type
+
+        for name, kind in (("Rarity Collection 5 Booster Box", "booster_box"),
+                           ("Rarity Collection V 1st Edition Booster Display Box", "booster_box"),
+                           ("25th Anniversary Rarity Collection II Premium Booster Pack", "booster_pack"),
+                           ("Pikachu Collection with 4 Booster Packs", None),
+                           ("Pikachu Premium Collection Booster Box", None),
+                           ("25th Anniversary Rarity Collection Booster", None)):
+            with self.subTest(name=name):
+                self.assertEqual(plain_type(name, "collection_box"), kind)
+
     def test_riftbounds_champion_deck_displays_and_starter_box_are_not_booster_boxes(self):
         from .classify import plain_type
 

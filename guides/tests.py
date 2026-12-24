@@ -498,6 +498,17 @@ class CheckerTests(PageCase):
         found = self.check("130.00")
         self.assertEqual((found.usual, found.usual_from, found.times), (Decimal("50.00"), "record", Decimal("2.6")))
 
+    def test_ebay_left_out_of_the_check_is_said(self):
+        """The product page counts eBay and Amazon, so its price can differ (a test of the site, 24 Dec 2026)."""
+        address = reverse("web:fair_price") + f"?product={self.etb.slug}&price=60"
+        said = "eBay and Amazon sellers are not counted here"
+        found = self.check("60")
+        self.assertTrue(found.marketplaces)
+        self.assertEqual(found.cheapest, Decimal("53.98"))   # eBay's £40.00 is said to be left out, and is
+        self.assertIn(said, self.client.get(address).content.decode())
+        Listing.objects.filter(product=self.etb, retailer=self.ebay).delete()
+        self.assertNotIn(said, self.client.get(address).content.decode())
+
     def test_a_price_no_shop_beats_that_is_far_over_the_rrp_says_why(self):
         """A test of the site, 24 Dec 2026: £120 for a box "High price" while under the cheapest and the usual price."""
         from catalogue.models import Product
@@ -551,7 +562,7 @@ class CheckerTests(PageCase):
         self.assertIn("Scalpers buy up new stock and resell it at prices like this.", html)
         self.assertIn("Do not pay this. Watch the price and we will email you if a UK shop sells it for less.", html)
         self.assertIn(f'href="{self.etb.get_absolute_url()}#track"', html)
-        self.assertNotIn("ebay", html.lower().split("<main")[1].split("</main>")[0])   # never sends anyone to a marketplace
+        self.assertNotRegex(html.lower().split("<main")[1].split("</main>")[0], r"""href="[^"]*(ebay|amazon|/go/)""")   # never sends anyone to a marketplace
         self.assertEqual(PriceCheck.objects.get().verdict, "scalper")
 
     def test_the_verdicts_words_stay_inside_their_chip(self):

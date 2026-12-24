@@ -16,6 +16,7 @@
     {% elif result.more %}<li>{% copy "guides.checker.more" price=result.cheapest|gbp more=result.more|gbp %}</li>{% endif %}
     {% if result.sold_out %}<li>{% copy "guides.checker.sold_out" %}</li>
     {% elif result.in_stock %}<li>{% if result.in_stock == 1 %}{% copy "guides.checker.stock.one" count=1 %}{% else %}{% copy "guides.checker.stock.other" count=result.in_stock %}{% endif %}</li>{% endif %}
+    {% if result.marketplaces %}<li>{% copy "guides.checker.marketplaces" %}</li>{% endif %}
     {% if result.usual_from == "record" %}<li>{% copy "guides.checker.usual.record" price=result.usual|gbp days=result.verdict.days %}</li>
     {% elif result.usual_from == "market" %}<li>{% copy "guides.checker.usual.market" price=result.usual|gbp %}</li>
     {% elif result.usual_from == "rrp" %}<li>{% copy "guides.checker.usual.rrp" price=result.usual|gbp %}</li>{% endif %}

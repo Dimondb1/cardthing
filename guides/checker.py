@@ -54,6 +54,7 @@ class Check:
     checked: datetime | None = None
     usual: Decimal | None = None
     usual_from: str = ""            # "record", "market" or "rrp"
+    marketplaces: bool = False      # eBay or Amazon sells it too, which this check leaves out
 
     @property
     def scalper(self):
@@ -108,14 +109,18 @@ class Check:
 def check(product, offered, today=None):
     """Check for ``product`` at ``offered``. Up to six queries."""
     today = today or timezone.localdate()
-    listings = [listing for listing in Listing.objects.filter(product=product).live().select_related("retailer")
-                if listing.retailer.source_type not in MARKETPLACES and listing.sanity != Listing.Sanity.EXCLUDED]
+    everywhere = [listing for listing in Listing.objects.filter(product=product).live().select_related("retailer")
+                  if listing.sanity != Listing.Sanity.EXCLUDED]
+    listings = [listing for listing in everywhere if listing.retailer.source_type not in MARKETPLACES]
     found = Check(product=product, offered=offered, shops=len({listing.retailer_id for listing in listings}))
     found.checked = max((listing.last_checked for listing in listings if listing.last_checked), default=None)
     buyable = [listing for listing in listings
                if listing.is_buyable and listing.delivery_known and listing.sanity != Listing.Sanity.DOUBTFUL]
     in_stock = [listing for listing in buyable if listing.availability == Listing.Availability.IN_STOCK]
     found.in_stock = len({listing.retailer_id for listing in in_stock})
+    # The product page lists eBay and Amazon too, so its price and count of shops can differ from the ones here (a test
+    # of the site, 24 Dec 2026: 16 shops here and 21 there, with nothing saying why).
+    found.marketplaces = any(listing.is_buyable for listing in everywhere if listing.retailer.source_type in MARKETPLACES)
     lowest = min(in_stock or buyable, key=lambda listing: listing.delivered_price, default=None)
     if lowest is not None:
         found.cheapest, found.cheapest_preorder = lowest.delivered_price, not in_stock

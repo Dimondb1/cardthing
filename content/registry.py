@@ -8756,6 +8756,9 @@ ENTRIES = [
           placeholders=("count",)),
     Entry("guides.checker.stock.other", T, "In stock", "In stock at {count} UK shops we track.", "In the verdict.",
           placeholders=("count",)),
+    Entry("guides.checker.marketplaces", T, "eBay and Amazon left out",
+          "eBay and Amazon sellers are not counted here, so the product page can show a different price.",
+          "In the verdict, when eBay or Amazon has the product."),
     Entry("guides.checker.sold_out", T, "Sold out", "Sold out at every UK shop we track.", "In the verdict."),
     Entry(
         "guides.checker.usual.record", T, "Usual price from our record",

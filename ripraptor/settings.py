@@ -92,7 +92,8 @@ MIDDLEWARE = [
     # What the bots may take of the server (web/bot_limit.py): a bot over it is told to come back, before anything else.
     "web.bot_limit.BotLimitMiddleware",
     "ripraptor.csp.ContentSecurityPolicyMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    # A page still opens when the database is too busy to renew the sign-in (ripraptor/sessions.py).
+    "ripraptor.sessions.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "web.middleware.SmallFormMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",

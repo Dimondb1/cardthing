@@ -870,7 +870,9 @@ def language_of(title, game="", loose=False):
 
 RIFTBOUND_SET = re.compile(
     r"^set\s+(?:\d{1,2}|one|two|three|four|five|six)\b\s*[:\-–]?\s*(?=\S)"
-    r"|\s*\(\s*set\s+(?:\d{1,2}|one|two|three|four|five|six)\s*\)", re.I)
+    r"|\s*\(\s*set\s+(?:\d{1,2}|one|two|three|four|five|six)\s*\)"
+    # Its set code with the set's number: "Origins OGN 01 Chinese Slim Booster Box" is Origins' Chinese slim box.
+    r"|\s*\b(?:OGN|SFD|UNL)[\s-]?0\d\b", re.I)
 
 
 def riftbound_name(name):

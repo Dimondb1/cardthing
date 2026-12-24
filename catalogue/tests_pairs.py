@@ -42,7 +42,8 @@ class PairBase(Base):
 
 
 class ShopsOnBothTests(PairBase):
-    """A shop that shows two products under their own names sells two products, so the pair is never offered.
+    """A shop that shows two products under their own names sells two products, so the pair is never offered, unless
+    their names agree and its two prices are near (tests_listed_twice.py).
     eBay and Amazon search for every product, and a hidden listing is not shown, so neither says so."""
 
     def test_ebay_and_amazon_on_both_still_offer_the_pair_and_claude_merges_it_losing_no_listing(self):
@@ -74,11 +75,11 @@ class ShopsOnBothTests(PairBase):
         self.assertFalse(Product.objects.get(pk=other.pk).is_active)
         self.assertEqual(Listing.objects.get(retailer=both, product=other).is_active, False)
 
-    def test_a_shop_showing_both_keeps_the_pair_off_the_list(self):
+    def test_a_shop_showing_both_at_prices_far_apart_keeps_the_pair_off_the_list(self):
         keep, other = self.pair()
         both = make_retailer("Both")
-        make_listing(keep, both)
-        make_listing(other, both, url=f"{both.website}p/other")
+        make_listing(keep, both, price="50.00")
+        make_listing(other, both, url=f"{both.website}p/other", price="25.00")
         self.assertEqual(self.offered(), [])
 
     def test_a_shop_listing_both_while_claude_was_asked_stops_the_merge(self):

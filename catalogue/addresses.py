@@ -15,12 +15,19 @@ from .models import Product, ProductAlias
 SLUG = re.compile(r"^[-a-zA-Z0-9_]{1,220}$")
 
 
+PUBLIC = re.compile(r"(?:/|^|\b)games/[-\w]+/[-\w]+/([-a-zA-Z0-9_]{1,220})(?=/|\W|$)")
+
+
 def slug_of(text):
     """The product address in what the owner pasted: a whole link, a path or the last part alone. "" when it is
     none of these."""
     text = (text or "").strip()
     if not text:
         return ""
+    # A product's public address anywhere in what was pasted, with whatever came with it: a full stop, brackets, a note.
+    public = PUBLIC.search(text)
+    if public:
+        return public.group(1).lower()
     path = urlsplit(text).path if "/" in text else text
     parts = [part for part in path.split("/") if part]
     if "products" in parts:

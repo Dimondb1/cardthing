@@ -20,7 +20,7 @@ from django.db.models import BooleanField, ExpressionWrapper, Max, OuterRef, Q, 
 from django.utils import timezone
 
 from .insights import clock
-from .models import CrawlerSettings, ImportRun, Retailer, WorkerState
+from .models import ClaudeJudge, CrawlerSettings, ImportRun, Retailer, WorkerState
 
 FLAG_NAME = "crawl-paused"
 # "HTTP Error 429: Too Many Requests" from a shop, "eBay API 429: ..." or "Amazon API 503: ..." from a marketplace,
@@ -723,6 +723,15 @@ def processor_lines(state, controls, now):
         out.append(f"  hourly tidy: last run noted {str(tidy.get('at', ''))[:16].replace('T', ' ')} UTC"
                    + (f", shop reads waited {tidy['locked'] / 60:.0f} min" if tidy.get("locked") is not None else "")
                    + (f", STOPPED at its time limit in {tidy['stopped']}" if tidy.get("stopped") else ", finished"))
+    from . import judge
+
+    report = judge.duplicate_report(now)
+    waits = judge.pairs_waiting_reason(ClaudeJudge.current(), now)
+    out.append("  duplicates: " + "; ".join(
+        f"last {words} joined {part['rules']} by the rules, {part['claude']} by Claude, {part['you']} by you, kept apart "
+        f"{part['apart']}, could not tell {part['unsure']}"
+        for words, part in (("hour", report["hour"]), ("24 hours", report["day"])))
+        + f"; Claude cannot tell about {report['unsure']} in all" + (f". {waits}" if waits else ""))
     return out
 
 

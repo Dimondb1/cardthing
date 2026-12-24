@@ -29,9 +29,11 @@ would take a shop's shown price off the site. A pair the owner said are not
 the same, or whose merge anyone undid, is never merged here.
 """
 
+import re
 import threading
 from collections import defaultdict
 from contextlib import contextmanager, nullcontext
+from datetime import timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -224,6 +226,30 @@ def undone_merges():
     ).values_list("product_id", "other_id")}
 
 
+def better_of_two(new, old):
+    """Whether ``new``, a shop's listing on the page that goes, is the one to show rather than ``old``, its listing on
+    the page that stays: shown, in stock, still being checked, and cheaper or the only one of the two in stock."""
+    stocked = Listing.Availability.IN_STOCK
+    if not new.is_active or new.availability != stocked or not new.price:
+        return False
+    if old.last_checked and (not new.last_checked or new.last_checked < old.last_checked - timedelta(days=1)):
+        return False
+    return not old.is_active or old.availability != stocked or not old.price or new.price < old.price
+
+
+def swap_places(first, second):
+    """Exchange the products of two listings of one shop. A shop has one listing a product, so one waits on another
+    product meanwhile, inside the caller's transaction. Returns whether it could."""
+    spare = Product.objects.exclude(listings__retailer_id=first.retailer_id).values_list("pk", flat=True).first()
+    if spare is None:
+        return False
+    ours, theirs, now = first.product_id, second.product_id, shown_change(timezone.now())
+    Listing.objects.filter(pk=first.pk).update(product_id=spare)
+    Listing.objects.filter(pk=second.pk).update(product_id=ours, changed_at=now)
+    Listing.objects.filter(pk=first.pk).update(product_id=theirs, changed_at=now)
+    return True
+
+
 def merge_undoable(keep, others):
     """``merge``, but each other product is switched off rather than deleted, its history is copied rather
     than moved, and everything moved is noted, so ``unmerge`` can put it all back. The other product's old
@@ -234,7 +260,8 @@ def merge_undoable(keep, others):
     address is an old address of the kept one, which is how reads and tidy_catalogue know to pass it by.
     The kept product is judged again at once, so a price moved onto it never claims a saving it should
     not. A listing at a shop the kept product is already listed at stays on the switched-off product,
-    where nobody sees it, rather than being deleted.
+    where nobody sees it, rather than being deleted; the better of the two is the one on the kept product
+    (better_of_two).
     """
     from catalogue import sanity
     from catalogue.models import ShopPage
@@ -255,7 +282,7 @@ def merge_undoable(keep, others):
         "day_low": str(DailyLowestPrice.objects.filter(product=keep, date=today).values_list("price", flat=True).first() or ""),
     }
     for other in others:
-        entry = {"pk": other.pk, "listings": [], "restocks": [], "preorders": [], "clicks": [], "alerts": [],
+        entry = {"pk": other.pk, "listings": [], "swapped": [], "restocks": [], "preorders": [], "clicks": [], "alerts": [],
                  "aliases": [], "pages": [], "found": [], "lows_added": [], "lows_lowered": [], "alias": None,
                  "alias_was": None, "ean": other.ean, "active": other.is_active}
         shops = set(keep.listings.values_list("retailer_id", flat=True))
@@ -264,6 +291,11 @@ def merge_undoable(keep, others):
                 Listing.objects.filter(pk=listing.pk).update(product=keep, changed_at=shown_change(timezone.now()))
                 entry["listings"].append(listing.pk)
                 shops.add(listing.retailer_id)
+                continue
+            # A shop with a listing on both pages: the better of its two is the one shown (its next read chooses again).
+            old = Listing.objects.filter(product=keep, retailer_id=listing.retailer_id).first()
+            if old is not None and better_of_two(listing, old) and swap_places(old, listing):
+                entry["swapped"].append([listing.pk, old.pk])
         lows = dict(DailyLowestPrice.objects.filter(product=keep).values_list("date", "price"))
         # Each day with the listing that set it: the listings moved here with it (pricing.forget_listing).
         for day, price, set_by in DailyLowestPrice.objects.filter(product=other).values_list("date", "price", "set_by"):
@@ -361,6 +393,10 @@ def unmerge(note):
         if other is None:
             continue
         on_keep = {"product": keep}
+        for shown, waiting in entry.get("swapped", []):
+            pair = {row.pk: row for row in Listing.objects.filter(pk__in=[shown, waiting])}
+            if len(pair) == 2 and pair[shown].product_id == keep.pk and pair[waiting].product_id == other.pk:
+                swap_places(pair[shown], pair[waiting])
         Listing.objects.filter(pk__in=entry["listings"], **on_keep).exclude(retailer__listings__product=other).update(
             product=other, changed_at=shown_change(timezone.now()))
         for row in ShopProduct.objects.filter(pk__in=entry.get("found", []), suggested=keep).select_related("retailer"):
@@ -1018,12 +1054,38 @@ def why_not_merge(keep, other, apart=frozenset()):
     if frozenset((keep.pk, other.pk)) in apart:
         return "you said they are not the same"
     why = names_conflict(keep, other)
+    if why == CODES_DIFFER and series_slip(keep, other):
+        why = names_conflict(_named(keep, series_off(keep.name)), _named(other, series_off(other.name)))
     if why and getattr(keep, "product_set_id", None) and keep.product_set_id == other.product_set_id:
         first, second = compared_names(keep, other)
         if (first, second) != (keep.name, other.name) and identifying(key_words(first, game_slug_of(keep))) \
                 and identifying(key_words(second, game_slug_of(keep))):
             return names_conflict(_named(keep, first), _named(other, second))
     return why
+
+
+CODES_DIFFER = "their set codes differ"
+# Pokémon's series as shops write them before a set's name.
+SERIES_WORDS = re.compile(r"\b(?:pok[eé]mon\s+)?(?:scarlet\s*(?:&|and)\s*violet|s\s*&\s*v|sv|mega\s+evolutions?|me|"
+                          r"sword\s*(?:&|and)\s*shield|swsh)\b(?!\s*\d)", re.I)
+
+
+def series_off(name):
+    return " ".join(SERIES_WORDS.sub(" ", name or "").split()) or name
+
+
+def series_slip(keep, other):
+    """Whether two names differ only in the series a shop put before one set both are filed under and both name:
+    "Scarlet & Violet Ascended Heroes Elite Trainer Box" is Mega Evolution's Ascended Heroes, a shop's slip. Never where
+    a set code with a number says otherwise, nor a set named only by its series ("Scarlet & Violet Base Set")."""
+    pset = getattr(keep, "product_set", None)
+    if game_slug_of(keep) != "pokemon" or pset is None or keep.product_set_id != getattr(other, "product_set_id", None):
+        return False
+    first, second = set_codes(keep.name, "pokemon"), set_codes(other.name, "pokemon")
+    if first and second and first != second:
+        return False
+    return all(names_set(series_off(product.name), pset, "pokemon") for product in (keep, other)) \
+        and bool(series_off(pset.name).strip()) and series_off(pset.name).lower() not in ("base", "base set")
 
 
 def names_conflict(keep, other):
@@ -1038,7 +1100,7 @@ def names_conflict(keep, other):
     if numbers_differ(keep.name, other.name, game_slug_of(keep)):
         return "their numbers differ"
     if codes_differ(keep.name, other.name, game_slug_of(keep)):
-        return "their set codes differ"
+        return CODES_DIFFER
     if booster_kinds(keep.name) != booster_kinds(other.name):
         return "their booster kinds differ"
     if marked_different(keep.name) != marked_different(other.name):

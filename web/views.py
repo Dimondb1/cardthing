@@ -5863,6 +5863,23 @@ def ticked_tap(request):
     return done
 
 
+UNSURE_SHOWN = 30   # pairs Claude could not tell about, listed on Things to check, the newest first
+
+
+def split_by_claude(groups, waits):
+    """(the possible duplicate pairs for the owner, how many Claude has still to look at). While Claude is sorting them
+    (``waits``, judge.pairs_waiting_reason, is empty) a pair it has not answered yet is not the owner's to do."""
+    if waits:
+        return groups, 0
+    kept, waiting = [], 0
+    for keep, others in groups:
+        mine = [other for other in others if getattr(other, "claude", None) is not None]
+        waiting += len(others) - len(mine)
+        if mine:
+            kept.append((keep, mine))
+    return kept, waiting
+
+
 def duplicate_sections(groups):
     """The possible duplicate pairs in four sections, most certain first: (level label, count, [(keep, other)]).
     A level with no pairs is left out."""
@@ -6323,6 +6340,7 @@ def checks_page(request):
             duplicate_pairs += 1
             # Why Merge ticked leaves this pair for its own Same button, or "" (judge.bulk_merge_bar).
             other.bulk_bar = judge.bulk_merge_bar(other)
+    for_owner, pairs_for_claude = split_by_claude(duplicates, judge.pairs_waiting_reason(state, now))
     excluded = checks.excluded_prices()
     # When two shops disagree, the other shop's price is shown under the row with buttons of its own: the dearer of
     # the two may be the wrong one (a display of six under the single's title), and it had none.
@@ -6343,7 +6361,8 @@ def checks_page(request):
         "excluded": excluded, "counts": counts,
         "wrong": wrong, "duplicates": duplicates, "duplicates_at": duplicates_at, "duplicates_wait": duplicates_wait,
         "sure_pairs": judge.sure_pairs(duplicates),
-        "duplicate_sections": duplicate_sections(duplicates),
+        "duplicate_sections": duplicate_sections(for_owner), "pairs_for_claude": pairs_for_claude,
+        "unsure_pairs": judge.unsure_pairs()[:UNSURE_SHOWN],
         # One count everywhere: pairs, as the sections count them (the heading counted the products kept until 15 Dec
         # 2026: "Heading says 2,093, sections add 2,930").
         "duplicate_pairs": duplicate_pairs,

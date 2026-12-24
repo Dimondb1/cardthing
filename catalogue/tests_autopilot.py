@@ -314,8 +314,8 @@ class DuplicateTests(Base):
         self.assertEqual(checks.duplicates(), [])
         CheckAnswer.objects.all().delete()
         both = make_retailer("Both")
-        make_listing(keep, both)
-        make_listing(other, both)
+        make_listing(keep, both, price="50.00")
+        make_listing(other, both, price="25.00")   # far apart: two products (checks.listed_twice, tests_listed_twice.py)
         self.assertEqual(checks.duplicates(), [])
 
     def test_two_others_one_shop_sells_side_by_side_are_not_merged_together(self):
@@ -326,9 +326,9 @@ class DuplicateTests(Base):
         make_listing(first, both)
         make_listing(second, both, url=f"{both.website}p/second")
         self.shop(50, product=keep, title=keep.name)
-        # Each is offered with the kept one, never both under one Merge these.
+        # Each is offered with the kept one, never both under one Merge these. The two are a pair of their own.
         self.assertEqual(sorted((kept.pk, [o.pk for o in others]) for kept, others in checks.duplicates()),
-                         [(keep.pk, [first.pk]), (keep.pk, [second.pk])])
+                         sorted([(keep.pk, [first.pk]), (keep.pk, [second.pk]), (second.pk, [first.pk])]))
 
 
 class AnnouncedSetTests(Base):

@@ -309,6 +309,8 @@
   <section id="duplicates" data-compare="{% url 'checks_compare' %}">
     <h2>Possible duplicates{% if not duplicates_wait %} ({{ duplicate_pairs }}){% endif %}</h2>
     {% if not duplicates_wait %}{% with p=pairs_progress %}<p class="tally" id="pairs-progress">{{ p.left }} pair{{ p.left|pluralize }} left: Claude says {{ p.same }} the same, {{ p.different }} different, could not tell {{ p.unsure }}, not asked yet {{ p.unanswered }}. In the last 7 days: {{ p.merged }} merged, {{ p.apart }} kept apart for good, {{ p.held }} kept apart for now. {% if p.finish %}At the last 24 hours' rate ({{ p.today }} sorted) the list is done in {{ p.finish }}.{% elif p.left %}Nothing was sorted in the last 24 hours, so there is no finish time yet.{% endif %}</p>
+    <p class="tally" id="duplicate-report">Last hour: joined {{ p.report.hour.rules }} by the rules and {{ p.report.hour.claude }} by Claude; kept apart {{ p.report.hour.apart }}, could not tell {{ p.report.hour.unsure }}. Last 24 hours: joined {{ p.report.day.rules }} by the rules, {{ p.report.day.claude }} by Claude and {{ p.report.day.you }} by you, kept apart {{ p.report.day.apart }}, could not tell {{ p.report.day.unsure }}.</p>
+    {% if pairs_for_claude %}<p class="note">Claude has still to look at {{ pairs_for_claude }} pair{{ pairs_for_claude|pluralize }}. Nothing for you to do: they are listed here only if it leaves them to you.</p>{% endif %}
     {% if p.why_not %}<p class="note"><b>{{ p.why_not }}</b></p>{% endif %}{% endwith %}{% endif %}
     {% if sure_pairs %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="merge_sure">{% for keep, other, ask in sure_pairs %}<input type="hidden" name="pair" value="{{ keep.pk }}:{{ other.pk }}">{% endfor %}<input type="submit" value="Merge the {{ sure_pairs|length }} pair{{ sure_pairs|pluralize }} Claude is sure are the same"></form>{% endif %}
     <p class="note">Merge only when they are the same product. Tap Not the same if not. The headings below say how close the two names are, not that the pair is the same: Claude's own answer is under each pair. A pair Claude is sure of is sorted for you; what stays here is what it could not settle, with why.</p>
@@ -340,6 +342,12 @@
     </ul>
     {% endfor %}
     {% else %}<p class="none">Nothing to check.</p>{% endif %}
+    {% if unsure_pairs %}<h3 id="unsure-pairs">Claude could not tell ({{ pairs_progress.report.unsure }})</h3>
+    <p class="note">Both pages stay as they are until you say. Settle one when you have a moment: open it, look at the two side by side, and merge them if they are one product. The newest {{ unsure_pairs|length }} are listed.</p>
+    <ul>{% for row in unsure_pairs %}
+      <li class="item">{{ row.other.name }} and {{ row.product.name }}{% include "admin/_claude_said.html" with ask=row.ask %}
+        <div class="row"><a href="{% url 'merge_products' %}?keep={{ row.product.slug }}&amp;other={{ row.other.slug }}">Look at these two</a></div></li>
+    {% endfor %}</ul>{% endif %}
   </section>
 
   <section id="found">

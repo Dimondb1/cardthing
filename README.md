@@ -11154,6 +11154,25 @@ The file says only what is true of a site that compares and does not sell:
   address is public and never behind the visitor check, since OpenAI
   fetches it from abroad. To stop it, remove the feed in the portal.
 
+## Duplicates one shop lists twice
+
+A shop that shows two products under two names usually sells two products,
+so the rules never join them. Until 24 Dec 2026 such a pair was also never
+sent to Claude nor shown to the owner, and "S&V Destined Rivals Booster Box"
+stood beside the main page with the cheaper price. Now, where the two names
+agree and every such shop's two prices are near each other
+(`checks.listed_twice`, 0.6 to 1.67 times), Claude is asked, with that shop's
+title, price and stock for each. Only a sure "same" joins them. The shop's
+better listing is the one kept on show (`merge_duplicates.better_of_two`),
+and Undo puts both back. A shop that starts to list both while Claude is
+being asked stops the join.
+
+What Claude cannot tell is listed under **Claude could not tell** on Things
+to check, and a pair it has still to look at is only counted. The page and
+Crawl health's log say what was joined by the rules, by Claude and by the
+owner, kept apart and left unsure, in the last hour and the last day
+(`judge.duplicate_report`).
+
 ## Merge two products by their addresses
 
 **Admin, Merge two products** (`/admin/merge/`, `web/merge_box.py`, also

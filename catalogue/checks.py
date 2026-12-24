@@ -295,7 +295,7 @@ def duplicates(among=None, now=None):
 
     A pair the owner said are not the same is left out, and so is one a shop shows both of: a shop that
     shows both under their own names sells two products (shops_in_the_way: never eBay or Amazon, nor a
-    hidden listing). When a shop shows one and has hidden its listing on the other, the one it shows is
+    hidden listing), unless their names agree and its two prices are near (listed_twice), which Claude looks at. When a shop shows one and has hidden its listing on the other, the one it shows is
     kept, so its price stays on the site. Two others one shop shows side by side go under their keep
     separately, so Merge these never joins them.
 
@@ -318,16 +318,58 @@ def duplicates(among=None, now=None):
         return grouped(pairs, shop_listings(among), certainty) if pairs else []
 
 
+# A pair one shop shows both of, at prices no further apart than this, is still asked about when the two names agree.
+LISTED_TWICE_LOW, LISTED_TWICE_HIGH = Decimal("0.6"), Decimal("1.67")
+
+
+def shop_rows(product_ids):
+    """{product id: {shop id: its listing}} at shops, not marketplaces, for listed_twice. One query."""
+    rows = {}
+    for listing in (Listing.objects.filter(product_id__in=product_ids).exclude(retailer__source_type__in=MARKETPLACES)
+                    .select_related("retailer").only("product_id", "retailer_id", "retailer__name", "title", "price",
+                                                     "availability", "is_active").order_by("retailer__name", "pk")):
+        rows.setdefault(listing.product_id, {})[listing.retailer_id] = listing
+    return rows
+
+
+def listed_twice(keep, other, level, rows=None):
+    """[(shop, its listing of keep, its listing of other)] for the shops that show both products of a pair that may
+    still be one product, or [] when it may not: an item a shop lists on two pages (an old page and a new one, one with
+    a limit per customer). Only where the two names agree (``level``, merge_duplicates.certainty: strong or close), the
+    two are not filed under two sets, and every such shop's two prices are near each other.
+
+    Until 24 Dec 2026 such a pair was dropped here without a word: never merged, never sent to Claude, never shown to
+    the owner. "S&V Destined Rivals Booster Box" at £289.98 stood beside the main page's £292.50 for days (the owner:
+    "duplicates should be handled by inbuilt Claude AI in RipRaptor, not Ben or Taco manually"). The rules still never
+    merge one: only Claude, when sure, or the owner. ``rows`` is shop_rows for the products, read here without it."""
+    from .management.commands.merge_duplicates import CERTAIN, LIKELY
+
+    if level not in (CERTAIN, LIKELY) or keep.product_type != other.product_type:
+        return []
+    if keep.product_set_id and other.product_set_id and keep.product_set_id != other.product_set_id:
+        return []
+    rows = shop_rows([keep.pk, other.pk]) if rows is None else rows
+    ours, theirs = rows.get(keep.pk, {}), rows.get(other.pk, {})
+    both = [(ours[shop].retailer, ours[shop], theirs[shop]) for shop in ours if shop in theirs]
+    if any(not ours.is_active or not theirs.is_active for _shop, ours, theirs in both):
+        return []   # one hidden by the owner, the autopilot or Claude: often another product the shop sells
+    for _shop, ours, theirs in both:
+        if not ours.price or not theirs.price or not LISTED_TWICE_LOW <= ours.price / theirs.price <= LISTED_TWICE_HIGH:
+            return []
+    return both
+
+
 def grouped(pairs, shops, certainty):
     """duplicates() for these pairs and these shop_listings."""
     apart = kept_apart() | held_apart()
-    by_keep = {}
+    by_keep, twice = {}, []
     for keep, other in pairs:
         if frozenset((keep.pk, other.pk)) in apart:
             continue
         ours, theirs = shops.get(keep.pk, {}), shops.get(other.pk, {})
         if shops_in_the_way(ours, theirs):
             if shops_in_the_way(theirs, ours):
+                twice.append((keep, other))
                 continue
             keep, other = other, keep
         by_keep.setdefault(keep.pk, (keep, []))[1].append(other)
@@ -347,6 +389,13 @@ def grouped(pairs, shops, certainty):
             member.certainty = certainty(keep, other)
             members.append(member)
         found += [(keep, members) for _, members in groups]
+    rows = shop_rows({product.pk for pair in twice for product in pair}) if twice else {}
+    for keep, other in twice:
+        level = certainty(keep, other)
+        if listed_twice(keep, other, level, rows):
+            member = copy(other)
+            member.certainty = level
+            found.append((keep, [member]))   # on its own: never joined with a third product
     return found
 
 
@@ -441,9 +490,9 @@ def kept_duplicates(now=None, fresh=False, wait=False):
     return found, kept["found_at"]
 
 
-def still_offered(keep, other):
+def still_offered(keep, other, twice=False):
     """Whether Possible duplicates still offers this pair, checked for these two products alone: both shown,
-    not kept apart, a key in common and no shop in the way."""
+    not kept apart, a key in common and no shop in the way, unless Claude was told that one lists both (``twice``)."""
     from .management.commands.merge_duplicates import share_a_key
 
     products = {p.pk: p for p in Product.objects.filter(pk__in=[keep.pk, other.pk], is_active=True)
@@ -454,7 +503,14 @@ def still_offered(keep, other):
         return False
     shops = shop_listings(list(products))
     ours, theirs = shops.get(keep.pk, {}), shops.get(other.pk, {})
-    return not (shops_in_the_way(ours, theirs) and shops_in_the_way(theirs, ours))
+    if not (shops_in_the_way(ours, theirs) and shops_in_the_way(theirs, ours)):
+        return True
+    if not twice:
+        return False   # a shop began to list both while Claude was asked: it has not been told
+    from .management.commands.merge_duplicates import certainty
+
+    first, second = products[keep.pk], products[other.pk]
+    return bool(listed_twice(first, second, certainty(first, second)))
 
 
 def unknown_delivery_shops():

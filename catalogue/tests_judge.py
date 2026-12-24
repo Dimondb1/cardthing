@@ -913,8 +913,8 @@ class ReviewFindingTests(Base):
     def test_a_pair_where_one_shop_hid_one_is_offered_keeping_the_one_it_shows(self):
         keep, other = self.pair()
         shop = make_retailer("Both")
-        make_listing(keep, shop, is_active=False)
-        make_listing(other, shop, url=f"{shop.website}p/other")
+        make_listing(keep, shop, is_active=False, price="20.00")
+        make_listing(other, shop, url=f"{shop.website}p/other", price="50.00")
         # Merged the usual way round, the shop's shown price would stay on the switched-off product.
         self.assertEqual(checks.duplicates(), [(other, [keep])])
         Listing.objects.filter(product=keep, retailer=shop).update(is_active=True)

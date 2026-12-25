@@ -245,7 +245,7 @@ def top_cards(game, guide, day, read=fetch):
     follows the cards' numbers): what tells its picture from the other printings' (catalogue/card_pictures.py).
     Returns how many Cardmarket sets have top cards. Raises CardmarketError when the singles cannot be read."""
     votes, by_match, any_language = set_votes(game)
-    wanted = set(any_language)
+    wanted = set(any_language) | foreign_sets(game)
     for counter in votes.values():
         wanted.update(counter)
     if not wanted:
@@ -370,9 +370,7 @@ def top_cards_for(product, rate=None):
     prices; none where that is not known. A Korean product has none ever: Cardmarket lists no Korean cards, and the
     set its sealed product is filed under there is the Japanese one, whose prices are not a Korean card's
     (chase_cards_for shows that set's cards unpriced)."""
-    from .languages import KOREAN
-
-    if product.language == KOREAN:
+    if as_japanese(product):
         return [], None
     if product.language:
         row = sibling_row(product, product.language)
@@ -418,6 +416,102 @@ def same_set(mine, theirs):
     return named == their_named or (len(fewer) >= 2 and fewer <= more)
 
 
+# Cardmarket's name for a Simplified Chinese set begins with the code printed on its boxes: "CS3aC: Primordial Arts -
+# Overgrow Booster Box". A shop's name for one carries it too ("Primordial Arts Venusaur cs3a C Simplified Chinese").
+BOOSTER_NAME = re.compile(r"^\s*(.+?)\s+(?:jumbo\s+|slim\s+)?booster(?:\s+box)?\s*$", re.I)
+WESTERN = re.compile(r"\b(?:elite trainer|blister|sleeved|checklane|theme deck|build & battle|booster bundle)\b", re.I)
+CHINESE_SET = re.compile(r"^((?:C[A-Z]{1,4}\d*(?:\.\d+)?[A-Za-z]{0,3}|\d{3})C)\s*:")
+# Sets whose cards are the Japanese set's in another language, as Korean ones are; and languages a game's own set is
+# printed in, card for card, beside English. Cardmarket keeps no prices of their own for either.
+AS_JAPANESE = ("ko", "zh-hant", "th", "id")
+AS_ENGLISH = ("de", "fr", "it", "es", "pt", "ru", "pl", "nl")
+# And the games whose every language is the English set's cards.
+ONE_SET = ("magic-the-gathering", "lorcana", "riftbound", "star-wars-unlimited", "flesh-and-blood")
+NAMED_SECONDS = 3600
+
+
+def as_japanese(product):
+    """Whether a product's set is the Japanese set in another language: Korean in any game, and Pokémon's others."""
+    return product.language == "ko" or (product.language in AS_JAPANESE and product.game.slug == "pokemon")
+
+
+def named_sets(game):
+    """How the game's Cardmarket sets can be known from a name alone: {"codes": {a Chinese set's code, lower case: its
+    expansion}, "ja" and "zh": [(the words of a set's own name, sorted, its expansion)], the Japanese and the Chinese
+    sets}. A set's own name is the one its boosters are sold under (BOOSTER_NAME). One with an Elite Trainer Box or a
+    blister is a Western set (WESTERN), and a name two Japanese sets have is neither's. Kept NAMED_SECONDS. One
+    query."""
+    from collections import defaultdict
+
+    from django.core.cache import cache
+
+    key = f"chase-named:{game.pk}"
+    found = cache.get(key)
+    if found is None:
+        rows = list(CardmarketProduct.objects.filter(game=game, expansion_id__gt=0)
+                    .order_by("pk").values_list("name", "expansion_id"))
+        western = {expansion for name, expansion in rows if WESTERN.search(name)}
+        codes, named = {}, {"ja": defaultdict(set), "zh": defaultdict(set)}
+        for name, expansion in rows:
+            coded = CHINESE_SET.match(name)
+            if coded:
+                codes.setdefault(coded.group(1).lower(), expansion)
+            booster = BOOSTER_NAME.match(name[coded.end():] if coded else name)
+            if booster is None or (not coded and expansion in western):
+                continue
+            own, _codes = set_words(LANGUAGE_MARKS.sub(" ", booster.group(1)), game.slug)
+            if own:
+                named["zh" if coded else "ja"][tuple(sorted(own))].add(expansion)
+        found = {"codes": codes, **{language: [(words_of, next(iter(sets))) for words_of, sets in names.items()
+                                               if len(sets) == 1] for language, names in named.items()}}
+        cache.set(key, found, NAMED_SECONDS)
+    return found
+
+
+def named_set(name, language, game, sets=None):
+    """The Cardmarket set a sealed product in ``language`` belongs to by its name alone, or None. A Chinese one by its
+    set code, written with or without a space before the last C or a dot ("cs3a C", "CSV95C"). Else the set, of the
+    Japanese or the Chinese ones, whose own name's words are all the product's, or all within them where they are two
+    at least; the longest such name, and none when two are as long."""
+    sets = sets or named_sets(game)
+    chinese = language in ("zh", "zh-hans")
+    if chinese:
+        text = name.lower()
+        for code, expansion in sets["codes"].items():
+            body = re.escape(code[:-1]).replace(r"\.", r"[. ]?")
+            if re.search(rf"(?<![a-z0-9.]){body}[\s-]?c(?![a-z0-9])", text):
+                return expansion
+    elif language != "ja":
+        return None
+    own, _codes = set_words(name, game.slug)
+    fits = [(len(theirs), expansion) for theirs, expansion in sets["zh" if chinese else "ja"]
+            if set(theirs) == own or (len(theirs) >= 2 and set(theirs) <= own)]
+    if not fits:
+        return None
+    most = max(fits)[0]
+    longest = {expansion for length, expansion in fits if length == most}
+    return longest.pop() if len(longest) == 1 else None
+
+
+def abroad(game):
+    """{Cardmarket set} of the game that are a Chinese or a Japanese set by their own names, whatever set of ours they
+    were taken for."""
+    sets = named_sets(game)
+    return set(sets["codes"].values()) | {expansion for key in ("ja", "zh") for _words, expansion in sets[key]}
+
+
+def foreign_sets(game):
+    """{Cardmarket set} of the game's products in another language, by their names (named_set)."""
+    from .models import Product
+
+    if game.slug != "pokemon":
+        return set()
+    sets = named_sets(game)
+    return {named_set(name, "ja" if language in AS_JAPANESE else language, game, sets) for name, language in
+            Product.objects.filter(game=game, is_active=True).exclude(language="").values_list("name", "language")
+            } - {None}
+
+
 def sibling_row(product, language):
     """The top cards of the Cardmarket set ``product`` belongs to in ``language``: the set its own sealed product is
     filed under there (its match), else the one most of the site's products of that language and the same set
@@ -430,7 +524,7 @@ def sibling_row(product, language):
 
     from .models import CardmarketMatch
 
-    key = f"chase-sibling:{product.pk}:{language}"
+    key = f"chase-sibling:2:{product.pk}:{language}"
     expansion = cache.get(key)
     if expansion is None:
         own = matched_row(product)
@@ -447,6 +541,12 @@ def sibling_row(product, language):
                     siblings[theirs] += 1
             kept = set(CardmarketTopCards.objects.filter(pk__in=list(siblings)).values_list("pk", flat=True))
             expansion = next((theirs for theirs, _count in siblings.most_common() if theirs in kept), 0)
+        if product.game.slug == "pokemon":
+            # A Chinese set's code is printed on it and says exactly which it is; a Japanese one's name only where
+            # nothing else has said (the owner, 25 Dec 2026: "Can we get chase card on foreign cards too?").
+            named = named_set(product.name, language, product.game)
+            if named and (not expansion or language != "ja") and CardmarketTopCards.objects.filter(pk=named).exists():
+                expansion = named
         cache.set(key, expansion, SIBLING_SECONDS)
     return CardmarketTopCards.objects.filter(pk=expansion).first() if expansion else None
 
@@ -455,14 +555,23 @@ def chase_cards_for(product, rate=None):
     """What a product's page shows of its set's chase cards: (the cards, their CardmarketTopCards row, whether they
     carry prices). A Korean product has the cards of the Japanese set it shares them with, without prices: Cardmarket
     lists no Korean cards at all. The owner, 2 Dec 2026, of a Korean pack with no chase cards ("Does it not do it for
-    Korean cards then?"), chose the cards and their pictures with no prices over the Japanese version's prices."""
-    from .languages import JAPANESE, KOREAN
+    Korean cards then?"), chose the cards and their pictures with no prices over the Japanese version's prices. So for
+    every language whose sets are the Japanese ones (AS_JAPANESE), and, from the English set, for those whose sets are
+    the English ones (AS_ENGLISH, ONE_SET) where Cardmarket has nothing of their own (the owner, 25 Dec 2026)."""
+    from .languages import JAPANESE
 
-    if product.language == KOREAN:
+    game = product.game.slug
+    if as_japanese(product) and game not in ONE_SET:
         row = sibling_row(product, JAPANESE)
         return shown_cards(row, None, priced=False), row, False
     cards, row = top_cards_for(product, rate)
-    return cards, row, True
+    if cards or not product.language:
+        return cards, row, True
+    if product.product_set_id and (product.language in AS_ENGLISH or game in ONE_SET):
+        # The English set's own cards in another language: which to look for, never the English ones' prices.
+        row = CardmarketTopCards.objects.filter(pk=product.product_set.cardmarket_expansion or 0).first()
+        return shown_cards(row, None, priced=False), row, False
+    return [], None, True
 
 
 def import_rate(read=fetch):

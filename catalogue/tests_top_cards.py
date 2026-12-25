@@ -143,6 +143,55 @@ class ImportTests(TopCase):
         self.assertEqual(cardmarket.top_cards_for_set(self.bolt), ([], None))
 
 
+class NamedSetTests(TestCase):
+    """A foreign product's Cardmarket set by its name alone. The owner, 25 Dec 2026: "Can we get chase card on foreign
+    cards too?", of a Chinese box no match had been made for."""
+
+    def setUp(self):
+        from django.utils import timezone
+
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.pokemon = make_game()
+        names = {1: "CS3aC: Primordial Arts - Overgrow Booster Box", 2: "CS3bC: Primordial Arts - Torrent Booster",
+                 3: "CSV10C: Chasing Glory Together Booster", 4: "CS4.5C: Final Flame Dance Booster",
+                 5: "Eevee Heroes Booster Box", 6: "Black Bolt JP Booster Box", 7: "Black Bolt Booster Box",
+                 8: "Dark Phantasma Booster", 9: "Twice Named Booster", 10: "Twice Named Booster Box"}
+        rows = [cardmarket.CardmarketProduct(pk=pk, game=self.pokemon, name=name, expansion_id=pk * 10, category_id=1,
+                                             category="", seen_at=timezone.now()) for pk, name in names.items()]
+        rows.append(cardmarket.CardmarketProduct(pk=70, game=self.pokemon, name="Black Bolt Elite Trainer Box",
+                                                 expansion_id=70, category_id=1, category="", seen_at=timezone.now()))
+        cardmarket.CardmarketProduct.objects.bulk_create(rows)
+
+    def test_a_chinese_set_by_the_code_on_its_box_and_a_japanese_one_by_its_name(self):
+        for name, language, expansion in (
+                ("Primordial Arts Venusaur cs3a C Simplified Chinese Jumbo Booster Box", "zh-hans", 10),
+                ("Primordial Arts Blastoise CS3bC Slim Booster Pack", "zh", 20),
+                ("Final Flame Dance CS45C Simplified Chinese Booster Box", "zh-hans", 40),
+                ("Chasing Glory Together Simplified Chinese Jumbo Booster Pack", "zh-hans", 30),
+                ("Primordial Arts Simplified Chinese Gift Box", "zh-hans", None),       # which of the two is not said
+                ("Eevee Heroes (s6a) Japanese Booster Box", "ja", 50),
+                ("Black Bolt Japanese Booster Box", "ja", 60),                          # never the English set
+                ("Twice Named Japanese Booster Box", "ja", None),
+                ("Eevee Heroes Figure", "de", None)):
+            with self.subTest(name=name):
+                self.assertEqual(cardmarket.named_set(name, language, self.pokemon), expansion)
+
+    def test_a_traditional_chinese_box_shows_the_japanese_sets_cards_without_prices(self):
+        CardmarketTopCards.objects.create(expansion_id=80, game=self.pokemon, day=date(2026, 12, 25),
+                                          cards=[{"name": "Pikachu", "trend": "50.00"}])
+        box = make_product(make_set(self.pokemon), name="Dark Phantasma (s10a F) Traditional Chinese Booster Box",
+                           product_type="booster_box")
+        self.assertEqual(box.language, "zh-hant")
+        self.assertEqual(cardmarket.foreign_sets(self.pokemon), {80})   # so the morning's read keeps its cards
+        cards, _row, priced = cardmarket.chase_cards_for(box)
+        self.assertEqual(([(card["name"], card["price"]) for card in cards], priced), ([("Pikachu", None)], False))
+        self.assertEqual(cardmarket.top_cards_for(box), ([], None))     # and Rip quotes no price for it
+        make_listing(box, make_retailer("Harbour Games"), price="60.00")
+        self.assertContains(self.client.get(box.get_absolute_url()),
+                            "the same as the Japanese set&#x27;s. We have no prices for Traditional Chinese cards.")
+
+
 class PageTests(TopCase):
     def setUp(self):
         super().setUp()

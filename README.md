@@ -9347,6 +9347,25 @@ not do it for Korean cards then?"
 The wording is `product.top_cards.note_english` and
 `product.top_cards.note_unpriced`.
 
+Since 25 Dec 2026 (the owner, with a Simplified Chinese box: "Can we get
+chase card on foreign cards too?") more of them are found:
+
+- **By name, with no match made** (`cardmarket.named_set`): a Simplified
+  Chinese set by the code printed on its box, which Cardmarket's names begin
+  with ("CS3aC: Primordial Arts - Overgrow") and shops' names carry ("cs3a
+  C"); a Japanese one by its set's own name. The morning's read keeps the
+  chase cards of every set our foreign products name (`foreign_sets`).
+- **Traditional Chinese, Thai and Indonesian** Pokemon products show the
+  Japanese set's cards, as Korean ones do, and German, French and other
+  European ones the English set's (`AS_JAPANESE`, `AS_ENGLISH`), with no
+  prices and a line saying so (`product.top_cards.note_shared`).
+- **Pictures** (`card_pictures.english_family`): a set that shares its cards
+  out between two or three English ones of the same time finds each card in
+  its own. Measured on that day's files, 63 of 65 Chinese sets and 202 of 225
+  Japanese ones have pictures; it was 13 and 93. The first five-minute run
+  after the update reads the prices again and starts on them, 500 new
+  pictures an hour.
+
 ### Card prices: Crawler settings
 
 The owner, 2 Dec 2026: "Add to the crawler setting to be able to start or
@@ -13253,6 +13272,13 @@ Rip's side of a voice search:
   **Search by photo** (`/find/photo/`, `web.views.search_photo`), whose page
   says a photo search uses one of the visitor's Ask Rip questions. With the
   script the visitor no longer sees that line before the photo is sent.
+- **A box in another language** (the owner, 25 Dec 2026, of a Chinese box a
+  photo missed and a barcode scan found). Rip also reads the barcode's number
+  or the set code off the photo (`code`) and what is pictured on it
+  (`plain`), and `rip_list.best_words` runs the first that finds a product:
+  the barcode, his name for it, the code with its kind, what is pictured, the
+  code. The results say a barcode can be scanned instead. A code is found
+  with or without the space shops write in it (`search.spaced_codes`).
 - **Search by photo** is the list builder's photo path
   (`rip_list.make`), whose prompt now also reads photos of the products
   themselves. One product read opens the search for it, as if typed, with

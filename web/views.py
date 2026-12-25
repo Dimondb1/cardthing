@@ -1738,7 +1738,7 @@ def search(request):
 
 # What Rip adds to a search's address (what he heard, was asked or saw, and whether the words missed): each such page
 # is one visitor's own, so it is built for them and never kept.
-RIPS_OWN = {"said", "asked", "seen", "missed"}
+RIPS_OWN = {"said", "asked", "seen", "missed", "photo"}
 
 
 def search_is_kept(request):
@@ -1790,6 +1790,8 @@ def search_page(request):
             # (voice_search): the page says so, where it said only "Rip found these for" them.
             "asked_missed": bool(asked) and request.GET.get("missed") == "1",
             "seen": seen,
+            # Rip read this off a photo (rip_list.found_target): the page offers the barcode, which is exact.
+            "from_photo": bool(query) and request.GET.get("photo") == "1",
             **({"intro": text(request, f"home.gifts.{gift.word}.holds")} if gift is not None else {}),
             # A search box sent with nothing in it: the list is every product, and the page says why, where it gave
             # only the heap (the fix list, 15 Dec 2026: "empty search dumps 16,846 products").
@@ -4297,10 +4299,14 @@ def top_cards_context(product=None, product_set=None):
         product is not None and product.language and product.game.slug in card_sources.GAMES
         and any(card["picture"] for card in cards))
     # The line under them: no prices for a Korean product's; where a card's picture is its English printing, said so.
-    note = ("product.top_cards.note_unpriced" if not priced else
+    note = ("product.top_cards.note_unpriced" if not priced and product.language == "ko" else
+            "product.top_cards.note_shared" if not priced else
             "product.top_cards.note_english" if english else "product.top_cards.note")
     return {"top_cards": cards, "top_cards_day": row.day if row is not None and cards else None,
             "top_cards_priced": priced, "top_cards_note": note,
+            "top_cards_language": product.language_name if product is not None else "",
+            "top_cards_like": languages.NAMES["ja"] if product is not None and cardmarket.as_japanese(product)
+            and product.game.slug not in cardmarket.ONE_SET else "English",
             # The deck beside a product's name holds only the cards with a picture, so a card never opens blank, and
             # a set with none has no deck: its list in Details has every card (the owner, 3 Dec 2026, of a Digimon
             # card opened as a name on a plain card, chose "Hide the deck, keep the list").

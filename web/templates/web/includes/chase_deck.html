@@ -19,6 +19,6 @@
       <button class="chase-view__shut" type="button" data-chase-close>{% copy "product.chase.close" %}</button>
       <button class="chase-view__step" type="button" data-chase-step="1" aria-label="{% copy 'product.chase.next' %}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
-    <p class="chase-view__note">{% copy top_cards_note|default:"product.top_cards.note" date=top_cards_day|short_date %}</p>
+    <p class="chase-view__note">{% copy top_cards_note|default:"product.top_cards.note" date=top_cards_day|short_date like=top_cards_like language=top_cards_language %}</p>
   </dialog>
 </div>

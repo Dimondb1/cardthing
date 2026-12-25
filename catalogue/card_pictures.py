@@ -22,8 +22,10 @@ dearest printing, with which printing of that name it is). This only finds each 
 * **Sets in another language** (Cardmarket lists Japanese and some Chinese sets; a Korean product shows the Japanese
   set's cards, cardmarket.chase_cards_for): the data has English cards only, so each chase card has the picture of
   the English printing of the same card (the owner, 2 Dec 2026, chose that over plain cards). The English set is the
-  one holding the most of the list's names, SAME_SET of them at least and more than any other; with none, the cards
-  stay plain. Such a card is marked "english" and keeps no number or rarity, which are the English card's.
+  one holding the most of the list's names, SAME_SET of them at least and more than any other. A Chinese or
+  Japanese set often holds the cards of two or three English ones instead (Primordial Arts - Overgrow is Battle Styles
+  and Chilling Reign), so with no one set, each card is found among the few English sets of one time that hold several
+  of the names (english_family); a card none of them has stays plain. Such a card is marked "english" and keeps no number or rarity, which are the English card's.
 * The newest sets first: they are the ones people look at. At most MOST_PICTURES new pictures a run.
 * A file that cannot be read is tried TRIES times, and the sets still unread at the end are gone through once more.
   A source that refuses us (429, 403) or fails DOWN_AFTER files running is left alone for the rest of the run. What is
@@ -46,12 +48,12 @@ from django.conf import settings
 from django.utils import timezone
 from PIL import Image
 
-from .cardmarket import CardmarketError, fetch
+from .cardmarket import CardmarketError, abroad, fetch
 from .models import CardmarketTopCards, PokemonCardSet, ProductSet
 
 logger = logging.getLogger(__name__)
 
-VERSION = 4                         # of how pictures are found: a change looks for them all again (card_prices.due)
+VERSION = 5                         # of how pictures are found: a change looks for them all again (card_prices.due)
 DATA = "https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master"
 SETS_URL = f"{DATA}/sets/en.json"
 CARDS_URL = DATA + "/cards/en/{set_id}.json"
@@ -68,6 +70,10 @@ PICTURE_WIDTH = 500                 # sharp at a phone's width when tapped open,
 THUMB_WIDTH = 160                   # the small cards in the deck, sharp on a phone's screen
 MOST_PICTURES = 500                 # new pictures saved in one run at most; the rest the next hour
 MAX_PIXELS = 4_000_000              # a card picture is about 750 by 1,050
+FAMILY_LEAST = 3                    # names the leading set of a family must hold (english_family),
+FAMILY_EACH = 2                     # and each other set of it,
+FAMILY_MOST = 5                     # of this many sets at most,
+FAMILY_TIME = timedelta(days=550)   # released this near the leading one: a name comes back in other years, another card
 SAME_SET = 0.7                      # the share of another language's chase cards an English set must hold to be its twin
 FOLDER = "cards"
 SAFE_ID = re.compile(r"^[a-z0-9][a-z0-9.-]{0,39}$")   # a set's id, which goes into an address
@@ -325,13 +331,52 @@ def english_twin(row, card_sets, names_of):
     return next(card_set for card_set in card_sets if card_set.pk == held[0][1])
 
 
-def give_pictures(row, product_sets, card_sets, sets_known, done, now, source, save, halted, twin=None):
+def english_family(row, card_sets, names_of):
+    """The English sets that share out a chase card list in another language, the one holding the most of its names
+    first and promos last: those with FAMILY_EACH of them at least, released within FAMILY_TIME of the first, which
+    has FAMILY_LEAST and the time that holds the most. [] where no set has. Then the sets of that time that alone have a name none of those has."""
+    names = {plain(chase.get("name")) for chase in row.cards or []} - {""}
+
+    def held(card_set):
+        return len(names & names_of[card_set.pk])
+
+    def promo(card_set):
+        return "promo" in card_set.name.lower()
+
+    dated = [card_set for card_set in card_sets if card_set.release_date]
+    several = sorted((card_set for card_set in dated if held(card_set) >= FAMILY_EACH),
+                     key=lambda card_set: (promo(card_set), -held(card_set), card_set.pk))
+
+    def around(lead):
+        """The sets with several of the names released near ``lead``, in order, it first."""
+        near = [card_set for card_set in several if abs(card_set.release_date - lead.release_date) <= FAMILY_TIME]
+        return [lead] + [card_set for card_set in near if card_set is not lead]
+
+    def covered(lead):
+        return len(names & set().union(*(names_of[card_set.pk] for card_set in around(lead) if not promo(card_set))))
+
+    leads = [card_set for card_set in several if held(card_set) >= FAMILY_LEAST and not promo(card_set)]
+    if not leads:
+        return []
+    # The time whose sets hold the most of the names between them: one set of another year may hold as many itself.
+    lead = max(leads, key=lambda card_set: (covered(card_set), held(card_set)))
+    family = around(lead)[:FAMILY_MOST]
+    near = [card_set for card_set in dated if abs(card_set.release_date - lead.release_date) <= FAMILY_TIME]
+    for name in sorted(names - set().union(*(names_of[card_set.pk] for card_set in family))):
+        having = [card_set for card_set in near if name in names_of[card_set.pk]]
+        if len(having) == 1:
+            family.append(having[0])
+    return family
+
+
+def give_pictures(row, product_sets, card_sets, sets_known, done, now, source, save, halted, twins=()):
     """Give one chase card list (a CardmarketTopCards row) its pictures and keep it: from our sets' own sets in the
-    data (``product_sets``), or, for a list in another language, from ``twin``, the English set with the same cards.
+    data (``product_sets``), or, for a list in another language, from ``twins``, the English set with the same cards
+    or the few that share them, a card from the first that has it.
     Returns (matched, missing, waiting, whether a set's cards could not be read)."""
     folder = Path(settings.MEDIA_ROOT)
-    cards, failed = [], False
-    for card_set in ([twin] if twin is not None else sets_for(product_sets, card_sets)):
+    cards, each, failed = [], [], False
+    for card_set in twins or sets_for(product_sets, card_sets):
         if due(card_set, now):
             try:
                 read_cards(card_set, source, now)
@@ -339,7 +384,8 @@ def give_pictures(row, product_sets, card_sets, sets_known, done, now, source, s
                 if str(exc) not in done.errors:
                     done.errors.append(str(exc))
                 failed = failed or not card_set.cards   # an older list still serves
-        cards += [card for card in card_set.cards or [] if "image" in card]
+        each.append([card for card in card_set.cards or [] if "image" in card])
+        cards += each[-1]
     # Nothing to match against, and it may yet come: the set list or this set's cards could not be read.
     unknown = not cards and (failed or not sets_known)
     matched = missing = waiting = 0
@@ -351,7 +397,8 @@ def give_pictures(row, product_sets, card_sets, sets_known, done, now, source, s
             else:
                 waiting += 1
             continue
-        card = picture_for(chase, cards)
+        found = (picture_for(chase, own) for own in (each if twins else [cards]))
+        card = next((card for card in found if card is not None), None)
         if card is None:
             for key in PICTURE_KEYS:
                 chase.pop(key, None)
@@ -372,7 +419,7 @@ def give_pictures(row, product_sets, card_sets, sets_known, done, now, source, s
                 continue
         for key in PICTURE_KEYS:
             chase.pop(key, None)
-        if twin is not None:
+        if twins:
             chase.update({"picture": picture_path(card["id"]), "english": True})
         else:
             chase.update({"picture": picture_path(card["id"]), "number": card["number"], "rarity": card["rarity"]})
@@ -394,6 +441,11 @@ def run(read=fetch, now=None, sleep=time.sleep, save=None, stop=None, until=None
     ours = {}
     for product_set in ProductSet.objects.filter(game__slug="pokemon", cardmarket_expansion__in=list(rows)):
         ours.setdefault(product_set.cardmarket_expansion, []).append(product_set)
+    # A Chinese or Japanese set we have as a set of our own ("Eevee Heroes") is in no English data under its name: it is
+    # looked for as the others are.
+    game = next((row.game for row in rows.values()), None)
+    away = abroad(game) if game is not None else set()
+    ours = {expansion: product_sets for expansion, product_sets in ours.items() if expansion not in away}
     # The lists that are no set of ours: another language's (Japanese, Chinese), reached through matched products.
     others = sorted((expansion for expansion in rows if expansion not in ours), reverse=True)
     if not rows:
@@ -451,14 +503,15 @@ def run(read=fetch, now=None, sleep=time.sleep, save=None, stop=None, until=None
         for expansion in others:
             row = rows[expansion]
             twin = english_twin(row, known, names_of) if not halted() else None
-            if twin is None:
+            twins = [twin] if twin is not None else [] if halted() else english_family(row, known, names_of)
+            if not twins:
                 # No twin among the sets read: final once every set was, else it may yet be found.
                 have = sum(1 for chase in row.cards or [] if has_picture(chase, folder))
                 rest = len(row.cards or []) - have
                 counts[expansion] = (have, rest, 0) if whole and not halted() else (have, 0, rest)
                 continue
             *counts[expansion], _failed = give_pictures(row, [], card_sets, sets_known, done, now, source, save, halted,
-                                                        twin=twin)
+                                                        twins=twins)
     done.sets = len(order) + len(others)
     done.matched = sum(count[0] for count in counts.values())
     done.missing = sum(count[1] for count in counts.values())

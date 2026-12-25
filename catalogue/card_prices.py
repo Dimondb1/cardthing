@@ -102,9 +102,11 @@ def run(now=None, clock=None, force=False, prices=None, pictures=None, others=No
     controls = CrawlerSettings.current()
     state = WorkerState.load()
     want_prices, want_pictures = (True, True) if force else due(controls, state, now)
-    if want_pictures and not want_prices and (card_pictures.unplaced() or card_sources.needs_ids()):
-        # The chase cards do not say which printing each is yet, or Cardmarket's number for it: the prices first,
-        # which do.
+    if want_pictures and not want_prices and (
+            card_pictures.unplaced() or card_sources.needs_ids()
+            or (state.cards_pictures or {}).get("v", card_pictures.VERSION) != card_pictures.VERSION):
+        # The chase cards do not say which printing each is yet, or Cardmarket's number for it, or an update changed
+        # how they are found, and so maybe which sets are kept: the prices first, which put that right.
         want_prices = True
     if state.cards_since is not None and not (want_prices or want_pictures):
         # A run that died left its mark (we hold the lock, so none is going): cleared, and due() reads the prices

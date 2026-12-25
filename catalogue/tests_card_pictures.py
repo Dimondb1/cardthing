@@ -436,7 +436,8 @@ class CardPricesTests(TestCase):
         WorkerState.objects.create(pk=1, cards_started_at=self.MORNING, cards_prices_done_at=self.MORNING,
                                    cards_pictures={"at": self.MORNING.isoformat(), "waiting": 0, "v": 1})
         self.clock.advance(minutes=5)
-        self.assertEqual(self.look(), ["Chase card pictures: 9 of 10 cards in 1 sets."])
+        # The prices first: how pictures are found may change which sets' cards are kept.
+        self.assertEqual([line.split(":")[0] for line in self.look()], ["Card prices", "Chase card pictures"])
         self.assertEqual(self.state().cards_pictures["v"], card_pictures.VERSION)
         self.clock.advance(minutes=5)
         self.assertEqual(self.look(), [])
@@ -801,6 +802,27 @@ class OtherLanguageTests(PictureCase):
         # Fewer than seven in ten of its names in any one set.
         row.cards = [{"name": "Pikachu"}, {"name": "Snorlax"}, {"name": "Ditto"}]
         self.assertIsNone(twin(row, sets, names))
+
+    def test_a_set_shared_out_between_english_sets_finds_each_card_in_its_own(self):
+        """Primordial Arts - Overgrow is Battle Styles and Chilling Reign (the owner, 25 Dec 2026)."""
+        def held(pk, released, *names, name=""):
+            return PokemonCardSet(pk=pk, name=name or pk, release_date=released, cards=[{"name": each} for each in names])
+
+        reign = held("reign", date(2021, 6, 18), "Celebi V", "Blissey V", "Phoebe")
+        styles = held("styles", date(2021, 3, 19), "Tyranitar V", "Phoebe")
+        promos = held("promos", date(2021, 1, 1), "Celebi V", "Tyranitar V", "Venusaur VMAX", "Phoebe", name="Black Star Promos")
+        later = held("later", date(2025, 1, 1), "Celebi V", "Blissey V", "Phoebe", "Snorlax V")
+        sets = [promos, styles, reign, later]
+        names = card_pictures.card_names(sets)
+        row = CardmarketTopCards(cards=[{"name": each} for each in
+                                        ("Tyranitar V", "Celebi V", "Blissey V", "Phoebe", "Venusaur VMAX")])
+        family = [each.pk for each in card_pictures.english_family(row, sets, names)]
+        self.assertEqual(family[0], "reign")
+        self.assertEqual(family[-1], "promos")       # a promo's picture only where no set has the card
+        self.assertIn("styles", family)
+        self.assertNotIn("later", family)            # the same names years on are other cards
+        row.cards = [{"name": "Phoebe"}, {"name": "Unknown"}]
+        self.assertEqual(card_pictures.english_family(row, sets, names), [])
 
     def test_a_japanese_product_shows_its_own_prices_and_says_the_pictures_are_english(self):
         self.run_pictures()

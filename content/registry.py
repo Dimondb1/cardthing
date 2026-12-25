@@ -1303,6 +1303,9 @@ ENTRIES = [
           "No product is named after ‘{seen}’ yet, so here is all of {game}.",
           "Under the heading of a game's list that Rip opened for a character alone, from a photo of it (a figure, "
           "a toy, a single card) or its name, when no product has the name.", placeholders=("seen", "game")),
+    Entry("browse.photo.scan", T, "Search: a product found by its photo",
+          "Not the one in your photo? Scan its barcode, or type the number under it, in the search box.",
+          "Under the heading of a search Rip made from a photo, and on the page when it found nothing."),
     Entry("browse.rip.which_game", T, "Search: Rip's list across games", "Which game?",
           "Over the game choices on a list Rip opened without a game (Korean booster boxes) that holds several."),
     Entry("browse.rip.all_games", B, "Search: Rip's list, every game", "All games",
@@ -3724,6 +3727,12 @@ ENTRIES = [
           "Under the chase cards of a product in another language (Japanese, Chinese): the prices are that "
           "language's, and the pictures are the English printing of the same card, the only pictures we have.",
           placeholders=("date",)),
+    Entry("product.top_cards.note_shared", T, "Chase cards: another language, no prices",
+          "The cards to look for, the same as the {like} set's. We have no prices for {language} cards. No pack is "
+          "sure to hold any of them. Pictures show each card's English printing.",
+          "Under the chase cards of a product in a language Cardmarket keeps no prices for, such as Traditional "
+          "Chinese or German. {like} is Japanese or English, whose set has the same cards.",
+          placeholders=("like", "language")),
     Entry("product.top_cards.note_unpriced", T, "Chase cards: Korean, no prices",
           "The cards to look for, the same as the Japanese set's. We have no prices for Korean cards. No pack is "
           "sure to hold any of them. Pictures show each card's English printing.",

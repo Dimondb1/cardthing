@@ -3,4 +3,4 @@
 {% if not brief or top_cards|length > 3 %}{% if brief %}<details class="top-cards"><summary class="top-cards__more">{% copy "product.top_cards.all" count=top_cards|length %}</summary>{% endif %}
 <ol class="top-cards__list">{% for card in top_cards %}<li class="top-cards__card"><span>{{ card.name }}</span>{% if top_cards_priced %}<span class="top-cards__price num">{{ card.price|gbp }}</span>{% endif %}</li>{% endfor %}</ol>
 {% if brief %}</details>{% endif %}{% endif %}
-<p class="top-cards__note">{% copy top_cards_note|default:"product.top_cards.note" date=top_cards_day|short_date %}</p>
+<p class="top-cards__note">{% copy top_cards_note|default:"product.top_cards.note" date=top_cards_day|short_date like=top_cards_like language=top_cards_language %}</p>

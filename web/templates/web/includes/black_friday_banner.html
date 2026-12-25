@@ -9,11 +9,11 @@
   <a class="button bf-banner__button" href="{{ bf.url }}">{% if bf.game %}{% copy "blackfriday.cyber.button_game" game=bf.game.display_short %}{% else %}{% copy "blackfriday.cyber.button" %}{% endif %}</a>
 </aside>
 {% elif bf.sale == "boxing_day" %}
-{# The Boxing Day sales (the owner, 19 Dec 2026): the same banner, from Boxing Day to New Year's Day, in the place the Christmas gifts held until Christmas Day. #}
+{# The Boxing Day sales (the owner, 19 Dec 2026): the same banner, from Christmas Day to New Year's Day, in the place the Christmas gifts held until then. #}
 <aside class="bf-banner" aria-labelledby="bf-banner-title">
   <p class="bf-banner__eyebrow">{% copy "boxingday.banner.eyebrow" year=bf.when.year %}</p>
   <h2 id="bf-banner-title" class="bf-banner__title">{% copy "boxingday.slogan" %}</h2>
-  <p class="bf-banner__text">{% copy "boxingday.banner.text" last=bf.last %}</p>
+  <p class="bf-banner__text">{% copy "boxingday.banner.text" drop=bf.drop last=bf.last %}</p>
   <a class="button bf-banner__button" href="{{ bf.url }}">{% if bf.game %}{% copy "boxingday.banner.button_game" game=bf.game.display_short %}{% else %}{% copy "boxingday.banner.button" %}{% endif %}</a>
 </aside>
 {% else %}

@@ -106,7 +106,7 @@ THEMES = [
     Theme("christmas", "Christmas", (12, 1), (12, 26), art=("hat",), bar="#16224a"),
 ]
 BY_KEY = {theme.key: theme for theme in THEMES}
-GIFTS_END = (12, 25)   # the Christmas gifts and posting days show to Christmas Day (gifts_showing)
+GIFTS_END = (12, 24)   # the Christmas gifts and posting days show to Christmas Eve (gifts_showing)
 
 # Royal Mail's last recommended posting days for UK delivery by Christmas, soonest first, from the Post Office's
 # published list (postoffice.co.uk/last-posting-dates, read 23 Nov 2026). They are days for posting, not any shop's
@@ -194,8 +194,8 @@ def for_request(request):
 
 def gifts_showing(request, day=None):
     """Whether the Christmas gifts tiles and the last posting day show (includes/season/christmas_gifts.html): while
-    the Christmas theme is on, to Christmas Day. The wrap and the hat stay for Boxing Day; the gifts come down, and
-    the Boxing Day sales' banner takes their place (web/black_friday.py; the owner, 19 Dec 2026). A staff preview of
+    the Christmas theme is on, to Christmas Eve. The wrap and the hat stay to Boxing Day; the gifts come down, and
+    the Boxing Day sales' banner takes their place (web/black_friday.py; the owner, 19 and 25 Dec 2026). A staff preview of
     Christmas shows them on any day."""
     asked = previewed(request)
     if asked is not None:

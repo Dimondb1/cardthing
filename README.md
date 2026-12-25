@@ -7910,12 +7910,16 @@ chose "Full page like Black Friday", running "26 Dec to 1 Jan".
   price record says of it, exactly as Black Friday's: a label is never a
   saving. Each sale's pages list only their own marks.
 - **The banner** (`includes/black_friday_banner.html`) shows on the home,
-  Deals and game pages from Boxing Day itself to New Year's Day, in the place
-  the Christmas gifts held. In the week before, the Deals page has a plain
+  Deals and game pages from Christmas Day (`BOXING_EARLY`) to New Year's Day,
+  in the place the Christmas gifts held, and the pages say the sale is on. In the week before, the Deals page has a plain
   link to the page.
-- **The Christmas gifts come down after Christmas Day**
+- **Discounts only** (the owner, 25 Dec 2026). A product is listed at 10% and
+  £2 or more under its own 30-day average (`black_friday.BOXING_DAY`, its
+  `drop` and `least`), never for its lowest recorded price alone, and its line
+  gives the average beside the saving. Black Friday's stays at 5% and 50p.
+- **The Christmas gifts come down on Christmas Day**
   (`seasons.gifts_showing`, `gift_season` in every page's context): the tiles
-  and the last posting day show to 25 December; the wrap and the hat stay for
+  and the last posting day show to 24 December; the wrap and the hat stay for
   Boxing Day as before. A staff preview (`?theme=christmas`) shows the gifts
   on any day.
 - **Wording.** Only the sentences that name the sale are Boxing Day's own, in

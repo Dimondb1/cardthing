@@ -20,6 +20,8 @@ SEASON_FROM = 14                # the banner shows, and shops' sales are looked 
 BLACK_FRIDAY = "black_friday"   # the sale a listing is in (Listing.Sale)
 BOXING_DAY = "boxing_day"
 BOXING_FROM = 2                 # shops' Boxing Day sales are looked for this many days before it: from Christmas Eve
+BOXING_EARLY = 1                # the site's own Boxing Day sale is on from this many days before it: Christmas Day (the
+                                # owner, 25 Dec 2026: "can it show today now that Christmas is day is underway")
 BOXING_SOON = 7                 # and the site's Boxing Day pages list today's drops this many days before it
 
 

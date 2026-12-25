@@ -22,7 +22,7 @@ from catalogue.tests_shop_sale import season as readers_day
 from web import black_friday, seasons
 from web.black_friday import BLACK_FRIDAY, BOXING_DAY
 
-from .tests_black_friday import PageCase
+from .tests_black_friday import PageCase, steady
 
 WEEK_BEFORE = date(2026, 12, 20)
 BOXING = date(2026, 12, 26)
@@ -51,9 +51,9 @@ class DaysTests(TestCase):
                 self.assertEqual(sale_days.current(day), looked)
                 self.assertEqual(sale_days.on(day), bool(looked))
 
-    def test_the_pages_list_drops_a_week_before_and_the_banner_waits_for_the_day(self):
+    def test_the_pages_list_drops_a_week_before_and_the_banner_waits_for_christmas_day(self):
         cases = {date(2026, 12, 18): ("before", False, False), date(2026, 12, 19): ("soon", True, False),
-                 date(2026, 12, 25): ("soon", True, False), BOXING: ("on", True, True), NEW_YEAR: ("on", True, True),
+                 date(2026, 12, 24): ("soon", True, False), date(2026, 12, 25): ("on", True, True), BOXING: ("on", True, True), NEW_YEAR: ("on", True, True),
                  AFTER: ("before", False, False), SUMMER: ("before", False, False)}
         for day, (state, showing, bannered) in cases.items():
             with self.subTest(day=day):
@@ -146,6 +146,25 @@ class PageTests(PageCase):
         with on(MIDWEEK):
             self.assertEqual(self.client.get("/boxing-day/no-such-game/").status_code, 404)
 
+    def test_it_lists_discounts_only_and_says_what_each_is_under(self):
+        """The owner, 25 Dec 2026: "Can the boxing day deals really focus on discounts"."""
+        self.product("Small Fall Booster Box", "93.00", history=steady("100.00"))      # 7%
+        self.product("Pennies Booster Pack", "4.00", history=steady("5.00"))           # 20%, a pound
+        self.product("Real Discount Booster Box", "80.00", history=steady("100.00"))   # 20%, £20
+        self.bands()
+        with on(date(2026, 12, 25)):
+            html = self.html("/boxing-day/")
+            self.assertIn("On now until New Year&#x27;s Day, 1 January", html)
+            self.assertIn("Real Discount Booster Box", html)
+            self.assertIn("Save £20.00 on its £100.00 average", html)
+            self.assertNotIn("Small Fall Booster Box", html)
+            self.assertNotIn("Pennies Booster Pack", html)
+            self.assertIn("at least 10% under", html)
+            listed = len(black_friday.gathered(sale=BOXING_DAY)["every"])
+            self.assertEqual(sum(black_friday.published_games(sale=BOXING_DAY).values()), listed)
+        # Black Friday's rule is its own.
+        self.assertIn("Small Fall Booster Box", {row.name for row in black_friday.gathered()["every"]})
+
     def test_new_years_day_is_still_the_sale_of_the_year_before(self):
         with on(NEW_YEAR):
             html = self.html("/boxing-day/")
@@ -213,7 +232,8 @@ class ShopSaleTests(PageCase):
 
 class BannerTests(PageCase):
     def test_the_banner_leads_to_the_sale_that_is_on(self):
-        self.assertIsNone(black_friday.banner(today=date(2026, 12, 25)))
+        self.assertIsNone(black_friday.banner(today=date(2026, 12, 24)))
+        self.assertEqual(black_friday.banner(today=date(2026, 12, 25))["url"], "/boxing-day/")
         self.assertIsNone(black_friday.banner(today=AFTER))
         found = black_friday.banner(today=BOXING)
         self.assertEqual((found["sale"], found["url"], found["last"]), ("boxing_day", "/boxing-day/", "1 January"))
@@ -221,7 +241,7 @@ class BannerTests(PageCase):
         friday = black_friday.banner(today=date(2026, 11, 20))
         self.assertEqual((friday["sale"], friday["url"]), ("black_friday", "/black-friday/"))
 
-    def test_it_shows_on_the_home_deals_and_game_pages_from_boxing_day(self):
+    def test_it_shows_on_the_home_deals_and_game_pages_from_christmas_day(self):
         with on(MIDWEEK):
             for url, link in (("/", "/boxing-day/"), ("/deals/", "/boxing-day/"),
                               (self.pokemon.get_absolute_url(), "/boxing-day/pokemon/")):
@@ -230,12 +250,12 @@ class BannerTests(PageCase):
                     html = self.html(url)
                     self.assertIn('<p class="bf-banner__eyebrow">Boxing Day sales 2026</p>', html)
                     self.assertIn('class="bf-banner__title">Real Boxing Day deals. Not inflated discounts.</h2>', html)
-                    self.assertIn("Price drops checked against 30 days of delivered prices at UK shops, until New "
-                                  "Year&#x27;s Day, 1 January.", html)
+                    self.assertIn("Every deal is 10% or more under its own 30-day average at a UK shop. On now until "
+                                  "New Year&#x27;s Day, 1 January.", html)
                     self.assertIn(f'<a class="button bf-banner__button" href="{link}">', html)
                     self.assertNotIn("Black Friday 2026", html)
         self.assertIn("See Pokémon Boxing Day deals", html)
-        for day in (date(2026, 12, 25), AFTER):
+        for day in (date(2026, 12, 24), AFTER):
             with self.subTest(day=day), on(day):
                 cache.clear()
                 self.assertNotIn("bf-banner", self.html("/"))
@@ -264,7 +284,7 @@ class BannerTests(PageCase):
 
 
 class GiftsTests(TestCase):
-    """The Christmas gifts are a gift finder, of no use once Christmas Day has passed: they come down, the wrap stays
+    """The Christmas gifts are a gift finder, of no use once Christmas Day has come: they come down, the wrap stays
     for Boxing Day, and the sale's banner has their place."""
 
     def setUp(self):
@@ -273,20 +293,21 @@ class GiftsTests(TestCase):
         cache.set(seasons.KEY, True, None)
         self.request = RequestFactory().get("/")
 
-    def test_the_gifts_show_to_christmas_day_and_the_theme_to_boxing_day(self):
+    def test_the_gifts_show_to_christmas_eve_and_the_theme_to_boxing_day(self):
         for day, theme, gifts in ((date(2026, 11, 30), None, False), (date(2026, 12, 1), "christmas", True),
-                                  (date(2026, 12, 25), "christmas", True), (date(2026, 12, 26), "christmas", False),
+                                  (date(2026, 12, 24), "christmas", True),
+                                  (date(2026, 12, 25), "christmas", False), (date(2026, 12, 26), "christmas", False),
                                   (date(2026, 12, 27), None, False)):
             with self.subTest(day=day):
                 found = seasons.current(day)
                 self.assertEqual(found.key if found else None, theme)
                 self.assertEqual(seasons.gifts_showing(self.request, day), gifts)
 
-    def test_the_pages_take_the_gifts_down_on_boxing_day(self):
+    def test_the_pages_take_the_gifts_down_on_christmas_day(self):
         from catalogue.testing import make_game
 
         game = make_game(name="Pokémon", slug="pokemon")
-        for day, shown in ((date(2026, 12, 25), True), (date(2026, 12, 26), False)):
+        for day, shown in ((date(2026, 12, 24), True), (date(2026, 12, 25), False)):
             with self.subTest(day=day), mock.patch("web.seasons.timezone.localdate", return_value=day):
                 for url in ("/", game.get_absolute_url()):
                     html = self.client.get(url).content.decode()

@@ -49,8 +49,11 @@ Friday", running "26 Dec to 1 Jan". It is the same engine at /boxing-day/ and /b
 its wording, its addresses): the same rules for a genuine drop, the same page and parts, shops' own Boxing Day,
 January and New Year sales each checked the same way. Its own wording is in the registry under "boxingday" only
 where a sentence names the sale; everything else is the wording both share (SaleWords). Its pages list today's drops
-from sale_days.BOXING_SOON days before Boxing Day, saying when it starts, and its banner shows from Boxing Day itself,
-when the Christmas gifts that hold its place come down (web/seasons.py gifts_showing).
+from sale_days.BOXING_SOON days before Boxing Day, saying when it starts; it is on, with its banner, from Christmas
+Day (BOXING_EARLY), when the Christmas gifts that hold its place come down (web/seasons.py gifts_showing). It lists
+discounts only (discounted): the owner, 25 Dec 2026, "Can the boxing day deals really focus on discounts", of a page
+of 516 drops, most of them a few pence or a few percent. So at least 10% and £2 under the 30-day average, and never a
+product there for its lowest recorded price alone; and each says its average beside its saving.
 
 Queries: the deals (one, plus one for the shops' offers of those shown, one for the cheapest shop of each, and one for
 the questions' booster box figures) and the look's own (its numbers and games, kept). The head's figures, the games
@@ -116,10 +119,20 @@ class Sale:
     hub: str        # the name of its hub's address (web/urls.py)
     game: str       # and of a game's page
     soon: int       # its pages list today's drops this many days before its first day
+    early: int = 0  # and it is on, banner and all, this many days before it
+    drop: Decimal = DROP            # the least a product listed is under its 30-day average
+    least: Decimal = LEAST_SAVING   # and in pounds
+    lowest: bool = True             # whether one is listed for its lowest recorded price alone
+
+    def discounted(self, saving, ratio):
+        """Whether a genuine drop (deal_rows) of ``saving`` pounds, ``ratio`` of the average, is one this sale
+        lists."""
+        return self.lowest or (ratio >= float(self.drop) and saving >= self.least)
 
 
 BLACK_FRIDAY = Sale(sale_days.BLACK_FRIDAY, "blackfriday", "black_friday", "black_friday_game", SEASON_FROM)
-BOXING_DAY = Sale(sale_days.BOXING_DAY, "boxingday", "boxing_day", "boxing_day_game", sale_days.BOXING_SOON)
+BOXING_DAY = Sale(sale_days.BOXING_DAY, "boxingday", "boxing_day", "boxing_day_game", sale_days.BOXING_SOON,
+                  early=sale_days.BOXING_EARLY, drop=Decimal("0.10"), least=Decimal("2.00"), lowest=False)
 SALES = (BLACK_FRIDAY, BOXING_DAY)
 
 
@@ -141,12 +154,12 @@ class Season:
 
     @property
     def state(self):
-        """"before" the days the pages list drops, "soon" in them, "on" from the sale's first day to its last,
+        """"before" the days the pages list drops, "soon" in them, "on" from the sale's first day (or ``early``) to its last,
         "after" once it is over (until the new year, when the next one is "before"). The Boxing Day sales end on
         New Year's Day, so they are never "after": the day after is before the next."""
         if self.today > self.last:
             return "after"
-        if self.today >= self.first:
+        if self.today >= self.first - timedelta(days=self.sale.early):
             return "on"
         if self.today >= self.first - timedelta(days=self.sale.soon):
             return "soon"
@@ -160,7 +173,7 @@ class Season:
     @property
     def bannered(self):
         """Whether the banner on the home, Deals and game pages shows: with Black Friday's drops, in the two weeks
-        before it too; for Boxing Day from the day itself, as the Christmas gifts hold its place until then."""
+        before it too; for Boxing Day from Christmas Day, as the Christmas gifts hold its place until then."""
         return self.state == "on" if self.sale is BOXING_DAY else self.showing
 
     @property
@@ -408,14 +421,16 @@ def gathered(game=None, sale=BLACK_FRIDAY):
     about, the shops with the most of its deals, that game's booster box figures, and while the season shows the
     products in shops' own Black Friday sales (``sales``: the first SALE_SHOWN, how many there are and how many are
     real drops). Four queries, and up to four for the sales."""
-    every = list(deal_rows(game=game))              # the page's deals before its own filters, biggest % first
+    drops = list(deal_rows(game=game))
+    # The page's deals before its own filters, biggest % first.
+    every = [row for row in drops if sale.discounted(row.saving, row.saving_ratio)]
     # The questions: about the page's game, or on the hub about Pokémon.
     asked = game or next((row.game for row in every if row.game.slug == QUESTION_GAME), None) \
         or Game.objects.filter(slug=QUESTION_GAME, is_active=True).first()
     # The sales are set against the price record up to the real today, as the deals are (deal_rows). local_today
     # decides only whether the season shows: a test that chooses that day must not move the record's month with it
     # (22 Dec 2026: tests that held the season at 25 Nov began to fail once their prices fell outside that month).
-    items, marked = sale_items(game, every, sale=sale) if season(sale=sale).showing else ([], 0)
+    items, marked = sale_items(game, drops, sale=sale) if season(sale=sale).showing else ([], 0)
     return {"every": every, "asked": asked, "shops": top_shops(every),
             "boxes": box_figures(asked) if asked is not None else None,
             "sales": {"items": items[:SALE_SHOWN], "count": marked,
@@ -519,8 +534,9 @@ def published_games(today=None, sale=BLACK_FRIDAY):
     if not season(today, sale).showing:
         return {}
     counts = {}
-    for slug in deal_rows(today=today).values_list("game__slug", flat=True):
-        counts[slug] = counts.get(slug, 0) + 1
+    for slug, saving, ratio in deal_rows(today=today).values_list("game__slug", "saving", "saving_ratio"):
+        if sale.discounted(saving, ratio):
+            counts[slug] = counts.get(slug, 0) + 1
     return {slug: n for slug, n in counts.items() if n >= PUBLISH_LEAST}
 
 
@@ -598,7 +614,7 @@ def faq(words, when, game, lead, shops, boxes):
         answer = words("blackfriday.faq.shops.a_none")
     found.append((words("blackfriday.faq.shops.q", year=when.year), answer))
     found.append((words("blackfriday.faq.how.q"),
-                  words("blackfriday.faq.how.a", drop=int(DROP * 100), days=MONTH_LEAST, month=MONTH,
+                  words("blackfriday.faq.how.a", drop=int(when.sale.drop * 100), days=MONTH_LEAST, month=MONTH,
                         shops=fair_price.MIN_SHOPS)))
     if when.sale is not BLACK_FRIDAY:
         # When the sale is: its first and last day, worked out.
@@ -789,7 +805,7 @@ def page(request, game=None, sale=BLACK_FRIDAY):
         if product.saving_percent >= int(DROP * 100):
             product.row_badge = words("blackfriday.row.badge", percent=product.saving_percent)
             product.row_note = words("blackfriday.row.note", percent=product.saving_percent,
-                                     amount=hubs.money(product.saving_money))
+                                     amount=hubs.money(product.saving_money), average=hubs.money(product.average))
         else:
             product.row_badge = words("blackfriday.row.badge_low")
             product.row_note = words("blackfriday.row.note_low")
@@ -814,7 +830,7 @@ def page(request, game=None, sale=BLACK_FRIDAY):
                        if every else words("meta.blackfriday.description_none", year=when.year))
         crumbs = [(words("blackfriday.crumb_deals"), reverse("web:deals")), (heading, path)]
         indexable = True
-        intro = words("blackfriday.intro", drop=int(DROP * 100), month=MONTH)
+        intro = words("blackfriday.intro", drop=int(sale.drop * 100), month=MONTH)
     else:
         path = reverse(f"web:{sale.game}", args=[game.slug])
         name = game.display_short
@@ -831,7 +847,7 @@ def page(request, game=None, sale=BLACK_FRIDAY):
                   (words("blackfriday.cyber.title" if when.cyber else "blackfriday.title", year=when.year),
                    hub_url), (heading, path)]
         indexable = len(every) >= PUBLISH_LEAST
-        intro = words("blackfriday.intro_game", game=name, drop=int(DROP * 100), month=MONTH,
+        intro = words("blackfriday.intro_game", game=name, drop=int(sale.drop * 100), month=MONTH,
                       types=types if named else words("blackfriday.sealed"))
     url = request.build_absolute_uri(path)
     structured = [breadcrumbs_json(request, crumbs, page_url=url)]
@@ -914,7 +930,7 @@ def banner(game=None, today=None):
         if when.bannered:
             url = reverse(f"web:{sale.game}", args=[game.slug]) if game is not None else reverse(f"web:{sale.hub}")
             return {"when": when, "url": url, "game": game, "monday": short_day(when.last), "cyber": when.cyber,
-                    "sale": sale.key, "last": short_day(when.last)}
+                    "sale": sale.key, "last": short_day(when.last), "drop": int(sale.drop * 100)}
     return None
 
 

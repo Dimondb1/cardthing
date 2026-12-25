@@ -140,6 +140,10 @@ def apply_search(queryset, query, named=""):
             match |= Q(search_text__contains=" " + one)
         for other in written_also(term):
             match |= Q(search_text__contains=" " + other)
+        # A code printed without the space a shop's name has in it, "CS3aC" on the box and "cs3a C" in the name (the
+        # owner, 25 Dec 2026).
+        for spaced in spaced_codes(term):
+            match |= Q(search_text__contains=" " + spaced)
         queryset = queryset.filter(match)
     if terms:
         phrase = " " + " ".join(terms)
@@ -698,6 +702,20 @@ CLOSEST_NEAR = 0.4         # and this much of the best one's
 CODE = re.compile(r"[a-z]+|[0-9]+")
 
 
+def spaced_codes(term):
+    """A code of letters and digits ("cbb7c") with a space at each join: "cbb7 c ", "cbb 7c ", "cbb 7 c ", and before
+    the last of two letters or more it ends with ("cs3ac": "cs3a c "). [] for a word or a number."""
+    parts = CODE.findall(term)
+    if len(parts) < 2 or len(parts) > 4 or "".join(parts) != term:
+        return []
+    joins = len(parts) - 1
+    found = ["".join(part + (" " if n < joins and spaced >> n & 1 else "") for n, part in enumerate(parts)) + " "
+             for spaced in range(1, 2 ** joins)]
+    if len(parts) > 2 and parts[-1].isalpha() and len(parts[-1]) > 1:
+        found.append(f"{term[:-1]} {term[-1]} ")
+    return found
+
+
 def forms_of(term):
     """The ways a search word may be written in a product's text, each to be found at the start of a word: itself, its
     singular, its other ways (WRITTEN_ALSO: "centre" is "center" too), and for a code of letters and digits the code
@@ -709,13 +727,7 @@ def forms_of(term):
     if one != term and not whole:
         found.append(one)
     found += written_also(term)
-    parts = CODE.findall(term)
-    if len(parts) > 1 and "".join(parts) == term:
-        joins = len(parts) - 1
-        for spaced in range(1, 2 ** joins):
-            found.append("".join(part + (" " if n < joins and spaced >> n & 1 else "")
-                                 for n, part in enumerate(parts)) + " ")
-    return found
+    return found + spaced_codes(term)
 
 
 def has_word(forms):

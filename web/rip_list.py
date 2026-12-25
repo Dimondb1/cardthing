@@ -30,7 +30,7 @@ from django.core.cache import cache
 from django.utils import timezone
 from PIL import Image, ImageOps
 
-from catalogue import judge, languages
+from catalogue import codes, judge, languages
 from catalogue.models import Listing, Product
 from catalogue.search import apply_search, terms_for
 
@@ -61,6 +61,7 @@ Return the products they want, in the order they gave them, as JSON. For each:
 - "search": the words a UK shop puts in the product's name, as a short search: the set's name as listed below when they meant one (or its code), then the kind of product spelled out, for example "Surging Sparks Elite Trainer Box", "Prismatic Evolutions Booster Bundle", "OP-09 Booster Box", "Wilds of Eldraine Collector Booster Box". Spell out short forms (ETB is Elite Trainer Box; BB is booster box, or booster bundle when they say bundle). No game name when a set is named, and no quantities, prices, shops or words like cheap or new. A language they name for a product is its first word: "Japanese 151 Booster Box".
 - "game": the game's code from this list when they named the game or the set belongs to it, else "": {games}
 - "quantity": how many they want, 1 when they did not say, at most 10.
+- "code" and "plain" are for a product seen in a photo, and "" for one that was written or said. Its box or pack may be Chinese, Japanese or Korean: "search" is then the language, the set's name in the English its UK sellers use, and the kind ("Simplified Chinese Terastal Festival Booster Box"), never the foreign words. "code" is what identifies it exactly: the number under its barcode when every digit can be read, else the set code printed on it, copied as printed ("CS3aC", "SV8a", "OP-09"), else "". "plain" is a second search, for when no name matches: the main Pokémon or character on the front, the language and the kind ("Venusaur Simplified Chinese Booster Box").
 At most 10 products. Leave out of the products anything that is not a product to buy: questions, budgets, prices, shops, delivery wishes. With nothing named, the products are an empty list.
 
 Some ask for a kind of product rather than a named one: "booster packs at a low price", "cheap Pokémon ETBs under £50", "the best value booster boxes in stock", "what's cheapest per card". Put that in "browse", with "wanted" true:
@@ -112,8 +113,9 @@ SCHEMA = {
     "type": "object",
     "properties": {"items": {"type": "array", "items": {
         "type": "object",
-        "properties": {"search": {"type": "string"}, "game": {"type": "string"}, "quantity": {"type": "integer"}},
-        "required": ["search", "game", "quantity"], "additionalProperties": False}},
+        "properties": {"search": {"type": "string"}, "game": {"type": "string"}, "quantity": {"type": "integer"},
+                       "code": {"type": "string"}, "plain": {"type": "string"}},
+        "required": ["search", "game", "quantity", "code", "plain"], "additionalProperties": False}},
         "browse": BROWSE, "chat": {"type": "string"}, "watch": {"type": "string", "enum": ["", *WATCHES]},
         "watch_price": {"type": "number"}, "character": {"type": "boolean"}},
     "required": ["items", "browse", "chat", "watch", "watch_price", "character"], "additionalProperties": False,
@@ -380,7 +382,10 @@ def read_reply(message, found_games):
         if not terms_for(words):
             continue
         game = item.get("game") if item.get("game") in found_games else ""
-        tidy.append({"search": words, "game": game, "quantity": shopping.quantity(item.get("quantity"))})
+        # What else a photo said of it, only where there is some: other searches for it (best_words).
+        others = {name: " ".join(str(item.get(name) or "").split())[:80] for name in ("code", "plain")}
+        tidy.append({"search": words, "game": game, "quantity": shopping.quantity(item.get("quantity")),
+                     **{name: value for name, value in others.items() if terms_for(value)}})
     browse = read_browse(answer.get("browse"), found_games)
     watch = answer.get("watch") if answer.get("watch") in WATCHES and len(tidy) == 1 else ""
     return {"items": tidy, "browse": browse, "chat": "" if tidy or browse else read_chat(answer.get("chat")),
@@ -398,7 +403,7 @@ def watch_target(found):
     items = found.get("items") if isinstance(found, dict) else None
     if not items or len(items) != 1 or found.get("watch") not in WATCHES:
         return ""
-    products = matches(items[0]["search"], items[0].get("game", ""))
+    products = matches(best_words(items[0]), items[0].get("game", ""))
     if not products:
         return ""
     url = products[0].get_absolute_url()
@@ -415,6 +420,32 @@ def finds(search, game_slug):
         products = products.filter(game__slug=game_slug)
     found, terms = apply_search(products, search)
     return bool(terms) and found.exists()
+
+
+def best_words(item):
+    """The search to run for an item Rip read, the first of these that finds a product: the barcode's number read off
+    a photo, the name he gave it, the code printed on it with its kind of product, what is pictured on it, then the
+    code alone. The name when none does. The owner, 25 Dec 2026, of a Simplified Chinese box: "Searching by photo didn't
+    find it, but barcode scan did". The box says CS3aC and its name in Chinese, which no shop's title has. At most
+    five queries, one for most."""
+    from catalogue.search import named_type, words_of
+
+    search, game, code, plain = item["search"], item.get("game", ""), item.get("code", ""), item.get("plain", "")
+    if not code and not plain:
+        return search
+    digits = codes.barcode(code)
+    if digits:
+        if codes.by_barcode(digits, Product.objects.active()):
+            return digits
+        code = ""   # a number no product has is no set code
+    if finds(search, game):
+        return search
+    kind = named_type(words_of(search))[0] or named_type(words_of(plain))[0]
+    label = str(Product.Type(kind).label) if kind else ""
+    for words in (f"{code} {label}" if code and label else "", plain, code):
+        if words and finds(words, game):
+            return words
+    return search
 
 
 def character_target(found, **words):
@@ -616,7 +647,7 @@ def kept(token):
     wanted = [Wanted(n, item["search"], item["quantity"]) for n, item in enumerate(found.get("items", []))]
     products = {}
     for item, row in zip(found.get("items", []), wanted):
-        chosen = matches(item["search"], item.get("game", ""))
+        chosen = matches(best_words(item), item.get("game", ""))
         if not chosen:
             chosen = closest_matches(item["search"], item.get("game", ""))
             row.near = bool(chosen)
@@ -662,7 +693,12 @@ def found_target(made, otherwise, said="", asked="", search_box=False, on=None):
     if made.state == "made" and len(items) == 1:
         # One product, however it was said ("cheap delta booster packs"): its search, cheapest first or within the
         # limit said, never a list of one (the owner, 14 Nov 2026).
-        query = {"q": items[0]["search"], **({"game": items[0]["game"]} if items[0]["game"] else {}),
+        words_found = best_words(items[0])
+        if found.get("photo") and words_found and words_found == codes.barcode(items[0].get("code", "")):
+            return f"{reverse('web:search')}?{urlencode({'q': words_found})}"   # its barcode: that product's own page
+        # A figure or a single card has no box with a barcode to scan instead (views.search_page from_photo).
+        words = {**words, **({"photo": "1"} if found.get("photo") and not found.get("character") else {})}
+        query = {"q": words_found, **({"game": items[0]["game"]} if items[0]["game"] else {}),
                  **(filters_of(browse) if browse else {}), **words}
         return f"{reverse('web:search')}?{urlencode(query)}"
     if made.state == "made" and items:

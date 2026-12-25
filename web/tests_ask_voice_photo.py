@@ -258,7 +258,7 @@ class PhotoSearchTests(ListCase):
     def test_one_product_in_the_photo_is_a_search_for_it(self):
         response = self.search()
         self.assertEqual(response.status_code, 303)
-        self.assertEqual(response["Location"], reverse("web:search") + "?q=Surging+Sparks+Booster+Box&game=pokemon")
+        self.assertEqual(response["Location"], reverse("web:search") + "?q=Surging+Sparks+Booster+Box&game=pokemon&photo=1")
         self.assertEqual(self.fake.sent[0]["messages"][0]["content"][1]["text"], "What they want is in this photo.")
         self.assertContains(self.client.get(PHOTO_URL, REMOTE_ADDR="203.0.113.7"), "You can ask 4 more questions today.")
 
@@ -354,7 +354,7 @@ class CameraTests(ListCase):
         response = self.client.post(PHOTO_URL, {"photo": photo()}, HTTP_X_PHOTO="1", HTTP_X_CSRFTOKEN=token,
                                     REMOTE_ADDR="203.0.113.7")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json(), {"go": reverse("web:search") + "?q=Surging+Sparks+Booster+Box&game=pokemon"})
+        self.assertEqual(response.json(), {"go": reverse("web:search") + "?q=Surging+Sparks+Booster+Box&game=pokemon&photo=1"})
         self.assertEqual(response["Cache-Control"], "no-store")
         # One question used, as from the page's own form.
         self.assertContains(self.client.get(PHOTO_URL, REMOTE_ADDR="203.0.113.7"), "You can ask 4 more questions today.")

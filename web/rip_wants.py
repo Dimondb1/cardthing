@@ -53,7 +53,7 @@ def requests_since(since):
 
 
 def not_found(rows):
-    """[{search, game, times, last, said}]: the products Rip named that the site's search finds nothing for now (the
+    """[{search, game, times, last, said, item}]: the products Rip named that the site's search finds nothing for now (the
     list builder's own search, rip_list.matches), the most asked first. At most CHECKED are checked."""
     wanted = {}
     for row in rows:   # newest first, so the first of each is the latest
@@ -64,10 +64,10 @@ def not_found(rows):
             game = item.get("game") or ""
             entry = wanted.setdefault((search.casefold(), game), {"search": search, "game": game, "times": 0,
                                                                   "last": row["at"], "said": row["words"],
-                                                                  "photo": row["photo"]})
+                                                                  "photo": row["photo"], "item": {**item, "search": search, "game": game}})
             entry["times"] += 1
     ranked = sorted(wanted.values(), key=lambda entry: (-entry["times"], -entry["last"].timestamp()))[:CHECKED]
-    return [entry for entry in ranked if not rip_list.matches(entry["search"], entry["game"])]
+    return [entry for entry in ranked if not rip_list.matches(rip_list.best_words(entry["item"]), entry["game"])]
 
 
 def in_stock_for(browse):

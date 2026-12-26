@@ -45,6 +45,12 @@ class Command(BaseCommand):
         built = sitemap_files.refresh(force=not due and not missing)
         if built is not None:
             took = {**took, "sitemaps": built}
+        # The possible duplicates, when the hourly tidy has not found them lately: here, in a process of its own, so
+        # neither the dashboard nor the reader ever stops to (catalogue/checks.py find_if_due).
+        from catalogue import checks
+
+        if due and checks.find_if_due():
+            self.stdout.write("Possible duplicates found again for Things to check and the dashboard.")
         # What has run out of the shared cache is deleted (ripraptor/filecache.py), at most every ten minutes, so no
         # write ever pays for a folder of entries nobody will read again.
         from django.core.cache import cache

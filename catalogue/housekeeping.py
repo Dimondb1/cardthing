@@ -20,6 +20,9 @@ RUNS_KEPT_DAYS = 30
 TABLE = "catalogue_importrun"
 
 
+RUN_BATCH = 50    # import records cleared or deleted in one write
+
+
 def prune_runs(now=None, keep_days=RUNS_KEPT_DAYS):
     """Clear the unmatched text from every run but each shop's latest good whole read, and delete runs
     older than ``keep_days`` except each shop's latest run of any kind and its latest good read (the
@@ -33,17 +36,25 @@ def prune_runs(now=None, keep_days=RUNS_KEPT_DAYS):
         whole = "AND note = ''" if "note" in columns else ""
         good = f"SELECT MAX(id) FROM {TABLE} WHERE finished_at IS NOT NULL AND error = '' {whole} GROUP BY retailer_id"
         latest = f"SELECT MAX(id) FROM {TABLE} GROUP BY retailer_id"
-        cursor.execute(f"UPDATE {TABLE} SET unmatched = '' WHERE unmatched != '' AND id NOT IN ({good})")
-        cleared = cursor.rowcount
+
+        def each(write, where, values=()):
+            """Run ``write`` on the rows ``where`` finds, RUN_BATCH at a time. They are found first, by a read, which
+            keeps no one waiting: as one statement the search was made holding the database's one write lock, and
+            "database is locked" stopped shop reads (the owner's log, 26 Dec 2026)."""
+            cursor.execute(f"SELECT id FROM {TABLE} WHERE {where}", list(values))
+            ids = [row[0] for row in cursor.fetchall()]
+            for start in range(0, len(ids), RUN_BATCH):
+                some = ids[start:start + RUN_BATCH]
+                cursor.execute(f"{write} WHERE id IN ({', '.join(['%s'] * len(some))})", some)
+            return len(ids)
+
+        cleared = each(f"UPDATE {TABLE} SET unmatched = ''", f"unmatched != '' AND id NOT IN ({good})")
         if "log" in columns:
             from .runlog import KEPT_DAYS
 
-            cursor.execute(f"UPDATE {TABLE} SET log = '' WHERE log != '' AND started_at < %s", [now - timedelta(days=KEPT_DAYS)])
-        cursor.execute(
-            f"DELETE FROM {TABLE} WHERE started_at < %s AND id NOT IN ({good}) AND id NOT IN ({latest})",
-            [now - timedelta(days=keep_days)],
-        )
-        deleted = cursor.rowcount
+            each(f"UPDATE {TABLE} SET log = ''", "log != '' AND started_at < %s", [now - timedelta(days=KEPT_DAYS)])
+        deleted = each(f"DELETE FROM {TABLE}", f"started_at < %s AND id NOT IN ({good}) AND id NOT IN ({latest})",
+                       [now - timedelta(days=keep_days)])
     return cleared, deleted
 
 

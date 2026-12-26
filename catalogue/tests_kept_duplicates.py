@@ -2,19 +2,21 @@
 its own products (checks.duplicates(among)). The owner, 4 Dec 2026: "Things to check in admin is never loading". On a
 copy of the site at live size, finding the duplicates again on every open was two thirds of the page's time."""
 
+from io import StringIO
 from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
 from . import checks
 from .management.commands import merge_duplicates
-from .models import CheckAnswer, Product, WorkerState
+from .models import CheckAnswer, Product
 from .testing import make_game, make_listing, make_product, make_retailer, make_set
 
 A = "Pitch Black Pokémon Center Elite Trainer Box (Exclusive)"
@@ -96,14 +98,24 @@ class KeptDuplicatesTests(TestCase):
         self.assertContains(page, "Looked again just now: 2 possible duplicate pairs.")
         self.assertContains(page, "Possible duplicates (2)")
 
-    def test_an_old_copy_is_not_used(self):
-        checks.duplicates()
+    def test_an_old_copy_is_shown_and_found_again_apart_from_any_page(self):
+        """26 Dec 2026, the owner: "Dashboard doesnt load anymore". A copy over two hours old was found again while the
+        page waited, and on the reader's main loop."""
+        found = checks.duplicates()
+        checks.note_duplicate_counts(found)
         self.another_pair()
-        later = timezone.now() + checks.DUPLICATES_OLD + timedelta(minutes=1)   # the hourly tidy has not run for two hours
-        groups, at = checks.kept_duplicates(later)
-        self.assertEqual((len(groups), at), (2, later))
+        later = timezone.now() + checks.DUPLICATES_OLD + timedelta(minutes=1)
         with self.never_found():
-            self.assertEqual(len(checks.kept_duplicates()[0]), 2)
+            self.assertFalse(checks.find_if_due())                 # not old yet
+            self.assertEqual(len(checks.kept_duplicates(later, wait=True)[0]), 1)
+            self.assertEqual(checks.duplicate_counts(later)["pairs"], 1)
+        self.assertTrue(checks.find_if_due(later))                 # warm_pages, from cron
+        self.assertEqual(checks.duplicate_counts()["pairs"], 2)
+        # One stopped part way is not begun again at once, every five minutes.
+        cache.delete(checks.DUPLICATES_KEY)
+        cache.set(checks.FINDING_KEY, later, checks.FINDING_AGAIN)
+        with self.never_found():
+            self.assertFalse(checks.find_if_due(later))
 
     def test_a_tap_checks_only_its_own_products(self):
         for n in range(6):
@@ -138,40 +150,19 @@ class KeptDuplicatesTests(TestCase):
         with self.never_found():
             self.assertContains(self.client.get(self.url), "Possible duplicates (0)")   # gone from the copy at once
 
-    def test_with_no_copy_and_the_reader_running_the_page_leaves_the_search_to_it(self):
-        """After an update empties the cache, the first open does not read the whole catalogue while the owner waits:
-        the reader finds the duplicates on its next turn, for the dashboard's counts."""
-        WorkerState.objects.update_or_create(pk=1, defaults={"heartbeat_at": timezone.now()})
-        with self.never_found():
+    def test_with_no_copy_no_page_ever_finds_them(self):
+        """After an update empties the cache, nothing reads the whole catalogue while anyone waits, whether the reader
+        is running or not: cron's warm_pages finds them within five minutes."""
+        with self.never_found(), mock.patch.object(checks, "FIND_AT_ONCE", 0):
             page = self.client.get(self.url)
-        self.assertContains(page, "<h2>Possible duplicates</h2>", html=True)
+            self.assertEqual(checks.duplicate_counts(), {"levels": [], "pairs": 0, "counted_at": None})
+            self.assertEqual(checks.kept_duplicates(timezone.now() + timedelta(days=1), wait=True), (None, None))
         self.assertContains(page, "The site is looking for duplicates now, in the background. Open this page again "
                                   "in a minute or two.")
         self.assertIsNone(cache.get(checks.DUPLICATE_COUNTS_KEY))    # nothing counted as none
-        # The reader's turn: the dashboard asks for the counts, which finds and keeps them.
-        self.assertEqual(checks.duplicate_counts()["pairs"], 1)
+        call_command("warm_pages", due=True, stdout=StringIO())
         with self.never_found():
-            page = self.client.get(self.url)
-            self.assertEqual(checks.duplicate_counts()["pairs"], 1)  # and not again while the copy stands
-        self.assertContains(page, "Possible duplicates (1)")
+            self.assertContains(self.client.get(self.url), "Possible duplicates (1)")
+            self.assertEqual(checks.duplicate_counts()["pairs"], 1)
+            self.assertFalse(checks.find_if_due())
 
-    def test_the_page_finds_them_itself_when_the_reader_never_does(self):
-        WorkerState.objects.update_or_create(pk=1, defaults={"heartbeat_at": timezone.now()})
-        now = timezone.now()
-        self.assertEqual(checks.kept_duplicates(now, wait=True), (None, None))
-        self.assertEqual(checks.kept_duplicates(now + timedelta(minutes=9), wait=True), (None, None))
-        late = now + checks.DUPLICATES_WAIT + timedelta(seconds=1)
-        WorkerState.objects.filter(pk=1).update(heartbeat_at=late)
-        groups, at = checks.kept_duplicates(late, wait=True)
-        self.assertEqual((len(groups), at), (1, late))
-        # A reader that is not running is never waited for.
-        cache.clear()
-        WorkerState.objects.filter(pk=1).update(heartbeat_at=now - timedelta(hours=3))
-        self.assertEqual(len(checks.kept_duplicates(now, wait=True)[0]), 1)
-
-    def test_the_dashboards_count_is_found_again_when_the_copy_it_counted_has_gone(self):
-        self.assertEqual(checks.duplicate_counts()["pairs"], 1)
-        cache.delete(checks.DUPLICATES_KEY)
-        self.another_pair()
-        self.assertEqual(checks.duplicate_counts()["pairs"], 2)
-        self.assertEqual(len(checks.kept_duplicates()[0]), 2)

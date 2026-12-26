@@ -400,13 +400,14 @@ def grouped(pairs, shops, certainty):
 
 
 DUPLICATES_KEY = "checks:duplicates:v1"
-# A kept copy older than this is not used. The hourly tidy finds them again every hour, so an older copy means that
-# job is not running: the reader finds them on its next turn (duplicate_counts), or the page does.
+# The hourly tidy finds them again every hour, and warm_pages (cron, a process of its own) when the copy is older than
+# this or gone (find_if_due). No page and no turn of the reader ever does: on the live server, 26 Dec 2026, a copy two
+# hours old had the dashboard find them as it opened, past the website's 60 seconds ("Dashboard doesnt load anymore"),
+# and the reader on its main loop, past its watchdog's three minutes, so it was killed and began again, over and over.
 DUPLICATES_OLD = timedelta(hours=2)
-# With no copy and the reader running, the page says the duplicates are being looked for and does not find them
-# itself. If no copy has come this long after it first said so, it finds them as it did before.
-DUPLICATES_ASKED_KEY = "checks:duplicates:asked"
-DUPLICATES_WAIT = timedelta(minutes=10)
+FINDING_KEY = "checks:duplicates:finding"
+FIND_AT_ONCE = 1000          # products: a catalogue this small (a copy on a laptop) is read at once, by the page itself
+FINDING_AGAIN = 30 * 60      # seconds before another try at finding them, when one was stopped part way
 
 
 def keep_duplicates(groups, now=None):
@@ -419,21 +420,23 @@ def keep_duplicates(groups, now=None):
         "found_at": now or timezone.now(),
         "groups": [(keep.pk, [(other.pk, other.certainty) for other in others]) for keep, others in groups],
     }, DUPLICATE_COUNTS_SECONDS)
-    cache.delete(DUPLICATES_ASKED_KEY)
 
 
-def usable(kept, now):
-    """Whether a kept copy of the duplicates is there and young enough to show."""
-    return bool(kept) and now - kept["found_at"] <= DUPLICATES_OLD
+def find_if_due(now=None):
+    """Find the duplicates again when no copy is kept, or only one older than DUPLICATES_OLD, at most every
+    FINDING_AGAIN. For a process of its own (warm_pages, from cron), never a page or the reader: it reads every product
+    on the site, minutes on a busy server. Returns whether it did."""
+    from django.core.cache import cache
 
-
-def reader_finds_them(now):
-    """Whether the background reader is running. It builds the dashboard's parts every few minutes, and the one
-    that counts Things to check finds the duplicates again when no usable copy is kept (duplicate_counts)."""
-    from .models import WorkerState
-
-    state = WorkerState.current()
-    return state is not None and state.alive(now)
+    now = now or timezone.now()
+    kept = cache.get(DUPLICATES_KEY)
+    if kept and cache.get(DUPLICATE_COUNTS_KEY) and now - kept["found_at"] <= DUPLICATES_OLD:
+        return False
+    if not cache.add(FINDING_KEY, now, FINDING_AGAIN):
+        return False
+    note_duplicate_counts(duplicates(now=now), now)
+    cache.delete(FINDING_KEY)
+    return True
 
 
 def kept_duplicates(now=None, fresh=False, wait=False):
@@ -441,30 +444,25 @@ def kept_duplicates(now=None, fresh=False, wait=False):
     4 Dec 2026 the page found them again each time it opened, two thirds of its time on a copy of the site at live
     size, and the owner that day: "Things to check in admin is never loading".
 
-    The copy is the hourly tidy's (tidy_all), or the reader's when it builds the dashboard's counts after the
-    cache is emptied, or the last tap's that found them all. Read from it: every product still on the site, in
+    The copy is the hourly tidy's (tidy_all), or warm_pages' after the cache is emptied (find_if_due), or the last
+    tap's that found them all. Read from it: every product still on the site, in
     two queries, less the pairs the owner or Claude has kept apart since (two more). A pair merged since has lost a
     product and is dropped, so a tap shows at once. What a kept copy cannot know until the next find: a duplicate
     new since, a pair a rename or a shop's new page has since told apart. A tap checks its own pair as it stands
     (duplicates(among)), so nothing stale is ever merged.
 
-    With no copy, one older than DUPLICATES_OLD, or ``fresh``, they are found now and kept. With ``wait`` (the page)
-    they are left to the reader while it is running, and (None, None) says they are being looked for: after an
-    update empties the cache it has them within a minute or two. Should no copy come within DUPLICATES_WAIT of the
-    first such answer (the reader held, or its dashboard upkeep switched off), they are found now after all."""
+    With no copy, or ``fresh``, they are found now and kept. With ``wait`` (the page) they are not,
+    but in a small catalogue (FIND_AT_ONCE): (None, None) says they are being looked for, and warm_pages has them
+    within minutes (find_if_due)."""
     from django.core.cache import cache
 
     from .management.commands.merge_duplicates import shown_products
 
     now = now or timezone.now()
     kept = None if fresh else cache.get(DUPLICATES_KEY)
-    if not usable(kept, now):
-        if wait and not fresh and reader_finds_them(now):
-            asked = cache.get(DUPLICATES_ASKED_KEY)
-            if asked is None:
-                cache.set(DUPLICATES_ASKED_KEY, now, 3600)
-            if asked is None or now - asked < DUPLICATES_WAIT:
-                return None, None
+    if not kept:
+        if wait and not fresh and shown_products().count() > FIND_AT_ONCE:
+            return None, None
         return duplicates(now=now), now
     wanted = sorted({pk for keep, others in kept["groups"] for pk in (keep, *(other for other, _ in others))})
     products = {}
@@ -694,7 +692,7 @@ def recent_answers(now=None):
 # its counts are kept in the shared cache whenever something counts them anyway (Things to check, the hourly
 # tidy_all) and read from there, with the time they were counted.
 DUPLICATE_COUNTS_KEY = "checks:duplicate-counts:v1"
-DUPLICATE_COUNTS_SECONDS = 3 * 3600
+DUPLICATE_COUNTS_SECONDS = 24 * 3600
 
 
 def note_duplicate_counts(groups, now=None):
@@ -718,17 +716,12 @@ def note_duplicate_counts(groups, now=None):
 
 
 def duplicate_counts(now=None):
-    """The counts note_duplicate_counts kept, while the duplicates they count are kept too (the page opens from
-    them, kept_duplicates). With either missing (an emptied cache) or the copy too old to show, the duplicates are
-    found, kept and counted now. The reader asks every few minutes for the dashboard, which is what finds them in
-    the background after an update or when the hourly tidy has not run."""
+    """The counts note_duplicate_counts last kept, however old, and when: nothing is ever found again here, since the
+    dashboard and the reader wait for this (find_if_due does it apart). None at all, ``counted_at`` None, until the
+    first are kept."""
     from django.core.cache import cache
 
-    now = now or timezone.now()
-    counts = cache.get(DUPLICATE_COUNTS_KEY)
-    if counts and usable(cache.get(DUPLICATES_KEY), now):
-        return counts
-    return note_duplicate_counts(duplicates(now=now), now)
+    return cache.get(DUPLICATE_COUNTS_KEY) or {"levels": [], "pairs": 0, "counted_at": None}
 
 
 def waiting_counts(now=None):

@@ -7935,6 +7935,8 @@ ENTRIES = [
           "A Things to check list."),
     Entry("dashboard.checks.stale_sources", T, "Dashboard release sources", "Release sources not answering",
           "A Things to check list."),
+    Entry("dashboard.checks.not_counted", T, "Dashboard: duplicates not counted yet", "Being counted, ready within the hour",
+          "Beside possible duplicates in Things to check, until the site has first counted them."),
     Entry("dashboard.checks.counted", T, "Dashboard duplicates counted", "Pairs counted at {clock}.",
           "Under the possible duplicate pairs: when they were counted.", placeholders=("clock",)),
     Entry("dashboard.checks.excluded", T, "Dashboard prices set aside",

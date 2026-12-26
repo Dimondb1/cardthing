@@ -12,11 +12,14 @@ minute costs a few cache reads. Possible duplicates are counted when something r
 anyway (catalogue/checks.py note_duplicate_counts) and shown with the time they were counted.
 """
 
+import logging
+import time
 from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlsplit
 
 from django.contrib.admin.views.decorators import staff_member_required
+from django.db import OperationalError
 
 from guides.access import not_for_editors
 from django.core.cache import cache
@@ -38,15 +41,18 @@ from content import service as copy
 from inbox.service import unread_count
 from inbox.shops import open_count
 
+logger = logging.getLogger(__name__)
+
 # Each part of the dashboard is built by the background reader once it is a minute old, while someone has had the
 # dashboard open in the last WATCHED_SECONDS (warm, catalogue/worker.py), and the page serves the copy it holds: a
-# part is built while the owner waits only when it is missing, or older than SECTION_STALE because the reader is
-# not running. Building them all took five seconds and more on every load after a minute (the owner, 7 Nov 2026:
+# part is built while the owner waits only when it is missing, or, for BUILD_SECONDS at most, older than SECTION_STALE
+# because the reader is not running: past that the page serves the copies it has, however old, and says how old. Building them all took five seconds and more on every load after a minute (the owner, 7 Nov 2026:
 # "look at why it takes so long to open the dashboard").
 SECTION_SECONDS = 60
 SECTION_IDLE_SECONDS = 5 * 60    # nobody looking: the reader still keeps every part this fresh, so an open never waits
 SECTION_STALE = 15 * 60
-SECTION_KEEP = 30 * 60
+SECTION_KEEP = 24 * 3600
+BUILD_SECONDS = 10               # the website cuts a page off at 60, so it never opens with everything to build
 SECTION_KEY = "dashboard:{name}:v3"
 WATCHED_KEY = "dashboard:watched"
 WATCHED_SECONDS = 30 * 60
@@ -976,22 +982,31 @@ def cards_for(order, hidden, context, store):
     return placed(cards)
 
 
-def section(name, build, now, store, fresh=False):
-    """{"built_at", "data"} for one section: the shared cache's copy, built here only when ``fresh``, missing or
-    older than SECTION_STALE (the background reader keeps it under a minute old while the dashboard is in use)."""
+def section(name, build, now, store, fresh=False, may_build=True):
+    """{"built_at", "data"} for one section: the shared cache's copy, built here only when missing, or, while
+    ``may_build``, when ``fresh`` or older than SECTION_STALE (the background reader keeps it under a minute old while
+    the dashboard is in use). One that cannot be built now (a busy database) keeps the copy there is."""
     key = SECTION_KEY.format(name=name)
-    found = None if fresh else cache.get(key)
-    if found is None or (now - found["built_at"]).total_seconds() >= SECTION_STALE:
+    kept = cache.get(key)
+    if kept is not None and (not may_build or not (
+            fresh or (now - kept["built_at"]).total_seconds() >= SECTION_STALE)):
+        return kept
+    try:
         found = {"built_at": now, "data": build(now, store)}
-        cache.set(key, found, SECTION_KEEP)
+    except OperationalError:
+        if kept is None:
+            raise
+        logger.warning("The dashboard's %s could not be built: the last copy is shown", name)
+        return kept
+    cache.set(key, found, SECTION_KEEP)
     return found
 
 
-def warm(now=None, store=None, force=False):
+def warm(now=None, store=None, force=False, progress=None):
     """Build again every section older than SECTION_SECONDS while someone has had the dashboard open in the last
     WATCHED_SECONDS (or ``force``), and older than SECTION_IDLE_SECONDS while nobody has, so the first open after a
     while (or after an update emptied the cache) finds a recent copy too. The background reader runs it on its
-    turn. Returns the names built."""
+    turn, and is told between parts that it moves on (``progress``). Returns the names built."""
     now = now or timezone.now()
     age = SECTION_SECONDS if force or cache.get(WATCHED_KEY) else SECTION_IDLE_SECONDS
     built = []
@@ -1003,6 +1018,8 @@ def warm(now=None, store=None, force=False):
                 store = copy.load_all()
             cache.set(key, {"built_at": now, "data": build(now, store)}, SECTION_KEEP)
             built.append(name)
+            if progress is not None:
+                progress()
     return built
 
 
@@ -1045,7 +1062,9 @@ def dashboard(request):
     fresh = request.GET.get("fresh") == "1"
     # The background reader keeps the parts fresh from now on, for the next half hour (warm).
     cache.set(WATCHED_KEY, True, WATCHED_SECONDS)
-    found = {name: section(name, build, now, store, fresh) for name, build in SECTIONS}
+    began, found = time.monotonic(), {}
+    for name, build in SECTIONS:
+        found[name] = section(name, build, now, store, fresh, may_build=time.monotonic() - began < BUILD_SECONDS)
     data = {name: entry["data"] for name, entry in found.items()}
     order, hidden = layout_of(request.user)
     data["now_on"] = now_section(now, store)

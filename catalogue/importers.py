@@ -2243,7 +2243,9 @@ def forget_pages(now=None, dry_run=False):
     gone = ShopPage.objects.filter(last_seen_at__lt=(now or timezone.now()) - PAGE_FORGOTTEN_AFTER)
     if dry_run:
         return gone.count()
-    return gone.delete()[0]
+    # A few at a time, so nobody waits long for the database behind them.
+    ids = list(gone.values_list("pk", flat=True))
+    return sum(ShopPage.objects.filter(pk__in=ids[start:start + 200]).delete()[0] for start in range(0, len(ids), 200))
 
 
 # CSV feed -------------------------------------------------------------------

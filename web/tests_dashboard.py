@@ -344,16 +344,19 @@ class FigureTests(DashboardCase):
         self.assertEqual({row["key"]: row["count"] for row in response.context["checks"]["sections"]}["duplicates"], 2)
         self.assertContains(response, "Strong name match 1, Close name match 1, Pairs counted at 12:43.")
 
-    def test_possible_duplicates_are_counted_when_no_count_is_kept(self):
+    def test_the_dashboard_never_finds_the_duplicates_itself(self):
+        """26 Dec 2026, the owner: "Dashboard doesnt load anymore"."""
         self.assertIsNone(cache.get(checks.DUPLICATE_COUNTS_KEY))
-        self.page()
-        self.assertEqual(cache.get(checks.DUPLICATE_COUNTS_KEY)["pairs"], sum(len(o) for _k, o in checks.duplicates()))
+        with mock.patch("catalogue.checks.duplicates", side_effect=AssertionError("read the catalogue")):
+            self.assertContains(self.page(), "Being counted, ready within the hour")
+        self.assertIsNone(cache.get(checks.DUPLICATE_COUNTS_KEY))
 
     def test_things_to_check_keeps_the_duplicate_count_for_the_dashboard(self):
         self.staff.is_superuser = True
         self.staff.save()
-        # The reader is running and nothing is kept yet: the page leaves the search to it, and counts nothing.
-        self.assertEqual(self.client.get(reverse("checks")).status_code, 200)
+        # Nothing is kept yet: on a big site the page leaves the search to cron's warm_pages, and counts nothing.
+        with mock.patch.object(checks, "FIND_AT_ONCE", 0):
+            self.assertEqual(self.client.get(reverse("checks")).status_code, 200)
         self.assertIsNone(cache.get(checks.DUPLICATE_COUNTS_KEY))
         # Once they are found, the page counts what it shows, with the time they were found.
         found_at = NOW - timedelta(minutes=20)

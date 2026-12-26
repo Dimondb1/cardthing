@@ -214,6 +214,27 @@ class DashboardWarmTests(SiteCase):
         with mock.patch("django.utils.timezone.now", return_value=stale):
             self.client.get(reverse("web:dashboard"))
         self.assertEqual(cache.get(dashboard.SECTION_KEY.format(name="traffic"))["built_at"], stale)
+        # For BUILD_SECONDS at most: a busy server's page opens with the copies it has, not after the website gives up.
+        late = stale + timedelta(hours=5)
+        with mock.patch("django.utils.timezone.now", return_value=late), mock.patch.object(dashboard, "BUILD_SECONDS", 0):
+            self.assertEqual(self.client.get(reverse("web:dashboard")).status_code, 200)
+        self.assertEqual(cache.get(dashboard.SECTION_KEY.format(name="traffic"))["built_at"], stale)
+
+    def test_a_part_the_busy_database_will_not_give_keeps_its_last_copy(self):
+        from django.db import OperationalError
+
+        now = timezone.now()
+        key = dashboard.SECTION_KEY.format(name="money")
+        cache.set(key, {"built_at": now - timedelta(hours=1), "data": {"kept": True}}, 3600)
+
+        def locked(*_args):
+            raise OperationalError("database is locked")
+
+        with self.assertLogs("web.dashboard", "WARNING"):
+            self.assertEqual(dashboard.section("money", locked, now, None)["data"], {"kept": True})
+        cache.delete(key)
+        with self.assertRaises(OperationalError):
+            dashboard.section("money", locked, now, None)
 
     def test_the_reader_runs_it_and_the_visit_tidy_on_its_turn(self):
         reader = worker.Worker(clock=timezone.now, sleep=lambda seconds: None, warm=True)

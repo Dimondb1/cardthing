@@ -1718,7 +1718,7 @@ class Worker:
         from web import dashboard
 
         try:
-            dashboard.warm()
+            dashboard.warm(progress=self.alive)
         except Exception:  # noqa: BLE001 - the owner's page builds what it lacks
             logger.exception("Could not build the dashboard")
 

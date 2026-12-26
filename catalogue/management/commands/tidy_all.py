@@ -39,6 +39,7 @@ please help").
 
 import signal
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from django.core.cache import cache
@@ -183,6 +184,15 @@ class Command(BaseCommand):
             self.tidy_products(dry_run)
         if part == PRODUCTS:
             return
+        if not dry_run:
+            # Counted here, never while the dashboard waits: duplicates() reads the whole catalogue. First of all, so an
+            # hour stopped at its time limit has done it.
+            from catalogue import checks
+
+            self.section("possible duplicates")
+            alike = checks.duplicates()
+            counted = checks.note_duplicate_counts(alike)
+            self.stdout.write(f"{counted['pairs']} possible duplicate pairs wait on Things to check.")
         if tidying:
             self.after_products(dry_run)
         from catalogue.importers import forget_pages
@@ -284,18 +294,11 @@ class Command(BaseCommand):
             self.stdout.write(f"{len(done)} things to check {'would be answered' if dry_run else 'answered'}.")
 
         if not dry_run:
-            # Counted here, never while the dashboard waits: duplicates() reads the whole catalogue.
-            from catalogue import checks
-
-            self.section("possible duplicates")
-            groups = checks.duplicates()
-            counted = checks.note_duplicate_counts(groups)
-            self.stdout.write(f"{counted['pairs']} possible duplicate pairs wait on Things to check.")
             # The product accuracy score (catalogue/accuracy.py), from the duplicates just found: today's row in Admin.
             from catalogue import accuracy
 
             self.section("product accuracy")
-            day = accuracy.record(groups)
+            day = accuracy.record(alike)
             self.stdout.write(f"Product accuracy {day.score or 0:.1f}%: {day.accurate} of {day.shown} products with a "
                               f"price now have nothing wrong found. Completeness {day.completeness or 0:.1f}%: "
                               f"{day.complete} have a barcode and a set.")
@@ -376,8 +379,9 @@ class Command(BaseCommand):
         filed = 0
         codes = []
         for game in Game.objects.all():
-            # One transaction per game, so a writer waiting behind this one waits only briefly.
-            with transaction.atomic():
+            # Not in one transaction: that took the database's one write lock while every name was read, longer on a busy
+            # server than the 20 seconds anyone else waits for it. Each set's products are one write of their own.
+            with transaction.atomic() if dry_run else nullcontext():
                 filed += attach_sets(game)
                 if dry_run:
                     transaction.set_rollback(True)

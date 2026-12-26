@@ -7883,6 +7883,25 @@ files, so until 3 Nov 2026 nothing served that folder outside development
 and an image uploaded in Admin did not show. A missing file, a folder or a
 path out of the folder answers 404. Back `media/` up with the database.
 
+## The dashboard that would not open (26 Dec 2026)
+
+The owner: "Dashboard on ripraptor admin doesn't load anymore". Finding the
+possible duplicates reads every product, minutes on the busy server, and it
+was done again wherever a copy two hours old was met: by the dashboard as it
+opened (the website cuts a page off at 60 seconds) and by the reader for the
+dashboard, on its main loop, where its watchdog restarts it after three
+minutes. The reads it was making were lost each time.
+
+- **No page and no turn of the reader finds them.** The hourly tidy does,
+  first in its second part, and `warm_pages --due` (cron, a process of its
+  own) when that copy is over two hours old or gone (`checks.find_if_due`).
+  The dashboard shows the last count and when it was made.
+- **The dashboard opens with what it has.** Parts are kept for a day, and a
+  page builds old ones for 10 seconds at most (`dashboard.BUILD_SECONDS`).
+- **Shorter waits for the database.** Clearing old import records and filing
+  products under sets find their rows first and then write a few at a time;
+  each did both holding the one write lock.
+
 ## Boxing Day sales (19 Dec 2026)
 
 The owner: "Can we add in a section for boxing day sales. Does it need to do

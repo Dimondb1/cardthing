@@ -100,6 +100,7 @@ class SweepTests(FolderCase):
             caches["default"].set("short", "s", 1)
             with mock.patch("web.management.commands.warm_pages.warm_pages", return_value={}), \
                     mock.patch("web.sitemap_files.refresh", return_value=None), \
+                    mock.patch("catalogue.checks.find_if_due", return_value=False), \
                     mock.patch("guides.state.remember"), mock.patch("web.seasons.remember"), \
                     mock.patch("web.partners.remember"), mock.patch("web.look.remember"), \
                     mock.patch.object(filecache.time, "time", return_value=time.time() + 5):
@@ -109,6 +110,7 @@ class SweepTests(FolderCase):
             self.assertEqual(self.files(), [])
         with mock.patch("web.management.commands.warm_pages.warm_pages", return_value={}), \
                 mock.patch("web.sitemap_files.refresh", return_value=None), \
+                mock.patch("catalogue.checks.find_if_due", return_value=False), \
                 mock.patch("guides.state.remember"), mock.patch("web.seasons.remember"), \
                 mock.patch("web.partners.remember"), mock.patch("web.look.remember"):
             out = io.StringIO()

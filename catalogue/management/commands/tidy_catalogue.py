@@ -16,7 +16,7 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.db.models import Count, Min
 
-from catalogue.classify import KIND_WORD, find_type, MIN_PRICE, NOT_SEALED, is_generic, riftbound_name, tidy_name
+from catalogue.classify import EITHER, KIND_WORD, find_type, MIN_PRICE, NOT_SEALED, is_generic, riftbound_name, tidy_name
 from catalogue.languages import product_language
 from catalogue.management.commands.merge_duplicates import merge_with_undo, names_set, plain_box, undone_merges
 from catalogue.matching import PRICE_VARIANT, own_name_off
@@ -155,6 +155,8 @@ class Command(BaseCommand):
             reason = "no shop lists it"
         elif NOT_SEALED.search(product.name):
             reason = "not sealed"
+        elif EITHER.search(product.name) and product.listing_count <= 1:
+            reason = "either of two products"
         elif is_generic(name):
             reason = "generic name"
         elif product.cheapest is not None and product.cheapest < MIN_PRICE:

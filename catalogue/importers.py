@@ -44,7 +44,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from . import codes, languages, pricing, sale_days, sports
-from .classify import (GAMES, MULTI_BUY_VARIANT, RESTRICTED_PRICE_VARIANT, classify, find_game, game_word, one_label,
+from .classify import (EITHER, GAMES, MULTI_BUY_VARIANT, RESTRICTED_PRICE_VARIANT, classify, find_game, game_word, one_label,
                        restricted_price_label, standard_price_label, variant_differs)
 from .matching import (
     AUTO_LINK, NEAR_NAME, ONE_A_SET, SUGGEST, VARIANT_WORDS, best_match, chinese_code, code_key, contradiction, covers, match_key,
@@ -64,10 +64,10 @@ logger = logging.getLogger(__name__)
 USER_AGENT = "RipRaptor price check (+https://ripraptor.com)"
 MAX_SHOPIFY_PAGES = 400
 TIMEOUT = 30
-PREORDER_WORDS = re.compile(r"pre[\s-]?order", re.I)
+PREORDER_WORDS = re.compile(r"\bpre[\s-]?sale|pre[\s-]?order", re.I)
 # A tag counts only when it says pre-order (or pre-orders live, or coming soon) and nothing else. Shop apps
 # add tags like "Pre-Order - Inventory Trigger" to products that are in stock today.
-PREORDER_TAG = re.compile(r"^\s*(?:pre[\s-]?orders?(?:[\s-]?live)?|coming[\s-]?soon)\s*$", re.I)
+PREORDER_TAG = re.compile(r"^\s*(?:pre[\s-]?(?:orders?|sales?)(?:[\s-]?live)?|coming[\s-]?soon)\s*$", re.I)
 # Collections a shop fills before release day: their available products are pre-orders.
 COMING_SOON = re.compile(r"coming[\s-]?soon", re.I)
 # Collections where a new pre-order often shows first. The pre-order pulse watches them, but being in one
@@ -3391,6 +3391,8 @@ def create_from_offer(offer, catalogue, sealed=None, refused=(), near=""):
     found = already_listed(sealed, offer.title, catalogue, refused)
     if found is not None:
         return found
+    if EITHER.search(sealed.name):
+        return None   # one of two products, the shopper's choice: no page of its own
     game = Game.objects.filter(slug__in=sports.known_as(sealed.game)).first()
     if game is None:
         for slug, name, short, words in GAMES:

@@ -15,7 +15,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from . import languages
-from .matching import GAME_SUFFIX, SHOP_NOTES, chosen_option, expand, mend
+from .matching import DAMAGED, GAME_SUFFIX, SHOP_NOTES, chosen_option, expand, mend
 
 # slug, name, short name, words that identify the game in a title, vendor or tag
 GAMES = [
@@ -164,7 +164,10 @@ NOT_SEALED = re.compile(
     r"\bdeck box\b|\bportfolios?\b|\bfolios?\b|\btop[- ]?loader|\bevent\b|\bpre[\s-]?release event\b|\bticket\b|\bcase\b(?! of)|\bcarton\b|"
     # A plush packed in a tin with booster packs is the tin ("Electric Plush Blind Box Tin", Solent Cards), also
     # in an address that glues the tin to the next word ("...-blind-box-tinsimplified-chinese"). Not "tiny".
-    r"\bdamaged\b|\bopened\b|\bripped seals?\b|\bcut seals?\b|\bbroken seals?\b|\bseals? (?:ripped|cut|broken)\b|\bempty\b|\bdice\b|\b(?:life|damage|spin ?down|loyalty|token)[ -]?counters?\b|\bstorage\b|\bfigure\b(?! (?:box|collection)\b)|\bplush\b(?!.*\btins?(?![a-rt-z]))|\bkeyring\b|\bposter\b(?! (?:box|collection)\b)|"
+    # A box sold as dented, B grade or with a ripped wrap is not the sealed product at its price: "(Slightly Dented Box )"
+    # was a page of its own (the owner, 26 Dec 2026), since only "damaged" was read.
+    + DAMAGED + r"|"
+    r"\bopened\b|\bripped seals?\b|\bcut seals?\b|\bbroken seals?\b|\bseals? (?:ripped|cut|broken)\b|\bempty\b|\bdice\b|\b(?:life|damage|spin ?down|loyalty|token)[ -]?counters?\b|\bstorage\b|\bfigure\b(?! (?:box|collection)\b)|\bplush\b(?!.*\btins?(?![a-rt-z]))|\bkeyring\b|\bposter\b(?! (?:box|collection)\b)|"
     # Toys and building sets that carry a card game's name, not cards. FANDROP is Moose Toys' blind box figures: a
     # shop's "FANDROP Star Wars ... Display" read as a Star Wars Unlimited booster box and led Booster boxes at £13.98
     # when the owner asked Rip for cheap Korean booster boxes on 15 Nov 2026 ("Not good result").
@@ -390,6 +393,11 @@ def label_kind(label):
             return kind
     return None
 
+
+# A name for either of two products ("30th Mew or Mewtwo Figure box"): its price is neither's to compare, so no page is
+# made for it (the owner, 26 Dec 2026). A shop that sends one at random sells the product other shops list, and Trick or
+# Trade is a set. Only of a page's own name: a shop's title on a page the site has already keeps its price there.
+EITHER = re.compile(r"^(?!.*\b(?:random|assorted|trick or \w+)\b).*\w\s+or\s+\w", re.I)
 
 # Makers of merchandise and accessories, not cards. Nothing from them is a sealed TCG product.
 NOT_SEALED_VENDORS = {"gb posters", "gb eye", "difuzed", "funko", "loungefly", "paladone", "ultra pro", "ultra-pro", "gamegenic",

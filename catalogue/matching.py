@@ -61,6 +61,12 @@ PRICE_VARIANT = re.compile(
     r"\s*[\[(]\s*(?:(?:standard|regular|normal|full|retail|public|usual|everyday|non[\s-]?members?)\s+(?:price|rrp)|"
     r"r\.?r\.?p\.?)\s*[\])]\s*$",
     re.I)
+# The undamaged one of a shop's two options, its dented one beside it: "30th Celebration Mew Figure Collection (Standard
+# box)" was a page of its own beside "(Slightly Dented Box )" and the product itself (the owner, 26 Dec 2026: "stupid
+# descriptions making new products again"). Not where standard is a size: a booster box, or beside slim and jumbo.
+STANDARD_BOX = re.compile(
+    r"^(?!.*\b(?:booster|slim|jumbo)\b)(?P<name>.*\S)\s*[\[(]\s*(?:standard|regular|normal|undamaged|perfect)\s+"
+    r"(?:box|packaging|condition)\s*[\])]\s*$", re.I)
 # What some shops add to every name, which never says which product it is (the owner, 9 Nov 2026: "Other duplicates
 # are getting through probably"). The shop's own web address: TCG Shop UK's page titles end "tcgshopuk.co.uk", and
 # 351 pages carried it, many a second page for a product already listed. A marketplace tag: Impact's "Delta Reign
@@ -168,7 +174,7 @@ def own_name_off(title, shop_name):
 
 # Notes a shop adds to a name that never say which product it is: how many each customer may buy ("*1pp limit*",
 # "WEBSTORE 1 PER CUSTOMER", "Limit 2"), and when it comes out or came back ("(Releases 27.03.26)", "February
-# Restock", "Final Drop", "Wave 2"), and that it is a pre-order ("(Pre Order)", "Pre-Order", "Preorder"): "Gem Pack
+# Restock", "Final Drop", "Wave 2"), and that it is a pre-order ("(Pre Order)", "Preorder", "(PRESALE)"): "Gem Pack
 # Vol.7 Booster Box (Pre Order)" became a page of its own (the owner, 3 Nov 2026). Whether a listing is a pre-order is
 # read from the shop's own title and tags (importers.PREORDER_WORDS), never from this. Read on the name as the shop
 # wrote it, before any other rule.
@@ -180,7 +186,7 @@ SHOP_NOTES = re.compile(
     r"(?:\s+(?:on|from))?:?\s+)?\b\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})\b"
     r"|\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+)?re-?stock(?:ed)?\b"
     r"|\bfinal\s+drop\b|\bwave\s*\d+\b"
-    r"|\bpre[\s-]?orders?\b",
+    r"|\bpre[\s-]?(?:orders?|sales?)\b",
     re.I,
 )
 # That one is sold ("(1 Box)"), and what a booster pack holds, in brackets ("Booster Packs (12 Cards)"). Only a
@@ -217,7 +223,7 @@ def without_notes(text, game=""):
 def chosen_option(name):
     """The name with only the chosen one of a shop's options, and without a "(Default)" variant or the marks some
     shops add to every name (shop_marks_off)."""
-    name = DEFAULT_VARIANT.sub("", shop_marks_off(name))
+    name = STANDARD_BOX.sub(r"\g<name>", DEFAULT_VARIANT.sub("", shop_marks_off(name)))
     found = CHOSEN.match(name)
     if not found:
         return name
@@ -479,6 +485,9 @@ def key_text(text, game=""):
         # The 2026 set is 30th Celebration; shops call it 30th Anniversary too ("30th Anniversary Celebration").
         expanded = re.sub(r"\b30th anniversary(?: celebration)?\b", "30th celebration", expanded)
         expanded = re.sub(r"\bbooster bundle\b|(?<!\d )\bbooster pack bundle\b", "bundle", expanded)
+        # Pokémon's boxes say "Figure Collection", and some shops call the same box a Premium one: 30th Celebration's
+        # Mew and Mewtwo each had two pages (the owner, 26 Dec 2026). A set has one figure collection a Pokémon.
+        expanded = re.sub(r"\bpremium (?=figure collection\b)", "", expanded)
         # A checklane is a blister, and a three pack blister a triple blister, whichever a shop writes.
         expanded = re.sub(r"\bcheck ?lane blisters?\b", "checklane", expanded)
         expanded = re.sub(r"\b3 ?(?:x )?(?:booster )?packs? blisters?(?: packs?)?\b", "triple blister", expanded)
@@ -908,8 +917,10 @@ def best_match(title, products, game=""):
 
 # What a shop's page or a product can say about its state: damaged, opened or unwrapped is never the plain
 # sealed product, nor the plain product the damaged one. Read on expand()ed text.
+DAMAGED = (r"\b(?:damaged|dent(?:ed|s)?|dinged|crushed|torn|creased|b[ -]grade|imperfect|packaging damage|"
+           r"minor (?:rip|tear|damage|scuff)s?)\b")   # a page of its own is never made for one (classify.NOT_SEALED)
 CONDITIONS = (
-    ("damaged", re.compile(r"\b(?:damaged?|dent(?:ed|s)?|crushed|torn|creased|packaging damage)\b")),
+    ("damaged", re.compile(DAMAGED + r"|\bdamage\b")),
     # Not "unsealed": eBay sellers write it of One Piece boxes, which Bandai does not shrink wrap, nor
     # "resealed", which they write in warnings ("beware of resealed boxes").
     ("opened", re.compile(r"\b(?:opened|ripped seals?|cut seals?|seal (?:ripped|cut|broken)|broken seals?)\b")),

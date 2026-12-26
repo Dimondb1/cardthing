@@ -393,7 +393,7 @@ class AlreadyOnTheSiteTests(NewPageTests):
 
     def test_only_a_sure_answer_naming_a_product_it_was_shown_joins(self):
         self.switch_on()
-        for same_as, confidence in ((f"product-{self.deck.pk}", "medium"), ("product-999999", "high"),
+        for same_as, confidence in ((f"product-{self.tin.pk}", "medium"), ("product-999999", "high"),
                                     (f"product-{self.umbreon.pk}", "high")):
             with self.subTest(same_as=same_as, confidence=confidence):
                 Product.objects.filter(name="Espeon ex").delete()
@@ -404,6 +404,20 @@ class AlreadyOnTheSiteTests(NewPageTests):
                 self.assertEqual((result.joined, result.published), (0, 1))
                 self.assertTrue(page.is_active)
                 self.assertFalse(CheckAnswer.objects.filter(kind=CheckAnswer.Kind.MERGE).exists())
+
+    def test_fairly_sure_joins_when_the_names_kind_and_price_agree(self):
+        """The owner, 26 Dec 2026: "Duplicates and stupid descriptions making new products again"."""
+        self.switch_on()
+        page = self.espeon_page()
+        _client, result = self.run_pages(lambda key, params: answer_same(key, f"product-{self.deck.pk}", "medium"))
+        page.refresh_from_db()
+        self.assertEqual((result.joined, result.published, page.is_active), (1, 0, False))
+        # Another Pokémon, or a price that is not one product's, never joins on a fairly sure answer.
+        waiting = SimpleNamespace(product=self.espeon_page())
+        self.assertTrue(new_pages.rules_agree(f"product-{self.deck.pk}", waiting))
+        self.assertFalse(new_pages.rules_agree(f"product-{self.umbreon.pk}", waiting))
+        Listing.objects.filter(product=waiting.product).update(price=Decimal("90"))
+        self.assertFalse(new_pages.rules_agree(f"product-{self.deck.pk}", waiting))
 
     def test_none_of_them_and_a_page_with_nothing_like_it_go_up_as_before(self):
         self.switch_on()

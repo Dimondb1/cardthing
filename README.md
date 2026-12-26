@@ -7883,6 +7883,15 @@ files, so until 3 Nov 2026 nothing served that folder outside development
 and an image uploaded in Admin did not show. A missing file, a folder or a
 path out of the folder answers 404. Back `media/` up with the database.
 
+## A shop's extra words never make a page (26 Dec 2026)
+
+Two of 30th Celebration's boxes were on eight pages. `catalogue/matching.py` now sets aside "(Standard box)",
+"(PRESALE)" and the "Premium" some shops put before Figure Collection; a dented, B grade or ripped box is refused as
+damaged ones were; and no page is made for a name offering either of two products (`classify.EITHER`). Claude's fairly
+sure "already on the site" joins the page when the site's own rules agree (`new_pages.rules_agree`). Two names in one set
+that differ only by "Premium" or "Standard" are asked about, not passed over. The hourly tidy clears the pages already
+made, each merge with Undo.
+
 ## The dashboard that would not open (26 Dec 2026)
 
 The owner: "Dashboard on ripraptor admin doesn't load anymore". Finding the

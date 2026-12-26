@@ -933,6 +933,12 @@ def pair_keys(product, language):
     return [key for key in keys if key[-1]]
 
 
+# Words that can be another edition or only a shop's own. Two of one set, kind and character that differ by nothing else
+# are asked about rather than passed over in silence, as the Premium pages of 30th Celebration's figure collections were
+# (the owner, 26 Dec 2026). Never merged on this alone.
+SHOP_SIZE_WORDS = re.compile(r"\b(?:premium(?! edition\b)|standard)\b", re.I)
+
+
 def pair_offered(kind, a, b):
     """Whether two products a key of ``kind`` groups are offered as a pair: a key that only points needs the two
     names to agree on every point a rule checks (points_at_one_product), a set's own key without the set's words,
@@ -948,6 +954,9 @@ def pair_offered(kind, a, b):
             return False
         return one_box(*compared_names(a, b), slug, set_words(a.product_set, slug), other_set_words(a.product_set, slug))
     if points_at_one_product(a.name, b.name, slug):
+        return True
+    if kind == "core" and a.product_type == b.product_type and a.product_type not in ONE_A_SET \
+            and points_at_one_product(*(SHOP_SIZE_WORDS.sub(" ", name) for name in compared_names(a, b)), slug):
         return True
     # The set's own words only ever take a difference away ("30th" is the set's), never make one.
     first, second = compared_names(a, b) if kind in SET_KEYS else (a.name, b.name)

@@ -22,7 +22,9 @@ How a new page goes:
   one of them. Sure, sealed and in the page's language: the shop's listing joins that product's page and the new
   page never goes up (a merge, with Undo, on Sorted for you). The owner, 30 Nov 2026, of three pages for one 30th
   Celebration deck ("Espeon ex", "Battle Deck Espeon ex", "Tin Battle Deck Espeon ex"): "What is Claude checking if
-  it's letting this shit go". Fairly sure goes up as before, and the duplicate finder offers the pair.
+  it's letting this shit go". Fairly sure joins too when the site's own rules see one product (rules_agree), since 26
+  Dec 2026, when "30th Celebration Pokémon Premium Figure Collection: Mewtwo" stood beside the same box at 20 shops.
+  Else it goes up as before, and the duplicate finder offers the pair.
 - Anything else (unsure, not sure, another language than the page says, or an answer that could not be read RETRIES
   times) waits for the owner under New pages to check on Things to check, off the site (UNSURE).
 - The language is the shop's words' when they name one. Shops often show a stock photo of another language's box
@@ -73,7 +75,7 @@ SHOPS_SENT = 3             # the shops whose words are sent, cheapest first
 DESCRIPTION_SENT = 1200
 PICTURE_WIDTH = 640        # the shop's photo, at a size that reads the box without costing much
 PICTURE_CHARACTERS = 3 * 1600   # a picture's tokens, written as characters for judge.worst_from_characters
-PROMPT_VERSION = 4         # 4: the products already on the site it may be (30 Nov 2026); 3: events, subscriptions,
+PROMPT_VERSION = 5         # 5: a shop's extra word is not another product (26 Dec 2026); 4: the products already on the site it may be (30 Nov 2026); 3: events, subscriptions,
                            # deposits, offers and merchandise named (17 Nov 2026 audit)
 CANDIDATES = 8             # products already on the site shown beside a new page, the likeliest first
 # How a page held for its language under PROMPT_VERSION 1 begins its reason: asked again once (recheck_language_holds).
@@ -110,7 +112,7 @@ Rules:
 3. A sealed product's description often lists its contents, such as booster packs, a promo card or sleeves. That is still one sealed product.
 4. "language" is the language of the item the shop sells: English, Japanese, Korean, Simplified Chinese, Traditional Chinese, Thai, Indonesian, German, French, Italian, Spanish or Portuguese, or "unknown" when nothing shows it. Shops often show a stock photo of another language's box, so when the shop's title or description names the language, that is the item's language, unless the shop's other words say otherwise (a description naming another language, a set name only another language uses). The writing in the photo decides it only when the shop's words name no language.
 5. "photo_language" is the language of the writing on the box in the photo, from the same list, "unknown" when it cannot be read, or "none" when there is no photo.
-9. "on_site" lists products already on the site that may be this item, each with its key, name, kind, set and cheapest price. "same_as" is the key of the one the shop's item is exactly: the same product, edition, language, size and contents, however differently the shop names it ("Espeon ex" and "30th Celebration Battle Deck Espeon ex" can be one deck). It is "" when the item is none of them, or when you cannot tell. Two products of one character in one set are often different (a deck, a tin, a premium collection): name one only when the words, the photo and the price agree.
+9. "on_site" lists products already on the site that may be this item, each with its key, name, kind, set and cheapest price. "same_as" is the key of the one the shop's item is exactly: the same product, edition, language, size and contents, however differently the shop names it ("Espeon ex" and "30th Celebration Battle Deck Espeon ex" can be one deck). It is "" when the item is none of them, or when you cannot tell. Words a shop adds, such as "Premium", "Standard box", "Presale" or "Official", do not make another product when the photo shows the same box: read the product's name printed on the box. Two products of one character in one set can be different (a deck, a tin, a figure collection): name one only when the words, the photo and the price agree.
 6. Use confidence "high" only when nothing could change the answer, "medium" when you are fairly sure, "low" otherwise.
 7. "page" repeats the page's key exactly.
 8. "reason" is one plain British English sentence of at most 25 words naming what decided it, with no dashes or exclamation marks."""
@@ -367,6 +369,32 @@ def other_language(said, page):
     return languages.name(theirs)
 
 
+def rules_agree(key, page):
+    """Whether the site's own rules see one product in ``page`` and the product ``key`` names, for an answer Claude is
+    only fairly sure of: the same kind of product and language, nothing in their names in conflict
+    (merge_duplicates.why_not_merge), one's naming words within the other's ("Mini Tin Mewtwo" is never "Mini Tin
+    Pikachu"), and prices that could be one product's (judge.prices_disagree)."""
+    from .checks import kept_apart
+    from .management.commands.merge_duplicates import undone_merges, why_not_merge
+
+    product = page.product
+    other = Product.objects.filter(pk=int(key.removeprefix("product-")), is_active=True).select_related(
+        "game", "product_set").first()
+    if other is None or other.product_type != product.product_type \
+            or not languages.same(languages.product_language(other), languages.product_language(product)):
+        return False
+    first, second = core_words(other.name, other), core_words(product.name, product)
+    if not first or not second or not (first <= second or second <= first):
+        return False
+    if why_not_merge(other, product, kept_apart() | undone_merges()):
+        return False
+    prices = {pk: [] for pk in (other.pk, product.pk)}
+    for pk, price in Listing.objects.filter(product__in=prices, is_active=True, price__gt=0).exclude(
+            retailer__source_type__in=MARKETPLACES).values_list("product_id", "price"):
+        prices[pk].append(price)
+    return not judge.prices_disagree(prices[other.pk], prices[product.pk])
+
+
 def ruling(answer, page):
     """(what to do, why): "publish", "keep_off" or "unsure". A publish's why notes a photo in another language than
     the page, for Sorted for you; it never holds the page by itself."""
@@ -378,7 +406,7 @@ def ruling(answer, page):
         language = other_language(answer["language"], page)
         if language:
             return "unsure", f"Claude reads it as {language}, and the page says {ours}"
-        if answer.get("same_as") and answer["confidence"] == "high":
+        if answer.get("same_as") and (answer["confidence"] == "high" or rules_agree(answer["same_as"], page)):
             # Already on the site: the shop's listing joins that page (act).
             return "join", answer["same_as"]
         photo = other_language(answer.get("photo_language"), page)

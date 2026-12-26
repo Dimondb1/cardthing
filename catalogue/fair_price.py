@@ -524,7 +524,7 @@ def at_lowest(limit=12, today=None, worth=False):
     Collection at £328.99, at a Caution shop, with a High price chip (the owner's brief, 5 Dec 2026). One query.
     """
     from .offers import lead_not_caution, not_dear, verified
-    from .pricing import doubtful_low
+    from .pricing import doubtful_low, read_lately
 
     today = today or timezone.localdate()
     window = DailyLowestPrice.objects.order_by().filter(
@@ -538,7 +538,7 @@ def at_lowest(limit=12, today=None, worth=False):
     products = lead_not_caution(Product.objects.for_lists().priced().filter(listing_count__gte=MIN_SHOPS)
                                 .filter(verified()))
     if worth:
-        products = products.filter(not_dear())
+        products = read_lately(products.filter(not_dear()))
     return list(
         products
         .annotate(

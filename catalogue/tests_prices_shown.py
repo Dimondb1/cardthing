@@ -227,8 +227,8 @@ class MergeTests(TestCase):
         self.assertRedirects(self.client.get("/products/display-10/"), keep.get_absolute_url(), status_code=301)
 
     def test_loose_merges_filler_words_only_when_asked_and_keeps_genuine_variants(self):
-        names = ["Pitch Black Pokémon Center Elite Trainer Box (Exclusive)",
-                 "Mega Evolution Pitch Black Pokemon Center Elite Trainer Box",
+        names = ["Pitch Black Elite Trainer Box (Exclusive)",
+                 "Mega Evolution Pitch Black Elite Trainer Box",
                  "Crown Zenith Pokemon Center Elite Trainer Box",
                  "Crown Zenith Pokemon Center Elite Trainer Box Plus",
                  "Scarlet & Violet Elite Trainer Box",

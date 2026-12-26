@@ -117,6 +117,9 @@ NOT_PRODUCT_PATTERN = (
     # (the owner's brief, 5 Dec 2026). No card product is an air freshener.
     r"\bstar wars\b.*\b(?:vintage collection|black series)\b|\bfigurines?\b|\bstatues?\b|\bdie[- ]?cast\b|"
     r"\b(?:air|car) fresheners?\b|"
+    # Sleeves and tools for Star Wars Unlimited and Armada, whose names say pack and nothing of sleeves: "Double Sleeving
+    # Pack Space Blue" at £13.94 was among the Boxing Day drops (an audit of the site, 26 Dec 2026).
+    r"\b(?:double )?sleeving\b|\bmovement tools?\b|\brange rulers?\b|\b(?:command )?dial packs?\b|\bupc mats?\b|"
     r"\btin signs?\b|\bbaseball caps?\b|\b(?:crossbody|carry|tote|shoulder) bags?\b|\bcushions?\b|"
     r"\bcalendar diary\b|\bpin badges?\b|\bbobble[- ]?heads?\b|\bbitty pop\b|\bamiibo\b|\bnintendo switch\b|"
     r"\bps[45]\b|\bvideo games?\b|\bgame cartridges?\b|\bsquaroes?\b|"

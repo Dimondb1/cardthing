@@ -487,6 +487,9 @@ def key_text(text, game=""):
         expanded = re.sub(r"\bbooster bundle\b|(?<!\d )\bbooster pack bundle\b", "bundle", expanded)
         # Pokémon's boxes say "Figure Collection", and some shops call the same box a Premium one: 30th Celebration's
         # Mew and Mewtwo each had two pages (the owner, 26 Dec 2026). A set has one figure collection a Pokémon.
+        if re.search(r"\bcenter\b", expanded):
+            # "Ascended Heroes Pokémon Center Elite Trainer Box (Exclusive)": every Pokémon Center edition is one.
+            expanded = re.sub(r"\bexclusive\b", " ", expanded)
         expanded = re.sub(r"\bpremium (?=figure collection\b)", "", expanded)
         # A checklane is a blister, and a three pack blister a triple blister, whichever a shop writes.
         expanded = re.sub(r"\bcheck ?lane blisters?\b", "checklane", expanded)

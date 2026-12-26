@@ -7,7 +7,8 @@ titles is the current one, and the dates are worked out, never typed in.
 What counts as a deal. Every figure comes from RipRaptor's own record of each product's cheapest delivered price each
 day (DailyLowestPrice, as the product page's Price check and the Deals page use). A product is listed when:
 
-- a UK shop has it in stock now, at a confirmed delivered price, and that price is not doubtful (catalogue/sanity.py);
+- a UK shop, not only an eBay or Amazon seller, has it in stock at its cheapest confirmed delivered price, read within
+  a day (pricing.read_lately), and that price is not doubtful (catalogue/sanity.py);
 - its Price check rests on our own record (Product.price_basis): at least fair_price.MIN_SHOPS UK shops list it and
   it has fair_price.MIN_DAYS days of prices;
 - the Price check calls today's price a good price or the lowest yet (Product.price_band, kept each hour by
@@ -79,7 +80,7 @@ from django.views.decorators.http import require_safe
 from catalogue import fair_price, offers, sale_days
 from catalogue.sale_days import SEASON_FROM, black_friday, cyber_monday
 from catalogue.models import DailyLowestPrice, Game, Listing, Product, Retailer
-from catalogue.pricing import MARKETPLACES, doubtful_low
+from catalogue.pricing import DEAL_FRESH, MARKETPLACES, doubtful_low, read_lately
 from catalogue.types import DEFAULT as DEFAULT_TYPES, GAME_TYPES, plural_words, type_label
 
 from . import hubs
@@ -316,6 +317,7 @@ def deal_rows(game=None, kind="", sort="", lowest=False, today=None):
                 | Q(lowest_known__lte=F("low"), price_band=fair_price.LOWEST))
         .filter(saving_ratio__lte=offers.MAX_REAL_PERCENT / 100)
     )
+    products = read_lately(products, shops_only=True)
     if lowest:
         products = products.filter(lowest_known__lte=F("low"))
     order = ("-saving", "-saving_ratio") if sort == POUNDS else ("-saving_ratio", "-saving")
@@ -407,7 +409,7 @@ def sale_items(game, every, now=None, today=None, sale=BLACK_FRIDAY):
     for product in products:
         # The shop's own offer, in stock at a delivered price we know; the cheapest when two shops have it in a sale.
         offer = next((each for each in product.offers if each.in_sale(now) == sale.key and each.delivery_known
-                      and each.availability == Listing.Availability.IN_STOCK
+                      and each.availability == Listing.Availability.IN_STOCK and each.last_checked >= now - DEAL_FRESH
                       and each.sanity != Listing.Sanity.DOUBTFUL and not each.retailer.held_back), None)
         if offer is not None:
             found.append(sale_verdict(product, offer, drops.get(product.pk), averages.get(product.pk)))

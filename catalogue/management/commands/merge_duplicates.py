@@ -230,11 +230,31 @@ def better_of_two(new, old):
     """Whether ``new``, a shop's listing on the page that goes, is the one to show rather than ``old``, its listing on
     the page that stays: shown, in stock, still being checked, and cheaper or the only one of the two in stock."""
     stocked = Listing.Availability.IN_STOCK
+    if new.is_active and not old.is_active:
+        return True   # the shop's price stays on the site, whatever it was hidden for on the kept page
     if not new.is_active or new.availability != stocked or not new.price:
         return False
     if old.last_checked and (not new.last_checked or new.last_checked < old.last_checked - timedelta(days=1)):
         return False
     return not old.is_active or old.availability != stocked or not old.price or new.price < old.price
+
+
+def hidden_is_another_page(keeps, other, taken, theirs):
+    """Whether each shop shown on ``other`` and hidden on the products kept (``keeps``) is hidden there for another of
+    its pages: the shop's price then takes the hidden one's place (better_of_two) and stays on the site. Until 26 Dec
+    2026 any hidden listing kept two pages for one product: Destined Rivals' booster box at £299.99 from 13 shops, and
+    at £289.98 from one more on a page of its own. The same page hidden on one and shown on the other was said not to
+    be that product, so it is left for Claude or the owner."""
+    from catalogue.checks import shown_at
+    from catalogue.importers import link_key
+
+    shops = {shop for shop, shown in taken.items() if not shown} & shown_at(theirs)
+    rows = Listing.objects.filter(retailer_id__in=shops)
+    hidden = {(shop, link_key(url)) for shop, url in rows.filter(product__in=keeps, is_active=False)
+              .values_list("retailer_id", "url")}
+    shown = {(shop, link_key(url)) for shop, url in rows.filter(product=other, is_active=True)
+             .values_list("retailer_id", "url")}
+    return bool(shops) and not hidden & shown
 
 
 def swap_places(first, second):
@@ -1147,7 +1167,7 @@ class Command(BaseCommand):
             self.merge(dry_run, loose)
 
     def merge(self, dry_run, loose):
-        from catalogue.checks import kept_apart, shop_listings, shops_in_the_way
+        from catalogue.checks import LEAVES_THE_SITE, kept_apart, shop_listings, shops_in_the_way
 
         merged = moved = 0
         # His Not the same (on Things to check or in his spreadsheet) stands, and so does an Undo of a merge:
@@ -1188,6 +1208,9 @@ class Command(BaseCommand):
                         # same price: one item it lists on two pages, merged while the kept page holds the shop's
                         # listing still being checked.
                         why = shops_in_the_way(taken, theirs)
+                        if why == LEAVES_THE_SITE and hidden_is_another_page(
+                                [keep, *(accepted for accepted, _twice in others)], other, taken, theirs):
+                            why = ""
                         filed_apart = keep.product_set_id and other.product_set_id and keep.product_set_id != other.product_set_id
                         if why and not filed_apart and same_item_twice(taken, theirs, taken_prices, prices.get(other.pk, {})):
                             from catalogue.checks import shown_at

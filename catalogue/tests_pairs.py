@@ -368,7 +368,8 @@ class UndoableMergeTests(PairBase):
         listings = Listing.objects.count()
         self.assertIn("a shop sells both", self.hourly())
         self.assertEqual(Product.objects.filter(pk__in=[keep.pk, other.pk], is_active=True).count(), 2)
-        Listing.objects.filter(pk=shown.pk).update(is_active=False)
+        # Hidden here as the very page the other product shows: said not to be this product.
+        Listing.objects.filter(pk=shown.pk).update(is_active=False, url=theirs.url)
         self.assertIn("a shop's price would leave the site", self.hourly())
         self.assertEqual(Product.objects.filter(pk__in=[keep.pk, other.pk], is_active=True).count(), 2)
         self.assertEqual(Listing.objects.count(), listings)

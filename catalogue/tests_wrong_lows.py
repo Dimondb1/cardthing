@@ -40,9 +40,11 @@ class WrongLowsTests(TestCase):
         record = rows(["230"] * 10 + ["50"] * 30)
         self.assertEqual(pricing.wrong_prices(record), [])
 
-    def test_a_dip_to_a_quarter_of_the_median_is_a_price(self):
-        self.assertEqual(pricing.wrong_prices(rows(["100"] * 10 + ["25"] + ["100"] * 10)), [])
-        self.assertEqual(len(pricing.wrong_prices(rows(["100"] * 10 + ["24.99"] + ["100"] * 10))), 1)
+    def test_a_dip_to_half_the_median_is_a_price(self):
+        self.assertEqual(pricing.wrong_prices(rows(["100"] * 10 + ["50"] + ["100"] * 10)), [])
+        self.assertEqual(len(pricing.wrong_prices(rows(["100"] * 10 + ["49.99"] + ["100"] * 10))), 1)
+        # Destined Rivals' booster box, 15 Dec 2026: "Lowest £79.95" on a box near £300.
+        self.assertEqual(len(pricing.wrong_prices(rows(["289.99"] * 10 + ["79.95"] + ["299.99"] * 10))), 1)
 
     def test_a_short_spike_far_over_the_median_is_wrong_and_a_dear_week_is_not(self):
         """A test of the site, 24 Dec 2026: a £5.49 booster whose chart said "Highest £111" from one day in October."""

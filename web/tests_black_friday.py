@@ -228,6 +228,17 @@ class PageCase(DealCase):
 
 
 class HubTests(PageCase):
+    def test_only_a_uk_shops_price_read_in_the_last_day(self):
+        """An audit of the site, 26 Dec 2026: drops last checked two days before, and some at an eBay seller only."""
+        self.assertEqual(len(black_friday.deal_rows()), 3)
+        cheapest = Listing.objects.filter(product=self.etb).order_by("price").first()
+        Listing.objects.filter(pk=cheapest.pk).update(last_checked=timezone.now() - timedelta(hours=25))
+        self.assertNotIn(self.etb, black_friday.deal_rows())
+        self.assertEqual(len(black_friday.deal_rows()), 2)
+        cheapest = Listing.objects.filter(product=self.box).order_by("price").first()
+        Listing.objects.filter(pk=cheapest.pk).update(retailer=make_retailer("eBay", source_type="ebay"))
+        self.assertEqual([row.pk for row in black_friday.deal_rows()], [self.bundle.pk])
+
     def test_addresses(self):
         self.assertEqual(reverse("web:black_friday"), "/black-friday/")
         self.assertEqual(reverse("web:black_friday_game", args=["pokemon"]), "/black-friday/pokemon/")

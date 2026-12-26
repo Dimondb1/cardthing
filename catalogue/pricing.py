@@ -468,7 +468,7 @@ def remember_listing(listing):
 # follows, was a wrong price (a pack filed as the box, a typo at a shop), not a low. A real fall stays: the price does
 # not go straight back up. One wrong day made a £230 box's Price check say "Lowest £13.99", its chart dive to it, and
 # its own low unreachable, so every later price looked high. Fewer than WRONG_MIN_DAYS rows give no median to trust.
-WRONG_SHARE = Decimal("0.25")
+WRONG_SHARE = Decimal("0.5")    # a quarter until 26 Dec 2026, when one day at £79.95 was a £300 box's "Lowest"
 WRONG_RUN = 3
 WRONG_MIN_DAYS = 14
 # And a day's low over WRONG_TIMES that median, as short and followed by a normal price: the box's price filed on the
@@ -556,6 +556,29 @@ def doubtful_low():
     ))
 
 
+# A price put forward as a deal was read this lately: a shop's price counts on the site for longer
+# (RIPRAPTOR_STALE_AFTER_HOURS), saying how old it is, but a drop found two days ago may be gone (an audit of the site,
+# 26 Dec 2026: two Boxing Day deals last checked on the 23rd and the 24th).
+DEAL_FRESH = timedelta(hours=24)
+
+
+def read_lately(products, shops_only=False, now=None):
+    """``products`` (for_lists) whose cheapest confirmed price now, lowest_known, was read within DEAL_FRESH; with
+    ``shops_only`` at a UK shop, not only an eBay or Amazon seller."""
+    since = (now or timezone.now()) - DEAL_FRESH
+
+    def low(availability):
+        rows = fresh("listings__") & Q(
+            listings__is_active=True, listings__retailer__is_active=True, listings__delivery_known=True,
+            listings__sanity__in=Listing.COUNTED, listings__availability=availability, listings__last_checked__gte=since)
+        if shops_only:
+            rows &= ~Q(listings__retailer__source_type__in=MARKETPLACES)
+        return Min("listings__delivered_price", filter=rows)
+
+    return products.annotate(lately_stock=low(Listing.Availability.IN_STOCK), lately_ahead=low(Listing.Availability.PREORDER)) \
+        .filter(Q(lately_stock=F("lowest_known")) | Q(in_stock_count=0, lately_ahead=F("lowest_known")))
+
+
 # A fall put forward as a deal is at most half, from a price the product usually had. A test of the live site, 24 Dec
 # 2026: "was £211.99 now £74.95" and "was £1,726.99 now £699.95" on Deals. For a week only a dear shop had had them in
 # stock; the usual shops coming back is no reduction.
@@ -621,7 +644,7 @@ def price_drops(limit=6, days=None, today=None, game=None, worth=False):
         .filter(drop_ratio__lte=most)
     )
     if worth:
-        drops = drops.filter(previous_price__lte=F("usual_price") * USUAL_TIMES)
+        drops = read_lately(drops).filter(previous_price__lte=F("usual_price") * USUAL_TIMES)
     return drops.order_by("-drop_ratio", "name")[:limit]
 
 

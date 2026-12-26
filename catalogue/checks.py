@@ -274,6 +274,9 @@ def shown_at(listings):
     return {shop for shop, shown in listings.items() if shown}
 
 
+LEAVES_THE_SITE = "a shop's price would leave the site"
+
+
 def shops_in_the_way(keep, other):
     """Why the shops say two products may not be merged, from their shop_listings, or "".
 
@@ -284,7 +287,7 @@ def shops_in_the_way(keep, other):
     if shown_at(keep) & shown_at(other):
         return "a shop sells both"
     if {shop for shop, shown in keep.items() if not shown} & shown_at(other):
-        return "a shop's price would leave the site"
+        return LEAVES_THE_SITE
     return ""
 
 

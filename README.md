@@ -7883,6 +7883,18 @@ files, so until 3 Nov 2026 nothing served that folder outside development
 and an image uploaded in Admin did not show. A missing file, a folder or a
 path out of the folder answers 404. Back `media/` up with the database.
 
+## The accuracy audit (26 Dec 2026)
+
+- Deals, Boxing Day and Black Friday, the feed and Discord put a price forward only when it was read within a day
+  (`pricing.read_lately`); the sale pages only when it is at a UK shop, not only an eBay or Amazon seller. Elsewhere
+  a price still counts for `RIPRAPTOR_STALE_AFTER_HOURS`, with its age shown after a day.
+- A day's low under half the median, for three days or fewer, is a wrong price and leaves the history
+  (`pricing.WRONG_SHARE`, a quarter before).
+- Two pages for one product now merge although a shop's listing is hidden on one of them, when it was hidden for another
+  of the shop's pages (`merge_duplicates.hidden_is_another_page`).
+- Star Wars sleeving packs, movement tools and dial packs are not sealed products.
+- A game's list counts its stock tabs with the numbers its heading quotes, so one page never gives two counts.
+
 ## A shop's extra words never make a page (26 Dec 2026)
 
 Two of 30th Celebration's boxes were on eight pages. `catalogue/matching.py` now sets aside "(Standard box)",

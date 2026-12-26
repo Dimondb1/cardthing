@@ -605,9 +605,17 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     tab, tab_counts, opening, asked = "", {}, "", ""
     if tabs:
         compared = bool(form.value("compared"))
-        counted = products.aggregate(**{
-            key.replace("-", "_"): Count("pk", filter=stock_tab(key, compared)) for key, _ in STOCK_TABS
-        })
+        def count_tabs():
+            return products.aggregate(**{
+                key.replace("-", "_"): Count("pk", filter=stock_tab(key, compared)) for key, _ in STOCK_TABS
+            })
+
+        # A game's whole list, only sorted or paged: counted with the numbers its heading quotes and kept as long
+        # (shared_for_game), so the page never says 362 in one place and 361 in another (an audit, 26 Dec 2026).
+        if template_context.get("whole_game") and not {k for k, v in request.GET.items() if v} - UNFILTERED:
+            counted = shared_for_game(f"tabs{request.path}", count_tabs)
+        else:
+            counted = count_tabs()
         tab_counts = {key: counted[key.replace("-", "_")] for key, _ in STOCK_TABS}
         # Never an empty list while another tab has products, unless the address names that tab.
         opening = default_tab(tab_counts)
@@ -1912,6 +1920,7 @@ def game_stats(game):
     return shared_for_game(f"stats/{game.pk}", lambda: hubs.hub_stats(game=game))
 
 
+UNFILTERED = {"sort", "page", "tab", "pane"}   # what an address may ask for without changing which products are counted
 GAME_COUNTS = "game-counts:"
 
 
@@ -2166,6 +2175,7 @@ def game_page(request, game, type_code=None, page_number=None):
                                   product_set=chosen_set)
                      if feed_on else None),
             "chosen_set": chosen_set, "set_options": set_options, "set_clear_url": set_clear_url,
+            "whole_game": chosen_set is None,   # its stock tabs count what its heading counts (browse_page)
             "sets_in_row": FEED_SETS,
             # The kind in view, for a desktop screen's row of sets to keep (compact.set_row): a type's own page, or ?type=.
             "desk_kind": type_code if type_code in Product.Type.values else (kind if kind in Product.Type.values else ""),

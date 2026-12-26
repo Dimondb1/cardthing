@@ -6400,9 +6400,10 @@ ENTRIES = [
     Entry(
         "blackfriday.faq.how.a", T, "Black Friday answer: how",
         "We record the cheapest delivered price for every product each day, at UK shops and eBay sellers. A "
-        "product is listed here only when it is in stock, today's price is at least {drop}% under its average "
+        "product is listed here only when its cheapest price is at a UK shop that has it in stock and that we "
+        "checked in the last day, today's price is at least {drop}% under its average "
         "over the last {month} days, we have at least {days} days of prices in that time, at least {shops} UK "
-        "shops list it, and our Price check, which also looks at the whole year, calls it a good price. Being "
+        "shops list it, in stock or not, and our Price check, which also looks at the whole year, calls it a good price. Being "
         "cheaper than the next shop is shown apart, as a difference between shops, not a price drop.",
         "How a deal is chosen (web/black_friday.py). Change it only with the rules.",
         placeholders=("drop", "month", "days", "shops"),

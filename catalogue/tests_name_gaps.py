@@ -522,8 +522,29 @@ class SameItemTwiceTests(TestCase):
         self.assertEqual(Product.objects.filter(pk__in=[violet.pk, scarlet.pk], is_active=True).count(), 2)
 
     def test_a_shop_whose_price_would_leave_the_site_still_holds_the_pair(self):
-        Listing.objects.filter(pk=self.stale.pk).update(is_active=False)
+        """Only where the hidden listing is the very page shown on the other: someone said it is not this product."""
+        Listing.objects.filter(pk=self.stale.pk).update(is_active=False, url=self.fresh.url)
         self.assertIn("a shop's price would leave the site", self.merge())
+
+    def test_a_listing_hidden_for_another_of_the_shops_pages_does_not(self):
+        """An audit of the site, 26 Dec 2026: Destined Rivals' booster box at £299.99 at 13 shops, and at £289.98 at
+        one more on a page of its own."""
+        from . import autopilot
+
+        make_product(self.eden, name="Cyber Eden Booster Pack", product_type=PACK)   # as any catalogue has more
+        Listing.objects.filter(pk=self.stale.pk).update(is_active=False)
+        Listing.objects.filter(pk=self.fresh.pk).update(price="89.98")
+        self.assertIn("merged: Cyber Eden Booster Display Box", self.merge())
+        self.fresh.refresh_from_db()
+        self.stale.refresh_from_db()
+        self.assertEqual((self.fresh.product, self.fresh.is_active), (self.keep, True))
+        self.assertEqual((self.stale.product, self.stale.is_active), (self.other, False))
+        # Undo puts each back where it was.
+        from .models import CheckAnswer
+
+        self.assertTrue(autopilot.undo(CheckAnswer.objects.get(kind=CheckAnswer.Kind.MERGE)))
+        self.fresh.refresh_from_db()
+        self.assertEqual(self.fresh.product, self.other)
 
 
 class LorcanaSetNumberTests(TestCase):

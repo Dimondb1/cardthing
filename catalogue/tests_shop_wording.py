@@ -44,6 +44,18 @@ class NameTests(SimpleTestCase):
     def test_a_presale_is_a_pre_order(self):
         self.assertTrue(title_says_preorder(f"{MEW} (PRESALE)"))
 
+    def test_sleeves_and_tools_that_say_pack_are_not_sealed(self):
+        for name in ("Double Sleeving Pack Space Blue", "Double Sleeving Pack Darth Vader", "Movement Tools & Range Ruler Pack",
+                     "Armada Dial Pack", "Night Time UPC Mat"):
+            self.assertIsNone(classify(f"Star Wars Unlimited {name}"), name)
+        # Products with cards in them stay: a gift set holding five packs, a Yu-Gi-Oh set named Spell Ruler.
+        for title in ("Pokemon Special Series Colorful Pastorale Supply Gift Set", "Yu-Gi-Oh Spell Ruler Booster Pack"):
+            self.assertIsNotNone(classify(title), title)
+
+    def test_every_pokemon_center_edition_is_exclusive(self):
+        self.assertEqual(match_key("Ascended Heroes Pokémon Center Elite Trainer Box (Exclusive)", "pokemon"),
+                         match_key("Pokémon Center Ascended Heroes Elite Trainer Box", "pokemon"))
+
 
 class CatalogueTests(TestCase):
     def setUp(self):

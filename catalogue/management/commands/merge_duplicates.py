@@ -676,6 +676,36 @@ def box_names_differ(keep, other):
     return False
 
 
+def tin_design(name, product_set, slug):
+    """The Pokémon a mini tin's name gives ("riolu", "darumaka"), its set's and its kind's words left out, or an empty
+    set for a name that gives none, a display or several, or anything with a number of its own."""
+    text = key_text(name, slug)
+    if slug != "pokemon" or product_set is None or not re.search(r"\bmini tins?\b", text) \
+            or re.search(r"\bset of\b|\bdisplay\b|\bbundle\b|\bpacks?\b", text):
+        return frozenset()
+    words = naming_words(name, slug) - set_words(product_set, slug) - GENERIC_WORDS - SHOWN_WORDS
+    return frozenset(words) if len(words) <= 3 and all(word.isalpha() for word in words) else frozenset()
+
+
+def tin_twins(products, said):
+    """[(product, product)] for a set's mini tins that are one design: one name gives a Pokémon ("Mini Tin Riolu") and
+    just one design in the set has it ("Mini Tin Riolu & Darumaka"). One on two designs is left for a person."""
+    found, by_set = [], defaultdict(list)
+    for product in products:
+        if product.product_type == "tin" and product.product_set_id:
+            design = tin_design(product.name, product.product_set, game_slug_of(product))
+            if design:
+                by_set[(product.product_set_id, language_family(said[product.pk]))].append((design, product))
+    for rows in by_set.values():
+        designs = {design for design, _product in rows}
+        whole = {design: product for design, product in rows if not any(design < other for other in designs)}
+        for design, product in rows:
+            over = [each for each in whole if design < each]
+            if len(over) == 1:
+                found.append((whole[over[0]], product))
+    return found
+
+
 def duplicate_groups(loose=False):
     """[(keep, [others])] for every group of products that name the same thing, the one to keep first:
     most listings, then one whose name says its language in words (the page then says it too), then one with
@@ -748,6 +778,9 @@ def duplicate_groups(loose=False):
             for second in pks[i + 1:]:
                 if barcode_names_agree(products[first], products[second]):
                     parent[root(second)] = root(first)
+    for first, second in tin_twins(shown, said):
+        products[first.pk], products[second.pk] = first, second
+        parent[root(second.pk)] = root(first.pk)
     members = defaultdict(list)
     for pk in products:
         members[root(pk)].append(products[pk])

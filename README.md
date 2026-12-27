@@ -7917,6 +7917,10 @@ sure "already on the site" joins the page when the site's own rules agree (`new_
 that differ only by "Premium" or "Standard" are asked about, not passed over. The hourly tidy clears the pages already
 made, each merge with Undo.
 
+30th Celebration's ten mini tins are known by design, whichever of a tin's Pokémon or its day or night scene a shop
+names (`matching.one_tin_name`, 27 Dec 2026). In any other set a mini tin named by one Pokémon joins the one tin that
+has it (`merge_duplicates.tin_twins`, `importers.set_tin`); one on two tins is left for a person.
+
 ## The dashboard that would not open (26 Dec 2026)
 
 The owner: "Dashboard on ripraptor admin doesn't load anymore". Finding the

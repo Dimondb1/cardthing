@@ -452,6 +452,38 @@ def box_shop_words_off(text):
     return HALF_COUNT.sub(" ", text) if re.search(r"\bhalf\b", text) else text
 
 
+# 30th Celebration's ten mini tins, five of a day scene and five of a night one. Shops name a tin by its large Pokémon
+# ("Espeon"), with its scene ("Day Espeon") or with the small ones too ("Espeon & Meowth"), and each was a page: the
+# owner, 27 Dec 2026, of four pages for the two Pikachu tins, "identify the correct one and then stop. It getting
+# through". {the large Pokémon: the words that add nothing beside it}. Pikachu is on one of each, told apart below.
+THIRTIETH_TINS = {
+    "greninja": {"illumise"}, "umbreon": {"alolan", "meowth"}, "mewtwo": {"scraggy"}, "zapdos": {"hisuian", "zorua"},
+    "espeon": {"meowth"}, "lapras": {"drifloon", "maushold"}, "mew": {"alolan", "exeggutor"}, "moltres": {"articuno"},
+}
+THIRTIETH_PIKACHU = {"toxtricity": "night", "vivillon": "day"}
+TIN_SCENES = {"day", "night", "scene", "unown"}
+
+
+def one_tin_name(text):
+    """key text of a 30th Celebration mini tin with its design said one way, else as it is. A name with two large
+    Pokémon (a pair of tins), or Pikachu with nothing to say which, is left for a person."""
+    words = text.split()
+    if not re.search(r"\bmini tins?\b", text) or "30th celebration" not in text:
+        return text
+    held = set(words)
+    leads = held & set(THIRTIETH_TINS)
+    if len(leads) == 1 and not held & {"pikachu", *THIRTIETH_PIKACHU}:
+        extra = THIRTIETH_TINS[next(iter(leads))] | TIN_SCENES
+        return " ".join(word for word in words if word not in extra)
+    if leads or not held & {"pikachu", *THIRTIETH_PIKACHU}:
+        return text
+    said = {other for other, scene in THIRTIETH_PIKACHU.items() if other in held or scene in held}
+    if len(said) != 1:
+        return text
+    rest = [word for word in words if word not in TIN_SCENES | {"pikachu", *THIRTIETH_PIKACHU}]
+    return " ".join([*rest, "pikachu", said.pop()])
+
+
 def _spaced(text):
     return " " + " ".join(text.split()) + " "
 
@@ -487,6 +519,7 @@ def key_text(text, game=""):
         expanded = re.sub(r"\bbooster bundle\b|(?<!\d )\bbooster pack bundle\b", "bundle", expanded)
         # Pokémon's boxes say "Figure Collection", and some shops call the same box a Premium one: 30th Celebration's
         # Mew and Mewtwo each had two pages (the owner, 26 Dec 2026). A set has one figure collection a Pokémon.
+        expanded = _spaced(one_tin_name(expanded))
         if re.search(r"\bcenter\b", expanded):
             # "Ascended Heroes Pokémon Center Elite Trainer Box (Exclusive)": every Pokémon Center edition is one.
             expanded = re.sub(r"\bexclusive\b", " ", expanded)

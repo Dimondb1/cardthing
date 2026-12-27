@@ -3359,6 +3359,35 @@ def set_box(sealed, refused=()):
     return min(found, key=lambda product: (-product.shops, product.pk)).pk if found else None
 
 
+def set_tin(sealed, refused=()):
+    """The page of the mini tin ``sealed`` names in part ("Ascended Heroes Mini Tin Riolu" for "Riolu & Darumaka") or
+    more fully, when its set has just one with that Pokémon (merge_duplicates.tin_twins), or None."""
+    if sealed.product_type != "tin" or sealed.game != "pokemon" or "mini" not in sealed.name.lower():
+        return None
+    from .management.commands.merge_duplicates import tin_design
+    from .releases import choose_set, filing_rules, local_today
+
+    game = Game.objects.filter(slug=sealed.game).first()
+    if game is None:
+        return None
+    rules, _listed = filing_rules(game, local_today(timezone.now()))
+    set_pk = choose_set(sealed.name, rules, game.slug)
+    product_set = ProductSet.objects.filter(pk=set_pk).first() if isinstance(set_pk, int) else None
+    ours = tin_design(sealed.name, product_set, game.slug)
+    if not ours:
+        return None
+    language = languages.language_of(sealed.name, sealed.game)
+    found = {}
+    for product in Product.objects.filter(product_set=product_set, product_type="tin", is_active=True).exclude(
+            pk__in=list(refused)).select_related("game", "product_set").order_by("-pk"):
+        theirs = tin_design(product.name, product_set, game.slug)
+        if theirs and (ours <= theirs or theirs <= ours) \
+                and languages.same(languages.product_language(product), language):
+            found[theirs] = product.pk
+    whole = [design for design in found if not any(design < other for other in found)]
+    return found[whole[0]] if len(whole) == 1 else None
+
+
 def already_listed(sealed, title, catalogue, refused=()):
     """The product the site has already for ``sealed`` (classify's reading of ``title``), or None: by its clean name,
     by other shops' words for the same thing, or as its set's one booster box. Asked before any product is made,
@@ -3373,8 +3402,9 @@ def already_listed(sealed, title, catalogue, refused=()):
     if twin is not None and twin not in refused and Product.objects.filter(
             pk=twin, product_type=sealed.product_type).exists():
         return twin
-    # The set's one booster box of this size and edition, whatever else the shop calls it (matching.one_box).
-    return set_box(sealed, refused)
+    # The set's one booster box of this size and edition, whatever else the shop calls it (matching.one_box), or its
+    # one mini tin with the Pokémon the shop names.
+    return set_box(sealed, refused) or set_tin(sealed, refused)
 
 
 def create_from_offer(offer, catalogue, sealed=None, refused=(), near=""):

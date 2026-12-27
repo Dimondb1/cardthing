@@ -103,3 +103,73 @@ class CatalogueTests(TestCase):
         self.assertEqual(duplicate_pairs(), [(plain, premium)])
         call_command("merge_duplicates", verbosity=0)
         self.assertEqual(Product.objects.filter(is_active=True).count(), 2)
+
+
+TINS = {   # each design as shops name it (27 Dec 2026)
+    "Greninja & Illumise": ("Greninja", "Night Greninja"), "Pikachu & Toxtricity": ("Pikachu (Night)", "Night Pikachu"),
+    "Umbreon & Alolan Meowth": ("Umbreon", "Night Umbreon"), "Mewtwo & Scraggy": ("Mewtwo", "Night Mewtwo"),
+    "Zapdos & Hisuian Zorua": ("Zapdos", "Night Zapdos"), "Espeon & Meowth": ("Espeon", "Day Espeon"),
+    "Lapras, Drifloon & Maushold": ("Lapras", "Day Lapras"), "Mew & Alolan Exeggutor": ("Mew", "Day Mew"),
+    "Moltres & Articuno": ("Moltres", "Day Moltres"), "Pikachu & Vivillon": ("Pikachu (Day)", "Vivillon"),
+}
+
+
+class MiniTinTests(TestCase):
+    """The owner, 27 Dec 2026, of four pages for two Pikachu tins: "identify the correct one and then stop. It getting
+    through"."""
+
+    def setUp(self):
+        self.game = make_game()
+        self.set = make_set(self.game, name="30th Celebration", slug="30th-celebration")
+
+    def tin(self, name, pset=None, shops=1, price="19.99"):
+        product = make_product(pset or self.set, name=name, slug=f"t-{Product.objects.count()}", product_type="tin")
+        for _ in range(shops):
+            make_listing(product, make_retailer(f"Shop {Listing.objects.count()}"), price=price, title=name)
+        return product
+
+    def test_the_ten_tins_have_ten_keys(self):
+        keys = {}
+        for full, others in TINS.items():
+            keys[full] = match_key(f"Mini Tins {full} 30th Celebration", "pokemon")
+            for name in others:
+                self.assertEqual(match_key(f"30th Celebration Mini Tin {name}", "pokemon"), keys[full], name)
+        self.assertEqual(len(set(keys.values())), 10)
+        # Pikachu alone could be either, and no design is any.
+        for name in ("30th Celebration Mini Tin Pikachu", "30th Celebration Mini Tin", "30th Celebration Night Mini Tin"):
+            self.assertNotIn(match_key(name, "pokemon"), keys.values())
+
+    def test_the_tidy_joins_them_and_a_read_makes_no_more(self):
+        night = self.tin("Mini Tins Pikachu & Toxtricity 30th Celebration", shops=2)
+        day = self.tin("Mini Tins Pikachu & Vivillon 30th Celebration", shops=2)
+        either = self.tin("30th Celebration Mini Tin Pikachu")
+        self.tin("30th Celebration Mini Tin Pikachu (Night)")
+        self.tin("30th Celebration Mini Tin Pikachu (Day)")
+        call_command("merge_duplicates", verbosity=0)
+        self.assertEqual(set(Product.objects.filter(is_active=True)), {night, day, either})
+        self.assertEqual((night.listings.count(), day.listings.count()), (3, 3))
+        shop = make_retailer("Reader")
+        apply_offers(shop, [Offer(title=f"Pokemon 30th Celebration Mini Tin Pikachu ({scene})", price=Decimal("18.00"),
+                                  url=f"https://r.example/{scene}") for scene in ("Night", "Day")], complete=False)
+        self.assertEqual(Product.objects.filter(is_active=True).count(), 3)
+        self.assertEqual(set(shop.listings.values_list("product", flat=True)), {night.pk, day.pk})
+
+    def test_another_sets_tin_by_one_of_its_pokemon(self):
+        heroes = make_set(self.game, name="Ascended Heroes", slug="ascended-heroes")
+        riolu = self.tin("Ascended Heroes Mini Tin Riolu & Darumaka", heroes, shops=2)
+        zorua = self.tin("Ascended Heroes Mini Tin Zorua & Cramorant", heroes)
+        plain = self.tin("Ascended Heroes Mini Tin", heroes)
+        self.tin("Ascended Heroes Mini Tin Riolu", heroes)
+        call_command("merge_duplicates", verbosity=0)
+        self.assertEqual(set(Product.objects.filter(is_active=True)), {riolu, zorua, plain})
+        apply_offers(make_retailer("Reader"), [Offer(title="Pokemon Ascended Heroes Mini Tin Zorua", price=Decimal("12"),
+                                                     url="https://r.example/z")], complete=False)
+        self.assertEqual(Product.objects.filter(is_active=True).count(), 3)
+        self.assertEqual(zorua.listings.count(), 2)
+
+    def test_a_pokemon_on_two_tins_is_left_apart(self):
+        heroes = make_set(self.game, name="Ascended Heroes", slug="ascended-heroes")
+        for name in ("Pikachu & Tepig", "Pikachu & Riolu", "Pikachu"):
+            self.tin(f"Ascended Heroes Mini Tin {name}", heroes)
+        call_command("merge_duplicates", verbosity=0)
+        self.assertEqual(Product.objects.filter(is_active=True).count(), 3)

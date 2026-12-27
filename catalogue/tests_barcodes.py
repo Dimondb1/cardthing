@@ -113,9 +113,10 @@ class OneBarcodeTests(BarcodeTestCase):
         return out.getvalue()
 
     def test_two_pages_with_one_barcode_are_merged_when_one_name_is_within_the_other(self):
-        first = self.tin()                                                # no barcode of its own
+        # Not mini tins: their names alone say which design they are (tests_shop_wording, 27 Dec 2026).
+        first = self.tin("30th Celebration Stacking Tin Mewtwo")          # no barcode of its own
         self.sold(first, self.harbour, TIN)
-        second = self.tin("Mini Tins Mewtwo & Scraggy 30th Celebration", ean=TIN_UPC)
+        second = self.tin("Stacking Tins Mewtwo & Scraggy 30th Celebration", ean=TIN_UPC)
         self.sold(second, self.quay, TIN)
         self.assertTrue(names_nest(first, second))
         [(keep, other)] = duplicate_pairs()
@@ -198,7 +199,8 @@ class OneBarcodeTests(BarcodeTestCase):
         self.assertIn("0 products merged", self.merge())
 
     def test_products_with_different_barcodes_are_untouched(self):
-        first, second = self.tin(ean=TIN), self.tin("Mini Tins Mewtwo & Scraggy 30th Celebration", ean=OTHER)
+        first = self.tin("30th Celebration Stacking Tin Mewtwo", ean=TIN)
+        second = self.tin("Stacking Tins Mewtwo & Scraggy 30th Celebration", ean=OTHER)
         self.sold(first, self.harbour, TIN)
         self.sold(second, self.quay, OTHER)
         self.assertIn("0 products merged", self.merge())

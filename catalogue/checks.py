@@ -425,6 +425,16 @@ def keep_duplicates(groups, now=None):
     }, DUPLICATE_COUNTS_SECONDS)
 
 
+FIND_ASKED_KEY = "checks:duplicates:asked"
+
+
+def ask_to_find():
+    """Look for duplicates again now, from the page: find_if_due does it at its next turn, within five minutes."""
+    from django.core.cache import cache
+
+    cache.set(FIND_ASKED_KEY, 1, DUPLICATE_COUNTS_SECONDS)
+
+
 def find_if_due(now=None):
     """Find the duplicates again when no copy is kept, or only one older than DUPLICATES_OLD, at most every
     FINDING_AGAIN. For a process of its own (warm_pages, from cron), never a page or the reader: it reads every product
@@ -433,12 +443,14 @@ def find_if_due(now=None):
 
     now = now or timezone.now()
     kept = cache.get(DUPLICATES_KEY)
-    if kept and cache.get(DUPLICATE_COUNTS_KEY) and now - kept["found_at"] <= DUPLICATES_OLD:
+    if kept and cache.get(DUPLICATE_COUNTS_KEY) and now - kept["found_at"] <= DUPLICATES_OLD \
+            and not cache.get(FIND_ASKED_KEY):
         return False
     if not cache.add(FINDING_KEY, now, FINDING_AGAIN):
         return False
     note_duplicate_counts(duplicates(now=now), now)
     cache.delete(FINDING_KEY)
+    cache.delete(FIND_ASKED_KEY)
     return True
 
 
@@ -489,6 +501,22 @@ def kept_duplicates(now=None, fresh=False, wait=False):
         if members:
             found.append((keep, members))
     return found, kept["found_at"]
+
+
+def small_catalogue():
+    """Whether there are few enough products to work the duplicates out while something waits (FIND_AT_ONCE)."""
+    return Product.objects.filter(is_active=True).count() <= FIND_AT_ONCE
+
+
+def duplicates_to_ask(now=None):
+    """The possible duplicates for Claude's runs (judge.open_rows): as last found, never found again there but in a
+    small catalogue. A run asked for them three to five times over before it wrote down that it had begun, so on the
+    live server it was stopped at its 15 minutes with nothing sorted and nothing said (27 Dec 2026: "Claude is on and
+    says starting, but sorting has not started since 17:25"). Each act checks its own pair as it stands. [] while
+    none have been found: the next run has them."""
+    if small_catalogue():
+        return duplicates(now=now)
+    return kept_duplicates(now, wait=True)[0] or []
 
 
 def still_offered(keep, other, twice=False):

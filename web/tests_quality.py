@@ -196,3 +196,14 @@ class QualityPageTests(TestCase):
 
     def test_admin_home_links_to_it(self):
         self.assertContains(self.client.get(reverse("admin:index")), reverse("catalogue_quality"))
+
+    def test_a_big_catalogue_is_never_worked_out_while_the_page_waits(self):
+        """Muse, 26 Dec 2026: "Catalogue quality breakdown page would not load. It timed out repeatedly"."""
+        with mock.patch.object(quality.checks, "FIND_AT_ONCE", 0):
+            with mock.patch.object(quality, "gather", side_effect=AssertionError("in the page")):
+                page = self.client.get(reverse("catalogue_quality"), {"fresh": "1"})
+                self.assertContains(page, "being worked out")
+                self.assertNotContains(page, "With no picture")
+            self.assertTrue(quality.keep_if_due())
+            self.assertFalse(quality.keep_if_due())
+            self.assertContains(self.client.get(reverse("catalogue_quality")), "With no picture")

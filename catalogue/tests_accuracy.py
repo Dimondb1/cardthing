@@ -74,6 +74,8 @@ class AccuracyTests(TestCase):
         # Good and also good are a possible duplicate pair; the doubtful price, the two with no picture and the one
         # with a set code and no set score it down. The tin with no barcode and the box with no set do not.
         self.assertEqual(found["accurate"], 2)
+        only = {key: found["counts"].pop(f"only_{key}") for key, *_rest in accuracy.REASONS}
+        self.assertEqual(only, {"duplicates": 2, "doubtful": 1, "unfiled": 1, "no_picture": 2})
         self.assertEqual(found["counts"], {"duplicates": 2, "doubtful": 1, "unfiled": 1, "no_picture": 2,
                                            "no_barcode": 2, "no_set": 2})
         found = accuracy.measure(groups=[])
@@ -181,3 +183,15 @@ class AccuracyTests(TestCase):
                       home)
         self.assertIn("up 25.0 points since yesterday", home)
         self.assertIn("Completeness 50.0%", home)
+
+
+class MovesTests(TestCase):
+    def test_what_would_move_the_score_most_comes_first(self):
+        day = AccuracyDay(shown=1000, accurate=767, counts={
+            "duplicates": 200, "only_duplicates": 120, "unfiled": 150, "only_unfiled": 100, "doubtful": 9,
+            "only_doubtful": 2, "no_picture": 4, "only_no_picture": 1})
+        found = accuracy.moves(day)
+        self.assertEqual([(row["label"], row["only"]) for row in found["rows"]][0], ("In a possible duplicate pair", 120))
+        self.assertEqual((found["rows"][0]["points"], found["short"], found["target"]), (12, 183, 95))
+        # A day kept before this was counted still shows.
+        self.assertIsNone(accuracy.moves(AccuracyDay(shown=10, accurate=9, counts={"doubtful": 1}))["rows"][0]["only"])

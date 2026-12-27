@@ -485,6 +485,14 @@ def product_accuracy():
 
 
 @register.simple_tag
+def claude_wrong():
+    """What stops Claude's background work now, for the Admin home (judge.wrong_now)."""
+    from catalogue import judge
+
+    return judge.wrong_now()
+
+
+@register.simple_tag
 def worker_stopped():
     """The time of the background reader's last heartbeat when it is older than ten minutes, else an empty string.
 

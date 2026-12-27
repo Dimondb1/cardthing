@@ -190,7 +190,7 @@ class PairsPageTests(PairCase):
         self.assertContains(page, "Not merged by Merge ticked: Claude is not sure it is one product.")
         self.assertContains(page, '<input type="checkbox" name="confirmed" value="1" required>', html=True)
         self.assertContains(page, 'name="do" value="apart" formnovalidate>')
-        self.assertContains(page, "Tick all Claude is sure are the same")
+        self.assertContains(page, "that may be merged together")
         # Not confirmed: nothing is merged.
         response = self.client.post(self.url, {"action": "ticked", "do": "merge", "pick": picks}, follow=True)
         self.assertContains(response, "Nothing was merged. Tick I checked every ticked pair")

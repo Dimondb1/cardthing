@@ -112,7 +112,9 @@ MAX_TOKENS = 6000
 # of backlog, and the monthly limit stops it there.
 ROWS_PER_RUN = 50
 RUN_BUDGET_USD = Decimal("3.00")
-RUN_SECONDS = 900
+# RUN_SECONDS is the whole run's, from its start: cron stops judge_checks at 900, and a run that ends itself first says
+# what it did (until 27 Dec 2026 it was 900 too, counted from the first question, so a slow run was always cut).
+RUN_SECONDS = 600
 # Sort everything sends a backlog through Anthropic's Message Batches API at half price: one batch at a time,
 # of at least BATCH_MIN and at most BATCH_ROWS rows, reserving at most BATCH_BUDGET_USD of worst cases. Each
 # run collects a batch that has ended; most end within the hour, all within a day. Fewer rows than BATCH_MIN
@@ -131,6 +133,8 @@ ASK_LIMIT = 5
 RUN_EVERY = timedelta(hours=1)
 # A key, credit, model or site fault stops the runs for this long, or until the owner acts.
 STOPPED_FOR = timedelta(hours=24)
+# A fault in the site costs nothing to try again, and is often a database busy for a moment: an hour, not a day.
+FAULT_STOPPED_FOR = timedelta(hours=1)
 TIMEOUT_SECONDS, CONNECT_SECONDS = 180.0, 10.0
 KEY_PATTERN = re.compile(r"^sk-ant-[A-Za-z0-9_-]{20,300}$")
 TITLES_ELSEWHERE = 5
@@ -191,7 +195,7 @@ PROBLEMS = {
     "model": "This key cannot use the chosen model. Choose another model below, or check the key's workspace "
              "in the Console.",
     "busy": "Anthropic was busy. Claude tries again at the next run.",
-    "bug": "Claude stopped because of a fault in the site. It tries again tomorrow.",
+    "bug": "Claude stopped because of a fault in the site. It tries again within the hour.",
 }
 # The problems that stop the runs until the owner acts or a day passes. A busy Anthropic ends one run only.
 STOPPING = {"key", "credit", "model", "bug"}
@@ -400,6 +404,11 @@ def typical_worst(model):
 def month_start(now):
     now = now.astimezone(dt_timezone.utc)
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def next_month(now):
+    """When the month's limits begin again: the first of next month, UTC, as Anthropic counts."""
+    return (month_start(now) + timedelta(days=32)).replace(day=1)
 
 
 def spent_this_month(now=None):
@@ -841,7 +850,7 @@ def open_rows(now=None):
     wrong = [(product, summary) for product, summary in checks.wrong_matches()
              if open_offer(summary.best) and open_offer(summary.second)]
     found = [row for row in checks.found_stockists(now, limit=OPEN_ROWS) if row.title and row.pk not in answered_rows]
-    pairs = [(keep, other) for keep, others in checks.duplicates() for other in others
+    pairs = [(keep, other) for keep, others in checks.duplicates_to_ask(now) for other in others
              if frozenset((keep.pk, other.pk)) not in settled]
     scores = interest_scores(now, visitors_only=True) if found or pairs else {}
     # A pair with a price to quote now goes first: it is a page shoppers see and what the product accuracy score counts
@@ -1140,18 +1149,18 @@ def collect_batches(client):
     return collected
 
 
-def submit_batch(client, state, rows, reader, now):
+def submit_batch(client, state, rows, reader, now, until=None):
     """Send ``rows`` as one Message Batch at half price, each with its worst case reserved, within the
     monthly limit and BATCH_BUDGET_USD. Returns (how many were sent, a note or "")."""
     from . import notify
 
-    started = time.monotonic()
+    until = until if until is not None else time.monotonic() + RUN_SECONDS
     requests, asks, reserved, note = [], [], 0, ""
     searches = 0
     # Each job's own monthly limit (the Claude page), with this batch's reservations counted as it is made.
     jobs, job_spent, capped = job_settings(), spent_by_job(now), ""
     for row in rows:
-        if time.monotonic() - started > RUN_SECONDS:
+        if time.monotonic() > until:
             note = "Stopped for time"
             break
         if row.kind == "set":
@@ -1730,13 +1739,14 @@ def refetch(row):
     return row
 
 
-def act_on_earlier(now=None, hides=None, dry_run=False):
+def act_on_earlier(now=None, hides=None, dry_run=False, until=None):
     """Act on the answers Claude gave while it only suggested, now that it may act. Free: nothing is sent.
 
     Only each row's latest answer about the row exactly as it is now counts (answers_for), and only while
     the answer came from the model asked, it has not been acted on and nobody has answered the row since. The same rules as a fresh answer then decide, and act checks the row again before it changes
     anything. ``hides`` is the run's {"left": n} hide allowance. Returns how many rows it sorted, or with
-    ``dry_run`` {action: how many it would sort}, changing nothing.
+    ``dry_run`` {action: how many it would sort}, changing nothing. ``until`` (time.monotonic) is when to stop: the
+    rest are the next run's.
     """
     from . import crawl
 
@@ -1761,6 +1771,8 @@ def act_on_earlier(now=None, hides=None, dry_run=False):
     acted, would = 0, {}
     try:
         for row in rows:
+            if until is not None and time.monotonic() > until:
+                break
             ask = usable.get(row.key)
             # The other price of a wrong match counts while its answer still stands; ruling says when it must.
             if ask is None:
@@ -1823,7 +1835,7 @@ def free_pass(now):
 ASKED_OUT = f"Asked {ASK_LIMIT} times without settling, so the safe choice, never a merge or a link. "
 
 
-def settle_asked_out(now=None, hides=None):
+def settle_asked_out(now=None, hides=None, until=None):
     """The safe choice for each open row Claude has been asked about ASK_LIMIT times (its evidence moved each time,
     as an eBay price does): its latest answer, read as a careful look, decides as ruling would, but never an act
     that adds to the site. A doubtful price is checked (shown, no saving claimed) or, on a "different", hidden; a
@@ -1849,6 +1861,8 @@ def settle_asked_out(now=None, hides=None):
     settled = 0
     try:
         for row in rows:
+            if until is not None and time.monotonic() > until:
+                break
             ask = latest.get(row.key)
             if ask is None:
                 continue
@@ -1919,7 +1933,7 @@ def due(state, now):
     if state.running_since is not None and now - state.running_since < RUN_CUT_SHORT:
         return "Claude is looking already."
     asked = state.asked_at is not None and (state.last_run_at is None or state.asked_at > state.last_run_at)
-    if state.problem in STOPPING and state.problem_at and now - state.problem_at < STOPPED_FOR:
+    if is_stopped(state, now):
         if not (asked and state.asked_at > state.problem_at):
             return "Claude has stopped."
     if asked or keep_going(state) or pending_batch_ids():
@@ -2000,17 +2014,23 @@ def run(client=None, now=None, dry_run=False, force=False, pages=None):
             result.note = problem_text(stopped.kind)
             return result
     hides = {"left": HIDES_PER_RUN}
+    started = time.monotonic()
+    # Sorting what is answered may take half the run at most, so a long backlog never keeps Claude from asking.
+    until = started + RUN_SECONDS / 2
+    if not dry_run:
+        begin(state, now)
     if not dry_run and autopilot.enabled():
         autopilot.run(now=now)
     if not dry_run:
+        stage(state, "sorting the answers it already has")
         # Pairs kept apart for now, and sets left unadded for now, whose evidence changed come back to be asked
         # about (a set also once set_judge.SET_RECHECK has passed).
         lift_holds()
         set_judge.lift_holds(now)
         # Answers given in trial, or before the row's other checks agreed, are free to act on now.
-        result.earlier = result.acted = act_on_earlier(now, hides)
+        result.earlier = result.acted = act_on_earlier(now, hides, until=until)
         # Rows asked as often as they may be take the safe choice, free.
-        asked_out = settle_asked_out(now, hides)
+        asked_out = settle_asked_out(now, hides, until=until)
         result.earlier += asked_out
         result.acted += asked_out
     if pending:
@@ -2025,9 +2045,11 @@ def run(client=None, now=None, dry_run=False, force=False, pages=None):
             finish(state, now, result, result.note)
             return result
         if result.collected:
-            more = act_on_earlier(now, hides)
+            more = act_on_earlier(now, hides, until=started + RUN_SECONDS * 0.7)
             result.earlier += more
             result.acted += more
+    if not dry_run:
+        stage(state, "listing what is left to ask")
     rows = waiting(now)
     jobs = job_settings()
     off = [row for row in rows if not job_on(row.kind, jobs)]
@@ -2064,17 +2086,18 @@ def run(client=None, now=None, dry_run=False, force=False, pages=None):
         result.note = (f"Would send {len(rows)} rows in a batch at half price" if batch
                        else f"Would ask about {len(rows)} rows")
         return result
-    started = time.monotonic()
     client = client or make_client(key())
     answers, trusted = {}, {}
     rejected, rejected_asks = 0, []
-    ClaudeJudge.objects.filter(pk=state.pk).update(last_run_at=now, running_since=now, run_asked=0, run_total=len(rows))
+    ClaudeJudge.objects.filter(pk=state.pk).update(last_run_at=now, running_since=now, run_asked=0, run_total=len(rows),
+                                                      run_stage="")
     try:
         check_key(client, state, previous_run)
         from . import crawl
 
         if batch:
-            result.sent, note = submit_batch(client, state, rows, reader, now)
+            stage(state, "sending the list to Anthropic")
+            result.sent, note = submit_batch(client, state, rows, reader, now, until=started + RUN_SECONDS)
             result.note = result.note or note
             rows = []
         searches = 0
@@ -2184,7 +2207,7 @@ def run(client=None, now=None, dry_run=False, force=False, pages=None):
         logger.warning("Claude judge: the database was busy; the run ends here.", exc_info=True)
         result.note = "The database was busy"
     else:
-        ClaudeJudge.objects.filter(pk=state.pk).update(problem="", problem_at=None)
+        ClaudeJudge.objects.filter(pk=state.pk).update(problem="", problem_at=None, problem_detail="")
     not_asked = result.left = max(0, total - result.asked - result.sent)
     earlier = f" ({result.earlier} from earlier answers)" if result.earlier else ""
     note = f"looked at {result.asked}, sorted {result.acted}{earlier}, {result.need_you} need you"
@@ -2212,7 +2235,7 @@ def finish(state, now, result, note):
              "suggested": result.suggested, "need_you": result.need_you, "can_wait": result.can_wait,
              "left": result.left, "spent": result.spent, "note": result.note.rstrip(".")}
     runs = [entry, *(ClaudeJudge.objects.filter(pk=state.pk).values_list("runs", flat=True).first() or [])][:RUNS_KEPT]
-    ClaudeJudge.objects.filter(pk=state.pk).update(last_run_note=note[:200], running_since=None, runs=runs)
+    ClaudeJudge.objects.filter(pk=state.pk).update(last_run_note=note[:200], running_since=None, run_stage="", runs=runs)
 
 
 def tell_owner(result, asked_by_owner, now):
@@ -2259,12 +2282,38 @@ def start_now():
     return True
 
 
-def record_fault(now=None):
-    """A run that failed outside its own error handling: say so on the page, and stop until tomorrow."""
+def begin(state, now):
+    """Write down that a run has begun before it does anything, so the pages say so at once and a run stopped part way
+    leaves its mark (interrupted)."""
+    ClaudeJudge.objects.filter(pk=state.pk).update(
+        last_run_at=now, running_since=now, run_asked=0, run_total=0, run_stage="starting")
+
+
+def stage(state, words):
+    ClaudeJudge.objects.filter(pk=state.pk).update(run_stage=words[:80])
+
+
+def interrupted(why):
+    """A run that began and never said how it ended: the server stopped it (cron's time limit, an update, no memory).
+    Put on the list of runs with how far it had got. Called by judge_checks as it is stopped, or by the next one,
+    which holds the lock, so no run is going. Returns whether there was one."""
+    state = ClaudeJudge.current()
+    if state.running_since is None:
+        return False
+    asked = state.run_asked
+    note = f"{why} while {state.run_stage}" if state.run_stage else why
+    finish(state, state.running_since, Result(asked=asked, left=max(0, state.run_total - asked), note=note), note)
+    return True
+
+
+def record_fault(now=None, error=None):
+    """A run that failed outside its own error handling: say so on the page with what went wrong, and try again after
+    FAULT_STOPPED_FOR."""
     now = now or timezone.now()
     ClaudeJudge.objects.filter(pk=1).update(
-        running_since=None, problem="bug", problem_at=now,
-        last_run_note="Claude stopped because of a fault in the site. It tries again tomorrow",
+        running_since=None, run_stage="", problem="bug", problem_at=now,
+        problem_detail=clean(f"{type(error).__name__}: {error}") if error is not None else "",
+        last_run_note="Claude stopped because of a fault in the site. It tries again within the hour",
     )
 
 
@@ -2423,7 +2472,8 @@ def left_because(row, ask, partner_ask=None, answered=False):
 
 def is_stopped(state, now):
     """Whether a problem that stops Claude (a refused key, no credit) came up within STOPPED_FOR."""
-    return bool(state.problem in STOPPING and state.problem_at and now - state.problem_at < STOPPED_FOR)
+    lasts = FAULT_STOPPED_FOR if state.problem == "bug" else STOPPED_FOR
+    return bool(state.problem in STOPPING and state.problem_at and now - state.problem_at < lasts)
 
 
 def status_kind(state, now, has_key, spent, limit):
@@ -2469,8 +2519,7 @@ def page_status(now=None):
     if kind == "stopped":
         status = f"Claude has stopped. {problem_text(state.problem)}"
     elif kind == "limit":
-        next_month = (month_start(now) + timedelta(days=32)).replace(day=1)
-        status = f"Claude reached this month's limit. It starts again on {next_month:%-d %B}, or raise the limit below."
+        status = f"Claude reached this month's limit. It starts again on {next_month(now):%-d %B}, or raise the limit below."
     else:
         status = {
             "server_off": "Claude is switched off in the server settings.",
@@ -2492,6 +2541,8 @@ def page_status(now=None):
                      "need_you": entry.get("need_you", entry.get("suggested", 0)), "can_wait": entry.get("can_wait", 0)})
     return {
         "now": now_line(state, now, has_key, stopped, asked),
+        "last_run": state.last_run_at, "last_note": state.last_run_note, "resets": next_month(now),
+        "problem_detail": state.problem_detail if stopped else "",
         "key_line": key_line(state, has_key),
         "runs": runs,
         "recent": list(Ask.objects.exclude(kind=Ask.Kind.ASK).order_by("-pk")[:ANSWERS_SHOWN]),
@@ -2518,6 +2569,8 @@ def now_line(state, now, has_key, stopped, asked):
     if not (settings.RIPRAPTOR_CLAUDE and has_key and state.enabled) or stopped or crawl.all_paused():
         return ""
     if state.running_since is not None:
+        if now - state.running_since < RUN_CUT_SHORT and state.run_stage:
+            return f"Claude started at {clock(state.running_since)} and is {state.run_stage}. Reload to see more."
         if now - state.running_since < RUN_CUT_SHORT:
             return (f"Claude is looking now: {state.run_asked} of {state.run_total} asked so far (started "
                     f"{clock(state.running_since)}). Reload to see more.")
@@ -2526,7 +2579,8 @@ def now_line(state, now, has_key, stopped, asked):
         cut = ""
     if asked:
         if now - state.asked_at > START_OVERDUE:
-            return f"{cut}Claude has not started since {clock(state.asked_at)}. Check Crawl health."
+            return (f"{cut}Claude has not started since {clock(state.asked_at)}, when you asked. The server's timer tries every "
+                    "5 minutes. If this stays, send the Claude report.")
         return f"{cut}Claude is starting. Reload to see it working."
     if state.last_run_at is None:
         return f"{cut}Claude has not looked yet."
@@ -2563,6 +2617,78 @@ def bulk_merge_bar(other):
     return "" if sure(answer, "same") else "Claude is not sure it is one product"
 
 
+def same_held(duplicates):
+    """Why the pairs Claude calls the same are not all offered for merging in one tap: [(why, how many)], the commonest
+    first, with those that are ("ready"). ``duplicates`` as attach_answers left them. Muse, 26 Dec 2026: "Admin counts
+    215 sure pairs but only offers 1 for merging": the 215 were every "same", most of them only fairly sure."""
+    from collections import Counter
+
+    ready = {(keep.pk, other.pk) for keep, other, _ask in sure_pairs(duplicates)}
+    why = Counter()
+    builder = Evidence({p.pk for keep, others in duplicates for p in [keep, *others]})
+    for keep, others in duplicates:
+        for other in others:
+            ask = getattr(other, "claude", None)
+            if ask is None or ask.verdict != "same":
+                continue
+            if (keep.pk, other.pk) in ready and other.certainty != DIFFERENT:
+                why["ready to merge"] += 1
+            elif not sure(as_answer(ask), "same"):
+                why["Claude is only fairly sure"] += 1
+            elif other.certainty == DIFFERENT:
+                why["their names say two products"] += 1
+            else:
+                bar = pair_disagrees(builder.pair(keep, other))
+                why[bar.replace(", so only you can say", "") or "already answered once"] += 1
+    return why.most_common()
+
+
+def job_state(name, job, spent, now, model):
+    """What a job's own monthly limit means for it now, in a sentence, or "" with none. ``spent`` in micro-dollars;
+    ``model`` the judge's, whose usual question says whether there is room for one more."""
+    cap = job_cap_micros(job)
+    if cap is None or name == "ask" or not job.on:
+        return ""
+    resets = f"{next_month(now):%-d %B}"
+    if name == "pages":
+        from .new_pages import PAGE_MODEL as model
+    if not job_room(JOBS[name][1][0], typical_worst(model), now, {name: job}, {name: spent}):
+        return f"Its limit is for the month, not the day. {dollars(cap - spent)} is left, and it starts again on {resets}."
+    meanwhile = " Until then new pages go up unchecked, and any close to another product's name wait for you." \
+        if name == "pages" else " Until then its rows wait."
+    return f"Stopped at its monthly limit of {dollars(cap)}, with too little left for another question. It starts again on {resets}.{meanwhile}"
+
+
+QUIET = timedelta(hours=3)   # on, and no run begun for this long: something stops them
+
+
+def wrong_now(now=None):
+    """What stops Claude's background work now, a sentence each, for the Admin home: [] while it works or is switched
+    off. The owner, 26 Dec 2026: "At the moment it looks on while doing nothing". Three queries."""
+    from . import crawl
+
+    now = now or timezone.now()
+    state = ClaudeJudge.current()
+    if not (settings.RIPRAPTOR_CLAUDE and state.enabled and key()) or crawl.all_paused():
+        return []
+    ran = (f"It last ran on {timezone.localtime(state.last_run_at):%-d %B at %H:%M}." if state.last_run_at
+           else "It has never run.")
+    lines = []
+    if is_stopped(state, now):
+        lines.append(f"Claude's sorting has stopped. {problem_text(state.problem)} {ran}")
+    elif state.last_run_at is None or now - state.last_run_at > QUIET:
+        lines.append(f"Claude is on but its sorting is not running. {ran}")
+    spent = spent_by_job(now)
+    if sum(cost for cost in spent.values()) + typical_worst(state.model) > monthly_limit_micros(state):
+        lines.append(f"Claude reached this month's limit of {dollars(monthly_limit_micros(state))}. It starts again on "
+                     f"{next_month(now):%-d %B}. {ran}")
+    for name, job in job_settings().items():
+        said = job_state(name, job, spent[name], now, state.model)
+        if said.startswith("Stopped"):
+            lines.append(f"Claude's {JOBS[name][0]} job: {said[0].lower()}{said[1:]}")
+    return lines
+
+
 def pairs_waiting_reason(state, now=None):
     """Why the pairs Claude has answered are not being sorted, in a sentence for the owner, or "" when they are."""
     from . import crawl
@@ -2579,7 +2705,7 @@ def pairs_waiting_reason(state, now=None):
     cannot_ask = ""
     if not key():
         cannot_ask = "Claude has no key"
-    elif state.problem in STOPPING and state.problem_at and (now or timezone.now()) - state.problem_at < STOPPED_FOR:
+    elif is_stopped(state, now or timezone.now()):
         cannot_ask = f"Claude has stopped. {problem_text(state.problem)}"
     if cannot_ask:
         return (f"{cannot_ask.rstrip('.')}. It cannot answer new pairs until that is put right. The pairs it has "

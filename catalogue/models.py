@@ -3709,6 +3709,9 @@ class ClaudeJudge(models.Model):
     market_run_note = models.CharField(max_length=200, blank=True)
     run_asked = models.PositiveIntegerField(default=0)
     run_total = models.PositiveIntegerField(default=0)
+    # What the run going now is doing before it asks anything, and what the last fault said, for the Claude page.
+    run_stage = models.CharField(max_length=80, blank=True)
+    problem_detail = models.CharField(max_length=200, blank=True)
     # The last few runs, newest first: {"at", "asked", "sorted", "suggested", "left", "spent", "note"}.
     runs = models.JSONField(default=list, blank=True)
 

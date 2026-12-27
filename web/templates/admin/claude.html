@@ -38,7 +38,9 @@
     <h2>Claude</h2>
     <p><b>{{ claude.status }}</b></p>
     {% if claude.now %}<p class="note">{{ claude.now }}</p>{% endif %}
-    <p>This month: <b>{{ claude.spent }}</b> of {{ claude.limit }} across every job, {{ asked_month|number }} question{{ asked_month|pluralize }}. Today: {{ spent_today }}, {{ asked_today|number }} question{{ asked_today|pluralize }}.</p>
+    {% if claude.last_run %}<p class="note">Last run started {{ claude.last_run|date:"j M H:i" }}{% if claude.last_note %}: {{ claude.last_note }}{% endif %}.</p>{% endif %}
+    {% if claude.problem_detail %}<p class="note">What went wrong: {{ claude.problem_detail }}</p>{% endif %}
+    <p>This month, until {{ claude.resets|date:"j F" }}: <b>{{ claude.spent }}</b> of {{ claude.limit }} across every job, {{ asked_month|number }} question{{ asked_month|pluralize }}. Today: {{ spent_today }}, {{ asked_today|number }} question{{ asked_today|pluralize }}.</p>
     {% if cached is not None %}<p class="note">{{ cached }}% of what Claude read this month came from the prompt cache, at a twentieth of the price. The rest is each row's own evidence and Claude's answers, which no cache can hold. The model setting is what changes the price: Sonnet 5.5 is half of Opus 5.5 an answer, Haiku 5.5 a fortieth.</p>{% endif %}
     {% if claude.state.sort_all %}<p class="note">Sort everything is on: Claude works through the whole list run after run, sending up to 300 rows at a time to Anthropic at half price, up to $25 a batch and several batches a day. That is most of the spend. Stop it and Claude goes back to {{ claude.per_run }} rows an hour.</p>{% endif %}
     {% if claude.has_key and claude.server_on %}<div class="row">
@@ -77,13 +79,13 @@
 
   <section>
     <h2>Jobs</h2>
-    <p class="note">Switch a job off and every run skips it. Give it a monthly limit of its own and it stops there while the other jobs carry on; empty means only the shared limit applies. Ask Rip never takes the shared limit, so with this empty it stops at the server&#x27;s ceiling of ${{ claude.max_monthly }} a month. A batch already out at Anthropic still comes back and is acted on, free.</p>
+    <p class="note">Switch a job off and every run skips it. Give it a monthly limit of its own and it stops there while the other jobs carry on, until the 1st of the next month; empty means only the shared limit applies. Ask Rip never takes the shared limit, so with this empty it stops at the server&#x27;s ceiling of ${{ claude.max_monthly }} a month. A batch already out at Anthropic still comes back and is acted on, free.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="claude_jobs">
     <table>
       <thead><tr><th>Job</th><th>On</th><th class="num">This month</th><th class="num">Today</th><th class="num">From cache</th><th class="num">Own limit ($)</th></tr></thead>
       <tbody>{% for job in jobs %}
         <tr data-job="{{ job.name }}">
-          <td><label for="on_{{ job.name }}"><b>{{ job.title }}</b></label><span class="does">{{ job.does }}</span>{% if job.status %}<span class="does"><b>{{ job.status }}</b></span>{% endif %}</td>
+          <td><label for="on_{{ job.name }}"><b>{{ job.title }}</b></label><span class="does">{{ job.does }}</span>{% if job.limit_line %}<span class="does"><b>{{ job.limit_line }}</b></span>{% endif %}{% if job.status %}<span class="does"><b>{{ job.status }}</b></span>{% endif %}</td>
           <td data-label="On"><input type="checkbox" id="on_{{ job.name }}" name="on_{{ job.name }}"{% if job.on %} checked{% endif %}></td>
           <td class="num" data-label="This month">{{ job.spent_month }}, {{ job.asked_month|number }} asked{% if job.at_limit %} <span class="at">(at its limit)</span>{% endif %}</td>
           <td class="num" data-label="Today">{{ job.spent_today }}, {{ job.asked_today|number }} asked</td>

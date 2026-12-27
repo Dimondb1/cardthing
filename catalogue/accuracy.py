@@ -23,6 +23,7 @@ out while the page waits. Rows from before the split (AccuracyDay.complete empty
 not shown: the line starts again from the day of the split.
 """
 
+import math
 from datetime import timedelta
 
 from django.utils import timezone
@@ -39,6 +40,7 @@ GAPS = (
     ("no_set", "Filed under no set", "catalogue_quality", "#filing"),
 )
 DAYS = 30
+TARGET = 95   # percent counted right: the owner's target, 26 Dec 2026
 
 
 def measure(groups=None):
@@ -72,7 +74,24 @@ def measure(groups=None):
     anything = set().union(*(wrong[key] for key, *_rest in REASONS))
     gaps = set().union(*(wrong[key] for key, *_rest in GAPS))
     return {"shown": len(shown), "accurate": len(shown - anything), "complete": len(shown - gaps),
-            "counts": {key: len(wrong[key]) for key, *_rest in REASONS + GAPS}}
+            "counts": {**{key: len(wrong[key]) for key, *_rest in REASONS + GAPS},
+                       # Products with that reason and no other: what the score gains when its queue is cleared.
+                       **{f"only_{key}": len(wrong[key] - set().union(*(wrong[other] for other, *_r in REASONS
+                                                                       if other != key)))
+                          for key, *_rest in REASONS}}}
+
+
+def moves(day):
+    """What would move the score most: [{"label", "count" (products with that problem), "only" (with no other problem,
+    so what clearing its queue adds), "points", "page", "anchor"}], the most first, and how many more products count as
+    right at TARGET. "only" is None on a day measured before it was kept (27 Dec 2026)."""
+    rows = []
+    for key, label, page, anchor in REASONS:
+        only = day.counts.get(f"only_{key}")
+        rows.append({"label": label, "count": day.counts.get(key, 0), "only": only, "page": page, "anchor": anchor,
+                     "points": only * 100 / day.shown if only is not None and day.shown else None})
+    rows.sort(key=lambda row: -(row["only"] if row["only"] is not None else row["count"]))
+    return {"rows": rows, "short": max(0, math.ceil(day.shown * TARGET / 100) - day.accurate), "target": TARGET}
 
 
 def record(groups=None, now=None):
@@ -99,7 +118,7 @@ def summary(today=None):
         return None
     day = rows[-1]
     before = rows[-2] if len(rows) > 1 else None
-    return {"day": day, "change": day.score - before.score if before else None, "days": rows}
+    return {"day": day, "change": day.score - before.score if before else None, "days": rows, "moves": moves(day)}
 
 
 def line(rows, width=600, height=120, pad=8):

@@ -7883,6 +7883,19 @@ files, so until 3 Nov 2026 nothing served that folder outside development
 and an image uploaded in Admin did not show. A missing file, a folder or a
 path out of the folder answers 404. Back `media/` up with the database.
 
+## Claude's sorting that never seemed to start (27 Dec 2026)
+
+- A run (`judge_checks`) writes down that it has begun before it does anything, and what it is doing; it takes the
+  duplicates as last found (`checks.duplicates_to_ask`) rather than finding them three to five times over; it ends
+  itself after `judge.RUN_SECONDS` (600), inside cron's 900. One the server stops says so (`judge.interrupted`), and a
+  fault says what it was and is tried again after an hour, not a day.
+- Ask Claude now, Sort everything and Let Claude act start the run and never do its work while the page waits, but in
+  a small catalogue.
+- Every limit is for the UTC month and begins again on the 1st. A question is sent only when its worst case fits, so a
+  job stops a little before its limit: the Claude page and the Admin home say so (`judge.job_state`, `wrong_now`).
+- Catalogue quality always opens from its kept copy; `warm_pages --due` works a new one out (`quality.keep_if_due`).
+- The Admin home says what would move the accuracy score most (`accuracy.moves`).
+
 ## The accuracy audit (26 Dec 2026)
 
 - Deals, Boxing Day and Black Friday, the feed and Discord put a price forward only when it was read within a day

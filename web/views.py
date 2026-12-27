@@ -5896,13 +5896,19 @@ def split_by_claude(groups, waits):
     return kept, waiting
 
 
+SECTION_SHOWN = 100
+
+
 def duplicate_sections(groups):
     """The possible duplicate pairs in four sections, most certain first: (level label, count, [(keep, other)]).
     A level with no pairs is left out."""
     from catalogue.management.commands.merge_duplicates import CERTAINTY_LABELS
 
     rows = [(keep, other) for keep, others in groups for other in others]
-    return [(CERTAINTY_LABELS[level], len(found), found) for level in CERTAINTY_LABELS
+    # The ones a tap may merge first, and at most SECTION_SHOWN of each: 1,800 pairs with their buttons were too much
+    # for a phone's browser.
+    rows.sort(key=lambda row: bool(getattr(row[1], "bulk_bar", "")))
+    return [(CERTAINTY_LABELS[level], len(found), found[:SECTION_SHOWN]) for level in CERTAINTY_LABELS
             if (found := [row for row in rows if row[1].certainty == level])]
 
 
@@ -6051,6 +6057,7 @@ def claude_page(request):
             "asked_today": asked_today, "spent_today": judge.dollars(spent_today),
             "cached": round(100 * read / all_input) if all_input else None,
             "at_limit": cap is not None and spent_month >= cap,
+            "limit_line": judge.job_state(name, job, spent_month, now, claude["state"].model),
         })
     read = sum(row[2] for row in month.values())
     all_input = sum(row[3] for row in month.values())
@@ -6315,6 +6322,11 @@ def checks_page(request):
                     messages.success(request, f"Written down as told: {row.retailer.name}, at {to}." if myself else
                                      f"Sent to {row.retailer.name} at {to}. Their reply comes to your inbox.")
         elif action == "find_duplicates":
+            if not checks.small_catalogue():
+                # In the background (warm_pages): it takes longer than the website waits.
+                checks.ask_to_find()
+                messages.success(request, "The site looks again in the background. Reload in about ten minutes.")
+                return HttpResponseRedirect(reverse("checks"))
             pairs = sum(len(others) for _keep, others in checks.duplicates())
             messages.success(request, f"Looked again just now: {pairs} possible duplicate pair{'s' if pairs != 1 else ''}.")
         elif action == "autopilot_now":
@@ -6377,7 +6389,9 @@ def checks_page(request):
         "excluded": excluded, "counts": counts,
         "wrong": wrong, "duplicates": duplicates, "duplicates_at": duplicates_at, "duplicates_wait": duplicates_wait,
         "sure_pairs": judge.sure_pairs(duplicates),
-        "duplicate_sections": duplicate_sections(for_owner), "pairs_for_claude": pairs_for_claude,
+        "duplicate_sections": (sections := duplicate_sections(for_owner)), "pairs_for_claude": pairs_for_claude,
+        "tickable": sum(1 for _label, _n, rows in sections for _keep, other in rows if not other.bulk_bar),
+        "same_held": judge.same_held(duplicates),
         "unsure_pairs": judge.unsure_pairs()[:UNSURE_SHOWN],
         # One count everywhere: pairs, as the sections count them (the heading counted the products kept until 15 Dec
         # 2026: "Heading says 2,093, sections add 2,930").
@@ -6440,7 +6454,7 @@ def claude_tap(request, action):
     """The Claude box's buttons. Only Save key talks to Anthropic, with one free request."""
     from django.contrib import messages
 
-    from catalogue import judge
+    from catalogue import checks, judge
     from catalogue.models import ClaudeJudge
 
     state = ClaudeJudge.load()
@@ -6495,6 +6509,14 @@ def claude_tap(request, action):
             messages.warning(request, "The server could not delete the key file. Switch Claude off, and delete the key in the Console.")
     if update:
         ClaudeJudge.objects.filter(pk=state.pk).update(**update)
+    if action in ("claude_act_on", "claude_now", "claude_sort_on") and not checks.small_catalogue():
+        # Never while the page waits: it ran past the website's 60 seconds, so the page failed before the run below was
+        # started (27 Dec 2026: "Ask Claude now was pressed twice ... Neither time did anything visibly start").
+        if action == "claude_act_on":
+            ClaudeJudge.objects.filter(pk=state.pk).update(asked_at=timezone.now())
+            messages.success(request, "Claude starts now, and first sorts the answers it has already given, free.")
+        judge.start_now()
+        return
     if action in ("claude_act_on", "claude_now", "claude_sort_on"):
         # What Claude has already answered, it may act on at once: nothing is sent and nothing is spent.
         earlier = judge.act_on_earlier()

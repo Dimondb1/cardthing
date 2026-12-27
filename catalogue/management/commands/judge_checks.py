@@ -11,12 +11,22 @@ Claude on in Things to check, and nothing while Pause all is on.
 """
 
 import fcntl
+import signal
 from pathlib import Path
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from catalogue import judge
+
+
+class Stopped(BaseException):
+    """The server asked the run to end (cron's time limit). Not an Exception, so nothing on the way takes it for a
+    question that failed."""
+
+
+def _stop(*_args):
+    raise Stopped
 
 
 class Command(BaseCommand):
@@ -35,16 +45,31 @@ class Command(BaseCommand):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 return None   # a run is going already
+            # The lock is ours, so a run still marked as going was stopped before it could say so.
+            judge.interrupted("The server stopped the run")
             return self.go(dry_run)
 
     def go(self, dry_run):
+        before = None
         try:
+            if not dry_run:
+                try:
+                    before = signal.signal(signal.SIGTERM, _stop)
+                except ValueError:
+                    pass   # not the main thread (a test)
             result = judge.run(dry_run=dry_run, force=dry_run)
-        except Exception:
+        except Stopped:
+            judge.interrupted("The run was out of time")
+            self.stdout.write("Claude: the run was out of time.")
+            return None
+        except Exception as error:
             # The page says so, rather than leave the owner waiting for a run that died.
             if not dry_run:
-                judge.record_fault()
+                judge.record_fault(error=error)
             raise
+        finally:
+            if before is not None:
+                signal.signal(signal.SIGTERM, before)
         for line in result.lines:
             self.stdout.write(line)
         if result.asked or dry_run:

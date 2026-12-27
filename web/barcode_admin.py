@@ -46,7 +46,8 @@ WHY = {
                        "nothing to do, or tap Use to save it now."),
     barcodes.HELD: ("Another product has the same barcode",
                     "Their shops give a barcode that another product has, or is sold under. Most are one product on "
-                    "two pages: merge them. A few are a shop's mistake: type the right number."),
+                    "two pages. The hourly tidy merges those whose names agree and Claude's Possible duplicates sorts "
+                    "the rest, so this falls as those are settled: never give one barcode to both. A few are a shop's mistake: type the right number."),
     barcodes.DISAGREE: ("Their shops disagree",
                         "Their shops give two or more different barcodes, so none is taken. Tap the one on the box."),
     barcodes.UNREAD: ("Being read from the shops",

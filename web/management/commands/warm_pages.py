@@ -51,6 +51,12 @@ class Command(BaseCommand):
 
         if due and checks.find_if_due():
             self.stdout.write("Possible duplicates found again for Things to check and the dashboard.")
+        elif due:
+            # And the Catalogue quality page's figures, the next time round: one long job a run, inside cron's limit.
+            from web import quality
+
+            if quality.keep_if_due():
+                self.stdout.write("Catalogue quality worked out for its page.")
         # What has run out of the shared cache is deleted (ripraptor/filecache.py), at most every ten minutes, so no
         # write ever pays for a folder of entries nobody will read again.
         from django.core.cache import cache

@@ -312,12 +312,13 @@
     <p class="tally" id="duplicate-report">Last hour: joined {{ p.report.hour.rules }} by the rules and {{ p.report.hour.claude }} by Claude; kept apart {{ p.report.hour.apart }}, could not tell {{ p.report.hour.unsure }}. Last 24 hours: joined {{ p.report.day.rules }} by the rules, {{ p.report.day.claude }} by Claude and {{ p.report.day.you }} by you, kept apart {{ p.report.day.apart }}, could not tell {{ p.report.day.unsure }}.</p>
     {% if pairs_for_claude %}<p class="note">Claude has still to look at {{ pairs_for_claude }} pair{{ pairs_for_claude|pluralize }}. Nothing for you to do: they are listed here only if it leaves them to you.</p>{% endif %}
     {% if p.why_not %}<p class="note"><b>{{ p.why_not }}</b></p>{% endif %}{% endwith %}{% endif %}
+    {% if same_held %}<p class="note" id="same-held">Of the pairs Claude calls the same: {% for why, n in same_held %}{{ n }} {{ why }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
     {% if sure_pairs %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="merge_sure">{% for keep, other, ask in sure_pairs %}<input type="hidden" name="pair" value="{{ keep.pk }}:{{ other.pk }}">{% endfor %}<input type="submit" value="Merge the {{ sure_pairs|length }} pair{{ sure_pairs|pluralize }} Claude is sure are the same"></form>{% endif %}
     <p class="note">Merge only when they are the same product. Tap Not the same if not. The headings below say how close the two names are, not that the pair is the same: Claude's own answer is under each pair. A pair Claude is sure of is sorted for you; what stays here is what it could not settle, with why.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="find_duplicates"><p class="note">{% if duplicates_wait %}The site is looking for duplicates now, in the background. Open this page again in a minute or two.{% else %}The site looks for duplicates every hour. Last looked {{ duplicates_at|timesince }} ago.{% endif %} <input type="submit" value="Look for duplicates again now"></p></form>
     <p class="note">Spotted a duplicate that is not listed here? <a href="{% url 'merge_products' %}">Merge two products by their addresses</a>.</p>
     {% if duplicate_sections %}<form method="post" id="ticked-pairs" class="ticked">{% csrf_token %}<input type="hidden" name="action" value="ticked">
-      <label class="pick" hidden><input type="checkbox" data-all="ticked-pairs"> Tick all Claude is sure are the same</label>
+      {% if tickable %}<label class="pick" hidden><input type="checkbox" data-all="ticked-pairs"> Tick the {{ tickable }} that may be merged together</label>{% else %}<span class="note">None of these may be merged together: use each pair's own Same button.</span>{% endif %}
       <label class="pick" data-confirm-merge><input type="checkbox" name="confirmed" value="1" required> I checked every ticked pair</label>
       <button type="submit" class="act" name="do" value="merge">Merge ticked</button>
       <button type="submit" class="act" name="do" value="apart" formnovalidate>Ticked are not the same</button>
@@ -326,6 +327,7 @@
     <p class="note">Compare shows both products side by side: the pictures, what each shop calls it, charges and says of it. Then tap Same or Not the same. Or tick the pairs you have checked and tap Merge ticked, which asks you to confirm how many. Merge ticked never merges a pair whose names differ or one Claude is not sure of: those are merged one at a time with the pair's own Same button. Each merge can be undone under Sorted for you for 7 days.</p>
     {% for label, count, pairs in duplicate_sections %}
     <h3>{{ label }} ({{ count }})</h3>
+    {% if count > pairs|length %}<p class="note">The first {{ pairs|length }} are listed. The rest show as these are settled.</p>{% endif %}
     <ul>
       {% for keep, other in pairs %}
       <li class="item"><label class="pick"><input type="checkbox" name="pick" value="{{ keep.pk }}:{{ other.pk }}" form="ticked-pairs" data-bulk="{% if other.bulk_bar %}0{% else %}1{% endif %}"> Tick</label>

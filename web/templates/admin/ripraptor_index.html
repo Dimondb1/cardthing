@@ -24,6 +24,7 @@
   .rr-app p { margin: 0 0 6px; }
   .rr-tables > summary { cursor: pointer; padding: 10px 14px; font-weight: 600; }
   .rr-tables[open] > summary { border-bottom: 1px solid var(--hairline-color); margin-bottom: 12px; }
+  .rr-accuracy details li { list-style: none; padding: 4px 0; border: 0; }
 </style>{% endblock %}
 {# The whole width for the groups: no Recent actions column beside them. #}
 {% block coltype %}colM{% endblock %}
@@ -40,12 +41,14 @@
 {% guides_due as due_guides %}
 {% guide_editor_only as editor_only %}
 {% product_accuracy as accuracy %}
+{% claude_wrong as claude_wrong %}
 <div class="rr-home">
 {% if not editor_only %}
   <section class="rr-box rr-needs" aria-labelledby="rr-needs">
     <h2 id="rr-needs">Needs you</h2>
     <ul>
-      {% if accuracy %}<li class="rr-accuracy"><a href="{% url 'catalogue_quality' %}#accuracy"><strong>Product accuracy {{ accuracy.day.score|floatformat:1 }}%</strong></a>{% if accuracy.change is not None %} <span class="rr-note rr-inline">{% if accuracy.change > 0 %}up {{ accuracy.change|floatformat:1 }} points{% elif accuracy.change < 0 %}down {{ accuracy.change|floatformat:1|cut:"-" }} points{% else %}no change{% endif %} since yesterday</span>{% endif %}<span class="rr-note">{{ accuracy.day.accurate }} of {{ accuracy.day.shown }} products with a price now have nothing wrong found: duplicates, doubtful prices, set codes with no set and missing pictures score it down. Completeness {{ accuracy.day.completeness|floatformat:1 }}%: with a barcode and a set.</span></li>{% else %}<li class="rr-accuracy"><a href="{% url 'catalogue_quality' %}#accuracy"><strong>Product accuracy: tap to measure it now</strong></a><span class="rr-note">Or it is measured at 5 past the hour by the tidy-up. Duplicates, doubtful prices, set codes with no set and missing pictures score it down.</span></li>{% endif %}
+      {% if accuracy %}<li class="rr-accuracy"><a href="{% url 'catalogue_quality' %}#accuracy"><strong>Product accuracy {{ accuracy.day.score|floatformat:1 }}%</strong></a>{% if accuracy.change is not None %} <span class="rr-note rr-inline">{% if accuracy.change > 0 %}up {{ accuracy.change|floatformat:1 }} points{% elif accuracy.change < 0 %}down {{ accuracy.change|floatformat:1|cut:"-" }} points{% else %}no change{% endif %} since yesterday</span>{% endif %}<span class="rr-note">{{ accuracy.day.accurate }} of {{ accuracy.day.shown }} products with a price now have nothing wrong found: duplicates, doubtful prices, set codes with no set and missing pictures score it down. Completeness {{ accuracy.day.completeness|floatformat:1 }}%: with a barcode and a set.</span><details><summary>What moves it</summary><p class="rr-note">The total counts only products with a price now, so it moves through the day as shops are read, stock comes and goes and old prices drop out. A product with two problems counts as right only when both are put right.{% if accuracy.moves.short %} {{ accuracy.moves.short }} more must be right for {{ accuracy.moves.target }}%.{% endif %} The most useful first:</p><ul class="rr-note">{% for row in accuracy.moves.rows %}{% if row.count %}<li><a href="{% url row.page %}{{ row.anchor }}">{{ row.label }}</a>: {{ row.count }}{% if row.only is not None %}. Clearing them adds {{ row.only }} products, {{ row.points|floatformat:1 }} points{% endif %}</li>{% endif %}{% endfor %}</ul></details></li>{% else %}<li class="rr-accuracy"><a href="{% url 'catalogue_quality' %}#accuracy"><strong>Product accuracy: tap to measure it now</strong></a><span class="rr-note">Or it is measured at 5 past the hour by the tidy-up. Duplicates, doubtful prices, set codes with no set and missing pictures score it down.</span></li>{% endif %}
+      {% for line in claude_wrong %}<li class="rr-stopped"><a href="{% url 'claude' %}"><strong>{{ line }}</strong></a></li>{% endfor %}
       {% if stopped %}<li class="rr-stopped"><a href="{% url 'crawl' %}"><strong>Background reader stopped at {{ stopped }}.</strong> The hourly schedule reads the shops.</a></li>{% endif %}
       {% if alerts %}<li class="rr-stopped"><a href="{% url 'server_alerts' %}"><strong>Server alert{{ alerts|length|pluralize }}: {{ alerts|join:", " }}.</strong> See what was found.</a></li>{% endif %}
       {% if server %}<li class="rr-stopped"><a href="{% url 'server_health' %}"><strong>Server busy: processors {{ server.cpu|floatformat:0 }}% for {{ server.minutes }} minutes.</strong> See what is using them.</a></li>{% endif %}

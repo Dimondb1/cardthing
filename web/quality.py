@@ -53,10 +53,14 @@ CLOSE_PRICE = Decimal("0.10")   # two prices within a tenth of the dearer one ar
 LONG_NAME = 80             # characters past which a name is called long
 RECENT_DAYS = 30
 # The page's figures as the hourly tidy last worked them out, in the shared cache. A copy older than KEPT_OLD means
-# that job has not run, and the page works them out again; the cache drops one after KEPT_SECONDS.
+# that job has not run: warm_pages (cron) then works them out (keep_if_due). The page never does, but in a small
+# catalogue: on the live server it took longer than the website waits, so the page never opened (26 Dec 2026).
 KEPT_KEY = "quality:page:v1"
 KEPT_OLD = timedelta(hours=2)
-KEPT_SECONDS = 3 * 3600
+KEPT_SECONDS = 7 * 24 * 3600
+ASKED_KEY = "quality:asked"        # Work it out again now was tapped
+WORKING_KEY = "quality:working"    # and one try at it every WORKING_AGAIN seconds at most
+WORKING_AGAIN = 30 * 60
 
 GAME_WORDING = ("tcg", "trading card game")
 
@@ -363,13 +367,30 @@ def keep(now=None):
 
 
 def kept(now=None, fresh=False):
-    """(the page's figures, whether they were worked out just now): the copy the hourly tidy kept, or, with no copy,
-    one older than KEPT_OLD or ``fresh``, worked out now and kept. One cache read when the copy is there."""
+    """(the page's figures or None, whether they were worked out just now): the copy last kept, however old. ``fresh``
+    asks for a new one, which keep_if_due makes within minutes; a small catalogue's are worked out here."""
     now = now or timezone.now()
-    data = None if fresh else cache.get(KEPT_KEY)
-    if data is None or now - data["at"] > KEPT_OLD:
+    data = cache.get(KEPT_KEY)
+    if (fresh or data is None or now - data["at"] > KEPT_OLD) and checks.small_catalogue():
         return keep(now), True
+    if fresh:
+        cache.set(ASKED_KEY, now, KEPT_SECONDS)
     return data, False
+
+
+def keep_if_due(now=None):
+    """Work the figures out when they were asked for, are missing or are older than KEPT_OLD, in a process of its own
+    (warm_pages). Returns whether it did."""
+    now = now or timezone.now()
+    data = cache.get(KEPT_KEY)
+    if data is not None and now - data["at"] <= KEPT_OLD and not cache.get(ASKED_KEY):
+        return False
+    if not cache.add(WORKING_KEY, now, WORKING_AGAIN):
+        return False
+    keep()
+    cache.delete(ASKED_KEY)
+    cache.delete(WORKING_KEY)
+    return True
 
 
 def log_text(data, accuracy=None):
@@ -447,7 +468,9 @@ def accuracy_view():
         # duplicates the site keeps found (checks.kept_duplicates), so the page does not find them all again. The owner,
         # 8 Dec 2026, looking for it straight after updating: "Can't find". Measured once, the latest is shown, with
         # when (the owner, 9 Dec 2026: "Product accuracy takes ages to load").
-        groups, _found_at = checks.kept_duplicates()
+        groups, _found_at = checks.kept_duplicates(wait=True)
+        if groups is None:
+            return None   # the duplicates are still being found: measured once they are
         accuracy.record(groups)
         found = accuracy.summary()
         if found is None:
@@ -470,7 +493,8 @@ def quality_page(request):
     data, worked_now = kept(fresh=request.GET.get("fresh") == "1")
     accuracy = accuracy_view()
     response = render(request, "admin/catalogue_quality.html", {
-        **admin.site.each_context(request), "title": "Catalogue quality", "data": data, "log": log_text(data, accuracy),
+        **admin.site.each_context(request), "title": "Catalogue quality", "data": data,
+        "log": log_text(data, accuracy) if data else "", "working": cache.get(ASKED_KEY) is not None,
         "accuracy": accuracy, "worked_now": worked_now,
     })
     response["Cache-Control"] = "private, no-store"

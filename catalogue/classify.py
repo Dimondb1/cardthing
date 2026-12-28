@@ -889,9 +889,25 @@ RIFTBOUND_SET = re.compile(
     r"|\s*\b(?:OGN|SFD|UNL)[\s-]?0\d\b", re.I)
 
 
+# Riftbound's Vault, as shops name it: "Vault", "Vault Box", "Booster Vault", "Vault Bundle Box". Never a display or a
+# case of them, which are several.
+VAULT = re.compile(r"(?:\b(?:booster\s+)?(?:box|bundle)\s+|\bbooster\s+)?\bvault\b(?:\s+(?:booster|bundle|box|block|pack)\b)*", re.I)
+SEVERAL_VAULTS = re.compile(r"\bvault\b.*\b(?:displays?|cases?)\b", re.I)
+
+
+def one_vault(name):
+    """A Riftbound title with the Vault named one way, "Vault Bundle": as shops write it, a "Booster Vault" was filed as
+    a booster pack and a "Vault Box" as nothing (28 Dec 2026)."""
+    if SEVERAL_VAULTS.search(name or ""):
+        return name
+    return VAULT.sub("Vault Bundle", name or "", count=1)
+
+
 def riftbound_name(name):
     """A Riftbound name without its set's number, which some shops give and some do not: "Set 2 Spiritforged Booster
-    Display" (19 shops) stood beside "Spiritforged Booster Box" (15). As it was when no set's name is left."""
+    Display" (19 shops) stood beside "Spiritforged Booster Box" (15). As it was when no set's name is left. Its Vault is
+    named one way (one_vault)."""
+    name = one_vault(name)
     left = RIFTBOUND_SET.sub("", name).strip(" :,-")
     return name if not left or is_generic(left) else left
 
@@ -968,6 +984,8 @@ def classify(title, shop_type="", vendor="", tags=(), price=None):
     game = find_game(title) or find_game(vendor, " ".join(tags), shop_type)
     if game is None:
         return None
+    if game == "riftbound":
+        title = one_vault(title)
     kind = find_type(title, shop_type)
     if kind is None:
         return None

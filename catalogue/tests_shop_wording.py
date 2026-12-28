@@ -184,3 +184,33 @@ class MiniTinTests(TestCase):
             self.tin(f"Ascended Heroes Mini Tin {name}", heroes)
         call_command("merge_duplicates", verbosity=0)
         self.assertEqual(Product.objects.filter(is_active=True).count(), 3)
+
+
+class VaultTests(TestCase):
+    def test_riftbounds_vault_is_one_product_of_its_own_type_however_a_shop_names_it(self):
+        """The owner, 28 Dec 2026: "Maybe we need to have that category for that card type"."""
+        from .types import type_label
+
+        game = make_game("Riftbound", slug="riftbound")
+        make_set(game, "Radiance")
+        titles = ("Riftbound: League of Legends TCG - Radiance - Vault", "Riftbound Radiance Vault Bundle",
+                  "Riftbound Radiance Vault Box", "Riftbound Radiance Booster Vault", "Riftbound Radiance Vault Bundle Box",
+                  "Riftbound Radiance Booster Box")
+        for n, title in enumerate(titles):
+            apply_offers(make_retailer(f"Shop {n}"), [
+                Offer(title=title, price=Decimal("45.00") if "Vault" in title else Decimal("110.00"),
+                      url=f"https://shop{n}.example/products/x")], complete=False)
+        self.assertEqual(sorted(Product.objects.filter(game=game).values_list("name", "product_type")),
+                         [("Radiance Booster Box", "booster_box"), ("Radiance Vault Bundle", "bundle")])
+        self.assertEqual(Listing.objects.filter(product__name="Radiance Vault Bundle").count(), 5)
+        self.assertEqual(type_label("riftbound", "bundle"), "Vault bundle")
+        self.assertIsNone(classify("Riftbound Radiance Vault Bundle Case (6 Vaults)"))
+        # A page made before is named and filed the same way by the hourly tidy.
+        old = make_product(make_set(game, "Unleashed", slug="unleashed", code="UNL"), name="Unleashed Booster Vault", slug="unl-vault", product_type="booster_pack")
+        make_listing(old, make_retailer("Old Shop"), price="45.00")
+        call_command("tidy_catalogue", verbosity=0)
+        call_command("set_types", verbosity=0)
+        old.refresh_from_db()
+        self.assertEqual((old.name, old.product_type), ("Unleashed Vault Bundle", "bundle"))
+        # Another game's shop or set with the word is left alone.
+        self.assertEqual(classify("Pokemon Shiny Vault Booster Pack").product_type, "booster_pack")

@@ -100,6 +100,9 @@ GAME_TYPES = {
     "riftbound": [
         ("booster_box", "Booster box"),
         ("booster_pack", "Booster pack"),
+        # The Vault: six packs in a storage box (the owner, 28 Dec 2026, of one sold as the booster box: "Maybe we need to
+        # have that category for that card type").
+        ("bundle", "Vault bundle"),
         ("deck", "Champion deck"),
         ("collection_box", "Proving grounds"),
         ("other", "Other"),
@@ -177,6 +180,7 @@ PLURALS = {
     "Structure deck": "structure decks",
     "Tin": "tins",
     "Trial deck": "trial decks",
+    "Vault bundle": "Vault bundles",
 }
 
 

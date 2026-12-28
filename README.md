@@ -3024,6 +3024,13 @@ kind of product's, "espeon") pairs two names of one set whose kinds agree or
 where one names none. A pair kept from it is the one whose name says what kind
 of product it is (`keep_order`).
 
+**Riftbound's Vault** is a type of its own there, Vault bundle (the `bundle`
+type, `catalogue/types.py`): six packs in a storage box. Shops call it "Vault",
+"Vault Box", "Booster Vault" or "Vault Bundle Box"; all are one product, "Radiance
+Vault Bundle" (`classify.one_vault`), and none is ever matched to a booster box
+(`matching.VAULT`). A visitor reported one as the Radiance Booster Box's cheapest
+price, £45.24, on 28 Dec 2026.
+
 **One booster box page for each set, size and edition** (`matching.one_box`,
 `ONE_A_SET`). The owner, 10 Dec 2026, of Delta Reign's Booster Box (33 shops)
 beside "Booster Display (36 Packs Factory Sealed Box)", "Booster Display CDU"

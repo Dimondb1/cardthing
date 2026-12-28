@@ -320,6 +320,54 @@ def answer_same(page, same_as, confidence="high", reason="The shop's deck is the
                            content=[SimpleNamespace(type="text", text=body)], usage=usage(1200, 120))
 
 
+class PaidOnceTests(NewPageTests):
+    """The owner, 28 Dec 2026, of $49.76 and 13,450 questions in a month: "Do we need to check every new page as it
+    rinses the api"."""
+
+    def read_again(self, price="1.50"):
+        offer = Offer(title="Pokemon Ruler of the Black Flame Japanese Booster Pack", price=Decimal(price),
+                      url="https://jk.example/products/flame", description="One pack.")
+        apply_offers(self.shop, [offer], complete=False)
+        return Product.objects.get(name__startswith="Ruler of the Black Flame")
+
+    def test_a_cheap_pack_is_not_taken_down_each_hour_and_made_again(self):
+        from django.core.management import call_command
+
+        self.switch_on()
+        first = self.read_again()
+        self.run_pages(lambda key, params: answer_japanese(key))
+        call_command("tidy_catalogue", verbosity=0)
+        self.assertEqual(self.read_again().pk, first.pk)
+        # Anything else that cheap is still loose parts, and so is a pack under the least a pack costs.
+        Product.objects.filter(pk=first.pk).update(product_type="tin")
+        call_command("tidy_catalogue", verbosity=0)
+        self.assertFalse(Product.objects.filter(pk=first.pk).exists())
+
+    def test_a_page_made_again_is_settled_from_the_answer_already_paid_for(self):
+        self.switch_on()
+        first = self.read_again("3.50")
+        self.run_pages(lambda key, params: answer_japanese(key))
+        self.assertEqual(ClaudeAsk.objects.count(), 1)
+        first.delete()
+        again = self.read_again("3.75")
+        self.assertFalse(again.is_active)
+        client, result = self.run_pages(lambda key, params: answer_japanese(key))
+        again.refresh_from_db()
+        self.assertEqual((len(client.sent), result.asked, result.published, again.is_active), (0, 0, 1, True))
+        # Undone by the owner since, the answer is not used again.
+        CheckAnswer.objects.update(undone_at=timezone.now())
+        again.delete()
+        self.read_again("3.75")
+        client, result = self.run_pages(lambda key, params: answer_japanese(key))
+        self.assertEqual(len(client.sent), 1)
+
+
+def answer_japanese(page):
+    found = answer_same(page, "")
+    found.content[0].text = found.content[0].text.replace("English", "Japanese")
+    return found
+
+
 class AlreadyOnTheSiteTests(NewPageTests):
     """A new page for a product already on the site. The owner, 30 Nov 2026, of three pages for one 30th Celebration
     deck: "What is Claude checking if it's letting this shit go... I need it to be better than this"."""

@@ -37,6 +37,8 @@ How a new page goes:
   HOLD_LIMIT, it waits for the owner under New pages to check, off the site (the Geek Native brief, 21 Dec 2026:
   "ambiguous or unsuccessful matches" go to a person).
 
+A page like one Claude has judged already (judged_before) is settled from that answer and never paid for twice.
+
 Cost: it uses the judge's key and monthly limit, at PAGE_MODEL and PAGE_EFFORT whatever the judge uses for Things to
 check (one product's own words and photo need neither its depth nor its time). Each question is a ClaudeAsk of kind
 "page", its worst case reserved before it is sent; a run stops at RUN_BUDGET_USD or ROWS_PER_RUN.
@@ -51,7 +53,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from . import judge, languages
@@ -418,14 +420,15 @@ def ruling(answer, page):
 
 # Acting ------------------------------------------------------------------------------------------------
 
-def act(page, ask, action, why="", now=None):
+def act(page, ask, action, why="", now=None, again=False):
     """Do what ruling said, in one short transaction that first checks the page still waits as Claude saw it.
-    Returns whether it acted."""
+    Returns whether it acted. ``again``: ``ask`` is an earlier page's (judged_before), which has its own CheckAnswer."""
     from .signals import clear_list_caches
 
     now = now or timezone.now()
     product = page.product
     reason = judge.clean(ask.reason or why)
+    written = None if again else ask
     with transaction.atomic():
         fresh = NewPage.objects.select_for_update().filter(pk=page.pk).first()
         if fresh is None or fresh.status not in (Status.WAITING, Status.UNCHECKED) or fresh.fingerprint != page.fingerprint:
@@ -450,14 +453,14 @@ def act(page, ask, action, why="", now=None):
             NewPage.objects.filter(pk=page.pk).update(status=Status.SEALED, decided_at=now, reason=reason)
             CheckAnswer.objects.create(kind=CheckAnswer.Kind.PUBLISH, what=f"Put {product.name} on the site",
                                        why=" ".join(filter(None, (f"Claude: {reason}", why)))[:300], product=product,
-                                       ask=ask, created_at=now)
+                                       ask=written, created_at=now)
         elif action == "keep_off":
             was_up = fresh.status == Status.UNCHECKED
             take_off(product.pk, now)
             NewPage.objects.filter(pk=page.pk).update(status=Status.NOT_SEALED, decided_at=now, reason=reason)
             what = f"{'Took' if was_up else 'Kept'} {product.name} off the site: not a sealed product"
             CheckAnswer.objects.create(kind=CheckAnswer.Kind.NOT_SEALED, what=what[:300], why=f"Claude: {reason}"[:300],
-                                       product=product, ask=ask, created_at=now)
+                                       product=product, ask=written, created_at=now)
         else:
             take_off(product.pk, now)
             NewPage.objects.filter(pk=page.pk).update(status=Status.UNSURE, decided_at=now,
@@ -514,6 +517,20 @@ def undo(answer, now=None):
     return f"Undone: {answer.product.name} is off the site, and stays off."
 
 
+def judged_before(print_):
+    """Claude's answer about a page just like this one (the same name, shops' words and products beside it), when it
+    acted on it: a page taken down and made again is settled from it, free. Never one it joined to another page. None
+    without one. Two queries at most."""
+    ask = (ClaudeAsk.objects.filter(kind=ClaudeAsk.Kind.PAGE, fingerprint=print_, outcome=ClaudeAsk.Outcome.ANSWERED,
+                                    action=ClaudeAsk.Action.ACTED, verdict__in=("sealed", "not_sealed"),
+                                    confidence__in=("high", "medium"), fallback=False, owner_answer="")
+           .order_by("-pk").first())
+    if ask is None or CheckAnswer.objects.filter(ask=ask).filter(
+            Q(kind=CheckAnswer.Kind.MERGE) | Q(undone_at__isnull=False)).exists():
+        return None
+    return ask
+
+
 # A run -----------------------------------------------------------------------------------------------
 
 def run(client=None, now=None, limit=ROWS_PER_RUN):
@@ -547,6 +564,12 @@ def run(client=None, now=None, limit=ROWS_PER_RUN):
         if page.fingerprint != print_:
             NewPage.objects.filter(pk=page.pk).update(fingerprint=print_, tries=0)
             page.fingerprint, page.tries = print_, 0
+        earlier = judged_before(print_)
+        if earlier is not None and act(page, earlier, "publish" if earlier.verdict == "sealed" else "keep_off", now=now,
+                                           again=True):
+            result.published += earlier.verdict == "sealed"
+            result.kept_off += earlier.verdict == "not_sealed"
+            continue
         params = request_params(evidence, picture)
         worst = worst_micros(params)
         moment = timezone.now()

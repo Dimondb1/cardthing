@@ -16,7 +16,8 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.db.models import Count, Min
 
-from catalogue.classify import EITHER, KIND_WORD, find_type, MIN_PRICE, NOT_SEALED, is_generic, riftbound_name, tidy_name
+from catalogue.classify import (EITHER, KIND_WORD, find_type, MIN_PACK_PRICE, MIN_PRICE, NOT_SEALED, PLAIN_PACK, is_generic,
+                                riftbound_name, tidy_name)
 from catalogue.languages import product_language
 from catalogue.management.commands.merge_duplicates import merge_with_undo, names_set, plain_box, undone_merges
 from catalogue.matching import PRICE_VARIANT, own_name_off
@@ -131,6 +132,13 @@ class Command(BaseCommand):
             return None
         return other
 
+    @staticmethod
+    def floor(product):
+        """The least ``product`` may cost, as a shop's read has it (classify.classify): a plain booster pack from
+        MIN_PACK_PRICE. Until 28 Dec 2026 this was MIN_PRICE for all, so a Japanese pack at £1.50 was taken down here
+        every hour and made again by the next read, and Claude was paid to check it each time."""
+        return MIN_PACK_PRICE if product.product_type == "booster_pack" and PLAIN_PACK.search(product.name) else MIN_PRICE
+
     def tidy(self, product, dry_run, typed=frozenset()):
         """Remove, retype, merge or rename one product. Returns what was done, or "" for nothing."""
         name = tidy_name(product.name)
@@ -159,7 +167,7 @@ class Command(BaseCommand):
             reason = "either of two products"
         elif is_generic(name):
             reason = "generic name"
-        elif product.cheapest is not None and product.cheapest < MIN_PRICE:
+        elif product.cheapest is not None and product.cheapest < self.floor(product):
             reason = f"cheapest listing {product.cheapest}"
         if reason:
             self.stdout.write(f"{'would remove' if dry_run else 'removed'} ({reason}): {product.name}")

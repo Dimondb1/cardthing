@@ -52,6 +52,10 @@ class NewPageTests(Base):
         super().setUp()
         self.shop = make_retailer("Winston's Emporium", source_type=Retailer.Source.SHOPIFY)
         ClaudeJudge.objects.update_or_create(pk=1, defaults={"monthly_budget_usd": Decimal("20")})
+        # What PAGE_MODEL's look does. FIRST_MODEL's quick look before it is FirstLookTests'.
+        patcher = mock.patch.object(new_pages, "FIRST_MODEL", "")
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def read(self, title=PIKACHU, description="All chinese 30 Pikachus + 2 x Pikachus EX", url="https://winstons.example/products/pika"):
         offer = Offer(title=title, url=url, price=Decimal("40.00"), image=PHOTO, vendor="Pokémon",
@@ -318,6 +322,83 @@ def answer_same(page, same_as, confidence="high", reason="The shop's deck is the
                        "photo_language": "English", "same_as": same_as, "reason": reason})
     return SimpleNamespace(stop_reason="end_turn", stop_details=None, model=new_pages.PAGE_MODEL, id="msg_1",
                            content=[SimpleNamespace(type="text", text=body)], usage=usage(1200, 120))
+
+
+class FirstLookTests(Base):
+    """A quick look first, at a twentieth of the price (the owner, 28 Dec 2026: "Is there a more economical way?")."""
+
+    read, run_pages = NewPageTests.read, NewPageTests.run_pages
+
+    def setUp(self):
+        super().setUp()
+        self.shop = make_retailer("Winston's Emporium", source_type=Retailer.Source.SHOPIFY)
+        ClaudeJudge.objects.update_or_create(pk=1, defaults={"monthly_budget_usd": Decimal("20")})
+        self.switch_on()
+
+    def by_model(self, quick, careful=None):
+        """Replies by the model asked, each as itself."""
+        def reply(key, params):
+            found = quick(key) if params["model"] == new_pages.FIRST_MODEL else (careful or answer)(key)
+            found.model = params["model"]
+            return found
+        return reply
+
+    def models(self, client):
+        return [params["model"] for params in client.sent]
+
+    def etb(self):
+        return self.read(title="Ascended Heroes Elite Trainer Box", description="Nine booster packs and sleeves.",
+                         url="https://winstons.example/products/etb")
+
+    def test_a_plain_sealed_product_costs_one_quick_look(self):
+        product = self.etb()
+        client, result = self.run_pages(self.by_model(answer))
+        product.refresh_from_db()
+        self.assertEqual(self.models(client), ["claude-haiku-5-5"])
+        self.assertEqual((product.is_active, result.published, result.second), (True, 1, 0))
+        ask = ClaudeAsk.objects.get()
+        self.assertEqual((ask.model_asked, ask.action), ("claude-haiku-5-5", ClaudeAsk.Action.ACTED))
+        self.assertLess(ask.cost_micros * 15, judge.price_usage(usage(1200, 120), "claude-sonnet-5-5"))
+
+    def test_anything_else_gets_the_careful_look_which_decides(self):
+        doubts = (lambda key: answer(key, "not_sealed"), lambda key: answer(key, "unsure", "low"),
+                  lambda key: answer(key, confidence="medium"), lambda key: answer(key, language="Japanese"),
+                  lambda key: SimpleNamespace(stop_reason="max_tokens", stop_details=None, id="m", content=[],
+                                              usage=usage(1200, 120)))
+        for n, doubt in enumerate(doubts):
+            with self.subTest(n=n):
+                Product.objects.filter(name__startswith="Ascended").delete()
+                ClaudeAsk.objects.all().delete()
+                product = self.etb()
+                client, result = self.run_pages(self.by_model(doubt))
+                product.refresh_from_db()
+                self.assertEqual(self.models(client), ["claude-haiku-5-5", "claude-sonnet-5-5"])
+                self.assertEqual((product.is_active, result.published, result.second), (True, 1, 1))
+
+    def test_a_page_like_one_on_the_site_goes_straight_to_the_careful_look(self):
+        from .testing import make_product
+
+        make_product(self.set, name="Ascended Heroes Elite Trainer Box Mega Dragonite", slug="ah-dragonite")
+        Product.objects.update(product_set=None)
+        self.etb()
+        client, _result = self.run_pages(self.by_model(answer))
+        self.assertEqual(self.models(client), ["claude-sonnet-5-5"])
+
+    def test_with_no_money_for_careful_looks_quick_ones_go_on_and_are_not_paid_for_twice(self):
+        from .models import ClaudeJob
+
+        ClaudeJob.objects.create(name="pages", monthly_budget_usd=Decimal("0.10"))
+        lot, etb = self.read(), self.etb()
+        reply = self.by_model(lambda key: answer(key, "not_sealed" if key == f"page-{lot.pk}" else "sealed"))
+        client, result = self.run_pages(reply)
+        for product in (lot, etb):
+            product.refresh_from_db()
+        self.assertEqual((lot.is_active, etb.is_active, set(self.models(client))), (False, True, {"claude-haiku-5-5"}))
+        self.assertIn("Quick looks go on", result.note)
+        client, _result = self.run_pages(reply)
+        self.assertEqual(client.sent, [])
+        line = judge.job_state("pages", ClaudeJob.objects.get(), judge.spent_by_job()["pages"], timezone.now(), "")
+        self.assertIn("enough for quick looks", line)
 
 
 class PaidOnceTests(NewPageTests):

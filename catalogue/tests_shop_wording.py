@@ -52,6 +52,17 @@ class NameTests(SimpleTestCase):
         for title in ("Pokemon Special Series Colorful Pastorale Supply Gift Set", "Yu-Gi-Oh Spell Ruler Booster Pack"):
             self.assertIsNotNone(classify(title), title)
 
+    def test_a_vault_bundle_is_never_the_booster_box(self):
+        """A visitor's report, 28 Dec 2026: Riftbound Radiance's Booster Box at £45.24 from an eBay seller. "not a booster
+        box, its a vault bundle"."""
+        for title in ("Riftbound Radiance Booster Box Vault Bundle", "Riftbound Radiance Vault Bundle Box", "Riftbound Radiance Vault Box",
+                      "Riftbound: Radiance Booster Vault"):
+            self.assertTrue(contradiction("Radiance Booster Box", title, "riftbound"), title)
+        self.assertEqual(contradiction("Radiance Booster Box", "Riftbound Radiance Booster Box (24 Packs)", "riftbound"), "")
+        self.assertEqual(contradiction("Radiance Vault Bundle", "Riftbound Radiance Vault Bundle", "riftbound"), "")
+        self.assertTrue(contradiction("Surging Sparks Booster Box", "Surging Sparks Booster Box and Booster Bundle", "pokemon"))
+        self.assertEqual(contradiction("Surging Sparks Booster Bundle", "Surging Sparks Booster Bundle Box", "pokemon"), "")
+
     def test_every_pokemon_center_edition_is_exclusive(self):
         self.assertEqual(match_key("Ascended Heroes Pokémon Center Elite Trainer Box (Exclusive)", "pokemon"),
                          match_key("Pokémon Center Ascended Heroes Elite Trainer Box", "pokemon"))

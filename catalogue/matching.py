@@ -361,6 +361,8 @@ ONE_PIECE = "one-piece"
 STAR_WARS_UNLIMITED = "star-wars-unlimited"
 VANGUARD = "cardfight-vanguard"
 YUGIOH = "yu-gi-oh"
+RIFTBOUND = "riftbound"
+VAULT = re.compile(r"\bvault\b")
 # Yu-Gi-Oh!'s Legendary Duelists sets are numbered by their code: "Legendary Duelists 9: Duels From the Deep" is LED9,
 # whose name Konami gives without the number ("Legendary Duelists: Duels From the Deep"). Shops write it either way
 # (the owner, 3 Nov 2026, with two pages for one pack), so the number is the set's code and not a count. Not a count
@@ -1061,6 +1063,10 @@ def unit_conflict(name, title):
         return "another unit of sale"
     if mine and theirs and not mine & theirs:
         return "another unit of sale"
+    # A box that is a bundle too is the bundle: an eBay seller's "Riftbound Radiance Booster Box Vault Bundle" at £45.24
+    # was the Booster Box's cheapest price (a visitor's report, 28 Dec 2026), "box" being in both.
+    if "box" in mine and "bundle" not in mine and "bundle" in theirs:
+        return "another unit of sale"
     ours_count, their_count = pack_count(name), pack_count(title)
     if ours_count is not None and their_count is not None and ours_count != their_count:
         return "another number of packs"
@@ -1140,4 +1146,6 @@ def contradiction(name, title, game="", language=None):
         return "Pokémon Center against the shops' edition"
     if conditions(clean) != conditions(name):
         return "another condition"
+    if game == RIFTBOUND and VAULT.search(expand(clean)) and not re.search(r"\bvault\b|\bbundle\b", expand(name)):
+        return "a Vault, not ours"   # Riftbound's Vault Bundle, however much of its name a seller gives
     return unit_conflict(name, clean)

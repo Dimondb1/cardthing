@@ -138,6 +138,10 @@ class PageTests(PairCase):
                                  model_asked="claude-sonnet-5-5", asked_at=timezone.now())
         with override_settings(RIPRAPTOR_CLAUDE_MAX_MONTHLY_USD=200):
             again = f"{judge.next_month(timezone.now()):%-d %B}"
+            # Too little for a careful look, enough for quick ones: new pages go on (28 Dec 2026).
+            self.assertContains(self.client.get(reverse("claude")), "enough for quick looks")
+            self.assertEqual(judge.wrong_now(), [])
+            ClaudeAsk.objects.update(cost_micros=24_999_000)
             page = self.client.get(reverse("claude"))
             self.assertContains(page, "Stopped at its monthly limit of $25.00")
             self.assertContains(page, f"It starts again on {again}")

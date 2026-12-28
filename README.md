@@ -2988,8 +2988,21 @@ Claude checks them when it can (taking off any that are not sealed), and a page
 waiting longer than six hours goes up unchecked. The language is the one the
 shop's title or description names: shops often show a stock photo of another
 language's box, so a photo alone never holds a page, it is only noted under
-Sorted for you. Each question uses Sonnet at low effort, about a cent with the
-photo, within the same monthly limit.
+Sorted for you.
+
+Each page has a quick look first, by Haiku (`new_pages.FIRST_MODEL`), at about a
+twentieth of the price of Sonnet's (the owner, 28 Dec 2026, of $49.76 and
+13,450 questions in a month: "Is there a more economical way?"). It settles only
+a page it is sure is sealed, in the page's language and none of the products it
+was shown. Sonnet (`PAGE_MODEL`, low effort, about half a cent with the photo)
+looks at every other: one Haiku doubts or would keep off, and one whose name could
+be a product already on the site, which goes straight to Sonnet
+(`like_one_on_site`). When the month's money is too little for Sonnet's look and
+enough for Haiku's, quick looks go on and the rest wait. A page like one Claude
+judged before (a page taken down and made again) is settled from that answer, free
+(`judged_before`). The hourly tidy keeps a plain pack from 50p, as a shop's read
+does: until 28 Dec 2026 it took packs under £2 down each hour and the next read
+made them again, each paid for.
 
 Claude is also shown up to eight products already on the site that the new page
 may be (`new_pages.candidates`: its game and language, its set's when it has

@@ -2651,7 +2651,13 @@ def job_state(name, job, spent, now, model):
         return ""
     resets = f"{next_month(now):%-d %B}"
     if name == "pages":
-        from .new_pages import PAGE_MODEL as model
+        from .new_pages import FIRST_MODEL, PAGE_MODEL
+
+        careful = bool(job_room(Ask.Kind.PAGE, typical_worst(PAGE_MODEL), now, {name: job}, {name: spent}))
+        model = FIRST_MODEL or PAGE_MODEL
+        if careful and not job_room(Ask.Kind.PAGE, typical_worst(model), now, {name: job}, {name: spent}):
+            return (f"{dollars(cap - spent)} is left of this month's limit: enough for quick looks, not for the careful "
+                    f"ones, which wait until {resets}.")
     if not job_room(JOBS[name][1][0], typical_worst(model), now, {name: job}, {name: spent}):
         return f"Its limit is for the month, not the day. {dollars(cap - spent)} is left, and it starts again on {resets}."
     meanwhile = " Until then new pages go up unchecked, and any close to another product's name wait for you." \

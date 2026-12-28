@@ -39,7 +39,7 @@ How a new page goes:
 
 A page like one Claude has judged already (judged_before) is settled from that answer and never paid for twice.
 
-Cost: it uses the judge's key and monthly limit, at PAGE_MODEL and PAGE_EFFORT whatever the judge uses for Things to
+Cost: it uses the judge's key and monthly limit, at FIRST_MODEL then PAGE_MODEL and PAGE_EFFORT whatever the judge uses for Things to
 check (one product's own words and photo need neither its depth nor its time). Each question is a ClaudeAsk of kind
 "page", its worst case reserved before it is sent; a run stops at RUN_BUDGET_USD or ROWS_PER_RUN.
 """
@@ -65,9 +65,13 @@ from .types import type_label
 Status = NewPage.Status
 
 PAGE_MODEL = "claude-sonnet-5-5"
+# Each page's first look, at a twentieth of the price (the owner, 28 Dec 2026, of $49.76 in a month: "Is there a more
+# economical way?"). It settles only a page it is sure is sealed, in the page's language, and like nothing on the site
+# (settled_at_once); PAGE_MODEL looks at every other. "" sends every page to PAGE_MODEL.
+FIRST_MODEL = "claude-haiku-5-5"
 PAGE_EFFORT = "low"
 MAX_TOKENS = 1200
-ROWS_PER_RUN = 60
+ROWS_PER_RUN = 120
 RUN_BUDGET_USD = Decimal("1.00")
 RUN_SECONDS = 480          # inside cron's 540-second timeout and the 10 minutes between runs
 RUN_EVERY = 10             # minutes, as cron runs it
@@ -123,6 +127,7 @@ Rules:
 @dataclass
 class Result:
     asked: int = 0
+    second: int = 0        # of those, questions PAGE_MODEL was asked after a first look
     published: int = 0
     joined: int = 0
     kept_off: int = 0
@@ -133,7 +138,7 @@ class Result:
     errors: list = field(default_factory=list)
 
     def summary(self):
-        text = (f"asked {self.asked}, published {self.published}, joined to a page already up {self.joined}, "
+        text = (f"asked {self.asked} ({self.second} second looks), published {self.published}, joined to a page already up {self.joined}, "
                 f"kept off {self.kept_off}, for you {self.unsure}, "
                 f"put up unchecked {self.released}, spent ${self.spent / 1_000_000:.2f}")
         return f"{text}. {self.note}" if self.note else text
@@ -310,13 +315,13 @@ def fingerprint(evidence, picture):
     return hashlib.sha256(json.dumps(stable, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def request_params(evidence, picture):
+def request_params(evidence, picture, model=""):
     data = json.dumps(evidence, sort_keys=True, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     content = [{"type": "text", "text": "<evidence>" + data + "</evidence>"}]
     if picture:
         content.insert(0, {"type": "image", "source": {"type": "url", "url": picture}})
     return {
-        "model": PAGE_MODEL,
+        "model": model or PAGE_MODEL,
         "max_tokens": MAX_TOKENS,
         "system": [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
         "messages": [{"role": "user", "content": content}],
@@ -531,10 +536,33 @@ def judged_before(print_):
     return ask
 
 
+def like_one_on_site(page, evidence):
+    """Whether a product already on the site has a name that could be this page's: the same kind, its naming words
+    within the other's or the other's within its own. Such a page always gets PAGE_MODEL's look, since a missed one is
+    a duplicate. ``evidence``'s on_site rows, no query."""
+    product = page.product
+    if page.near:
+        return True
+    ours = core_words(product.name, product)
+    kind = evidence["ours"]["kind"]
+    for row in evidence.get("on_site", []):
+        theirs = core_words(row["name"], product)
+        if row["kind"] == kind and (ours <= theirs or theirs <= ours):
+            return True
+    return False
+
+
+def settled_at_once(answer, page):
+    """Whether FIRST_MODEL's answer may act: sure, sealed, in the page's language and none of the products shown."""
+    return (answer is not None and answer["verdict"] == "sealed" and answer["confidence"] == "high"
+            and not answer.get("same_as") and ruling(answer, page)[0] == "publish")
+
+
 # A run -----------------------------------------------------------------------------------------------
 
 def run(client=None, now=None, limit=ROWS_PER_RUN):
-    """Release what cannot wait, then ask about up to ``limit`` pages, one at a time. Returns Result."""
+    """Release what cannot wait, then ask about up to ``limit`` pages, one at a time: FIRST_MODEL first where it may
+    settle the page, PAGE_MODEL where it does not. Returns Result."""
     result = Result()
     now = now or timezone.now()
     off = judge.job_room(ClaudeAsk.Kind.PAGE, 0, now)   # switched off on the Claude page, or at its own limit
@@ -547,13 +575,23 @@ def run(client=None, now=None, limit=ROWS_PER_RUN):
     recheck_language_holds()
     state = ClaudeJudge.current()
     started = time.monotonic()
+    looked, no_second = 0, ""
+    # Pages FIRST_MODEL has looked at and left: not looked at by it again while they wait for PAGE_MODEL.
+    left = set(ClaudeAsk.objects.filter(kind=ClaudeAsk.Kind.PAGE, model_asked=FIRST_MODEL).exclude(
+        action=ClaudeAsk.Action.ACTED).exclude(outcome=ClaudeAsk.Outcome.ERROR).filter(
+        product__new_page__status__in=(Status.WAITING, Status.UNCHECKED)).values_list("row_key", "fingerprint")) \
+        if FIRST_MODEL else set()
+    waiting_second = {key for key, _print in left}
     for page in to_check():
-        if result.asked >= limit:
+        if looked >= limit:
             result.note = "Reached the pages for one run"
             break
         if time.monotonic() - started > RUN_SECONDS:
             result.note = "Stopped for time"
             break
+        row_key = f"page:{page.product_id}"
+        if no_second and row_key in waiting_second:
+            continue   # it needs PAGE_MODEL, and there is no money for that now
         if page.tries >= RETRIES:
             give_up(page, now)
             result.unsure += 1
@@ -570,75 +608,94 @@ def run(client=None, now=None, limit=ROWS_PER_RUN):
             result.published += earlier.verdict == "sealed"
             result.kept_off += earlier.verdict == "not_sealed"
             continue
-        params = request_params(evidence, picture)
-        worst = worst_micros(params)
-        moment = timezone.now()
-        capped = judge.job_room(ClaudeAsk.Kind.PAGE, worst, moment)
-        if capped:
-            result.note = capped
-            break
-        if judge.spent_this_month(moment) + worst > judge.monthly_limit_micros(state):
-            result.note = "Reached Claude's monthly limit"
-            break
-        if result.spent + worst > RUN_BUDGET_USD * 1_000_000:
-            result.note = "Reached the limit for one run"
-            break
         client = client or judge.make_client(judge.key())
-        ask = ClaudeAsk.objects.create(
-            kind=ClaudeAsk.Kind.PAGE, row_key=f"page:{page.product_id}", fingerprint=print_, model_asked=PAGE_MODEL,
-            effort=PAGE_EFFORT, evidence=evidence, reserved_micros=worst, asked_at=moment, product=page.product,
-        )
-        try:
-            message = judge.send(client, params)
-        except Exception as error:   # every failure is recorded, and only Anthropic's refusals stop the run
-            kind = judge.problem_of(error)
-            judge.settle_failed(ask, error, kind, worst)
-            result.errors.append(kind)
-            if kind == "rejected" and picture:
-                # Most often Anthropic could not fetch the shop's photo: asked again without it.
-                NewPage.objects.filter(pk=page.pk).update(no_picture=True)
-            elif kind == "rejected":
+        looked += 1
+        first = bool(FIRST_MODEL) and (row_key, print_) not in left and not like_one_on_site(page, evidence)
+        stop = ""
+        for model in ([FIRST_MODEL] if first else []) + [PAGE_MODEL]:
+            quick = model == FIRST_MODEL
+            ask, answer, trouble = look(client, page, state, evidence, picture, print_, model, result)
+            if trouble:
+                if trouble[0] == "stop":
+                    stop = trouble[1]
+                elif trouble[0] == "room" and not quick and FIRST_MODEL:
+                    no_second = trouble[1]
+                elif trouble[0] == "room":
+                    stop = trouble[1]
+                break
+            if quick and not settled_at_once(answer, page):
+                continue
+            result.second += not quick and first
+            if answer is None:
+                # An answer that could not be read, or one another model gave, never acts: asked again, RETRIES times.
                 NewPage.objects.filter(pk=page.pk).update(tries=page.tries + 1)
-            elif kind in ("key", "credit", "model", "bug"):
-                result.note = f"Anthropic stopped the run ({kind})"
                 break
-            elif kind == "busy":
-                result.note = "Anthropic was busy; the next run carries on"
-                break
-            continue
-        outcome, answer = read_answer(message, evidence)
-        cost = judge.cost_micros(message, PAGE_MODEL)
-        usage = message.usage
-        fields = {
-            "outcome": outcome, "reserved_micros": 0, "cost_micros": cost,
-            "model_answered": (getattr(message, "model", "") or "")[:40],
-            "input_tokens": getattr(usage, "input_tokens", 0) or 0,
-            "cache_write_tokens": getattr(usage, "cache_creation_input_tokens", 0) or 0,
-            "cache_read_tokens": getattr(usage, "cache_read_input_tokens", 0) or 0,
-            "output_tokens": getattr(usage, "output_tokens", 0) or 0,
-            "fallback": judge.from_fallback(message, PAGE_MODEL),
-        }
-        if answer is not None:
-            fields.update(verdict=answer["verdict"], confidence=answer["confidence"], reason=judge.clean(answer["reason"]))
-        ClaudeAsk.objects.filter(pk=ask.pk).update(**fields)
-        ask.refresh_from_db()
-        result.asked += 1
-        result.spent += cost
-        if answer is None or fields["fallback"]:
-            # An answer that could not be read, or one another model gave, never acts: asked again, RETRIES times.
-            NewPage.objects.filter(pk=page.pk).update(tries=page.tries + 1)
-            continue
-        action, why = ruling(answer, page)
-        if act(page, ask, action, why, now):
-            if action == "join":
-                result.joined += 1
-            elif action == "publish":
-                result.published += 1
-            elif action == "keep_off":
-                result.kept_off += 1
-            else:
-                result.unsure += 1
+            action, why = ruling(answer, page)
+            if act(page, ask, action, why, now):
+                field = {"join": "joined", "publish": "published", "keep_off": "kept_off"}.get(action, "unsure")
+                setattr(result, field, getattr(result, field) + 1)
+            break
+        if stop:
+            result.note = stop
+            break
+    if no_second and not result.note:
+        result.note = f"{no_second}. Quick looks go on"
     return result
+
+
+def look(client, page, state, evidence, picture, print_, model, result):
+    """Ask ``model`` about a page: (ask, answer or None, trouble). ``answer`` is None when it could not be read or came
+    from another model. ``trouble`` is () or why there is none to use: ("room", words) when a limit has no room for the
+    question, ("stop", words) when Anthropic will take no more, ("skip", "") when this one failed alone."""
+    params = request_params(evidence, picture, model)
+    worst = worst_micros(params)
+    moment = timezone.now()
+    capped = judge.job_room(ClaudeAsk.Kind.PAGE, worst, moment)
+    if not capped and judge.spent_this_month(moment) + worst > judge.monthly_limit_micros(state):
+        capped = "Reached Claude's monthly limit"
+    if capped:
+        return None, None, ("room", capped)
+    if result.spent + worst > RUN_BUDGET_USD * 1_000_000:
+        return None, None, ("stop", "Reached the limit for one run")
+    ask = ClaudeAsk.objects.create(
+        kind=ClaudeAsk.Kind.PAGE, row_key=f"page:{page.product_id}", fingerprint=print_, model_asked=model,
+        effort=PAGE_EFFORT, evidence=evidence, reserved_micros=worst, asked_at=moment, product=page.product,
+    )
+    try:
+        message = judge.send(client, params)
+    except Exception as error:   # every failure is recorded, and only Anthropic's refusals stop the run
+        kind = judge.problem_of(error)
+        judge.settle_failed(ask, error, kind, worst)
+        result.errors.append(kind)
+        if kind == "rejected" and picture:
+            # Most often Anthropic could not fetch the shop's photo: asked again without it.
+            NewPage.objects.filter(pk=page.pk).update(no_picture=True)
+        elif kind == "rejected":
+            NewPage.objects.filter(pk=page.pk).update(tries=page.tries + 1)
+        elif kind in ("key", "credit", "model", "bug"):
+            return ask, None, ("stop", f"Anthropic stopped the run ({kind})")
+        elif kind == "busy":
+            return ask, None, ("stop", "Anthropic was busy; the next run carries on")
+        return ask, None, ("skip", "")
+    outcome, answer = read_answer(message, evidence)
+    cost = judge.cost_micros(message, model)
+    usage = message.usage
+    fields = {
+        "outcome": outcome, "reserved_micros": 0, "cost_micros": cost,
+        "model_answered": (getattr(message, "model", "") or "")[:40],
+        "input_tokens": getattr(usage, "input_tokens", 0) or 0,
+        "cache_write_tokens": getattr(usage, "cache_creation_input_tokens", 0) or 0,
+        "cache_read_tokens": getattr(usage, "cache_read_input_tokens", 0) or 0,
+        "output_tokens": getattr(usage, "output_tokens", 0) or 0,
+        "fallback": judge.from_fallback(message, model),
+    }
+    if answer is not None:
+        fields.update(verdict=answer["verdict"], confidence=answer["confidence"], reason=judge.clean(answer["reason"]))
+    ClaudeAsk.objects.filter(pk=ask.pk).update(**fields)
+    ask.refresh_from_db()
+    result.asked += 1
+    result.spent += cost
+    return ask, None if fields["fallback"] else answer, ()
 
 
 def progress():

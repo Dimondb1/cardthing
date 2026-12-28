@@ -108,7 +108,7 @@ SLOTS = {
     "tile": (100, "4.5rem", steps(72, 216)),
     # The compact home page's deal and set cards: small on a phone and a tablet as before, and drawn large in the desktop
     # grid from 64rem (the owner, 9 Nov 2026: "A reasonably large product image").
-    # A Rip's Picks card (.pick-card__pic): a square as wide as the card (tokens.css --pick-card).
+    # A Rip's Picks card (.pick-card__pic): a square as wide as the card, or beside the words on a phone.
     "pick": (330, "(min-width: 64rem) 14rem, 15rem", steps(224, 720)),
     "deal_grid": (100, "(min-width: 64rem) 12rem, 3.5rem", steps(56, 576)),
     # A product row in the compact layout: 4.5rem on a phone (3.5rem until 28 Nov 2026; the owner: "I would like images to

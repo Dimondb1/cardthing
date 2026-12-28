@@ -8859,7 +8859,8 @@ or the switches.
 ## Best prices right now, featured deals and sold-out pages
 
 **Rip's Picks** is the row of up to eight large cards at the top of the home
-page in every look, above the seasonal banner (the owner, 28 Dec 2026). Each is
+page in every look, above the seasonal banner (the owner, 28 Dec 2026). A phone
+shows one whole card at a time, its picture beside the words. Each is
 a product where eBay, Amazon or Zatu Games has the cheapest delivered price in
 stock against at least one other shop, passing the rules every deal passes
 (price read within a day, nothing doubtful, never a High price or a Caution

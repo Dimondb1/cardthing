@@ -1147,7 +1147,8 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
 .home-section { margin-top: var(--rhythm-home); }
 /* Rip's Picks (includes/rips_picks.html, web/rips_picks.py; the owner, 28 Dec 2026): large cards at the top of the home
    page, a row the browser's own scrolling moves, each card stopping whole. The picture fills a square the width of the
-   card. One and a bit on a phone, so the next shows there are more; from 48rem as many whole ones as the width gives.
+   card. On a phone one whole card at a time, the picture beside the words, so its price and button are in sight above the
+   search box (the owner, 28 Dec 2026, of a tall card there: "Needs to fit properly. On all phones"); whole ones from there up.
    The picture and the name open the product's page; the button opens the shop. */
 .rips-picks { margin: var(--space-3) 0 var(--space-4); }
 .rips-picks .section-head { margin-bottom: var(--space-1); }
@@ -1158,7 +1159,7 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
 .rips-picks__arrow svg { width: var(--desk-icon); height: var(--desk-icon); }
 .rips-picks__arrow:hover { border-color: var(--color-brand); }
 .rips-picks__arrow[aria-disabled="true"] { opacity: var(--opacity-waiting); cursor: default; }
-.rips-picks__row { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: var(--pick-card); gap: var(--space-3); margin: 0; padding: 0 0 var(--space-2); overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.rips-picks__row { list-style: none; display: grid; grid-auto-flow: column; grid-auto-columns: 100%; gap: var(--space-3); margin: 0; padding: 0 0 var(--space-2); overflow: auto hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
 .rips-picks__row::-webkit-scrollbar { display: none; }
 .rips-picks__notice { margin-top: var(--space-1); font-size: var(--text-xs); line-height: var(--leading-snug); color: var(--color-ink-subtle); }
 .pick-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding-bottom: var(--space-3); overflow: hidden; border: var(--border-width) solid var(--color-brand-line); border-radius: var(--radius-card); background: var(--color-paper); scroll-snap-align: start; transition: border-color var(--motion-fast) var(--ease-standard); }
@@ -1182,7 +1183,25 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
 .pick-card__buy { position: relative; z-index: 1; margin-top: var(--space-3); min-height: var(--tap); padding-inline: var(--space-2); }
 @media (min-width: 48rem) { .rips-picks__row { grid-auto-columns: calc((100% - 2 * var(--space-3)) / 3); } }
 @media (min-width: 64rem) { .rips-picks__row { grid-auto-columns: calc((100% - 3 * var(--space-3)) / 4); } }
-@media (max-width: 47.99rem) { .rips-picks__arrows { display: none; } }
+@media (max-width: 47.99rem) {
+  .rips-picks .section-head__mascot { --mark-size: var(--space-5); }
+  .rips-picks__note { margin-bottom: var(--space-2); font-size: var(--text-xs); line-height: var(--leading-snug); }
+  .pick-card { display: grid; grid-template-columns: 45% minmax(0, 1fr); grid-template-rows: 1fr repeat(4, auto); padding-bottom: 0; }
+  .pick-card__pic { grid-row: 1 / span 5; margin: 0; }
+  .pick-card .product-image { position: absolute; inset: 0; height: 100%; aspect-ratio: auto; }
+  .pick-card__badge { bottom: var(--space-2); left: var(--space-2); padding-inline: var(--space-2); font-size: var(--text-xs); transform: none; }
+  .pick-card__name { align-self: start; margin-top: var(--space-3); -webkit-line-clamp: 3; min-height: calc(3em * var(--leading-snug)); }
+  .pick-card__checked { white-space: normal; }
+  .pick-card__buy { margin-block: var(--space-2) var(--space-3); }
+}
+@media (max-width: 22.5rem) {
+  .rips-picks { margin-top: var(--space-2); }
+  .pick-card__name { margin-top: var(--space-2); -webkit-line-clamp: 2; min-height: calc(2em * var(--leading-snug)); }
+  .pick-card__price { margin-top: var(--space-1); }
+  .pick-card__checked { white-space: nowrap; }
+  .pick-card__buy { margin-block: var(--space-1) var(--space-2); }
+}
+@media (min-width: 40rem) and (max-width: 47.99rem) { .rips-picks__row { grid-auto-columns: calc((100% - var(--space-3)) / 2); } }
 .home-section .section-head { margin-bottom: var(--rhythm-title); }
 /* A note under a title belongs to the title: close under it, the usual title gap before the content. */
 .home-section .section-head:has(+ .section-head__note), .instead .section-head:has(+ .section-head__note) { margin-bottom: var(--space-1); }

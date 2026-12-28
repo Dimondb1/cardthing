@@ -225,3 +225,15 @@ class PageTests(PicksCase):
 
         self.assertIn("rips_picks", COMPARE_PLACES)
         self.assertIn("rips_picks", OutboundClick.Button.values)
+
+    def test_on_a_phone_a_whole_card_shows_with_its_picture_beside_the_price(self):
+        """The owner, 28 Dec 2026, of a tall card whose price sat behind the search box: "Needs to fit properly. On all
+        phones", "The price isn't showing"."""
+        from pathlib import Path
+
+        from django.conf import settings
+
+        css = (Path(settings.BASE_DIR) / "web/static/css/site.css").read_text()
+        self.assertRegex(css, r"\.rips-picks__row \{[^}]*grid-auto-columns: 100%")
+        phone = css[css.index("  .pick-card { display: grid;"):]
+        self.assertIn("grid-template-columns: 45% minmax(0, 1fr)", phone[:200])

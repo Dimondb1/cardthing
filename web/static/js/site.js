@@ -707,7 +707,7 @@ document.addEventListener("ripraptor:content", (event) => {
   }
 }
 
-// Rip's Picks (includes/rips_picks.html): two arrows for a mouse, shown while the row holds more than the screen, each
+// Rip's Picks (includes/rips_picks.html): two arrows, shown while the row holds more than the screen, each
 // moving it on by the cards in sight. The browser's scrolling does the moving and a swipe needs none of this. An arrow
 // with nothing left its way is dimmed, not removed, so a press on it never lands on something else.
 (() => {

@@ -36,9 +36,9 @@ class FooterTests(TestCase):
     def test_the_links_in_six_groups_in_order_each_under_its_title(self):
         footer = self.footer()
         nav = footer[footer.index('<nav class="site-footer__nav"'):footer.index("</nav>")]
-        titles = re.findall(r'<p class="site-footer__title" id="([^"]+)">([^<]+)</p>', nav)
+        titles = re.findall(r'<summary class="site-footer__title" id="([^"]+)">([^<]+)</summary>', nav)
         self.assertEqual([title for _id, title in titles], [title for title, _links in GROUPS])
-        groups = re.findall(r'<div class="site-footer__group">(.*?)</div>', nav, re.S)
+        groups = re.findall(r'<details class="site-footer__group">(.*?)</details>', nav, re.S)
         for (title, wanted), group, (anchor, _title) in zip(GROUPS, groups, titles):
             with self.subTest(group=title):
                 self.assertIn(f'<ul aria-labelledby="{anchor}">', group)
@@ -51,10 +51,19 @@ class FooterTests(TestCase):
 
     @override_settings(RIPRAPTOR_ANDROID_PACKAGE="com.example.app")
     def test_the_android_app_is_linked_on_google_play(self):
-        """The owner, 24 Dec 2026, of the app: "Yes it's public, add the app link"."""
+        """The owner, 24 Dec 2026, of the app: "Yes it's public, add the app link"; and 28 Dec 2026: "I also want a
+        proper Google play badge at the bottom of the page"."""
         footer = self.footer()
-        self.assertIn('<a href="https://play.google.com/store/apps/details?id=com.example.app" target="_blank" '
-                      'rel="noopener">App on Google Play<span class="visually-hidden"> (opens in a new tab)</span></a>', footer)
+        self.assertEqual(footer.count("https://play.google.com/store/apps/details?id=com.example.app"), 1)
+        badge = footer[footer.index('<p class="play-badge">'):]
+        self.assertRegex(badge, r'^<p class="play-badge"><a href="https://play\.google\.com/[^"]+" target="_blank" '
+                                r'rel="noopener"><img src="/static/img/google-play-badge[^"]*\.png" '
+                                r'alt="Get it on Google Play" width="646" height="250"')
+        self.assertGreater(footer.index("play-badge"), footer.index('class="listed-on"'))
+        self.assertIn("Google Play and the Google Play logo are trademarks of Google LLC.", badge)
+        # Never inside the app, which has no use for it.
+        self.assertIn("@media (display-mode: standalone) { .play-badge, .play-badge__legal { display: none; } }",
+                      (CSS / "site.css").read_text())
 
     @override_settings(RIPRAPTOR_GA_ID="G-TEST")
     def test_terms_privacy_the_analytics_choice_and_the_copyright_come_after_the_directories(self):
@@ -82,11 +91,13 @@ class FooterTests(TestCase):
         self.assertIn(".listed-on__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));", footer)
         self.assertIn("height: var(--badge-tile);", footer)
         self.assertIn("@media (min-width: 40rem) {\n  .listed-on__list { grid-template-columns: repeat(3, minmax(0, 1fr)); }", footer)
-        # No line under a link until it is pointed at or focused. The groups pack into two even columns on a phone, and
+        # No line under a link until it is pointed at or focused. The groups are rows a tap opens on a phone, open from a
+        # tablet up (the owner, 28 Dec 2026: "very busy and not as aligned as it could be"), and
         # every link has the same room above and below (the owner chose 30px rows, 11 Dec 2026).
         self.assertIn("text-decoration: none; }", footer)
-        self.assertIn(".site-footer__nav { columns: 2; column-gap: var(--space-3); }", footer)
-        self.assertIn("break-inside: avoid; }", footer)
+        self.assertIn("justify-content: space-between; min-height: var(--tap);", footer)
+        self.assertIn(".site-footer__group::details-content { display: block; content-visibility: visible; }",
+                      footer[footer.index("@media (min-width: 48rem)"):])
         self.assertIn("padding-block: var(--space-2); line-height: var(--leading-snug);", footer)
         # The chosen look on the brand's orange with dark words (5:1), each part with its icon.
         self.assertIn('[aria-pressed="true"] { background: var(--color-brand); color: var(--theme-chosen-ink); }', footer)

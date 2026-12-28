@@ -547,12 +547,27 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
 .listed-on__list .listed-on__text { border: var(--border-width) solid var(--badge-line); color: var(--badge-ink); font-weight: var(--weight-strong); text-decoration: none; }
 .site-footer__line { max-width: 40rem; }
 .site-footer__line a { display: inline; padding-block: var(--space-1); color: var(--color-ink); }   /* a link in a sentence keeps its line */
-/* The links: on a phone the groups pack into two even columns, one after another down each, so a short group leaves no
-   gap beside a long one; more columns as the screen widens. Every link has the same room above and below, a link that
+/* The links: on a phone each group is a row the width of the page, its title and an arrow, opened by a tap (the owner,
+   28 Dec 2026, of two columns of open groups: "very busy and not as aligned as it could be"); open in columns from a
+   tablet up. Every link has the same room above and below, a link that
    wraps too, and no line under it until pointed at (the owner, 11 Dec 2026, of 44px rows: "looks spaced out and not
    uniform"; he chose 30px rows, above the 24px accessibility minimum). */
-.site-footer__nav { columns: 2; column-gap: var(--space-3); }
-.site-footer__group { display: grid; align-content: start; gap: var(--space-1); padding-top: var(--space-3); margin-bottom: var(--space-4); border-top: var(--border-width) solid var(--color-line); break-inside: avoid; }
+.site-footer__nav { border-bottom: var(--border-width) solid var(--color-line); }
+.site-footer__group { border-top: var(--border-width) solid var(--color-line); }
+.site-footer__group summary { display: flex; align-items: center; justify-content: space-between; min-height: var(--tap); padding-block: var(--space-2); list-style: none; cursor: pointer; }
+.site-footer__group summary::-webkit-details-marker { display: none; }
+.site-footer__group summary::after { content: ""; flex: none; width: var(--icon-theme); height: var(--icon-theme); background: var(--color-ink-muted); -webkit-mask: var(--footer-arrow) center / contain no-repeat; mask: var(--footer-arrow) center / contain no-repeat; transition: transform var(--motion-fast) var(--ease-standard); --footer-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
+.site-footer__group[open] summary::after { transform: rotate(180deg); }
+.site-footer__group summary:focus-visible { outline: var(--focus-ring) solid var(--color-focus); outline-offset: var(--focus-gap); border-radius: var(--radius-sm); }
+.site-footer__group[open] > ul { padding-bottom: var(--space-3); }
+/* Google Play's badge as Google draws it. Its picture holds the clear space Google asks for, so it is pulled in by that
+   much to start where the words do. Never inside the app itself. */
+.play-badge { display: flex; margin: calc(-1 * var(--play-clear)); }
+.play-badge a { display: block; }
+.play-badge img { display: block; width: var(--play-badge); height: auto; }
+.play-badge a:focus-visible { outline: var(--focus-ring) solid var(--color-focus); outline-offset: calc(-1 * var(--focus-gap)); border-radius: var(--radius-sm); }
+.site-footer__fine { margin-top: calc(-1 * var(--space-4)); font-size: var(--text-xs); }
+@media (display-mode: standalone) { .play-badge, .play-badge__legal { display: none; } }
 .site-footer__group ul { display: grid; list-style: none; padding: 0; margin: 0; }
 .site-footer__group li:has(> [hidden]) { display: none; }
 .site-footer__group a, .site-footer__group .site-footer__choice { display: flex; align-items: center; padding-block: var(--space-2); line-height: var(--leading-snug); text-align: start; }
@@ -580,8 +595,12 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
 }
 @media (min-width: 48rem) {
   .site-footer__inner { max-width: calc(var(--page-width) + 2 * var(--gutter-wide)); padding-inline: var(--gutter-wide); }
-  .site-footer__nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); }
-  .site-footer__group { margin-bottom: 0; }
+  .site-footer__nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5) var(--space-3); border-bottom: 0; }
+  /* Open whatever a tap says: the titles are headings here, not buttons (site.js opens them for an older browser). */
+  .site-footer__group::details-content { display: block; content-visibility: visible; }
+  .site-footer__group summary { min-height: 0; padding-block: var(--space-3) var(--space-1); pointer-events: none; }
+  .site-footer__group summary::after { content: none; }
+  .site-footer__group[open] > ul { padding-bottom: 0; }
 }
 /* On a desktop: the commission line beside Follow us and Appearance, the groups in one row, more tiles to a row. */
 @media (min-width: 60rem) {

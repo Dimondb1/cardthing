@@ -7883,6 +7883,13 @@ files, so until 3 Nov 2026 nothing served that folder outside development
 and an image uploaded in Admin did not show. A missing file, a folder or a
 path out of the folder answers 404. Back `media/` up with the database.
 
+## The footer on a phone, and Google Play's badge (28 Dec 2026)
+
+On a phone the footer's six groups of links are rows a tap opens (`details`, so they work without JavaScript and
+search engines still read every link); from a tablet up they are open columns. Google's badge
+(`web/static/img/google-play-badge.png`, from play.google.com/intl/en_us/badges, used unchanged with its trademark
+line) is above Terms, and is not shown inside the app.
+
 ## Claude's sorting that never seemed to start (27 Dec 2026)
 
 - A run (`judge_checks`) writes down that it has begun before it does anything, and what it is doing; it takes the

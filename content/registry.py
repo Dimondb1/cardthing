@@ -252,8 +252,8 @@ ENTRIES = [
     Entry("site.install.add", B, "Add to home screen button", "Add to home screen", "On the card, Android only."),
     Entry("site.install.dismiss", B, "Not now button", "Not now",
           "On the card. Pressing it means the card waits 30 days before it offers again in that browser."),
-    Entry("site.nav.android", B, "Footer link: Android app", "App on Google Play",
-          "Opens RipRaptor's page on Google Play, in the footer's Tools & guides group."),
+    Entry("site.nav.android", B, "Footer: Google Play badge", "Get it on Google Play",
+          "What a screen reader says for the Google Play badge at the foot of every page. The badge is Google's picture."),
     Entry("site.nav.install", B, "Get the app link", "Get the app",
           "Footer button, shown only where the browser can add the site to the home screen and it is not added already. "
           "On Android it asks to install; on an iPhone it opens the card that explains Share, then Add to Home Screen."),
@@ -4935,6 +4935,9 @@ ENTRIES = [
     Entry("footer.group.community", T, "Footer group: community", "Community",
           "Over Message us and Refer a friend."),
     Entry("footer.group.shops", T, "Footer group: for shops", "For retailers", "Over List your shop and Remove my shop."),
+    Entry("footer.play", T, "Footer: Google Play's notice",
+          "Google Play and the Google Play logo are trademarks of Google LLC.",
+          "Last in the footer. Google asks for this line wherever its badge is shown.", legal=True),
     Entry("footer.listed_on", T, "Footer directories heading", "Listed on",
           "Above the badges of the directories that list RipRaptor, in the footer and on the visitor check page."),
     Entry(

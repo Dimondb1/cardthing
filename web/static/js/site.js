@@ -964,3 +964,17 @@ document.addEventListener("ripraptor:content", (event) => giftTabs(event.detail 
 (() => {
   document.querySelectorAll("details[data-fold]").forEach((item) => { item.open = false; });
 })();
+
+// The footer's groups of links: rows a tap opens on a phone, open columns from a tablet up (site.css lays them out).
+// There each is a heading, not a button, so it leaves the tab order; and a browser too old for ::details-content has
+// them opened here.
+{
+  const wide = window.matchMedia("(min-width: 48rem)");
+  const groups = document.querySelectorAll(".site-footer__group");
+  const lay = () => groups.forEach((group) => {
+    group.open = wide.matches;
+    group.querySelector("summary").tabIndex = wide.matches ? -1 : 0;
+  });
+  if (wide.matches) lay();
+  wide.addEventListener("change", lay);
+}

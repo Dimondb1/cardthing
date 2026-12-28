@@ -91,6 +91,30 @@ def set_demand(set_ids, today=None):
     return found
 
 
+def product_demand(product_ids, today=None):
+    """{product id: views + 4 x clicks} over the last DAYS days, for the products people are looking at (the home page's
+    Rip's Picks). A product nobody looked at is left out. Two queries, whatever the number of products."""
+    wanted = set(product_ids)
+    if not wanted:
+        return {}
+    today = today or timezone.localdate()
+    views = (
+        DailyPageView.objects.filter(kind=DailyPageView.Kind.PRODUCT, date__gte=today - timedelta(days=DAYS - 1))
+        .annotate(product_id=Subquery(Product.objects.filter(slug=OuterRef("key")).values("pk")[:1]))
+        .order_by().values("product_id").annotate(n=Sum("hits")).values_list("product_id", "n")
+    )
+    clicks = (
+        OutboundClick.objects.people().filter(created_at__gte=timezone.now() - timedelta(days=DAYS))
+        .order_by().values("product_id").annotate(n=Count("id")).values_list("product_id", "n")
+    )
+    found = {}
+    for weight, rows in ((WEIGHTS["views"], views), (WEIGHTS["clicks"], clicks)):
+        for pk, n in rows:
+            if pk in wanted:
+                found[pk] = found.get(pk, 0) + weight * (n or 0)
+    return found
+
+
 def score(views, clicks, reminders, shops, release_date, today):
     """The formula in this module's docstring."""
     interest = (WEIGHTS["views"] * views + WEIGHTS["clicks"] * clicks

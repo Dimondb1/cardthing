@@ -192,7 +192,7 @@ class ShownPriceTests(TestCase):
     def test_about_page_separates_featured_deals_from_the_price_order(self):
         page = self.client.get(reverse("web:about"))
         self.assertContains(page, "Retailers cannot pay to change that order")
-        self.assertContains(page, "Rip&#x27;s Deals is the one exception")
+        self.assertContains(page, "There are two exceptions, and both say so.")
 
 
 class MergeTests(TestCase):

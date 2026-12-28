@@ -1514,12 +1514,13 @@ disclaimer and the Associates statement sit beside its price in the box and
 on its row, as Amazon's rules ask. With no current Amazon price, a "Price
 not tracked" row links to Amazon instead (`offer_amazon.html`).
 
-Everywhere else Amazon's price still never counts (`models.fresh`): not in
+Everywhere else but Rip's Picks Amazon's price still never counts (`models.fresh`): not in
 lists, cards, the watchlist's plan, the price history, the Price check's
 record, deals, alerts or Ask Rip. Amazon's Associates policies allow its
 prices in a comparison but forbid price tracking and alerting without its
-written agreement, and only the product page has room for Amazon's notice
-beside each price. Amazon is read every hour since 24 Nov 2026
+written agreement, and only the product page and Rip's Picks carry Amazon's notice
+with its price (`rips_picks.with_amazon`: the price now, never a 30-day low or a
+Good price, which come from our record). Amazon is read every hour since 24 Nov 2026
 (`importers.AMAZON_EVERY_HOURS`; every 6 before), each run spending its
 hour's share of `RIPRAPTOR_AMAZON_DAILY_LIMIT` calls on a share of the known
 products, longest unrefreshed first. Only the products a read asked about
@@ -8857,6 +8858,23 @@ or the switches.
 
 ## Best prices right now, featured deals and sold-out pages
 
+**Rip's Picks** is the row of up to eight large cards at the top of the home
+page in every look, above the seasonal banner (the owner, 28 Dec 2026). Each is
+a product where eBay, Amazon or Zatu Games has the cheapest delivered price in
+stock against at least one other shop, passing the rules every deal passes
+(price read within a day, nothing doubtful, never a High price or a Caution
+shop, no cheaper pre-order) and with a picture. The green badge is the
+strongest true reason: a 30-day low, a saving of 5% or more on the next shop,
+under the RRP, a Good price, or that it is the cheapest of three or more shops.
+The products people viewed and clicked most this week come first, with no
+game, type, set or shop taking the whole row. Fewer than three and the row is
+left out. It is on by default: **Admin, Rip's Picks and featured deals** turns
+it off. `web/rips_picks.py`, cached under `web:rips-picks:v1`, built by
+`warm_pages`. The line under its heading, the About, Compare and Terms pages
+and the footer say these shops pay a commission. A product in it is left out of
+Today's best deals below while enough others remain, and clicks on its buttons
+are counted as `rips_picks`.
+
 **Best prices right now** is the home page's first row of deals, straight
 under the game tiles (since 2 Nov 2026, when the first screen showed mostly
 words and eBay imports): up to eight deals with
@@ -13898,7 +13916,8 @@ From the Geek Native brief. `web/tests_honest_prices.py` and `web/tests_affiliat
 - **An unusual price** (`Listing.Sanity.DOUBTFUL`) says so in its row, and under the main price when it leads. One
   Claude cannot tell about waits for you on Things to check.
 - **Alert emails and pushes** say when the shop was really checked, never "just now" of any price.
-- **Who pays changes nothing** but Rip's Deals, which says that it favours shops that pay. The test draws the product,
+- **Who pays changes nothing** but Rip's Deals, which says that it favours shops that pay, and Rip's Picks, which is
+  for eBay, Amazon and Zatu Games alone and says so. The test draws the product,
   game, set, home, Deals, per card, prices, search, swipe and drops pages, and works out the shopping list, weekly
   figures, index basket and alerts, with no shop paying, with each alone, and with all: each comes out the same. The
   stockist finder no longer asks paying shops first. The commission line is under Buy now as well as in the footer.

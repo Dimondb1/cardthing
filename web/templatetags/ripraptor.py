@@ -366,12 +366,12 @@ def can_remind(day=None):
 
 
 @register.simple_tag
-def product_image(product, size="thumb"):
+def product_image(product, size="thumb", first=False):
     """The product's picture for the slot ``size``, asking the shop's CDN for a copy that size where it can
-    (catalogue/images.py), with larger copies for wider boxes and sharp screens."""
+    (catalogue/images.py), with larger copies for wider boxes and sharp screens. ``first`` asks for it at once: one on the first screen of the page."""
     picture = images.responsive(product.image_src, size) if product.image_src else None
     return render_to_string(
-        "web/includes/product_image.html", {"product": product, "size": size, "picture": picture}
+        "web/includes/product_image.html", {"product": product, "size": size, "picture": picture, "first": first}
     )
 
 

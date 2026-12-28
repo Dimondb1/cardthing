@@ -21,8 +21,10 @@ COMING_SOON_CACHE_KEY = "web:coming-soon:v2"
 HOME_DROPS_CACHE_KEY = "web:home-drops:v1"
 # The home page's first row, Best prices right now (web.views.home_best).
 BEST_CACHE_KEY = "web:home-best:v1"
+# The row of large cards at the top of it, Rip's Picks (web.rips_picks).
+PICKS_CACHE_KEY = "web:rips-picks:v1"
 LIST_CACHE_KEYS = (HOME_CACHE_KEY, DEALS_CACHE_KEY, NEW_CACHE_KEY, COMING_SOON_CACHE_KEY, HOME_DROPS_CACHE_KEY,
-                   BEST_CACHE_KEY)
+                   BEST_CACHE_KEY, PICKS_CACHE_KEY)
 
 
 # When this process last cleared the feeds (time.monotonic), for the debounce.

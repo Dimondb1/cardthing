@@ -51,7 +51,7 @@ from guides import state as guide_doors
 from guides.access import not_for_editors
 from ripraptor import csp
 
-from . import answers, askrip, compact, feed, gifts, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_help, rip_list, share, shopping
+from . import answers, askrip, compact, feed, gifts, hubs, listcache, look, pagecache, partners, push_views, refresh, rip_help, rip_list, rips_picks, share, shopping
 from . import product_words, versions
 from . import find as find_steps
 from .pagecache import MONEY_SECONDS, cached_page
@@ -1546,6 +1546,7 @@ def home(request):
     owner's switch is on (web/look.py), the feed instead (feed_home), or the compact layout (web/compact.py)."""
     if look.compact_for_request(request):
         return compact.home(request, {
+            "picks": rips_picks.current(),
             "partners": partners.current(),
             "meta_full_title": text(request, "meta.home.title", site_name=settings.RIPRAPTOR_SITE_NAME),
             "canonical_url": request.build_absolute_uri("/"),
@@ -1576,6 +1577,7 @@ def home(request):
             "games": games,
             "product_types": home_types(),
             "shops_compared": pricing.shops_compared(),
+            "picks": rips_picks.current(candidates=candidates),
             "best": best,
             "best_spares": best_spares,
             "featured": featured,
@@ -1610,6 +1612,7 @@ def feed_home(request):
         "web/home_feed.html",
         {
             "feed": feed.context(request),
+            "picks": rips_picks.current(),
             "partners": partners.current(),
             "hide_header_search": False,
             "meta_full_title": text(request, "meta.home.title", site_name=settings.RIPRAPTOR_SITE_NAME),
@@ -2510,7 +2513,8 @@ def amazon_offer(rows):
     rules ask. One that can be bought comes first. On the product page it sits in the price list like any shop's
     and can lead the price box (the owner, 29 Nov 2026: "treat Amazon like everybody else, except it gets its own
     button"), with Amazon's time and notice beside its price. Lists, the record and alerts leave it out
-    (models.fresh), as nowhere else has room for the notice and Amazon forbids price tracking and alerts."""
+    (models.fresh), as Amazon forbids price tracking and alerts. Rip's Picks, with the notice under the row, is the one
+    other place it shows (web.rips_picks.with_amazon; the owner, 28 Dec 2026)."""
     since = amazon_shown_cutoff()
     shown = [row for row in rows
              if (row.availability in Listing.BUYABLE or row.closed_why == Listing.Closed.INVITE)

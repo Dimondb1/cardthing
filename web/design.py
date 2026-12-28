@@ -112,6 +112,8 @@ PRODUCT_PARTS = {
     "card",             # a product card (product_card.html)
     "feed-card",        # a card on the feed's rails (feed_card.html)
     "cx-deal",          # a deal in the compact strip (compact_strip.html)
+    "pick-card",        # a large card in Rip's Picks at the top of the home page (rips_picks.html; the owner asked
+                        # for it, 28 Dec 2026: "nice big images with genuinely good reasons to buy")
     "trending__item",   # a tile in a row that scrolls sideways: featured deals, picks, recently viewed
     "saving",           # a Deals page saving
     "drop",             # a slim row with one figure (Deals: price drops, lows and restocks)

@@ -1735,9 +1735,9 @@ class SeasonalThemesAdmin(admin.ModelAdmin):
 
 @admin.register(FeaturedSettings)
 class FeaturedSettingsAdmin(admin.ModelAdmin):
-    """The one row for the home page's Featured deals. The list goes straight to it."""
+    """The one row for the home page's Rip's Picks and Featured deals. The list goes straight to it."""
 
-    fields = ("paying_only", "paying_shops")
+    fields = ("rips_picks", "paying_only", "paying_shops")
     readonly_fields = ("paying_shops",)
 
     def has_add_permission(self, request):

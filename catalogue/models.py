@@ -1928,6 +1928,7 @@ class OutboundClick(models.Model):
     """
 
     class Button(models.TextChoices):
+        RIPS_PICKS = "rips_picks", "Buy on a Rip's Picks card, top of the home page"
         BUY_NOW = "buy_now", "Buy now on a product page"
         BUY_BAR = "buy_bar", "Buy now on the bar at the foot of a phone's product page"
         PRICE_LIST = "price_list", "A shop in a product's price list"
@@ -4188,6 +4189,13 @@ class FeaturedSettings(models.Model):
                   "it is not shown. Not ticked: up to six of the eight go to those shops and the best deals from "
                   "the rest take the others. The line under the heading and the Terms page say which, by "
                   "themselves.",
+    )
+    rips_picks = models.BooleanField(
+        "Rip's Picks at the top of the home page", default=True,
+        help_text="Ticked: the home page starts with a row of up to eight large cards, each a product where eBay, "
+                  "Amazon or Zatu Games has the cheapest delivered price in stock, the ones people look at most "
+                  "first. It chooses them by itself, never a High price or a shop marked Caution, and is left out "
+                  "when fewer than three products pass. Not ticked: no row.",
     )
 
     class Meta:

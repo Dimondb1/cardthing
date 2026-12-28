@@ -553,6 +553,7 @@
   --set-banner-stripe: rgb(0 0 0 / 0.035);
   --set-banner-stripe-gap: 1.25rem; /* between two lines */
   --set-banner-stripe-angle: 135deg;
+  --pick-card: min(15rem, 68vw);   /* a Rip's Picks card on a phone: large, with the next one in sight beside it */
   --cx-deal: 15rem;                /* a card in the deals strip */
   --cx-deal-pic: 3rem;             /* its picture */
   --botcheck-logo: 10rem;          /* the logo on the visitor check page */

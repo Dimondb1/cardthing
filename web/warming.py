@@ -32,12 +32,13 @@ def cached_keys(games):
     """The cache keys warm_pages fills, for ``games`` (the active games)."""
     from catalogue.signals import (
         BEST_CACHE_KEY, COMING_SOON_CACHE_KEY, DEALS_CACHE_KEY, HOME_CACHE_KEY, HOME_DROPS_CACHE_KEY, NEW_CACHE_KEY,
+        PICKS_CACHE_KEY,
     )
 
     from web.feed import RAILS_KEY
     from web.views import PER_CARD_KEY
 
-    return [BEST_CACHE_KEY, HOME_CACHE_KEY, DEALS_CACHE_KEY, NEW_CACHE_KEY, COMING_SOON_CACHE_KEY, HOME_DROPS_CACHE_KEY, PER_CARD_KEY,
+    return [BEST_CACHE_KEY, PICKS_CACHE_KEY, HOME_CACHE_KEY, DEALS_CACHE_KEY, NEW_CACHE_KEY, COMING_SOON_CACHE_KEY, HOME_DROPS_CACHE_KEY, PER_CARD_KEY,
             RAILS_KEY, *(f"{COMING_SOON_CACHE_KEY}:{game.slug}" for game in games)]
 
 
@@ -82,8 +83,9 @@ def warm_pages(fresh=False, only=None, patient=False, progress=None):
     """
     from catalogue.signals import (
         BEST_CACHE_KEY, COMING_SOON_CACHE_KEY, DEALS_CACHE_KEY, HOME_CACHE_KEY, HOME_DROPS_CACHE_KEY, NEW_CACHE_KEY,
+        PICKS_CACHE_KEY,
     )
-    from web import feed, views
+    from web import feed, rips_picks, views
 
     games = active_games()
     wanted = set(cached_keys(games) if fresh else due(games, patient=patient))
@@ -95,6 +97,7 @@ def warm_pages(fresh=False, only=None, patient=False, progress=None):
                lambda game=game: views.coming_soon_sets(game, limit=None, fresh=True)) for game in games]
     steps += [
         ("home coming soon", HOME_DROPS_CACHE_KEY, lambda: views.home_coming_soon(fresh=True)),
+        ("rip's picks", PICKS_CACHE_KEY, lambda: rips_picks.current(fresh=True, candidates=candidates)),
         ("home best prices", BEST_CACHE_KEY, lambda: views.home_best(fresh=True, candidates=candidates)),
         ("home deals", HOME_CACHE_KEY, lambda: views.home_lists(fresh=True, candidates=candidates)),
         ("out now", NEW_CACHE_KEY, lambda: views.home_drops_new(fresh=True)),

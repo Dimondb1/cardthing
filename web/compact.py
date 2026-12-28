@@ -301,10 +301,13 @@ def dock(request, game=None, hints="", games=None):
             "hints": hints}
 
 
-def strip(game=None):
+def strip(game=None, without=()):
     """Today's best deals for the strip: the feed's rail for ``game`` (or every game), from its cache. The first STRIP
-    show; the rest (compact_strip.html data-extra) wait for feed.js to fill a desktop grid's two rows."""
-    return feed.rail(game)[:STRIP_MOST]
+    show; the rest (compact_strip.html data-extra) wait for feed.js to fill a desktop grid's two rows. ``without``: the
+    products already on the page in Rip's Picks, left out while enough others remain for the strip."""
+    cards = feed.rail(game)
+    others = [card for card in cards if card.product.pk not in without]
+    return (others if len(others) >= STRIP else cards)[:STRIP_MOST]
 
 
 WORD = re.compile(r"[a-z0-9é]+|&")
@@ -462,7 +465,7 @@ def home(request, extra):
     return render(request, "web/compact/home.html", {
         **extra,
         "numbers": numbers(),
-        "strip": strip(),
+        "strip": strip(without={pick.product.pk for pick in extra.get("picks") or ()}),
         "strip_shown": STRIP,
         "sets": groups[0],
         "dock": dock(request, hints="home", games=games),

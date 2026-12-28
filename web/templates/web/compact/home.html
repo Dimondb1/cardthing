@@ -1,7 +1,7 @@
 {% extends "web/base.html" %}
 {% load sitecopy ripraptor static %}
 {% block scripts %}{% include "web/compact/_scripts.html" %}{% endblock %}
-{% block preload %}{% if strip %}<link rel="preload" href="{% static 'img/raptor-lg.webp' %}" as="image" type="image/webp" fetchpriority="high">{% endif %}{% endblock %}
+{% block preload %}{% if strip and not picks %}<link rel="preload" href="{% static 'img/raptor-lg.webp' %}" as="image" type="image/webp" fetchpriority="high">{% endif %}{% endblock %}
 {% block body_class %}feed-look compact-look{% endblock %}
 {% block page_class %}page--feed page--compact{% endblock %}
 
@@ -16,6 +16,7 @@
   <h1 id="home-title" class="browse-head__title">{% copy "compact.home.title" offers=numbers.offers_text shops=numbers.shops %}</h1>
   <p class="browse-head__intro">{% copy "compact.home.lead" shops=numbers.shops %}</p>
 </section>
+{% include "web/includes/rips_picks.html" %}
 {% include "web/includes/black_friday_banner.html" %}
 {% if gift_season %}{% include "web/includes/season/christmas_gifts.html" %}{% endif %}
 {% include "web/includes/compact_strip.html" %}

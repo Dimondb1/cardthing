@@ -707,6 +707,36 @@ document.addEventListener("ripraptor:content", (event) => {
   }
 }
 
+// Rip's Picks (includes/rips_picks.html): two arrows for a mouse, shown while the row holds more than the screen, each
+// moving it on by the cards in sight. The browser's scrolling does the moving and a swipe needs none of this. An arrow
+// with nothing left its way is dimmed, not removed, so a press on it never lands on something else.
+(() => {
+  const box = document.querySelector("[data-picks-row]");
+  const row = box && box.querySelector("[data-picks-track]");
+  const arrows = box && box.querySelector("[data-picks-arrows]");
+  if (!row || !arrows) return;
+  const buttons = Array.from(arrows.querySelectorAll("[data-step]"));
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const update = () => {
+    const most = row.scrollWidth - row.clientWidth;
+    arrows.hidden = most <= 4;
+    buttons.forEach((button) => {
+      const ended = button.dataset.step === "1" ? row.scrollLeft >= most - 4 : row.scrollLeft <= 4;
+      button.setAttribute("aria-disabled", ended ? "true" : "false");
+    });
+  };
+  buttons.forEach((button) => button.addEventListener("click", () => {
+    row.scrollBy({ left: Number(button.dataset.step) * row.clientWidth, behavior: still.matches ? "instant" : "smooth" });
+  }));
+  let waiting = 0;
+  row.addEventListener("scroll", () => {
+    if (!waiting) waiting = requestAnimationFrame(() => { waiting = 0; update(); });
+  }, { passive: true });
+  // Read when the observer first reports, once the page is laid out anyway, and again when the width changes.
+  if (window.ResizeObserver) new ResizeObserver(update).observe(row);
+  else update();
+})();
+
 // Christmas gifts (season/christmas_gifts.html, data-gifts; the owner's brief, 3 Dec 2026): three panels of tiles side
 // by side, moved between by the browser's own scrolling, which snaps to one at a time and stops at the first and the
 // last. Without this file a swipe still works and each tab is a link to its panel. With it the row is a set of tabs:

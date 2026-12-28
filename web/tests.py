@@ -1321,7 +1321,7 @@ class FeaturedAndMarketplaceTests(TestCase):
         self.assertEqual([earns(s.best) for _, s in featured][:4], [True, True, True, False])
         body = self.client.get(reverse("web:home")).content.decode()
         self.assertIn("Rip&#x27;s Deals", body)
-        self.assertIn("Only Rip&#x27;s Deals favours those shops", body)
+        self.assertIn("Only Rip&#x27;s Picks and Rip&#x27;s Deals favour those shops", body)
         self.assertContains(self.client.get(reverse("web:terms")), "We favour shops that pay us a commission")
 
     def test_featured_fills_from_the_other_side_when_one_is_short(self):

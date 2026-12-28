@@ -177,8 +177,9 @@ class FlatQueryCountTests(TestCase):
         self.assertEqual(many, few)
         # A handful of queries each, whatever the catalogue holds. 22 since 16 Dec 2026, when the sets coming soon
         # became four quick queries in place of one that read every listing for every set (views.coming_soon_rows).
+        # Two more on the home page since 28 Dec 2026: Rip's Picks' switch and Amazon's current prices (web.rips_picks).
         for url, count in many.items():
-            self.assertLessEqual(count, 22, url)
+            self.assertLessEqual(count, 24 if url == reverse("web:home") else 22, url)
 
     def test_after_warming_a_visitor_builds_nothing(self):
         self.add(5)

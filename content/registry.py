@@ -1229,6 +1229,39 @@ ENTRIES = [
           "it pays us or not.",
           "Under the Best prices right now row on the home page. Keep it true to how the row is chosen "
           "(web/views.py best_pick)."),
+    Entry("home.rips_picks.title", H, "Rip's Picks heading", "Rip's Picks",
+          "Over the row of large cards at the top of the home page."),
+    Entry("home.rips_picks.note", T, "Rip's Picks disclosure",
+          "Where eBay, Amazon or Zatu Games is the cheapest delivered. They pay us a commission.",
+          "Under the Rip's Picks heading. The law asks for it beside the row, so keep it true to how the row is chosen "
+          "(web/rips_picks.py).", legal=True),
+    Entry("home.rips_picks.terms", T, "Rip's Picks note",
+          "Rip's Picks, at the top of the home page, come only from eBay, Amazon and Zatu Games, who pay us a "
+          "commission. Each is the cheapest delivered price in stock among the shops we compare, and never one we "
+          "rate High price. The products people look at most come first.",
+          "On the terms page, under Independence. Says how the row is chosen (web/rips_picks.py).", legal=True),
+    Entry("home.rips_picks.low", T, "Rip's Picks badge: a 30-day low", "Lowest in 30 days",
+          "On a card's picture: today's price is a verified 30-day low."),
+    Entry("home.rips_picks.saving", T, "Rip's Picks badge: a saving", "Save {amount}",
+          "On a card's picture: the saving on the next shop, which the card then names.", placeholders=("amount",)),
+    Entry("home.rips_picks.rrp", T, "Rip's Picks badge: under the RRP", "{amount} under RRP",
+          "On a card's picture: how far the delivered price is under the RRP.", placeholders=("amount",)),
+    Entry("home.rips_picks.good", T, "Rip's Picks badge: a Good price", "Good price",
+          "On a card's picture: our Price check calls the price good or the lowest yet."),
+    Entry("home.rips_picks.cheapest", T, "Rip's Picks badge: cheapest", "Cheapest today",
+          "On a card's picture when there is nothing stronger to say."),
+    Entry("home.rips_picks.why_low", T, "Rip's Picks line: a 30-day low", "{percent}% under average",
+          "Under the price on a card with a 30-day low: how far under the month's average it is.", placeholders=("percent",)),
+    Entry("home.rips_picks.why_saving", T, "Rip's Picks line: a saving", "vs {retailer}",
+          "Under the price on a card with a saving: the shop it is measured against.", placeholders=("retailer",)),
+    Entry("home.rips_picks.why_shops", T, "Rip's Picks line: how many shops", "Cheapest of {count} shops",
+          "Under the price on any other card: how many shops have it in stock.", placeholders=("count",)),
+    Entry("home.rips_picks.checked", T, "Rip's Picks line: when checked", "Checked {time}",
+          "The last line on a card.", placeholders=("time",)),
+    Entry("home.rips_picks.buy", B, "Rip's Picks button", "Buy at {shop}",
+          "On each card: opens the shop.", placeholders=("shop",)),
+    Entry("home.rips_picks.back", B, "Rip's Picks: back arrow, read out", "Previous picks", "Read out by screen readers."),
+    Entry("home.rips_picks.on", B, "Rip's Picks: on arrow, read out", "More picks", "Read out by screen readers."),
     Entry("home.featured.title", H, "Rip's Deals heading", "Rip's Deals",
           "Home page row of deals near the top, with the raptor beside it."),
     Entry(
@@ -3817,8 +3850,9 @@ ENTRIES = [
         "do not know come after those we do. Retailers cannot pay to change that order. Whether a retailer "
         "pays us also changes nothing about whether it is listed, its label, the other deals we show or the "
         "Fair-Price Index.\n\n"
-        "Rip's Deals is the one exception: where we show it, it favours deals at retailers that pay us a "
-        "commission, and says so. Every deal in it is still a genuine low price or saving.\n\n"
+        "There are two exceptions, and both say so. Rip's Picks are products where eBay, Amazon or Zatu Games, "
+        "who pay us, has the cheapest delivered price in stock. Rip's Deals, where we show it, favours deals at "
+        "retailers that pay us a commission, and every deal in it is a genuine low price or saving.\n\n"
         "The Price check rates the cheapest price the same way whether or not the retailer pays us a "
         "commission, High price included.",
         "Affiliate disclosure on the how it works page.",
@@ -4903,9 +4937,10 @@ ENTRIES = [
         "about.compare.faq.money.a", T, "Compare page: answer 5",
         "Some links to shops are affiliate links. When you buy after following one, the shop pays RipRaptor a "
         "commission, and you pay the same price either way. Price comparisons put what is in stock first, "
-        "then the cheapest delivered, and shops cannot pay to change that order. Rip's Deals is the one "
-        "exception: where we show it, it favours deals at shops that pay a commission, and every deal in it "
-        "is still a genuine low price or saving.",
+        "then the cheapest delivered, and shops cannot pay to change that order. There are two "
+        "exceptions, and both say so. Rip's Picks are products where eBay, Amazon or Zatu Games, who pay us, has "
+        "the cheapest delivered price in stock. Rip's Deals, where we show it, favours deals at shops that pay a "
+        "commission, and every deal in it is a genuine low price or saving.",
         "Its answer: the how it works page's commission wording, kept to what is true.",
         legal=True,
     ),
@@ -4943,7 +4978,7 @@ ENTRIES = [
     Entry(
         "footer.line", T, "Footer line",
         "Prices include UK delivery where we know it. Some shops pay RipRaptor a commission when you buy. "
-        "Only Rip's Deals favours those shops.",
+        "Only Rip's Picks and Rip's Deals favour those shops.",
         "The one line in the footer of every page, followed by the Terms link.",
         legal=True,
     ),

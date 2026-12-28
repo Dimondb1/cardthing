@@ -47,6 +47,13 @@ class ParserTests(TestCase):
         # Tokens, promos, Arena-only and masterpiece sets are not sets anyone buys sealed.
         self.assertFalse(names & {"Nauctis: The Sunken Realm Tokens", "Reality Fracture Promos", "Alchemy: Reality Fracture", "Stardates"})
 
+    def test_scryfall_gives_core_sets_and_the_booster_sets_it_files_elsewhere(self):
+        rows = [{"name": name, "code": code, "set_type": kind, "released_at": "2020-07-03"} for name, code, kind in (
+            ("Core Set 2021", "m21", "core"), ("Unfinity", "unf", "funny"), ("Heroes of the Realm", "ph22", "funny"),
+            ("Portal", "por", "starter"), ("Welcome Deck 2017", "w17", "starter"))]
+        self.assertEqual([s.name for s in releases.parse_scryfall(json.dumps({"data": rows}))],
+                         ["Core Set 2021", "Unfinity", "Portal"])
+
     def test_scryfall_keeps_only_recent_sets_when_asked(self):
         signals = releases.parse_scryfall(fixture("scryfall_sets.json"), since=date(2026, 4, 12))
         self.assertNotIn("Final Fantasy", {s.name for s in signals})

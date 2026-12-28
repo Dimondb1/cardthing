@@ -432,6 +432,46 @@ class ReviewedFilingTests(TestCase):
                                "Commander 2020 Deck Arcane Maelstrom": "Commander 2020",
                                "Ikoria Lair of Behemoths Booster Box": "Ikoria: Lair of Behemoths"})
 
+    def test_a_commander_deck_naming_a_set_and_its_commander_set_goes_under_the_commander_set(self):
+        """Magic's Commander sets drop the plane's name: "Crimson Vow Commander" beside "Innistrad: Crimson Vow"."""
+        magic = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
+        got = self.file(magic, [("Innistrad: Crimson Vow", "VOW"), ("Crimson Vow Commander", "VOC")], [
+            "Innistrad Crimson Vow Commander Deck Vampiric Bloodline", "Innistrad: Crimson Vow Draft Booster Box"])
+        self.assertEqual(got, {"Innistrad Crimson Vow Commander Deck Vampiric Bloodline": "Crimson Vow Commander",
+                               "Innistrad: Crimson Vow Draft Booster Box": "Innistrad: Crimson Vow"})
+
+    def test_a_set_of_commander_decks_takes_them_without_saying_commander(self):
+        magic = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
+        got = self.file(magic, [("Fallout", "PIP"), ("Doctor Who", "WHO"), ("Commander 2020", "C20")], [
+            "Universes Beyond Fallout Commander Deck: Science", "Universes Beyond Fallout Collector Booster Box",
+            "Fallout Commander Deck Set (4 Count)", "Universes Beyond: Doctor Who Commander Deck Masters of Evil",
+            "Secret Lair Fallout Vault Boy"])
+        self.assertEqual(list(got.values()), ["Fallout", "Fallout", "Fallout", "Doctor Who", None])
+
+    def test_a_magic_core_set_is_found_by_every_name_shops_give_it(self):
+        magic = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
+        got = self.file(magic, [("Core Set 2021", "M21"), ("Magic 2015", "M15"), ("Magic 2014", "M14"),
+                                ("Tenth Edition", "10E"), ("Commander 2015", "C15")], [
+            "Core Set 2021 Booster Pack", "Collectors Booster Pack Core Set 2021", "Core 2021 Draft Booster Box",
+            "Magic 2015 Booster Box", "2014 Core Set Booster Pack", "10th Edition Booster Box",
+            "Commander 2015 Deck", "Holiday Calendar 2021", "World Championship 2015 Deck", "30th Anniversary Edition"])
+        self.assertEqual(list(got.values()), ["Core Set 2021", "Core Set 2021", "Core Set 2021", "Magic 2015",
+                                              "Magic 2014", "Tenth Edition", "Commander 2015", None, None, None])
+
+    def test_a_set_the_site_has_under_a_longer_name_still_files_beside_its_listing(self):
+        """The site's "Magic: The Gathering Foundations" is Scryfall's "Foundations": one set, not two that clash."""
+        magic = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
+        releases.accept(source("scryfall_sets"), [
+            signal("magic-the-gathering", "Foundations", date(2024, 11, 15), code="FDN"),
+            signal("magic-the-gathering", "Final Fantasy", date(2025, 6, 13), code="FIN"),
+            signal("magic-the-gathering", "Unfinity", date(2022, 10, 7), code="UNF")], now=NOW)
+        got = self.file(magic, [("Magic: The Gathering Foundations", "FDN"),
+                                ("Magic: The Gathering—FINAL FANTASY", "FIN")],
+                        ["Foundations Play Booster Box", "Final Fantasy Play Booster Box", "Unfinity Draft Booster Box"])
+        self.assertEqual(list(got.values()), ["Magic: The Gathering Foundations", "Magic: The Gathering—FINAL FANTASY",
+                                              "Unfinity"])
+        self.assertEqual(ProductSet.objects.filter(game=magic).count(), 3)
+
     def test_a_reprint_goes_only_under_a_reprint_edition(self):
         ygo = make_game(name="Yu-Gi-Oh!", slug="yu-gi-oh")
         got = self.file(ygo, [("Invasion of Chaos", ""), ("Retro Pack 2", ""), ("Legendary Decks II", ""),

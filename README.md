@@ -6283,6 +6283,16 @@ only one set fits (`catalogue/releases.py`, Filing products under sets):
   its words are matched, so "Unleashed RB 03 English Booster Pack" files under
   Unleashed by its name.
 
+**Magic's sets** (the owner, 28 Dec 2026: "do we stock all mtg sets"). Scryfall's
+core sets, Un-sets and Portal sets are read as well as its expansions,
+Commander, Masters and draft sets (`SCRYFALL_TYPES`, `SCRYFALL_ALSO`). A core
+set is found by any name shops give it ("Core 2021", "Magic 2015", "10th
+Edition"; `core_codes`). A Commander deck that names both a set and its
+Commander set goes under the Commander set, and Fallout and Doctor Who, which
+are Commander decks without saying so, take theirs (`COMMANDER_SETS`). Duel
+Decks, From the Vault, Secret Lair and other one-product releases get no set
+of their own.
+
 **Korean sets** (Pokémon, `releases.KOREAN_MIRRORS`). Korean Pokémon sets are
 the Japanese sets, printed in Korean and released in Korea later, under the
 same names and codes. No release source lists them, and a Korean product never

@@ -300,7 +300,10 @@ def as_text(body):
 
 # Parsers: pure, one per source ------------------------------------------------------------------
 
-SCRYFALL_TYPES = {"expansion", "commander", "masters", "draft_innovation"}
+SCRYFALL_TYPES = {"expansion", "commander", "masters", "draft_innovation", "core"}
+# Sets sold in boosters that Scryfall lists among kinds that mostly are not: the Un-sets (its "funny" also holds
+# convention cards), and Portal (its "starter" also holds welcome decks).
+SCRYFALL_ALSO = {"unf", "und", "ust", "unh", "ugl", "por", "p02", "ptk"}
 
 
 def parse_scryfall(body, since=None):
@@ -309,7 +312,8 @@ def parse_scryfall(body, since=None):
         raise NothingFound("Scryfall listed no sets.")
     signals = []
     for row in sets:
-        if row.get("set_type") not in SCRYFALL_TYPES or row.get("digital"):
+        wanted = row.get("set_type") in SCRYFALL_TYPES or (row.get("code") or "").lower() in SCRYFALL_ALSO
+        if not wanted or row.get("digital"):
             continue
         released, precision = parse_date(row.get("released_at") or "")
         signals.append(ReleaseSignal("magic-the-gathering", row["name"], (row.get("code") or "").upper(), released,
@@ -1639,7 +1643,7 @@ PRODUCT_CODES = {"riftbound": re.compile(r"(?<![a-z0-9])rb ?\d{2}(?:[a-z]{2}\d{2
 # Words that never make a one-word set name: kinds of product and the words around them.
 SET_NUMBER_WORDS = r"\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten"
 LEADING_SET_NUMBER = re.compile(rf"^\s*set\s+(?:{SET_NUMBER_WORDS})\s*[:\-–]?\s*", re.I)
-LEADING_GAME_WORDS = re.compile(r"^\s*(?:trading card game|card game|tcg)\s*[:\-–]?\s*", re.I)
+LEADING_GAME_WORDS = re.compile(r"^\s*(?:trading card game|card game|tcg|universes beyond)\s*[:\-–]?\s*", re.I)
 ONE_WORD_MIN = 4
 # Words that may follow a one-word set name in a product's: the kind of product ('Origins Booster Box', 'Fabled
 # Illumineer's Trove'), never more name ('Deoxys VMAX', 'Arceus VSTAR').
@@ -1660,6 +1664,24 @@ JOINING_WORDS = {"for", "to", "in", "on", "at", "from", "with", "by", "vs", "its
 # not Ikoria (Scryfall keeps its decks in a Commander set), and 'Invasion of Chaos Booster Pack (25th
 # Anniversary)' is not the 2004 Invasion of Chaos.
 KIND_OF_SET = {"commander", "anniversary"}
+# Sets made of Commander decks whose names do not say so, by code: Fallout and Doctor Who.
+COMMANDER_SETS = {"magic-the-gathering": {"PIP", "WHO"}}
+# Magic's core sets go by several names ("Core Set 2021", "Core 2021", "Magic 2015", "2014 Core Set", "10th
+# Edition"), and filler words leave some with nothing but a year. Each name gives the set's own code instead.
+CORE_YEAR = re.compile(r"\bmagic (201[0-5])\b|\bcore (?:set )?(2019|202[01])\b|\b(201[0-59]|202[01]) core\b", re.I)
+CORE_EDITION = re.compile(r"\b(?:(4|5|6|7|8|9|10)th|(fourth|fifth|sixth|seventh|eighth|ninth|tenth)) edition\b", re.I)
+EDITION_NUMBERS = {"fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9, "tenth": 10}
+
+
+def core_codes(name):
+    """The codes, in code_key's spelling, of the Magic core sets a product's name gives in words."""
+    found = {code_key("M" + next(filter(None, m.groups()))[2:]) for m in CORE_YEAR.finditer(name or "")}
+    for m in CORE_EDITION.finditer(name or ""):
+        number = int(m.group(1) or EDITION_NUMBERS[m.group(2).lower()])
+        found.add(code_key(f"{number}E" if number == 10 else f"{number}ED"))
+    return found
+
+
 # A product a shop calls a reprint, or a later print, is a later run of an older set, under its own date. It
 # goes under a set only when that set is itself a reprint edition ('Dark Crisis (25th Anniversary Edition)').
 REPRINT = re.compile(r"\breprint(?:s|ed)?\b|\b(?:19|20)\d\d\s+(?:[a-z]+\s+)?print\b", re.I)
@@ -1737,6 +1759,7 @@ class SetRule(NamedTuple):
     family: bool = False  # its name is part of another set's ('Legendary Duelists', 'Team Rocket')
     extras: frozenset = frozenset()   # the other words of the longer sets' names ('commander' for 'Star Trek')
     by_name: bool = True  # whether its name alone may file a product (NAME_NOT_ENOUGH)
+    kinds: frozenset = frozenset()   # the kinds of set it is without its name saying so (COMMANDER_SETS)
 
 
 def set_rules(game_slug, sets):
@@ -1749,7 +1772,8 @@ def set_rules(game_slug, sets):
         language = languages.language_of(f"{name} {code or ''}", game_slug)
         said = languages.name(language).lower().split() if language else []
         words = tuple(w for w in words_of(name) if w not in filler and w not in said)
-        rules.append(SetRule(pk, set_code_keys(code, game_slug), words, len(name or ""), language, False))
+        kinds = frozenset({"commander"} if (code or "").upper() in COMMANDER_SETS.get(game_slug, ()) else ())
+        rules.append(SetRule(pk, set_code_keys(code, game_slug), words, len(name or ""), language, False, kinds=kinds))
     singles = Counter((rule.language, rule.words[0]) for rule in rules if len(rule.words) == 1)
     holding = defaultdict(list)   # a word -> the rules whose name has it
     for rule in rules:
@@ -1797,6 +1821,8 @@ def choose_set_why(product_name, rules, game=""):
     if other is not None and other.search(product_name or ""):
         return None, "a product the publisher lists apart from its sets"
     codes = name_codes(product_name, game)
+    if game == "magic-the-gathering":
+        codes |= core_codes(product_name)
     if game in PRODUCT_CODES:
         # Matched by name with the shop's product number taken out, never by the number.
         product_name = " ".join(PRODUCT_CODES[game].sub(" ", product_name or "").split())
@@ -1818,12 +1844,16 @@ def choose_set_why(product_name, rules, game=""):
         elif rule.one_word and rule.words[0] in words:
             if lead is None:
                 lead = lead_words(product_name)[:1]
-            if lead == [rule.words[0]] and ends_name(words, rule.words, KIND_FOLLOW):
+            if lead == [rule.words[0]] and ends_name(words, rule.words, KIND_FOLLOW | rule.kinds):
                 fits.append(rule)
     if not fits:
         spans = any(int(m.group(1)) < int(m.group(2)) <= int(m.group(1)) + SPAN_WIDTH
                     for m in CODE_SPAN.finditer((product_name or "").lower()))
         return None, "a run of sets" if spans else "names no set the site has"
+    if "commander" in words:
+        # 'Innistrad Crimson Vow Commander Deck' names both 'Innistrad: Crimson Vow' and 'Crimson Vow Commander',
+        # and is the one that says Commander.
+        fits = [rule for rule in fits if "commander" in rule.words] or fits
     best = max(fits, key=lambda r: (len(r.words), r.length))
     inside = set(best.words)
     if any(rule.pk != best.pk and not set(rule.words) < inside for rule in fits):
@@ -1850,7 +1880,7 @@ def kept(rule, why, words, product_name, rules):
     if REPRINT.search(product_name or "") and not REPRINT_SETS & set(rule.words):
         return None, "a reprint"
     for word in KIND_OF_SET:
-        if word in words and word not in rule.words and any(word in other.words for other in rules):
+        if word in words and word not in rule.words and word not in rule.kinds and any(word in other.words for other in rules):
             return None, f"says {word}, and the set does not"
     return rule.pk, why
 
@@ -1877,10 +1907,17 @@ def filing_rules(game, today):
     sets = list(ProductSet.objects.filter(game=game).values_list("pk", "name", "code"))
     shared = shared_codes(game, sets)
     slugs = {name_key(name) for _pk, name, _code in sets}
+    # A set the site has under a longer name ("Magic: The Gathering Foundations" for "Foundations") is not listed a
+    # second time beside it: two sets of the same words would each keep every product from the other.
+    filler = filler_words(game.slug)
+    have = defaultdict(set)
+    for _pk, name, code in sets:
+        have[tuple(w for w in words_of(name) if w not in filler)].add(compact_code(code or ""))
     candidates = []
     for key, row in listed.items():
         row.filing_code = filing_code(row, shared, game.slug)
-        if name_key(row.name) not in slugs:
+        same = have.get(tuple(w for w in words_of(row.name) if w not in filler), set())
+        if name_key(row.name) not in slugs and not same & {"", compact_code(row.code or "")}:
             candidates.append((key, row.name, row.filing_code))
     return set_rules(game.slug, sets + candidates), listed
 

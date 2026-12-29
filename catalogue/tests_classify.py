@@ -1310,6 +1310,8 @@ class SettledKindTests(TestCase):
             ("Chinese: Original Partner Display Set Charmander, Bulbasaur and Squirtle (Charmander)", "collection_box"),
             ("Simplified Chinese Pokemon: Terastal Grand Gathering Display Charm Box", "collection_box"),
             ("Delta Reign Build & Battle Display Double Sleeved", "collection_box"),
+            ("Obsidian Flames English Build & Battle Box", "collection_box"),
+            ("Obsidian Flames Build and Battle Stadium", "collection_box"),
             ("Black Bolt Booster Bundle Display (10 Bundles)", "bundle"),
             ("White Flare Booster Bundle Display Box", "bundle"),
             ("Paradox Rift SV4 Checklane Blister Display 12 Blisters", "bundle"),

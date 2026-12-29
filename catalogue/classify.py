@@ -512,7 +512,9 @@ SETTLED_KINDS = (
     (re.compile(r"\b(?:single|one|1)[\s-]*(?:booster[\s-]*)?pack[\s-]*blisters?\b", re.I), "booster_pack"),
     (re.compile(r"\b(?:bundles?|blisters?)\s+(?:sealed\s+)?display\b", re.I), "bundle"),
     (re.compile(r"\bdouble[\s-]+packs?\s+sets?\b", re.I), "bundle"),
-    (re.compile(r"\bbuild\s*(?:&|and|\+)\s*battle\s+(?:box(?:es)?\s+)?display\b|(?<!booster )\bdisplay\s+set\b|"
+    # A Build & Battle box or stadium is a prerelease kit, whatever the shop files it under: "Obsidian Flames English
+    # Build & Battle Box", in a shop's Booster Boxes category, was named the cheapest Pokémon booster box (29 Dec 2026).
+    (re.compile(r"\bbuild\s*(?:&|and|\+)\s*battle\b|(?<!booster )\bdisplay\s+set\b|"
                 r"\bgift\s+blind\s+box(?:es)?\b|\bcharm\s+box(?:es)?\b", re.I), "collection_box"),
     # Found leading the booster boxes, or priced among them, by the 50 browser tests of 23 Dec 2026: a Chinese card
     # frame set, a display of checklane packs and a display of Riftbound champion decks. A "Blind Box Tin" is a tin,

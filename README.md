@@ -6283,6 +6283,11 @@ only one set fits (`catalogue/releases.py`, Filing products under sets):
   its words are matched, so "Unleashed RB 03 English Booster Pack" files under
   Unleashed by its name.
 
+**Thin pages and Google** (Search Console, 29 Dec 2026). A set's page of one
+kind of product with fewer than three products (`type_pages.PAGE_LEAST`)
+asks search engines not to list it (`noindex, follow`) and is left out of the
+sitemap. Visitors still get the page.
+
 **Old addresses and Google** (Search Console, 29 Dec 2026). A search engine
 asking for `/products/<product>/` or `/sets/<set>/` is always told where the
 page went, however busy the server is (`bot_limit.OLD_ADDRESS`), and

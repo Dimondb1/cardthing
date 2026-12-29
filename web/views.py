@@ -2291,6 +2291,12 @@ def set_detail(request, game_slug, set_slug, type_code=None):
     if type_code:
         kinds = type_pages.search_words(game.slug, type_code)
         meta_title, heading, meta_description = hubs.set_kind_meta(words, product_set, kinds, stats)
+    # A set's page of one kind with a product or two says little its set's page and the products' own do not, so it
+    # asks search engines not to list it and to follow its links (Search Console, 29 Dec 2026: Google kept under half
+    # the addresses it knew and dropped the main category pages; about 2,000 of these were in the sitemap). A kind
+    # that is all the set holds is the set's own page, and is listed.
+    thin = bool(type_code and not request.GET.get("pane") and stats.products < type_pages.PAGE_LEAST
+                and type_pages.set_kind_url(product_set, type_code, game.slug) != product_set.get_absolute_url())
     # The line under the heading gives the release date, or says there is none yet, for a set still to come.
     intro_date = release_shown if upcoming else ""
     undated = upcoming and product_set.release_date is None
@@ -2317,7 +2323,7 @@ def set_detail(request, game_slug, set_slug, type_code=None):
         # (hubs.intro), and names its products for search engines (an ItemList).
         return compact.set_page(request, product_set, {
             "meta_title": meta_title, "meta_description": meta_description, "canonical_url": page_url,
-            "set_facts": facts, "set_upcoming": upcoming, "instead": instead, "set_heading": heading,
+            "set_facts": facts, "set_upcoming": upcoming, "instead": instead, "set_heading": heading, "noindex": thin,
             **top_cards_context(product_set=product_set),
         }, {"intro": hubs.intro(words, stats, date=intro_date, undated=undated), "crumbs": crumbs, "page_url": page_url},
             chosen=type_code or "")
@@ -2340,6 +2346,7 @@ def set_detail(request, game_slug, set_slug, type_code=None):
             "meta_title": meta_title,
             "meta_description": meta_description,
             "canonical_url": page_url,
+            "noindex": thin,
         },
         base_queryset=Product.objects.for_lists().filter(**scope),
         fixed_game=game,

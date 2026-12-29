@@ -75,7 +75,25 @@ class OneKindSetTests(TestCase):
         html = self.html("/games/pokemon/delta-reign/booster-boxes/")
         self.assertIn('<link rel="canonical" href="http://testserver/games/pokemon/delta-reign/booster-boxes/">', html)
 
+    def test_a_kind_page_with_a_product_or_two_is_kept_out_of_search_and_one_with_three_is_listed(self):
+        """Search Console, 29 Dec 2026: Google dropped the main category pages while about 2,000 of these were listed."""
+        url = "/games/pokemon/delta-reign/booster-boxes/"
+        held = Product.objects.active().filter(product_set=self.mixed, product_type=BOX).count()
+        self.assertLess(held, type_pages.PAGE_LEAST)
+        self.assertIn('<meta name="robots" content="noindex, follow">', self.html(url))
+        self.assertNotIn(url, [found for found, _at in SetKindSitemap().items()])
+        self.assertNotIn('name="robots"', self.html("/games/pokemon/delta-reign/"))      # the set's own page is listed
+        self.assertNotIn('name="robots"', self.html("/games/pokemon/pokemon-day/"))      # one kind: the set's page
+        for n in range(type_pages.PAGE_LEAST - held):
+            self.item(self.mixed, f"Delta Reign Booster Box {n + 2}", BOX, "120.00")
+        cache.clear()
+        self.assertNotIn('name="robots"', self.html(url))
+        self.assertIn(url, [found for found, _at in SetKindSitemap().items()])
+
     def test_the_sitemap_lists_only_kind_pages_with_a_list_of_their_own(self):
+        for n in (2, 3):   # enough of each kind for search engines to be offered its page (type_pages.PAGE_LEAST)
+            self.item(self.mixed, f"Delta Reign Booster Box {n}", BOX, "120.00")
+            self.item(self.mixed, f"Delta Reign Booster Pack {n}", PACK, "5.00")
         urls = [url for url, _at in SetKindSitemap().items()]
         self.assertEqual(sorted(urls), ["/games/pokemon/delta-reign/booster-boxes/",
                                         "/games/pokemon/delta-reign/booster-packs/"])
@@ -93,6 +111,7 @@ class OneKindSetTests(TestCase):
     def test_a_set_with_products_of_no_kind_keeps_its_kind_page(self):
         # Its own page lists the Other product too, so the page of booster boxes is a shorter list of its own.
         self.item(self.boxes, "Pokemon Day Playmat Bundle", OTHER, "30.00")
+        self.item(self.boxes, "Pokemon Day Booster Box Korean", BOX, "70.00")
         self.assertEqual(type_pages.set_kind_url(self.boxes, BOX), "/games/pokemon/pokemon-day/booster-boxes/")
         urls = [url for url, _at in SetKindSitemap().items()]
         self.assertIn("/games/pokemon/pokemon-day/booster-boxes/", urls)

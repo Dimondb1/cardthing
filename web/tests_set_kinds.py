@@ -84,14 +84,17 @@ class SetKindPageTests(CompactCase):
             with self.subTest(asked=asked):
                 self.assertEqual((response.status_code, response["Location"]), (301, target))
 
-    def test_in_the_sitemap_every_set_and_kind_with_a_product(self):
+    def test_in_the_sitemap_every_set_and_kind_with_three_products(self):
+        """Every one with a product until 29 Dec 2026; a page of one or two is now kept out of search (tests_coverage)."""
+        for n in (2, 3):
+            self.item(self.reign, f"Mega Evolution Delta Reign Booster Box {n}", Product.Type.BOOSTER_BOX, ["180.00"])
         cache.clear()
         index = self.client.get("/sitemap-index.xml").content.decode()
         self.assertIn("/sitemap-set-types.xml", index)
         xml = self.client.get("/sitemap-set-types.xml").content.decode()
         found = set(re.findall(r"<loc>http://testserver([^<]+)</loc>", xml))
         self.assertIn(BOXES, found)
-        self.assertIn("/games/pokemon/delta-reign/elite-trainer-boxes/", found)
+        self.assertNotIn("/games/pokemon/delta-reign/elite-trainer-boxes/", found)   # one product
         self.assertNotIn("/games/pokemon/delta-reign/booster-bundles/", found)
         self.assertIn("<lastmod>", xml)
         for url in found:

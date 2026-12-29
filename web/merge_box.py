@@ -143,7 +143,9 @@ def merge_page(request):
         if not keep["slug"] or not other["slug"]:
             problem = "Paste both addresses: the page to keep and the page to fold into it."
         elif keep["product"] is None:
-            problem = f"No product is at {address(keep['slug'])}. The page to keep must be on the site."
+            # A link kept from an earlier look at Things to check: the product was merged or removed since.
+            problem = (f"No product is at {address(keep['slug'])} any more: it was merged or removed since this pair "
+                       "was listed, so there is nothing left to settle. Reload Things to check for the pairs still waiting.")
         elif other["product"] is None:
             # No product at all: only the address can be sent on.
             what = "redirect" if keep["product"].is_active else ""

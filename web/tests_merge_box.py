@@ -153,7 +153,7 @@ class MergeBoxTests(TestCase):
     def test_the_page_to_keep_must_be_on_the_site(self):
         Product.objects.filter(pk=self.keep.pk).update(is_active=False)
         self.assertContains(self.show(self.keep.slug, self.other.slug), "is switched off. Keep the page that is on the site.")
-        self.assertContains(self.show("no-such-product", self.other.slug), "No product is at /products/no-such-product/.")
+        self.assertContains(self.show("no-such-product", self.other.slug), "No product is at /products/no-such-product/ any more")
         self.assertContains(self.show(self.other.slug, ""), "Paste both addresses")
         self.merge(self.keep.slug, self.other.slug)
         self.other.refresh_from_db()

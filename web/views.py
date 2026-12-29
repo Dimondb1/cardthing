@@ -5890,7 +5890,9 @@ def ticked_tap(request):
     return done
 
 
-UNSURE_SHOWN = 30   # pairs Claude could not tell about, listed on Things to check, the newest first
+# Pairs Claude could not tell about, listed on Things to check, the newest first. 30 until 29 Dec 2026, when 238 waited
+# and the other 208 could not be reached: whoever cleared them worked from links kept earlier, to products since gone.
+UNSURE_SHOWN = 500
 
 
 def split_by_claude(groups, waits):

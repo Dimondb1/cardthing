@@ -120,6 +120,26 @@ class PageCacheTests(TestCase):
         self.assertNotIn(pagecache.HEADER, self.client.get(url))
         self.assertEqual(self.client.get(url)[pagecache.HEADER], "cached")
 
+    def test_a_run_of_the_owners_edits_forgets_the_kept_pages_once(self):
+        """Server health, 29 Dec 2026: duplicates merged one after another in Admin, the home page at 6,849 ms."""
+        from django.test import override_settings
+
+        from web import listcache
+
+        url = self.game.get_absolute_url()
+        with override_settings(RIPRAPTOR_HARD_CLEAR_SECONDS=300):
+            listcache.mark_stale(hard=True, now=1000.0)
+            first = listcache.state(None).marks()["hard_at"]
+            self.client.get(url)
+            self.assertEqual(self.client.get(url)[pagecache.HEADER], "cached")
+            listcache.mark_stale(hard=True, now=1100.0)                       # a second edit, 100 seconds on
+            self.assertEqual(self.client.get(url)[pagecache.HEADER], "cached")   # still kept for visitors
+            marks = listcache.state(None).marks()
+            self.assertEqual(marks["hard_at"], first)
+            self.assertEqual(marks["forced_at"], 1100.0)                       # and the jobs are asked to build it again
+            listcache.mark_stale(hard=True, now=1400.0)                       # five minutes after the first
+            self.assertNotIn(pagecache.HEADER, self.client.get(url))
+
     def test_warming_builds_each_games_page_once(self):
         path = self.game.get_absolute_url()
         self.assertIn(f"page:{path}", warming.missing())

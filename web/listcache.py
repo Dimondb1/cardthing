@@ -206,6 +206,14 @@ def mark_stale(force=False, hard=False, cache=None, now=None):
     Each kind of clear keeps its own time, and a time is only ever raised, so two processes clearing at once
     never undo each other's marks."""
     now = time.time() if now is None else now
+    if hard:
+        # One edit shows at once. The edits after it, for RIPRAPTOR_HARD_CLEAR_SECONDS, are forced clears: the kept
+        # copies are served while the jobs build them again. Server health, 29 Dec 2026, 20:15: duplicates were being
+        # merged one after another in Admin, each throwing every kept page away, and the home page took 6,849 ms,
+        # game pages 2,032 ms, with the processors at 94%.
+        last = state(cache).marks().get("hard_at", 0)
+        if 0 <= now - last < settings.RIPRAPTOR_HARD_CLEAR_SECONDS:
+            hard, force = False, True
     names = ["at"] + (["forced_at"] if force or hard else []) + (["hard_at"] if hard else [])
     state(cache).raise_marks(names, now)
     if hard:

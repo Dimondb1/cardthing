@@ -200,6 +200,10 @@ RIPRAPTOR_CACHE_CLEAR_SECONDS = 0 if TESTING else 30
 # (web.listcache.refresh_age), and so do the whole pages kept (RIPRAPTOR_PAGE_CACHE_SECONDS below). The product
 # page, the money page, is never cached and always shows the latest price.
 RIPRAPTOR_LIST_REBUILD_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_LIST_REBUILD_SECONDS", "600"))
+# How long after one of the owner's edits threw every kept page and list away before another edit may: a run of
+# edits in Admin (merging duplicates one after another) threw them away each time, and visitors and search engines
+# waited for each to be built again (web.listcache.mark_stale).
+RIPRAPTOR_HARD_CLEAR_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_HARD_CLEAR_SECONDS", "300"))
 
 # A clear waits for the transaction that changed the rows to commit: another
 # worker could otherwise refill the lists from the rows as they were. Django's

@@ -6283,6 +6283,12 @@ only one set fits (`catalogue/releases.py`, Filing products under sets):
   its words are matched, so "Unleashed RB 03 English Booster Pack" files under
   Unleashed by its name.
 
+**A run of edits in Admin** (29 Dec 2026). The owner's own edit throws every
+kept page and list away so it shows at once. Further edits within
+`RIPRAPTOR_HARD_CLEAR_SECONDS` (300) only mark them stale, so visitors keep
+the kept copies while the jobs rebuild: merging duplicates one after another
+had the home page taking nearly seven seconds.
+
 **Settling duplicate pairs** (29 Dec 2026). Things to check lists every pair
 Claude could not tell about, pairs with both pages priced first
 (`judge.unsure_by_worth`). Merge two products (`web/merge_box.py`) opens such

@@ -39,6 +39,42 @@ class MergeBoxTests(TestCase):
     def merge(self, keep, other, **extra):
         return self.client.post(self.url, {"keep": keep, "other": other, **extra}, follow=True)
 
+    def test_a_pair_from_things_to_check_keeps_the_page_with_more_shops_and_can_be_swapped(self):
+        """Muse, 29 Dec 2026: a fresh link kept the "Ascended Heros" typo page with no shop and would have folded the
+        page 16 shops list into it."""
+        html = self.client.get(self.url, {"keep": self.keep.slug, "other": self.other.slug, "auto": "1"}).content.decode()
+        self.assertIn("Turned round for you", html)
+        self.assertIn(f'value="Merge into {self.other.name}"', html)
+        self.assertIn(f"?keep={self.keep.slug}&amp;other={self.other.slug}\">Swap", html)
+        # Pasted by hand, the order is the owner's.
+        html = self.show(self.keep.slug, self.other.slug).content.decode()
+        self.assertNotIn("Turned round for you", html)
+        self.assertIn(f'value="Merge into {self.keep.name}"', html)
+
+    def test_both_pages_show_what_settles_the_pair_and_telling_words_are_warned_of(self):
+        Product.objects.filter(pk=self.keep.pk).update(ean="4521329306506", name="EB05 Heroines Edition Vol.2 Booster Box Case")
+        Product.objects.filter(pk=self.other.pk).update(ean="0820650000001")
+        html = self.show(self.keep.slug, self.other.slug).content.decode()
+        for words in ("<dt>Set code</dt><dd>EB-05</dd>", "<dt>Barcode</dt><dd>4521329306506</dd>", "<dt>Packs inside</dt>",
+                      "<dt>Released</dt>", "Only one name says &quot;case&quot;", "Their barcodes differ"):
+            with self.subTest(words=words):
+                self.assertIn(words, html)
+
+    def test_not_the_same_keeps_the_pair_apart_with_its_reason_and_takes_it_off_the_list(self):
+        from catalogue import checks, judge
+        from catalogue.models import CheckAnswer, ClaudeAsk
+
+        ask = ClaudeAsk.objects.create(row_key=judge.pair_key(self.keep, self.other), outcome=ClaudeAsk.Outcome.ANSWERED,
+                                       verdict="unsure")
+        CheckAnswer.objects.create(kind=CheckAnswer.Kind.HELD, what="held", product=self.keep, other=self.other, ask=ask)
+        self.assertEqual([row.priced for row in judge.unsure_by_worth(10)], [2])
+        page = self.merge(self.keep.slug, self.other.slug, do="apart", reason="quantity")
+        self.assertContains(page, "They will not be offered as duplicates again")
+        self.assertTrue(Product.objects.filter(pk__in=[self.keep.pk, self.other.pk], is_active=True).count() == 2)
+        self.assertIn(frozenset((self.keep.pk, self.other.pk)), checks.kept_apart())
+        self.assertIn("quantity", CheckAnswer.objects.get(kind=CheckAnswer.Kind.APART).why)
+        self.assertEqual(list(judge.unsure_by_worth(10)), [])
+
     def test_an_address_is_read_from_a_link_a_path_or_its_last_part(self):
         slug = self.keep.slug
         for pasted in (f"https://ripraptor.com/products/{slug}/", f"https://ripraptor.com/products/{slug}/?ask=1#offers",

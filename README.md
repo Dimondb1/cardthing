@@ -6283,6 +6283,13 @@ only one set fits (`catalogue/releases.py`, Filing products under sets):
   its words are matched, so "Unleashed RB 03 English Booster Pack" files under
   Unleashed by its name.
 
+**Settling duplicate pairs** (29 Dec 2026). Things to check lists every pair
+Claude could not tell about, pairs with both pages priced first
+(`judge.unsure_by_worth`). Merge two products (`web/merge_box.py`) opens such
+a pair keeping the page with more shops, offers Swap, shows set code, barcode,
+packs, release date and picture for both, warns of telling words (half, case,
+display, Pokémon Center), and has Not the same product with a reason.
+
 **Thin pages and Google** (Search Console, 29 Dec 2026). A set's page of one
 kind of product with fewer than three products (`type_pages.PAGE_LEAST`)
 asks search engines not to list it (`noindex, follow`) and is left out of the

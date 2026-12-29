@@ -22,6 +22,8 @@
   .mp .verdict.no b { display: block; color: var(--error-fg); }
   .mp ul.cautions { margin: 0 0 8px; padding-left: 20px; }
   .mp ul.cautions li { margin-bottom: 4px; }
+  .mp .side img.pic { display: block; width: 120px; height: 120px; object-fit: contain; margin-bottom: 8px; }
+  .mp .apart select { min-height: 44px; max-width: 100%; }
   .mp label.tick { font-weight: 400; display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; }
 </style>{% endblock %}
 {% block content %}
@@ -40,9 +42,12 @@
 
   {% if keep and what %}
   <section>
+    {% if swapped %}<p><b>Turned round for you:</b> the page with more shops is the one kept.</p>{% endif %}
+    {% if may_swap %}<p><a href="?keep={{ other_text|urlencode }}&amp;other={{ keep_text|urlencode }}">Swap: keep the other page</a></p>{% endif %}
     <div class="sides">
       <div class="side">
         <h3>Kept</h3>
+{% if keep.picture %}<img class="pic" src="{{ keep.picture }}" alt="" loading="lazy" width="120" height="120">{% endif %}
         <b class="name">{{ keep.product.name }}</b>
         <dl>
           <dt>Address</dt><dd><a href="{{ keep.product.get_absolute_url }}" target="_blank" rel="noopener">{{ keep.product.get_absolute_url }}</a></dd>
@@ -50,6 +55,11 @@
           <dt>Set</dt><dd>{{ keep.product.product_set.name|default:"None" }}</dd>
           <dt>Kind</dt><dd>{{ keep.kind }}</dd>
           <dt>Language</dt><dd>{{ keep.language }}</dd>
+          <dt>Set code</dt><dd>{{ keep.set_code|default:"None" }}</dd>
+          <dt>Released</dt><dd>{{ keep.released|date:"j M Y"|default:"Not known" }}</dd>
+          <dt>Barcode</dt><dd>{{ keep.barcode|default:"None" }}</dd>
+          <dt>Packs inside</dt><dd>{{ keep.packs|default:"Not known" }}</dd>
+          <dt>On the site</dt><dd>{% if keep.product.is_active %}Yes{% else %}No, switched off{% endif %}</dd>
           <dt>Shops</dt><dd>{{ keep.priced }} with a price now, {{ keep.shops }} listing it</dd>
           <dt>Cheapest</dt><dd>{% if keep.cheapest %}{{ keep.cheapest|gbp }} delivered{% else %}No price now{% endif %}</dd>
         </dl>
@@ -57,6 +67,7 @@
       <div class="side">
         <h3>Folded into it</h3>
         {% if other %}
+{% if other.picture %}<img class="pic" src="{{ other.picture }}" alt="" loading="lazy" width="120" height="120">{% endif %}
         <b class="name">{{ other.product.name }}</b>
         <dl>
           <dt>Address</dt><dd>{% if other.product.is_active %}<a href="{{ other.product.get_absolute_url }}" target="_blank" rel="noopener">{{ other.product.get_absolute_url }}</a>{% else %}/products/{{ other_slug }}/{% endif %}</dd>
@@ -66,6 +77,10 @@
           <dt>Set</dt><dd>{{ other.product.product_set.name|default:"None" }}</dd>
           <dt>Kind</dt><dd>{{ other.kind }}</dd>
           <dt>Language</dt><dd>{{ other.language }}</dd>
+          <dt>Set code</dt><dd>{{ other.set_code|default:"None" }}</dd>
+          <dt>Released</dt><dd>{{ other.released|date:"j M Y"|default:"Not known" }}</dd>
+          <dt>Barcode</dt><dd>{{ other.barcode|default:"None" }}</dd>
+          <dt>Packs inside</dt><dd>{{ other.packs|default:"Not known" }}</dd>
           <dt>Shops</dt><dd>{{ other.priced }} with a price now, {{ other.shops }} listing it</dd>
           <dt>Cheapest</dt><dd>{% if other.cheapest %}{{ other.cheapest|gbp }} delivered{% else %}No price now{% endif %}</dd>
         </dl>
@@ -94,6 +109,16 @@
       {% endif %}
     </form>
   </section>
+  {% if may_apart %}
+  <section class="verdict apart">
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="keep" value="{{ keep_text }}"><input type="hidden" name="other" value="{{ other_text }}"><input type="hidden" name="do" value="apart">
+      <p><b>Or they are two products:</b> both pages stay, and the pair is never offered or merged again. Say why.</p>
+      <p><select name="reason" aria-label="Why they are not the same">{% for code, label in reasons %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></p>
+      <input type="submit" value="Not the same product">
+    </form>
+  </section>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

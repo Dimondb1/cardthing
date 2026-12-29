@@ -2744,6 +2744,20 @@ def unsure_pairs():
             .exclude(ask__verdict="different").select_related("product__game", "other__game", "ask").order_by("-pk"))
 
 
+def unsure_by_worth(limit):
+    """unsure_pairs for the page, the ones that count most first: both products priced now (each is a product the
+    accuracy rating counts wrong while the pair waits), then one, then neither; the newest first within each.
+    ``priced`` on each row says how many. One query."""
+    from django.db.models import Exists, IntegerField, OuterRef
+    from django.db.models.functions import Cast
+
+    def priced(field):
+        return Cast(Exists(Listing.objects.buyable().order_by().filter(product=OuterRef(field))), IntegerField())
+
+    return (unsure_pairs().annotate(priced=priced("product_id") + priced("other_id"))
+            .order_by("-priced", "-pk")[:limit])
+
+
 def pairs_progress(left, tally, state, now=None):
     """What the top of Possible duplicates says: how many pairs are left and how Claude has answered them, how many
     were merged, kept apart for good and kept apart for now in the last 7 days, how fast, and when the list ends at

@@ -6405,7 +6405,7 @@ def checks_page(request):
         "duplicate_sections": (sections := duplicate_sections(for_owner)), "pairs_for_claude": pairs_for_claude,
         "tickable": sum(1 for _label, _n, rows in sections for _keep, other in rows if not other.bulk_bar),
         "same_held": judge.same_held(duplicates),
-        "unsure_pairs": judge.unsure_pairs()[:UNSURE_SHOWN],
+        "unsure_pairs": judge.unsure_by_worth(UNSURE_SHOWN),
         # One count everywhere: pairs, as the sections count them (the heading counted the products kept until 15 Dec
         # 2026: "Heading says 2,093, sections add 2,930").
         "duplicate_pairs": duplicate_pairs,

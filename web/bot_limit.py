@@ -16,7 +16,8 @@ two rules, set in Crawler settings (catalogue.CrawlerSettings, "Bots on the webs
 
 A bot over either is answered at once, before anything is looked up, with 503 and Retry-After: the answer Google
 documents for slowing its crawl. It comes back later, and a short spell of them does not take pages out of its index.
-A search engine asking for a page that is kept ready is given the copy however busy the server is (kept_ready).
+A search engine asking for a page that is kept ready is given the copy however busy the server is (kept_ready), and
+one asking for an address a page has moved from is told where it went (OLD_ADDRESS).
 People are never limited, and robots.txt, the sitemaps, the search engines' verification files, the IndexNow key file and the site's
 files are always answered: a robots.txt that fails stops Google reading the whole site, and a key file that fails has
 Bing refuse the pages sent to it.
@@ -71,6 +72,13 @@ ALWAYS = ("/robots.txt", "/sitemap", "/favicon.ico", "/.well-known/", "/static/"
           "/api/helper/", "/api/note/")
 # Google's and Yandex's files, and the IndexNow key file (catalogue/indexnow.py key: 32 hex characters).
 VERIFICATION = re.compile(r"^/(?:(?:google[0-9a-f]+|yandex_[0-9a-f]+)\.html|[0-9a-f]{32}\.txt)$")
+
+# Where product pages were until 4 Dec 2026, /products/<product>/, and set pages before them, /sets/<set>/. Each is
+# answered with where the page went (views.product_detail, old_addresses.old_set): a lookup and a redirect, no page
+# built. A search engine is never asked to come back for one: Search Console's crawl report, 29 Dec 2026, listed the
+# old product addresses Google asked for on 27 and 28 Dec as server errors, so it could not learn where the pages had
+# moved, three weeks after the move and while the pages it knew were dropping out of its index.
+OLD_ADDRESS = re.compile(r"^/(?:products|sets)/[-\w]+/$")
 
 RETRY_AFTER = 120       # seconds, in the answer
 MINUTE = 60             # the share is over this many seconds
@@ -283,7 +291,7 @@ class BotLimitMiddleware:
                 return come_back_later()
             return self.get_response(request)
         reason = verdict(group)
-        if reason is not None and not (group == SEARCH and kept_ready(request)):
+        if reason is not None and not (group == SEARCH and (OLD_ADDRESS.match(request.path) or kept_ready(request))):
             request.bot_turned_away = reason
             return come_back_later()
         # This thread's own processor time: a page being built again behind a visitor (web/pagecache.py), in another

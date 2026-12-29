@@ -102,6 +102,27 @@ def work_out(slug, game_slug="", kind_slug=""):
     return game.get_absolute_url() + MOVED
 
 
+def old_set(request, slug):
+    """/sets/<set>/, where Google still asks for set pages (Search Console, 29 Dec 2026: 1,170 addresses not found,
+    among them /sets/lorcana-11-winterspell/, whose page is /games/lorcana/winterspell/). Sent for good to the set of
+    that address, else the set of the game the address starts with, a set number taken off, else that game's page.
+    An address that names neither is not found. Three queries at most."""
+    from django.http import Http404, HttpResponsePermanentRedirect
+
+    from catalogue.models import Game, ProductSet
+
+    sets = ProductSet.objects.filter(game__is_active=True).select_related("game")
+    found = list(sets.filter(slug=slug)[:2])
+    if len(found) == 1:
+        return HttpResponsePermanentRedirect(found[0].get_absolute_url())
+    for game in sorted(Game.objects.filter(is_active=True), key=lambda g: -len(g.slug)):
+        if slug.startswith(game.slug + "-"):
+            rest = slug[len(game.slug) + 1:]
+            named = sets.filter(game=game, slug__in=[rest, re.sub(r"^\d+-", "", rest)]).first()
+            return HttpResponsePermanentRedirect((named or game).get_absolute_url())
+    raise Http404("No such set.")
+
+
 def gone_twin(slug, gone):
     """The address of the live product a product taken down (a RemovedProduct, or a Product switched off) is the same
     as (twin), or "" for none. Kept for KEPT seconds, so a crawler asking again costs no search."""

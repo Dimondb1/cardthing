@@ -64,6 +64,17 @@ class BotLimitTests(PageTestCase):
         self.assertEqual(self.get(url, META).status_code, 503)          # only search engines
         self.assertEqual(self.get(self.etb.get_absolute_url(), GOOGLE).status_code, 503)   # a product's page is never kept
 
+    def test_a_search_engine_is_told_where_an_old_address_went_however_busy_the_server_is(self):
+        """Search Console, 29 Dec 2026: old product addresses Google asked for were counted as server errors."""
+        self.load = 95.0
+        old = f"/products/{self.etb.slug}/"
+        answer = self.get(old, GOOGLE)
+        self.assertEqual((answer.status_code, answer["Location"]), (301, self.etb.get_absolute_url()))
+        self.assertEqual(self.get(old, META).status_code, 503)           # only search engines
+        self.assertEqual(self.get(f"/products/{self.etb.slug}/post/", GOOGLE).status_code, 503)   # not an old page
+        answer = self.get(f"/sets/{self.etb.product_set.slug}/", GOOGLE)
+        self.assertEqual((answer.status_code, answer["Location"]), (301, self.etb.product_set.get_absolute_url()))
+
     def test_a_quiet_server_answers_everyone(self):
         url = self.etb.get_absolute_url()
         for agent in (GOOGLE, META, PERSON):

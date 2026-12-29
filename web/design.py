@@ -90,7 +90,7 @@ PAGES = {
 # Addresses that are not pages: data for scripts, pictures, files, form posts and redirects.
 NOT_PAGES = {
     "search_api", "deck_api", "recent_api", "picks_api", "note_api", "product_prices_api", "voice_search", "search_help",
-    "product_post_image", "product_story_image", "ask_rip_card", "robots", "sitemap", "sitemap_index", "sitemap_section", "llms", "indexnow_key", "product_old",
+    "product_post_image", "product_story_image", "ask_rip_card", "robots", "sitemap", "sitemap_index", "sitemap_section", "llms", "indexnow_key", "product_old", "set_old",
     "manifest", "service_worker", "feed_deals", "feed_game", "feed_chatgpt", "dashboard_report", "dashboard_layout", "guide_feedback",
     "shopping_list", "watchlist_save", "watchlist_unsave", "watchlist_save_all",
     "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",

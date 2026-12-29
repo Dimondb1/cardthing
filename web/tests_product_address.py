@@ -29,6 +29,19 @@ class AddressTests(TestCase):
         make_listing(self.bundle, self.shop, price="29.00")
         self.url = "/games/pokemon/booster-bundles/delta-reign-booster-bundle/"
 
+    def test_an_old_set_address_goes_to_the_set_or_its_game_and_an_unknown_one_is_not_found(self):
+        """Search Console, 29 Dec 2026: /sets/lorcana-11-winterspell/ not found, its page at /games/lorcana/winterspell/."""
+        for old, new in (("/sets/delta-reign/", "/games/pokemon/delta-reign/"),
+                         ("/sets/pokemon-delta-reign/", "/games/pokemon/delta-reign/"),
+                         ("/sets/pokemon-11-delta-reign/", "/games/pokemon/delta-reign/"),
+                         ("/sets/pokemon-no-such-set/", "/games/pokemon/")):
+            with self.subTest(old=old):
+                answer = self.client.get(old)
+                self.assertEqual((answer.status_code, answer["Location"]), (301, new))
+        self.assertEqual(self.client.get("/sets/nothing-we-know/").status_code, 404)
+        with self.assertNumQueries(3):
+            self.client.get("/sets/pokemon-11-delta-reign/")
+
     def test_the_address_carries_the_game_and_the_kind_and_each_step_is_a_page(self):
         self.assertEqual(self.bundle.get_absolute_url(), self.url)
         page = self.client.get(self.url)

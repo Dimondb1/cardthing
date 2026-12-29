@@ -6283,6 +6283,12 @@ only one set fits (`catalogue/releases.py`, Filing products under sets):
   its words are matched, so "Unleashed RB 03 English Booster Pack" files under
   Unleashed by its name.
 
+**Old addresses and Google** (Search Console, 29 Dec 2026). A search engine
+asking for `/products/<product>/` or `/sets/<set>/` is always told where the
+page went, however busy the server is (`bot_limit.OLD_ADDRESS`), and
+`/sets/<set>/` now goes to the set's page, or its game's
+(`old_addresses.old_set`).
+
 **Magic's sets** (the owner, 28 Dec 2026: "do we stock all mtg sets"). Scryfall's
 core sets, Un-sets and Portal sets are read as well as its expansions,
 Commander, Masters and draft sets (`SCRYFALL_TYPES`, `SCRYFALL_ALSO`). A core

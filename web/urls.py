@@ -2,7 +2,7 @@ from django.urls import path, re_path
 
 from guides import views as guides
 
-from . import (android_app, black_friday, chatgpt_feed, compare_page, dashboard, embed, for_shops, helper_api, price_list,
+from . import (android_app, black_friday, chatgpt_feed, compare_page, dashboard, embed, for_shops, helper_api, old_addresses, price_list,
                push_views, refer_views, report, reports, scorecard, site_verification, views, weekly_views)
 from .feeds import DealsFeed
 
@@ -102,6 +102,8 @@ urlpatterns = [
     path("games/<slug:game>/<slug:kind>/<slug:slug>/", views.product_detail, name="product"),
     # Where product pages were until 4 Dec 2026: sent on to the page for good.
     path("products/<slug:slug>/", views.product_detail, name="product_old"),
+    # Set pages' address before /games/<game>/<set>/, which Google still asks for (web/old_addresses.py old_set).
+    path("sets/<slug:slug>/", old_addresses.old_set, name="set_old"),
     # The Report link's form on a product page posts here; it sends the visitor back to the product.
     path("products/<slug:slug>/report/", views.report_listing, name="report_listing"),
     path("products/<slug:slug>/ask/", views.ask_rip, name="ask_rip"),

@@ -264,6 +264,25 @@ class GameHubTests(PageTestCase):
         real.listings.update(availability="out_of_stock")
         self.assertEqual(hubs.hub_stats(game=self.game, product_type=BOX).cheapest.product, unfiled)
 
+    def test_an_english_box_is_named_when_the_cheapest_offers_are_all_another_languages(self):
+        """Pokémon's booster boxes, 29 Dec 2026: "Cheapest in stock: Dark Crystal Blaze (CSV5C) Booster Box (Simplified
+        Chinese) ... £26.06", none of the 40 cheapest being English."""
+        from unittest import mock
+
+        BOX = Product.Type.BOOSTER_BOX
+        shop = make_retailer("Quay Cards")
+        for n, price in enumerate(("26.06", "27.00", "28.00")):
+            other = make_product(self.pre, name=f"Dark Crystal Blaze {n} Booster Box (Simplified Chinese)",
+                                 slug=f"dcb-{n}", product_type=BOX)
+            self.assertTrue(other.language)
+            make_listing(other, shop, price=price)
+        real = make_product(self.pre, name="Prismatic Evolutions Booster Box", slug="pre-bb", product_type=BOX)
+        make_listing(real, shop, price="129.00")
+        with mock.patch.object(hubs, "CHEAPEST_WEIGHED", 2):
+            stats = hubs.hub_stats(game=self.game, product_type=BOX)
+        self.assertEqual(stats.cheapest.product, real)
+        self.assertEqual(str(stats.floor), "26.06")     # the range of prices still starts at the cheapest of all
+
     def test_a_tab_fetched_by_script_skips_the_hub_numbers(self):
         with CaptureQueriesContext(connection) as full:
             self.client.get(self.game.get_absolute_url())

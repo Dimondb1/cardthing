@@ -120,7 +120,7 @@ CHEAPEST_WEIGHED = 40
 def believable_cheapest(offers):
     """(offer, floor): the first of ``offers`` (cheapest first) that may be named a hub's cheapest, or None, and the
     cheapest believable price in any language, which a range of prices starts from. Two queries: the offers weighed,
-    and the games' price bands."""
+    and the games' price bands; a third where the cheapest offers are all another language's."""
     from catalogue import classify
     from catalogue.models import TypeBand
 
@@ -129,6 +129,11 @@ def believable_cheapest(offers):
     weighed = list(offers.filter(sanity=Listing.Sanity.OK)[:CHEAPEST_WEIGHED])
     if not weighed:
         return None, None
+    # A big kind's cheapest offers can all be another language's: Pokémon's page of booster boxes, 788 of them, named
+    # a Simplified Chinese box at £26.06 its cheapest in stock (29 Dec 2026), as none of the 40 cheapest was English.
+    # So the cheapest English ones are weighed as well then: one query more, only for such a hub.
+    if all(offer.product.language for offer in weighed):
+        weighed += list(offers.filter(sanity=Listing.Sanity.OK, product__language="")[:CHEAPEST_WEIGHED])
     bands, pack_bands = {}, {}
     for game_id, kind, set_id, low in (TypeBand.objects.filter(game_id__in={offer.product.game_id for offer in weighed})
                                        .order_by().values_list("game_id", "product_type", "product_set_id", "p10")):

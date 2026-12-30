@@ -30,6 +30,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 
 from catalogue import (alerts, clicks, codes, fair_price, images, insights, languages, mail, offers, picks, popularity,
                        pricing, referrals, sports, traffic)
+from catalogue.by_id import by_id
 from catalogue.contents import cards_total, delivered_card_price, price_a_card
 from catalogue.ordering import (CARDS_KNOWN, LANGUAGES, SORTS, apply_languages, best_match_lead, order_products,
                                 order_products_default)
@@ -79,7 +80,7 @@ def bare(products):
     """The same products with nothing worked out for them, for a count or a yes or no. A list's own count or
     exists() carries every figure the list shows and the order it is in (the shops' prices grouped by product, the
     pack band's lookups), all worked out for every product before one row is counted."""
-    return Product.objects.filter(pk__in=products.order_by().values("pk"))
+    return Product.objects.filter(pk__in=by_id(products.order_by().values("pk")))
 
 
 def any_of(products):
@@ -140,14 +141,19 @@ MARKETPLACE_LEFT_OUT = re.compile(
 
 
 def page_of(products, page):
-    """The products of one page of an ordered list, with their offers, in one query: the page's products are picked
-    by their order alone (an inner query of ids, which reads only what the order needs), and only those few are then
-    read in full. Asked whole, the database worked out every figure of every product in the list, its pack band's two
-    lookups too, before keeping 24: a sort took 5 to 11 seconds on the live site (a test of it, 15 Dec 2026) and two
-    to four times as long as this on a copy of the catalogue."""
+    """The products of one page of an ordered list, with their offers, in two queries: the page's products are picked
+    by their order alone (ids, which reads only what the order needs), and only those few are then read in full, and put
+    in that order here. Asked whole, the database worked out every figure of every product in the list, its pack band's
+    two lookups too, before keeping 24: a sort took 5 to 11 seconds on the live site (a test of it, 15 Dec 2026) and two
+    to four times as long as this on a copy of the catalogue. The two were one query until 30 Dec 2026, which spelled
+    the order out twice and grouped by it (catalogue/by_id.py)."""
     start = max(page.start_index() - 1, 0)
-    chosen = products.values("pk")[start:start + page.paginator.per_page]
-    return list(products.filter(pk__in=chosen).prefetch_related(offers.buyable_prefetch()))
+    chosen = list(by_id(products.values_list("pk", flat=True))[start:start + page.paginator.per_page])
+    if not chosen:
+        return []
+    place = {pk: index for index, pk in enumerate(chosen)}
+    found = by_id(products.order_by().filter(pk__in=chosen)).prefetch_related(offers.buyable_prefetch())
+    return sorted(found, key=lambda product: place[product.pk])
 
 
 # Every order a list can be in, by name, for the folded Sort and filter button: the menu's, a search's Best match,
@@ -352,7 +358,7 @@ def game_choice(request, products):
 
 def types_for(game, queryset):
     """The type filter's choices: this game's words, only for types the list holds."""
-    present = set(queryset.order_by().values_list("product_type", flat=True).distinct())
+    present = set(bare(queryset).order_by().values_list("product_type", flat=True).distinct())
     return type_choices(game.slug if game else None, present=present)
 
 
@@ -547,7 +553,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     named_type = ""
     if is_search and words:
         named = understand(searched_for or words)["type"]
-        if named and pool.filter(product_type=named).exists():
+        if named and any_of(pool.filter(product_type=named)):
             named_type = named
     any_type = ANY_TYPE if named_type else ""
     read_type = bool(named_type) and "type" not in request.GET
@@ -599,7 +605,7 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
         # were, against every product, so "ETBs under £50, in stock" ended on Nothing matches while the cheapest in
         # stock was £60.84 (the owner's What Rip couldn't find).
         within = products.filter(lowest_known__lte=max_price)
-        if within.exists() or not products.exists():
+        if any_of(within) or not any_of(products):
             products = within
         else:
             # Nothing at that price: the cheapest there are, cheapest first, saying so (the owner, 14 Nov 2026: never

@@ -10,8 +10,8 @@ also plain text in a box to copy and paste.
 
 It only reads: nothing here changes a product, a price or an address. Working it out reads every product on the site
 and pairs the possible duplicates, as Things to check does: seconds of processor time on a fast machine at the live
-site's size, many more on the server beside the reader. So the hourly tidy works it out (tidy_all, "catalogue
-quality") and keeps it in the shared cache (keep), and the page opens from that copy (kept), saying when it was
+site's size, many more on the server beside the reader. So the hourly tidy works it out every three hours (tidy_all,
+"catalogue quality") and keeps it in the shared cache (keep), and the page opens from that copy (kept), saying when it was
 worked out, with Work it out again now (?fresh=1) for figures as they are this minute. The owner, 9 Dec 2026:
 "Product accuracy takes ages to load". With no copy (an update empties the cache) or one over KEPT_OLD, the page
 works it out while it waits and keeps it. Staff only, never for editors, never indexed. A dozen queries to work out,
@@ -56,7 +56,10 @@ RECENT_DAYS = 30
 # that job has not run: warm_pages (cron) then works them out (keep_if_due). The page never does, but in a small
 # catalogue: on the live server it took longer than the website waits, so the page never opened (26 Dec 2026).
 KEPT_KEY = "quality:page:v1"
-KEPT_OLD = timedelta(hours=2)
+KEPT_OLD = timedelta(hours=4)
+# The hourly tidy leaves a copy younger than this as it is, so it works them out every three hours. Every hour took 69
+# seconds of processor time each, and the tidy was stopped at its time limit (Server health, 30 Dec 2026).
+TIDY_AGAIN = timedelta(hours=2, minutes=30)
 KEPT_SECONDS = 7 * 24 * 3600
 ASKED_KEY = "quality:asked"        # Work it out again now was tapped
 WORKING_KEY = "quality:working"    # and one try at it every WORKING_AGAIN seconds at most
@@ -360,9 +363,22 @@ def gather(now=None):
 
 def keep(now=None):
     """Work the page's figures out now (gather) and keep them in the shared cache for the page to open from. Returns
-    them. The hourly tidy calls it, and the page when it has no usable copy."""
+    them. The hourly tidy calls it every three hours (keep_for_tidy), and a small catalogue's page with no usable
+    copy."""
     data = gather(now)
     cache.set(KEPT_KEY, data, KEPT_SECONDS)
+    return data
+
+
+def keep_for_tidy(now=None):
+    """keep(), from the hourly tidy: only when the copy is TIDY_AGAIN old, missing or asked for. Returns the new
+    figures, or None when the copy was left as it is."""
+    now = now or timezone.now()
+    data = cache.get(KEPT_KEY)
+    if data is not None and now - data["at"] < TIDY_AGAIN and not cache.get(ASKED_KEY):
+        return None
+    data = keep()
+    cache.delete(ASKED_KEY)
     return data
 
 

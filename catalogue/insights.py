@@ -615,6 +615,10 @@ LEFT_OUT_LINE = re.compile(r"^(?P<title>.+) \[(?:no barcode|(?P<barcode>\d{8,14}
 # The hourly tidy-up's count of items left out, kept long enough to outlast a missed hour or two.
 LEFT_OUT_KEY = "insights:left-out:v2"
 LEFT_OUT_SECONDS = 3 * 3600
+# Each shop's own part of that count, by the read it was made from: a shop not read since is not counted again. An
+# update empties the cache, so new rules count every shop afresh.
+LEFT_OUT_SHOPS_KEY = "insights:left-out-shops:v1"
+LEFT_OUT_SHOPS_SECONDS = 7 * 24 * 3600
 
 
 def each_line(text):
@@ -658,7 +662,9 @@ def count_left_out(limit=40, now=None):
 
     Counted by the hourly tidy_all and kept in the shared cache, never while a page waits: a big shop's
     list runs to thousands of lines, and on 14 Oct 2026 counting them for the Insights page took the
-    one-processor server past gunicorn's 60 seconds and out of memory. One shop's list is read at a time."""
+    one-processor server past gunicorn's 60 seconds and out of memory. One shop's list is read at a time, and only a
+    shop with a new good read since the last count: every shop's again took 96 seconds of processor time an hour, and
+    the tidy was stopped at its time limit (Server health, 30 Dec 2026)."""
     from django.core.cache import cache
 
     latest = {}
@@ -669,16 +675,25 @@ def count_left_out(limit=40, now=None):
     for pk, retailer_id in runs:
         latest.setdefault(retailer_id, pk)
     items, by_shop = [], {}
+    before, counted = cache.get(LEFT_OUT_SHOPS_KEY) or {}, {}
     shops = ImportRun.objects.filter(pk__in=latest.values()).order_by("retailer__name").values_list("pk", "retailer__name")
     for pk, shop in list(shops):
-        text = ImportRun.objects.filter(pk=pk).values_list("unmatched", flat=True).first() or ""
-        for item in left_out_lines(text):
-            by_shop[shop] = by_shop.get(shop, 0) + 1
-            if len(items) < limit:
-                items.append({"shop": shop, "title": item["title"], "url": item["url"], "why": item["why"]})
+        part = before.get(pk)
+        if part is None or part["most"] < limit:
+            part = {"count": 0, "items": [], "most": limit}
+            text = ImportRun.objects.filter(pk=pk).values_list("unmatched", flat=True).first() or ""
+            for item in left_out_lines(text):
+                part["count"] += 1
+                if len(part["items"]) < limit:
+                    part["items"].append({"title": item["title"], "url": item["url"], "why": item["why"]})
+        counted[pk] = part
+        if part["count"]:
+            by_shop[shop] = by_shop.get(shop, 0) + part["count"]
+            items += [{"shop": shop, **item} for item in part["items"][:limit - len(items)]]
     result = {"count": sum(by_shop.values()), "by_shop": sorted(by_shop.items(), key=lambda item: -item[1]),
               "items": items, "counted_at": now or timezone.now()}
     cache.set(LEFT_OUT_KEY, result, LEFT_OUT_SECONDS)
+    cache.set(LEFT_OUT_SHOPS_KEY, counted, LEFT_OUT_SHOPS_SECONDS)
     return result
 
 

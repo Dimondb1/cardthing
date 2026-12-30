@@ -30,7 +30,7 @@
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Catalogue quality</div>{% endblock %}
 {% block content %}
 <div class="cq">
-  <p class="note">{% if working %}<b>Being worked out again now. Reload in about ten minutes.</b> {% endif %}{% if not data %}The counts below the score are being worked out for the first time since an update. Reload in about ten minutes.{% else %}What is wrong with the catalogue, {% if worked_now %}worked out just now{% else %}worked out at {{ data.at|date:"H:i" }}, {{ data.at|timesince }} ago{% endif %}.{% endif %} The hourly tidy-up works it out again each hour, and Work it out again now does it in the background, within about ten minutes. This page only reads: nothing here changes a product, a price or an address. <a href="#log">Log to copy</a>: the whole page as text, at the bottom.</p>
+  <p class="note">{% if working %}<b>Being worked out again now. Reload in about ten minutes.</b> {% endif %}{% if not data %}The counts below the score are being worked out for the first time since an update. Reload in about ten minutes.{% else %}What is wrong with the catalogue, {% if worked_now %}worked out just now{% else %}worked out at {{ data.at|date:"H:i" }}, {{ data.at|timesince }} ago{% endif %}.{% endif %} The tidy-up works it out again about every three hours, and Work it out again now does it in the background, within about ten minutes. This page only reads: nothing here changes a product, a price or an address. <a href="#log">Log to copy</a>: the whole page as text, at the bottom.</p>
   <p><a class="button" href="?fresh=1">Work it out again now</a></p>
 
   <section id="accuracy">

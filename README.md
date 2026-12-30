@@ -3193,9 +3193,9 @@ hourly tidy works it out (`tidy_all`, "catalogue quality",
 copy (`quality.kept`) and says when it was worked out. **Work it out again
 now** (`?fresh=1`) counts everything as it is that minute, at the old wait,
 and keeps it for the next open. With no copy (an update empties the cache)
-or one over 2 hours old (the tidy has not run), the page works it out
-while it waits and keeps it, so the first open after an update is slow
-once.
+`warm_pages --due` works it out within minutes, never the page. Since 30 Dec
+2026 the tidy does it every three hours, not each hour (`quality.TIDY_AGAIN`),
+and `warm_pages` when the copy is over 4 hours old (`quality.KEPT_OLD`).
 
 Catalogue quality also says why the hourly filing leaves each product whose
 name has a set code under no set (`quality.unfiled`, from
@@ -7970,6 +7970,15 @@ line) is above Terms, and is not shown inside the app.
   job stops a little before its limit: the Claude page and the Admin home say so (`judge.job_state`, `wrong_now`).
 - Catalogue quality always opens from its kept copy; `warm_pages --due` works a new one out (`quality.keep_if_due`).
 - The Admin home says what would move the accuracy score most (`accuracy.moves`).
+
+## A lighter hourly tidy and faster searches (30 Dec 2026)
+
+- The hourly tidy was stopped at its 25 minutes in its last step. It counts the items left out only for shops with a
+  new good read (`insights.count_left_out`, each shop's part kept by its read), and works Catalogue quality out every
+  three hours.
+- A list's query groups the products by their id alone (`catalogue/by_id.py`), not by every field and every expression
+  of its order, and a page's products are picked first and then read in full (`views.page_of`). The same products in
+  the same order; the broadest searches take about a third less processor time.
 
 ## The accuracy audit (26 Dec 2026)
 

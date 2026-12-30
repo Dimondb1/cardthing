@@ -693,6 +693,11 @@ class LeftOutCountTests(TestCase):
 class LeftOutLinesTests(TestCase):
     """The left-out lines are read one at a time, and the hourly count made from them is as it was."""
 
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()   # each shop's count is kept by its read's number, which another test's read can have
+
     def test_each_item_with_its_barcode_and_the_count(self):
         from catalogue.models import ImportRun
 
@@ -721,6 +726,31 @@ class LeftOutLinesTests(TestCase):
         })
         self.assertEqual(counted["items"][0]["why"], "a kind of product the rules do not know")
         self.assertEqual(len(insights.count_left_out(limit=1)["items"]), 1)
+
+    def test_only_a_shop_read_since_is_counted_again(self):
+        """Every shop's list again took 96 seconds of processor time an hour (Server health, 30 Dec 2026)."""
+        from unittest import mock
+
+        from catalogue.models import ImportRun
+
+        line = "Pokemon Draft Night Box {} [no barcode] https://{}.example/products/{}"
+        runs = {}
+        for name in ("Alpha", "Beta"):
+            runs[name] = ImportRun.objects.create(retailer=make_retailer(name), finished_at=timezone.now(),
+                                                  unmatched=line.format(1, name.lower(), 1))
+        first = insights.count_left_out()
+        self.assertEqual(first["count"], 2)
+        real = insights.left_out_lines
+        with mock.patch.object(insights, "left_out_lines", side_effect=real) as lines:
+            again = insights.count_left_out(now=first["counted_at"])
+            self.assertEqual(again, first)
+            self.assertEqual(lines.call_count, 0)
+            ImportRun.objects.create(retailer=runs["Beta"].retailer, finished_at=timezone.now(), unmatched="\n".join(
+                line.format(n, "beta", n) for n in (1, 2, 3)))
+            after = insights.count_left_out()
+            self.assertEqual(lines.call_count, 1)
+        self.assertEqual(after["by_shop"], [("Beta", 3), ("Alpha", 1)])
+        self.assertEqual([item["shop"] for item in after["items"]], ["Alpha", "Beta", "Beta", "Beta"])
 
     def test_lines_come_one_at_a_time(self):
         self.assertEqual(list(insights.each_line("a\r\nb\n\nc")), ["a", "b", "", "c"])

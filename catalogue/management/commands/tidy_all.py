@@ -306,9 +306,10 @@ class Command(BaseCommand):
             from web import quality
 
             self.section("catalogue quality")
-            kept = quality.keep()
-            self.stdout.write(f"Catalogue quality worked out for its page: {kept['duplicates']['pairs']} possible "
-                              "duplicate pairs.")
+            kept = quality.keep_for_tidy()
+            self.stdout.write("Catalogue quality left as it is: worked out less than three hours ago." if kept is None
+                              else f"Catalogue quality worked out for its page: {kept['duplicates']['pairs']} possible "
+                                   "duplicate pairs.")
             # The tidying cleared the cached page lists; build them now rather than on a visitor's request.
             from web.warming import warm_quietly
 

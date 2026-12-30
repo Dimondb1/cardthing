@@ -173,7 +173,7 @@ class QualityPageTests(TestCase):
         self.assertFalse(response.context["worked_now"])
         page = response.content.decode()
         self.assertIn("What is wrong with the catalogue, worked out at ", page)
-        self.assertIn("The hourly tidy-up works it out again each hour", page)
+        self.assertIn("The tidy-up works it out again about every three hours", page)
         self.assertIn('<p><a class="button" href="?fresh=1">Work it out again now</a></p>', page)
         # Work it out again now: as it is this minute, and kept for the next open.
         response = self.client.get(self.url + "?fresh=1")
@@ -193,6 +193,19 @@ class QualityPageTests(TestCase):
         response = self.client.get(self.url)
         self.assertTrue(response.context["worked_now"])
         self.assertGreater(cache.get(quality.KEPT_KEY)["at"], old)
+
+    def test_the_hourly_tidy_works_it_out_every_three_hours(self):
+        """The owner's Server health report, 30 Dec 2026: the tidy was stopped at its time limit every hour."""
+        now = timezone.now()
+        self.assertIsNotNone(quality.keep_for_tidy())
+        with mock.patch.object(quality, "gather", side_effect=AssertionError("worked out again the next hour")):
+            self.assertIsNone(quality.keep_for_tidy(now + timedelta(hours=1)))
+            self.assertIsNone(quality.keep_for_tidy(now + timedelta(hours=2)))
+        self.assertIsNotNone(quality.keep_for_tidy(now + timedelta(hours=3)))
+        cache.set(quality.ASKED_KEY, now, 60)   # Work it out again now: the tidy does it if it comes first
+        self.assertIsNotNone(quality.keep_for_tidy(now))
+        self.assertIsNone(cache.get(quality.ASKED_KEY))
+        self.assertGreater(quality.KEPT_OLD, quality.TIDY_AGAIN + timedelta(hours=1))   # or warm_pages goes first
 
     def test_admin_home_links_to_it(self):
         self.assertContains(self.client.get(reverse("admin:index")), reverse("catalogue_quality"))

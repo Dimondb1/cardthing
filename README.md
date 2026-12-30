@@ -13646,6 +13646,12 @@ visitor, and left out of people (`traffic.people_q`) and clicks
   detection, but factor it was a massive Delta Reign Pokémon drop
   yesterday". Whole days are still never left out as bursts once browsers
   report in.
+- **Floods from home:** from 28 Dec 2026 scripts came from UK addresses
+  (3,503 "people" on the 29th against some 45 a day). The same rule, on its
+  own usual, for computers in the UK and Ireland, new, typed, with at most
+  3 pages (`home_q`), and only while under 5% of them pressed Buy, so a
+  crowd at a drop is not one. Phones are never in it, nor anyone who pressed
+  Buy, even after being marked, or was on the site in the last 30 minutes.
 - **Clicks:** a tracked click whose visitor was marked, and one from before
   clicks were checked when made (`OutboundClick.ran_page` empty) whose
   visitor's browser never ran a page that day, is `automated`: it reached

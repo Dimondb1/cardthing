@@ -67,7 +67,7 @@
         <td data-label="Pages">{{ row.views }}</td>
         <td data-label="Here since">{{ row.first_seen|time:"H:i" }}</td>
         <td data-label="Last page">{{ row.last_seen|ago }}</td>
-        <td>{% if row.person %}<span class="ok">Person</span>{% elif row.why == "direct" %}<span class="bad">Script</span><span class="muted">Sent a shop link without our page</span>{% elif row.why == "flood" %}<span class="bad">Script</span><span class="muted">One of a flood from abroad</span>{% else %}<span class="bad">Script</span><span class="muted">Fetched the page without running it</span>{% endif %}</td>
+        <td>{% if row.person %}<span class="ok">Person</span>{% elif row.why == "direct" %}<span class="bad">Script</span><span class="muted">Sent a shop link without our page</span>{% elif row.why == "flood" %}<span class="bad">Script</span><span class="muted">One of a flood of short visits</span>{% else %}<span class="bad">Script</span><span class="muted">Fetched the page without running it</span>{% endif %}</td>
       </tr>{% endfor %}</tbody>
     </table>
     {% if more %}<p class="note">And {{ more }} more.</p>{% endif %}

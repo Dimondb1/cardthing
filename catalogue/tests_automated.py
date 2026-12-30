@@ -75,7 +75,7 @@ class FloodTests(ClassifyCase):
         self.assertFalse(why["days"][DROP_DAY]["burst"])
         self.assertEqual(why["days"][DROP_DAY]["people"], 600)
         self.assertEqual([(f["date"], f["count"]) for f in why["floods"]], [(DROP_DAY, 2000)])
-        self.assertIn("2,000 one-page visits from outside the UK", why["floods"][0]["reason"])
+        self.assertIn("2,000 short visits", why["floods"][0]["reason"])
         # Run again: nothing more to mark.
         self.assertEqual(automated.classify(now=NOW), {"direct": 0, "flood": 0, "clicks": 0, "views": 0})
 
@@ -114,6 +114,53 @@ class FloodTests(ClassifyCase):
         later = visitors(TODAY, 40, country="BR", device="desktop")
         automated.classify(now=NOW, days=1)
         self.assertEqual(DailyVisitor.objects.filter(token__in=later, automated_why="flood").count(), 40)
+
+
+class HomeFloodTests(ClassifyCase):
+    """The owner's report, 30 Dec 2026: 3,503 "people" on the 29th, from UK computers, typed, a page or so each."""
+
+    def calm_home(self, n=10):
+        for back in range(1, n + 1):
+            visitors(TODAY - timedelta(days=back), 30, views=3)
+            visitors(TODAY - timedelta(days=back), 8, device="desktop")
+
+    def left(self, tokens):
+        return DailyVisitor.objects.filter(token__in=tokens, automated=True).count()
+
+    def test_a_flood_from_uk_computers_is_left_out_and_the_days_people_stay(self):
+        self.calm_home()
+        flood = visitors(TODAY, 600, device="desktop") + visitors(TODAY, 200, device="desktop", views=3)
+        [buyer] = visitors(TODAY, 1, device="desktop")
+        click = self.click(TODAY, buyer, ran_page=True)
+        people = [buyer, *visitors(TODAY, 300), *visitors(TODAY, 20, device="desktop", views=6),
+                  *visitors(TODAY, 20, device="desktop", returning=True),
+                  *visitors(TODAY, 20, device="desktop", source="chatgpt.com")]
+        self.assertEqual(automated.classify(now=NOW)["flood"], 800)
+        self.assertEqual((self.left(flood), self.left(people)), (800, 0))
+        click.refresh_from_db()
+        self.assertFalse(click.automated)
+        self.assertEqual(automated.classify(now=NOW)["flood"], 0)
+        self.assertFalse(DailyVisitor.objects.filter(date__lt=TODAY, automated=True).exists())
+
+    def test_a_crowd_that_buys_is_never_a_flood(self):
+        self.calm_home()
+        crowd = visitors(TODAY, 400, device="desktop", views=2)
+        for token in crowd[:40]:
+            self.click(TODAY, token, ran_page=True)
+        self.assertEqual(automated.classify(now=NOW)["flood"], 0)
+
+    def test_someone_on_the_site_now_waits_and_a_late_buyer_counts_again(self):
+        self.calm_home()
+        flood = visitors(TODAY, 500, device="desktop")
+        [here] = visitors(TODAY, 1, device="desktop")
+        DailyVisitor.objects.filter(token=here).update(last_seen=NOW - timedelta(minutes=5))
+        automated.classify(now=NOW)
+        self.assertEqual((self.left(flood), self.left([here])), (500, 0))
+        click = self.click(TODAY, flood[0], ran_page=True)
+        automated.classify(now=NOW, days=1)
+        self.assertEqual(self.left(flood), 499)
+        click.refresh_from_db()
+        self.assertFalse(click.automated)
 
 
 class DirectHitTests(ClassifyCase):

@@ -25,6 +25,9 @@
   .ins__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; overflow-wrap: anywhere; }
   .ins__rows li { padding: 0; }
   .ins__rows .bad { display: block; }
+  .ins__days th { text-align: right; }
+  .ins__days th:first-child { text-align: left; }
+  @media (max-width: 600px) { .ins__days th, .ins__days td { padding: 8px 5px; font-size: 0.75rem; letter-spacing: 0; text-transform: none; } }
 </style>{% endblock %}
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Insights</div>{% endblock %}
 {% block content %}
@@ -100,13 +103,13 @@
     <div class="ins__total"><b>{{ shop_count }}</b> shops live</div>
   </div>
 
-  <div class="module">
+  <div class="module ins__days">
     <h2>By day</h2>
     <table>
-      <thead><tr><th>Day</th><th>People</th><th>Returning</th><th>Page views</th><th>Clicks</th><th>Bots left out</th></tr></thead>
+      <thead><tr><th>Day</th><th>People</th><th>Returning</th><th>Page views</th><th>Clicks</th><th>Bots</th></tr></thead>
       <tbody>{% for d in by_day reversed %}<tr><td>{{ d.date|date:"D j M" }}{% if d.date == today %}<span class="quiet">so far, to {{ why.now|time:"H:i" }}</span>{% endif %}{% if d.burst %}<span class="quiet bad">burst, left out</span>{% endif %}</td><td class="n">{{ d.visitors }}</td><td class="n">{{ d.returning }}</td><td class="n">{{ d.views }}</td><td class="n">{{ d.clicks }}</td><td class="n">{{ d.left_out }}</td></tr>{% endfor %}</tbody>
     </table>
-    <p class="quiet">People are visitors whose browser ran the page. Bots left out only fetched pages, or were found to be scripts. The lists of pages and products opened below still count some of their page views.</p>
+    <p class="quiet">People are visitors whose browser ran the page. Bots only fetched pages, or were found to be scripts, and are in no other column. The lists of pages and products opened below still count some of their page views.</p>
   </div>
 
   <div class="module" id="clicks">

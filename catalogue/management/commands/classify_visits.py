@@ -1,6 +1,6 @@
 """
 Mark the visitors and clicks of the last 36 days that were scripts though they looked like people
-(catalogue/automated.py): those that sent a shop link without our page, floods of one-page visits from abroad with
+(catalogue/automated.py): those that sent a shop link without our page, floods of short visits with
 no link to us, and clicks from browsers that never ran one of our pages. tidy_all runs it hourly, the background
 reader on today every few minutes; the installer runs it once after an update.
 

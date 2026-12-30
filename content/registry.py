@@ -7718,8 +7718,8 @@ ENTRIES = [
           "Why a day looks automated.", placeholders=("count", "share")),
     Entry("insights.why.reason_few_one", T, "Burst: one visitor", "1 visitor opened {share}% of the pages",
           "Why a day looks automated, when it is one visitor.", placeholders=("share",)),
-    Entry("insights.why.reason_flood", T, "Flood: one-page visits from abroad",
-          "{count} one-page visits from outside the UK with no link to us, far above the usual, were scripts and are "
+    Entry("insights.why.reason_flood", T, "Flood: short visits",
+          "{count} short visits with no link to us, far above the usual, were scripts and are "
           "left out of people. The day's other visitors still count.",
           "Why part of a day is left out of people, when a flood of scripts ran our pages.", placeholders=("count",)),
     Entry("insights.why.gap", T, "No visitors recorded",

@@ -377,7 +377,7 @@ class VisitorTests(TestCase):
         self.assertEqual([row["name"] for row in data["sources"]], ["Search engines"])
         self.assertEqual({row["name"]: row["visitors"] for row in data["devices"]}, {"Phone": 1, "Tablet": 0, "Computer": 0})
         self.client.force_login(User.objects.create_user("ben3", password="pw", is_staff=True))
-        self.assertContains(self.client.get(reverse("insights")), "<th>Bots left out</th>", html=True)
+        self.assertContains(self.client.get(reverse("insights")), "<th>Bots</th>", html=True)
 
     def test_insights_shows_visitors_and_countries(self):
         from datetime import timedelta

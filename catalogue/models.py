@@ -3101,7 +3101,7 @@ class DailyVisitor(models.Model):
     automated = models.BooleanField(default=False)
     automated_why = models.CharField(max_length=8, blank=True, choices=[
         ("direct", "Sent a shop link without coming from our page"),
-        ("flood", "One of a flood of one-page visits from abroad with no link to us"),
+        ("flood", "One of a flood of short visits with no link to us"),
     ])
 
     class Meta:

@@ -20,13 +20,19 @@ drop yesterday".
    robust spreads above it, at least FLOOD_MIN; with too few days to know the usual, at least FLOOD_FALLBACK and
    half the day's people). A drop brings people from the UK, on phones, from Discord and Facebook, opening pages of
    one set: none of them is ever in a flood. Only the flood is left out; the day and its real people count.
+   From 28 Dec 2026 floods came from UK addresses too, 3,503 "people" on the 29th against some 45 a day before: on
+   computers, typed, new, a page or two each and next to no clicks. So a flood of those (home_q) is judged the same
+   way, on its own usual, and only while hardly any of them pressed Buy (HOME_CLICKERS): a drop's crowd is on phones,
+   which are never in this, and buys. A visitor who pressed Buy is never in one, nor one still on the site
+   (HOME_SETTLED).
 3. **Clicks.** A tracked click whose visitor was marked, and one from before clicks were checked at the time
    (OutboundClick.ran_page empty) whose visitor's browser never ran a page that day, is automated: left out of
    every click count. Clicks since are checked when made (catalogue/clicks.py, reason "page").
 4. **Page views.** A marked visitor who opened one page takes that view off the day's page counts
    (DailyPageView), so the products a flood opened are not the most opened, or hot for the stock checks.
 
-Each visitor and click is marked once and never unmarked by a later run. The background reader runs it on today
+Each visitor and click is marked once and never unmarked by a later run, but a visitor in a flood from home who comes
+back and presses Buy. The background reader runs it on today
 every few minutes, tidy_all on the last WINDOW_DAYS every hour, and the installer once after an update.
 """
 
@@ -49,6 +55,9 @@ FLOOD_SPREADS = 5
 FLOOD_FALLBACK = 300
 FLOOD_SHARE = 0.5
 BASELINE_DAYS = 4           # whole days needed to know a day's usual
+HOME_VIEWS = 3               # pages a visitor of a flood from home opened at most
+HOME_CLICKERS = 0.05         # the share of such visitors who pressed Buy, over which the day's are a crowd, not a flood
+HOME_SETTLED = timedelta(minutes=30)   # since their last page: someone reading now may be about to press Buy
 CLICK_GRACE = timedelta(minutes=2)   # a click this new may be ahead of its page's report: judged next time
 
 
@@ -58,6 +67,13 @@ def drive_by_q():
     visitor's is unknown."""
     return (Q(browser=True, returning=False, views__lte=1, source="") & ~Q(country="")
             & ~Q(country__in=HOME_COUNTRIES))
+
+
+def home_q():
+    """A visitor who may be in a flood from the UK or Ireland: a computer whose browser ran a few pages at
+    most, came with no link to us and is new to the site."""
+    return Q(browser=True, returning=False, views__lte=HOME_VIEWS, source="", device="desktop",
+             country__in=HOME_COUNTRIES)
 
 
 def robust(values):
@@ -124,13 +140,31 @@ def classify(now=None, days=WINDOW_DAYS):
     rows = (DailyVisitor.objects.filter(date__gte=max(window, browser_since), date__lte=today).order_by()
             .values("date").annotate(drive_bys=Count("id", filter=drive_by_q()),
                                      browsers=Count("id", filter=Q(browser=True)),
-                                     marked=Count("id", filter=Q(automated_why="flood"))))
+                                     marked=Count("id", filter=Q(automated_why="flood")
+                                                  & ~Q(country__in=HOME_COUNTRIES)),
+                                     home=Count("id", filter=home_q()),
+                                     home_marked=Count("id", filter=Q(automated_why="flood",
+                                                                      country__in=HOME_COUNTRIES))))
     counts = {row["date"]: row["drive_bys"] for row in rows}
     browsers = {row["date"]: row["browsers"] for row in rows}
     already = {row["date"] for row in rows if row["marked"]}
     for day in flood_days(counts, browsers, already, today):
         if day >= since:
             mark(DailyVisitor.objects.filter(drive_by_q(), date=day), "flood")
+    home = {row["date"]: row["home"] for row in rows}
+    already = {row["date"] for row in rows if row["home_marked"]}
+    for day in flood_days(home, browsers, already, today):
+        if day < since:
+            continue
+        buyers = list(OutboundClick.objects.people().filter(created_at__date=day).exclude(visitor="").order_by()
+                      .values_list("visitor", flat=True).distinct())
+        bought = DailyVisitor.objects.filter(date=day, token__in=buyers)
+        if day in already:
+            bought.filter(automated_why="flood", country__in=HOME_COUNTRIES).update(automated=False, automated_why="")
+        elif bought.filter(home_q()).count() > HOME_CLICKERS * home[day]:
+            continue
+        settled = Q(last_seen__isnull=True) | Q(last_seen__lte=now - HOME_SETTLED)
+        mark(DailyVisitor.objects.filter(home_q(), settled, date=day).exclude(token__in=buyers), "flood")
 
     # 3. Clicks: those of marked visitors, and older ones whose visitor's browser never ran a page that day.
     marked_visitor = DailyVisitor.objects.filter(date=OuterRef("created_at__date"), token=OuterRef("visitor"),

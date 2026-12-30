@@ -157,7 +157,7 @@ class PageTests(SiteCase):
         self.assertIn("<title>Who is online | RipRaptor", html)
         self.assertIn('<span class="ok">Person</span>', html)
         self.assertIn("Fetched the page without running it", html)
-        self.assertIn("One of a flood from abroad", html)
+        self.assertIn("One of a flood of short visits", html)
         self.assertIn("Chrome on Windows", html)
         self.assertIn("Safari on iPhone", html)
         self.assertIn('<a href="/games/pokemon/elite-trainer-boxes/delta-etb/">/games/pokemon/elite-trainer-boxes/delta-etb/</a>', html)

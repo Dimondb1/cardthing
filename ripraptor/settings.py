@@ -318,6 +318,9 @@ RIPRAPTOR_LIST_MAX_STALE_SECONDS = int(os.environ.get("RIPRAPTOR_LIST_MAX_STALE_
 # Ten minutes, as the lists (RIPRAPTOR_LIST_REBUILD_SECONDS): each game's page is built again by the reader
 # once its copy has gone, and at five minutes that was every game's whole page twelve times an hour.
 RIPRAPTOR_PAGE_CACHE_SECONDS = 0 if TESTING else int(os.environ.get("RIPRAPTOR_PAGE_CACHE_SECONDS", "600"))
+# How long the jobs may keep a game's page of one kind of product on without building it again while nothing it shows
+# has changed (web/page_changes.py). A changed price is never held to this. 0 builds every page every time.
+RIPRAPTOR_PAGE_UNCHANGED_SECONDS = int(os.environ.get("RIPRAPTOR_PAGE_UNCHANGED_SECONDS", "1800"))
 # A kept page past its time is still given to the visitor at once and built again behind them (web/pagecache.py),
 # so nobody waits for a build. RIPRAPTOR_PAGE_REFRESH_BEHIND=0 puts back a build in the visit that finds it run out.
 RIPRAPTOR_PAGE_REFRESH_BEHIND = env_bool("RIPRAPTOR_PAGE_REFRESH_BEHIND", default=True) and not TESTING

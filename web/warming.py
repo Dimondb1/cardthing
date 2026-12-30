@@ -150,9 +150,17 @@ def warm_pages(fresh=False, only=None, patient=False, progress=None):
     events = pagecache.event_paths()
     paths = (pagecache.game_paths(games) + pagecache.site_paths() + pagecache.type_paths() + events
              + pagecache.gift_paths())
-    for path in paths:
-        if (only is not None and f"page:{path}" not in only) or (not fresh and not pagecache.due(path)):
-            continue
+    wanted_paths = [path for path in paths if (only is None or f"page:{path}" in only) and (fresh or pagecache.due(path))]
+    # A game's page of one kind is built again only when what it shows has changed (web/page_changes.py).
+    from web import page_changes
+
+    marks = page_changes.marks() if page_changes.on() and set(wanted_paths) & set(pagecache.type_paths()) else {}
+    if not fresh:
+        wanted_paths = [path for path in wanted_paths
+                        if not pagecache.keep_on(path, marks.get(path, ""), page_changes.longest())]
+    page_changes.forget_figures(set(wanted_paths) & set(marks))
+    shared = {}
+    for path in wanted_paths:
         started = time.monotonic()
         if path in events:
             # A sale's hub (Black Friday's, the Boxing Day sales'): its deals are read again first, so the page, and
@@ -164,7 +172,7 @@ def warm_pages(fresh=False, only=None, patient=False, progress=None):
 
             sale = next(each for each in black_friday.SALES if reverse(f"web:{each.hub}") == path)
             black_friday.shared(fresh=True, sale=sale)
-        pagecache.warm(path)
+        pagecache.warm(path, mark=marks.get(path, ""), shared=shared)
         took[f"page: {path}"] = time.monotonic() - started
         if progress is not None:
             progress()

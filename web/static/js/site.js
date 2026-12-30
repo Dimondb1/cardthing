@@ -612,7 +612,7 @@ document.addEventListener("ripraptor:content", (event) => {
 // seconds after it opens, fading it first.
 {
   const pulse = document.querySelector("[data-refresh]");
-  const next = pulse && Date.parse(pulse.dataset.next);
+  let next = pulse && Date.parse(pulse.dataset.next);
   const cycle = pulse && Number(pulse.dataset.cycle) * 1000;
   if (pulse && next && cycle) {
     const dots = pulse.querySelectorAll(".pulse__dot");
@@ -622,7 +622,11 @@ document.addEventListener("ripraptor:content", (event) => {
       if (seconds < 60) return pulse.dataset.seconds.replace("{s}", seconds);
       return pulse.dataset.time.replace("{m}", Math.floor(seconds / 60)).replace("{s}", seconds % 60);
     };
+    // A list is looked at again every cycle, and a kept page may be older than one: count to the next, half a minute
+    // after saying the last is under way.
+    const repeats = "repeats" in pulse.dataset;
     const tick = () => {
+      while (repeats && Date.now() - next > 30000) next += cycle;
       const left = next - Date.now();
       const lit = left <= 0 ? dots.length : Math.min(dots.length - 1, Math.max(0, Math.round(dots.length * (1 - left / cycle))));
       dots.forEach((dot, i) => dot.classList.toggle("is-on", i < lit));

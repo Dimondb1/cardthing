@@ -20,6 +20,19 @@ def lower_priority(environ=None, nice=None):
     return int(value)
 
 
+def skip_checks(environ=None):
+    """A scheduled job (RIPRAPTOR_NICE set, deploy/crontab) starts without Django's checks of the whole project, which
+    load every page's code to look for mistakes. About 90 jobs start an hour, most with nothing to do, and the checks
+    were a third of what each start cost (30 Dec 2026). The code changes only with an update, whose own steps run the
+    checks (deploy/install.sh), as the tests do. Returns whether they are skipped."""
+    if not (os.environ if environ is None else environ).get("RIPRAPTOR_NICE", ""):
+        return False
+    from django.core.management.base import BaseCommand
+
+    BaseCommand.requires_system_checks = []
+    return True
+
+
 def main():
     """Run administrative tasks."""
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "ripraptor.settings")
@@ -32,6 +45,7 @@ def main():
             "available on your PYTHONPATH environment variable? Did you "
             "forget to activate a virtual environment?"
         ) from exc
+    skip_checks()
     execute_from_command_line(sys.argv)
 
 

@@ -120,6 +120,19 @@ def kinds_in(products):
     return Kinds(counts, pictures)
 
 
+def kinds_held(request, game, products, whole=False):
+    """kinds_in, worked out once for all of a game's pages that one run of the jobs builds (pagecache.warm's
+    ``shared``): the tiles over each of a game's pages of one kind count the same whole game (``whole``, with nothing
+    chosen in the address). A visitor's page works out its own."""
+    shared = getattr(request, "page_shared", None)
+    if shared is None or not whole or game is None or request.GET:
+        return kinds_in(products)
+    key = ("kinds", game.pk)
+    if key not in shared:
+        shared[key] = kinds_in(products)
+    return shared[key]
+
+
 # Words asking for eBay or Amazon to be left out: "not on eBay", "excluding eBay", "without Amazon", "non-eBay".
 MARKETPLACE_LEFT_OUT = re.compile(
     r"\b(?:not|no|without|excluding|exclude|except|minus|ignore|ignoring|apart\s+from|other\s+than|but\s+not|non[\s-]?)"
@@ -599,8 +612,9 @@ def _browse(request, template_context, *, base_queryset, fixed_game=None, defaul
     compact_on = look.compact_for_request(request)
     held = None
     if compact_on:
-        held = kinds_in(untyped.filter(lowest_known__lte=max_price) if max_price is not None and not over_limit
-                        else untyped)
+        held = kinds_held(request, fixed_game, untyped.filter(lowest_known__lte=max_price)
+                          if max_price is not None and not over_limit else untyped,
+                          whole=bool(template_context.get("whole_game")))
 
     tab, tab_counts, opening, asked = "", {}, "", ""
     if tabs:

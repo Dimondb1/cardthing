@@ -6550,6 +6550,18 @@ The background jobs that build the lists again (`web/warming.py`):
   so within the hour it read one shop at a time and then restarted. The
   reader now starts a build in a process of its own (`lists_command`), and
   only for the owner's edits and missing lists;
+- since 30 Dec 2026 a game's page of one kind (and its list of every product),
+  when due, is built again only if what it shows has changed
+  (`web/page_changes.py`): a price, stock, a product, or a price beside the
+  list. Until then all 132 were built every ten minutes whatever had happened,
+  three quarters of what `warm_pages` cost. A changed price reaches the page
+  as soon as before. A page with nothing new is still built again every 30
+  minutes (`RIPRAPTOR_PAGE_UNCHANGED_SECONDS`; 0 builds every page every
+  time). On a full-size copy, with 20 prices changing every five minutes,
+  half an hour of runs took 70 seconds of processor time in place of 120;
+- scheduled jobs start without Django's checks of the whole project
+  (`manage.py` `skip_checks`), a third of the cost of each of the 90 or so
+  starts an hour. An update still runs them;
 - `install.sh` runs `python manage.py warm_pages` for the new version's own
   cache folder before the site switches to it (since 21 Dec 2026; it ran
   after emptying the cache before).
@@ -6592,6 +6604,7 @@ index.
 | `RIPRAPTOR_CHECK_PICTURES`     | on      | Ask shops every hour whether product pictures are still there, and take gone ones off (off in the tests). |
 | `RIPRAPTOR_HOME_CACHE_SECONDS` | 300     | How long a feed is kept, and how old a cached page list nothing cleared may grow before the background jobs build it again, when that is longer than `RIPRAPTOR_LIST_REBUILD_SECONDS`. |
 | `RIPRAPTOR_PAGE_CACHE_SECONDS` | 600     | How long a built game or set page (each tab and set of filters under its own address) is served whole from the shared cache. 0 turns it off. |
+| `RIPRAPTOR_PAGE_UNCHANGED_SECONDS` | 1800 | How long the jobs may keep a game's page of one kind on without building it again while nothing it shows has changed (`web/page_changes.py`). A changed price never waits for this. 0 builds every page every time. |
 | `RIPRAPTOR_PAGE_REFRESH_BEHIND` | on | While on, a kept page past its time is still given to the visitor at once and built again behind them, and no copy older than 1.2 times `RIPRAPTOR_PAGE_CACHE_SECONDS` is given. Off: a page past its time is built for the visitor who asks. Always off in the tests. |
 | `RIPRAPTOR_CACHE_RELEASE` | unset | The update's own name for the cache entries it builds before the site switches to them (`deploy/install.sh`). Leave it unset in `.env`: every other process reads the name from the `release` file in `RIPRAPTOR_CACHE_DIR`, which `manage.py cache_release use` writes. |
 | `RIPRAPTOR_BROWSER_CACHE_SECONDS` | 60 | How long a visitor's own browser may reuse a page served from that cache without asking again (`Cache-Control: private, max-age`). 0 says nothing. |

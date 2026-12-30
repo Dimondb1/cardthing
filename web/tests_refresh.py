@@ -105,7 +105,7 @@ class PageTests(TestCase):
         self.assertNotIn("Stock here is refreshing now.", behind)
         # The home page counts to the lists' rebuild.
         home = self.client.get("/").content.decode()
-        self.assertIn('data-cycle="300" data-note="Stock here refreshes in {time}."', home)
+        self.assertIn('data-cycle="300" data-repeats data-note="Stock here refreshes in {time}."', home)
         self.assertEqual(home.count('<span class="pulse__dot'), 5)
         # Under the logo, inside the brand's own box.
         self.assertIn('<div class="brand"><a class="wordmark"', home)

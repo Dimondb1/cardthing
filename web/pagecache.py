@@ -29,6 +29,8 @@ built again from half its time, so a page opened at least every eleven minutes n
 person's visit starts a build; a bot is given the copy and no more. The owner chose it, told the prices on these
 pages can be about ten minutes behind our records, which are themselves read from each shop every three hours; a
 product's page is never kept.
+
+The jobs build a game's page of one kind of product again only when what it shows has changed (web/page_changes.py).
 """
 
 import hashlib
@@ -168,12 +170,30 @@ def due(path):
     return found is None or age_of(found) >= seconds() * WARM_AT
 
 
-def keep(key, response, nonce, period=None):
-    """Keep a built page under ``key``: only a 200, never with cookies to set. Returns whether it was kept."""
+def keep_on(path, mark, longest):
+    """Keep the copy of the page at ``path`` as if built now, when it was built with this same ``mark`` of what it
+    shows (web/page_changes.py) less than ``longest`` seconds ago. Returns whether it was: if not, build it again."""
+    host, scheme = warm_host()
+    key = page_key(path, host, scheme)
+    found = cache.get(key)
+    if found is None or not mark or found.get("mark") != mark:
+        return False
+    built = found.get("built", found["at"])
+    if not 0 <= time.time() - built < longest:
+        return False
+    cache.set(key, {**found, "built": built, "at": time.time()}, oldest() if behind() else kept_for())
+    return True
+
+
+def keep(key, response, nonce, period=None, mark=""):
+    """Keep a built page under ``key``: only a 200, never with cookies to set. Returns whether it was kept. ``mark``
+    says what the page showed when the jobs built it (keep_on)."""
     if response.status_code != 200 or response.cookies or getattr(response, "streaming", False):
         return False
     headers = [(name, value) for name, value in response.items() if name.lower() != "set-cookie"]
     found = {"body": response.content, "headers": headers, "nonce": nonce, "at": time.time()}
+    if mark:
+        found["mark"] = mark
     search = getattr(response, "kept_search", None)
     if search:
         found["search"] = search      # a search's page: the token it was built with (own_search)
@@ -296,7 +316,7 @@ def cached_page(view=None, *, period=None):
                 refresh_behind(view, request, args, kwargs, key, period)
             return for_browser(response)
         response = view(request, *args, **kwargs)
-        if keep(key, response, fresh, period):
+        if keep(key, response, fresh, period, mark=getattr(request, "page_mark", "")):
             for_browser(response)
         return response
 
@@ -315,15 +335,17 @@ def warm_host():
     return (named[0] if named else "localhost"), "https"
 
 
-def warm(path):
+def warm(path, mark="", shared=None):
     """Build the page at ``path`` as a visitor would see it and keep it, whoever asks first. Returns True when
-    a page was built and kept."""
+    a page was built and kept. ``mark`` is kept with it (keep_on). ``shared`` is a dict the pages of one run hand on
+    to each other (views.kinds_held)."""
     host, scheme = warm_host()
     request = RequestFactory(HTTP_HOST=host).get(path, secure=scheme == "https")
     request.user = AnonymousUser()
     request.csp_nonce = csp.nonce()
     request.resolver_match = match = resolve(urlsplit(path).path)   # its query is read by the view (request.GET)
     request.page_rebuild = True     # built now and kept in place of any copy (cached_page)
+    request.page_mark, request.page_shared = mark, shared
     response = match.func(request, *match.args, **match.kwargs)
     return response.status_code == 200 and response.get(HEADER) != "cached"
 
@@ -372,27 +394,34 @@ def gift_paths():
     return [gifts.url(gift) for _tab, listed in seasons.gift_tabs() for gift in listed]
 
 
-TYPE_PATHS_KEY = "page-cache-type-paths"
+TYPE_PATHS_KEY = "page-cache-type-paths:v2"
 
 
-def type_paths():
-    """Each game's page of every product and its pages of one kind (web/type_pages.py: /games/pokemon/all-products/,
-    /games/pokemon/booster-boxes/), kept warm like a game's page: where a game's All products link and a desktop's
-    type tiles go, and where a search engine sends someone looking for "pokemon booster boxes". Built when asked,
-    Pokémon's took up to two thirds of a second each, and most were asked for less than once a page's time (a speed
-    review, 19 Dec 2026). Which pages they are is worked out once a page's time (two queries). None while off."""
+def type_pages_kept():
+    """[(address, game id, kind)] of each game's page of every product (kind feed.ALL) and its pages of one kind
+    (web/type_pages.py: /games/pokemon/all-products/, /games/pokemon/booster-boxes/), kept warm like a game's page:
+    where a game's All products link and a desktop's type tiles go, and where a search engine sends someone looking for
+    "pokemon booster boxes". Built when asked, Pokémon's took up to two thirds of a second each, and most were asked
+    for less than once a page's time (a speed review, 19 Dec 2026). Which pages they are is worked out once a page's
+    time (two queries). None while off."""
     if not on():
         return []
     found = cache.get(TYPE_PATHS_KEY)
     if found is None:
-        from . import type_pages
+        from . import feed, type_pages
 
         pages = type_pages.sitemap_pages()
         games = {game.pk: game for game, _code in pages}
-        found = [type_pages.all_url(game) for game in games.values()]
-        found += [path for path in (type_pages.url_for(game, code) for game, code in pages) if path]
+        found = [(type_pages.all_url(game), game.pk, feed.ALL) for game in games.values()]
+        found += [(path, game.pk, code) for path, game, code in
+                  ((type_pages.url_for(game, code), game, code) for game, code in pages) if path]
         cache.set(TYPE_PATHS_KEY, found, seconds())
     return found
+
+
+def type_paths():
+    """The addresses of type_pages_kept."""
+    return [path for path, _game_id, _code in type_pages_kept()]
 
 
 def site_paths():

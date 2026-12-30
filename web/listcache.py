@@ -50,7 +50,8 @@ WAIT_STEP = 0.1
 # The cache keeps an entry this long. Far longer than it may be served (the maximum staleness), so the cache
 # is not emptied by expiry while the reader is down: an old entry is built again by the visitor who finds it.
 KEEP_SECONDS = 24 * 3600
-MARKS = ("at", "forced_at", "hard_at")
+# "edited_at" is the last of the owner's edits that was made a forced clear (mark_stale), for web/page_changes.py.
+MARKS = ("at", "forced_at", "hard_at", "edited_at")
 # The folder, inside a file cache's own, for the marks and the build locks. Django's cache only lists, culls
 # and clears the *.djcache files at the top of its folder, so nothing here is culled when the cache is full.
 STATE_FOLDER = "listcache"
@@ -206,6 +207,7 @@ def mark_stale(force=False, hard=False, cache=None, now=None):
     Each kind of clear keeps its own time, and a time is only ever raised, so two processes clearing at once
     never undo each other's marks."""
     now = time.time() if now is None else now
+    edited = False
     if hard:
         # One edit shows at once. The edits after it, for RIPRAPTOR_HARD_CLEAR_SECONDS, are forced clears: the kept
         # copies are served while the jobs build them again. Server health, 29 Dec 2026, 20:15: duplicates were being
@@ -213,8 +215,9 @@ def mark_stale(force=False, hard=False, cache=None, now=None):
         # game pages 2,032 ms, with the processors at 94%.
         last = state(cache).marks().get("hard_at", 0)
         if 0 <= now - last < settings.RIPRAPTOR_HARD_CLEAR_SECONDS:
-            hard, force = False, True
+            hard, force, edited = False, True, True
     names = ["at"] + (["forced_at"] if force or hard else []) + (["hard_at"] if hard else [])
+    names += ["edited_at"] if edited else []
     state(cache).raise_marks(names, now)
     if hard:
         # The whole pages kept (web.pagecache) go the same way: nobody sees a page built before the edit.

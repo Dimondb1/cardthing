@@ -7971,6 +7971,13 @@ line) is above Terms, and is not shown inside the app.
 - Catalogue quality always opens from its kept copy; `warm_pages --due` works a new one out (`quality.keep_if_due`).
 - The Admin home says what would move the accuracy score most (`accuracy.moves`).
 
+## Insights counts people, not every visit (30 Dec 2026)
+
+Insights' By day table, countries, devices and sources count people as the dashboard does (`traffic.people_q`), with
+the scripts left out in a column of their own. Until then they counted every visit that did not say it was a bot. The
+lists of products and pages opened come from `DailyPageView`, which counts pages as they are served, so scripts are
+still in some of them.
+
 ## A lighter hourly tidy and faster searches (30 Dec 2026)
 
 - The hourly tidy was stopped at its 25 minutes in its last step. It counts the items left out only for shops with a

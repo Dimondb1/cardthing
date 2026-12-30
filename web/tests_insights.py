@@ -354,6 +354,31 @@ class VisitorTests(TestCase):
         self.assertTrue(asked[0].endswith("dbip-country-lite-2026-10.mmdb.gz"))
         self.assertTrue(asked[1].endswith("dbip-country-lite-2026-09.mmdb.gz"))
 
+    def test_scripts_are_left_out_of_the_people_and_counted_beside_them(self):
+        """The owner, 30 Dec 2026, of a day with 3,547 visitors: "Looks we are recognising bots as customers"."""
+        from catalogue.models import DailyVisitor
+
+        today = timezone.localdate()
+
+        def visitor(token, **fields):
+            DailyVisitor.objects.create(date=today, token=token * 32, **{
+                "country": "GB", "device": "mobile", "source": "google.com", "views": 3, "browser": True, **fields})
+
+        visitor("a", returning=True)
+        for token in "bcd":   # only fetched pages: their browser never ran one
+            visitor(token, browser=False, country="US", device="desktop", source="", returning=True)
+        visitor("e", automated=True, automated_why="flood", country="BR", source="")
+        visitor("f", views=insights.VIEWS_PER_VISITOR_CAP)
+        data = insights.report(7)
+        day = data["by_day"][-1]
+        self.assertEqual((day["visitors"], day["returning"], day["views"], day["left_out"]), (1, 1, 3, 5))
+        self.assertEqual((data["total_visitors"], data["total_views"], data["capped_visitors"]), (1, 3, 1))
+        self.assertEqual([row["code"] for row in data["countries"]], ["GB"])
+        self.assertEqual([row["name"] for row in data["sources"]], ["Search engines"])
+        self.assertEqual({row["name"]: row["visitors"] for row in data["devices"]}, {"Phone": 1, "Tablet": 0, "Computer": 0})
+        self.client.force_login(User.objects.create_user("ben3", password="pw", is_staff=True))
+        self.assertContains(self.client.get(reverse("insights")), "<th>Bots left out</th>", html=True)
+
     def test_insights_shows_visitors_and_countries(self):
         from datetime import timedelta
 
@@ -373,7 +398,7 @@ class VisitorTests(TestCase):
         self.client.force_login(staff)
         response = self.client.get(reverse("insights"))
         self.assertContains(response, "United Kingdom")
-        self.assertContains(response, "<b>3</b> visitors")
+        self.assertContains(response, "<b>3</b> people")
         self.assertContains(response, "<b>33.3%</b> returning visitors (1 had been before)")
 
 

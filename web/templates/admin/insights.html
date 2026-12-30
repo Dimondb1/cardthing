@@ -88,7 +88,7 @@
   </div>
 
   <div class="ins__totals">
-    <div class="ins__total"><b>{{ total_visitors }}</b> visitors</div>
+    <div class="ins__total"><b>{{ total_visitors }}</b> people</div>
     <div class="ins__total"><b>{{ returning_share }}%</b> returning visitors ({{ returning_visitors }} had been before)</div>
     <div class="ins__total"><b>{{ total_views }}</b> page views{% if capped_visitors %} ({{ capped_visitors }} visitor{{ capped_visitors|pluralize }} opened over {{ views_cap }} pages in a day, so looked like scripts; their pages past {{ views_cap }} are not counted){% endif %}</div>
     <div class="ins__total"><b>{{ total_clicks }}</b> clicks to shops</div>
@@ -103,9 +103,10 @@
   <div class="module">
     <h2>By day</h2>
     <table>
-      <thead><tr><th>Day</th><th>Visitors</th><th>Returning</th><th>Page views</th><th>Clicks</th></tr></thead>
-      <tbody>{% for d in by_day reversed %}<tr><td>{{ d.date|date:"D j M" }}{% if d.date == today %}<span class="quiet">so far, to {{ why.now|time:"H:i" }}</span>{% endif %}{% if d.burst %}<span class="quiet bad">burst, left out</span>{% endif %}</td><td class="n">{{ d.visitors }}</td><td class="n">{{ d.returning }}</td><td class="n">{{ d.views }}</td><td class="n">{{ d.clicks }}</td></tr>{% endfor %}</tbody>
+      <thead><tr><th>Day</th><th>People</th><th>Returning</th><th>Page views</th><th>Clicks</th><th>Bots left out</th></tr></thead>
+      <tbody>{% for d in by_day reversed %}<tr><td>{{ d.date|date:"D j M" }}{% if d.date == today %}<span class="quiet">so far, to {{ why.now|time:"H:i" }}</span>{% endif %}{% if d.burst %}<span class="quiet bad">burst, left out</span>{% endif %}</td><td class="n">{{ d.visitors }}</td><td class="n">{{ d.returning }}</td><td class="n">{{ d.views }}</td><td class="n">{{ d.clicks }}</td><td class="n">{{ d.left_out }}</td></tr>{% endfor %}</tbody>
     </table>
+    <p class="quiet">People are visitors whose browser ran the page. Bots left out only fetched pages, or were found to be scripts. The lists of pages and products opened below still count some of their page views.</p>
   </div>
 
   <div class="module" id="clicks">

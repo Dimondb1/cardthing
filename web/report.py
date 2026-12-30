@@ -151,8 +151,7 @@ def headline(out, week, month, today):
     ]
     out.table([("", "what", "<"), ("7 days", "week", ">"), (f"{MONTH_DAYS} days", "month", ">")], rows)
     out.say()
-    out.prose(f"The {MONTH_DAYS} day column counts every visitor under the views cap, as Insights does; the 7 day "
-              "column counts people only.")
+    out.prose("Both columns count people only.")
     if week["bursts"]:
         out.fact("Burst days left out of the 7 day people", ", ".join(f"{day:%a %d %b}" for day in week["bursts"]))
     if week.get("floods"):
@@ -182,12 +181,11 @@ def by_day(out, week, month):
         people = week_days.get(day["date"])
         rows.append({
             "date": day["date"], "visitors": day["visitors"], "returning": day["returning"], "views": day["views"],
-            "clicks": day["clicks"],
-            "people": (people["people"] if people and not people["burst"] else "burst" if people else "-"),
+            "clicks": day["clicks"], "left_out": day["left_out"],
             "direct": people["direct"] if people else "-",
         })
-    out.table([("Day", "date", "<"), ("Visitors", "visitors", ">"), ("Returning", "returning", ">"),
-               ("Views", "views", ">"), ("Clicks", "clicks", ">"), ("People (7 days)", "people", ">"),
+    out.table([("Day", "date", "<"), ("People", "visitors", ">"), ("Returning", "returning", ">"),
+               ("Views", "views", ">"), ("Clicks", "clicks", ">"), ("Bots left out", "left_out", ">"),
                ("Direct hits", "direct", ">")], rows)
 
 

@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Max, Q, Sum
+from django.db.models import Count, F, Max, Min, Q, Sum
 from django.utils import timezone
 
 from . import checks, geo
@@ -315,10 +315,17 @@ def report(days=30):
     clicks = all_clicks.people()
     searches = DailySearch.objects.filter(date__gte=since)
 
-    visitors = DailyVisitor.objects.filter(date__gte=since)
+    # Visitors are people, as the dashboard counts them (traffic.people_q): their browser ran the page and they were not
+    # found to be scripts. Everyone else is counted beside them as left out. Until 30 Dec 2026 this page counted every
+    # visit, so scripts that only fetched pages read as visitors, 3,547 of them on 29 Dec. The owner: "Looks we
+    # are recognising bots as customers since Monday".
     # Watchlist rows, home screen events and the shop each product page led with are counts of their own, not pages
     # anyone opened (traffic.NOT_PAGES).
-    from .traffic import NOT_PAGES
+    from .traffic import NOT_PAGES, people_q
+
+    everyone = DailyVisitor.objects.filter(date__gte=since)
+    first_browser = DailyVisitor.objects.filter(browser=True).aggregate(day=Min("date"))["day"]
+    visitors = everyone.filter(people_q(first_browser), views__lt=VIEWS_PER_VISITOR_CAP)
 
     pages = views.exclude(kind__in=NOT_PAGES)
     by_day = {row["date"]: row for row in pages.values("date").annotate(hits=Sum("hits")).order_by("date")}
@@ -329,18 +336,23 @@ def report(days=30):
         .values_list("created_at__date").annotate(n=Count("id")).values_list("created_at__date", "n")
     )
     clicks_by_day = dict(clicks.values_list("created_at__date").annotate(n=Count("id")).values_list("created_at__date", "n"))
-    visitors_by_day = dict(visitors.values_list("date").annotate(n=Count("id")).values_list("date", "n"))
-    returning_by_day = dict(
-        visitors.filter(returning=True).values_list("date").annotate(n=Count("id")).values_list("date", "n")
-    )
+    # One query: each day's people, those who had been before, the pages they opened, and everyone else.
+    person = Q(people_q(first_browser), views__lt=VIEWS_PER_VISITOR_CAP)
+    counted = {row["date"]: row for row in everyone.order_by().values("date").annotate(
+        people=Count("id", filter=person), back=Count("id", filter=person & Q(returning=True)),
+        opened=Sum("views", filter=person), everyone=Count("id"))}
     days_out = []
     for offset in range(days):
         day = since + timedelta(days=offset)
+        row = counted.get(day, {})
         days_out.append({
             "date": day,
-            "visitors": visitors_by_day.get(day, 0),
-            "returning": returning_by_day.get(day, 0),
-            "views": by_day.get(day, {}).get("hits", 0),
+            "visitors": row.get("people", 0),
+            "returning": row.get("back", 0),
+            # The pages those people opened, from the first day a browser reported in; before it, every page counted.
+            "views": (row.get("opened") or 0) if first_browser and day >= first_browser
+            else by_day.get(day, {}).get("hits", 0),
+            "left_out": row.get("everyone", 0) - row.get("people", 0),
             "clicks": clicks_by_day.get(day, 0),
         })
     country_rows = list(visitors.values("country").annotate(n=Count("id")).order_by("-n")[:15])
@@ -489,7 +501,7 @@ def report(days=30):
     total_clicks = sum(d["clicks"] for d in days_out)
     product_page_views = sum(product_views.values())
     kinds = {row["kind"]: row["hits"] for row in views.exclude(kind__in=[DailyPageView.Kind.INSTALL, DailyPageView.Kind.ALERTS, DailyPageView.Kind.LEAD]).values("kind").annotate(hits=Sum("hits"))}
-    capped = visitors.filter(views__gte=VIEWS_PER_VISITOR_CAP).count()
+    capped = everyone.filter(views__gte=VIEWS_PER_VISITOR_CAP).count()
     install_rows = dict(
         views.filter(kind=DailyPageView.Kind.INSTALL).values_list("key").annotate(hits=Sum("hits")).values_list("key", "hits")
     )

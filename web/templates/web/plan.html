@@ -1,0 +1,90 @@
+{% extends "web/base.html" %}
+{% load sitecopy ripraptor static %}
+{% block content %}
+{# One plan (web/scenarios.py): what to choose, the cheapest one-shop list for it in the watchlist's parts, and what is needed and why. A GET form, so it all works without script. #}
+<div class="page-head">
+  <h1 class="page-title">{% copy title_key %}</h1>
+  <p class="page-intro">{% copy intro_key %}</p>
+</div>
+
+<section class="checker-panel" aria-label="{% copy 'plan.form.label' %}">
+  <form class="plan-form" method="get" action="{{ scenario.get_absolute_url }}">
+    {% if games|length > 1 %}<p class="plan-form__field"><label class="checker__label" for="plan-game">{% copy "plan.form.game" %}</label>
+      <select class="checker__input" id="plan-game" name="game">{% for game in games %}<option value="{{ game.slug }}"{% if game == asked.game %} selected{% endif %}>{{ game.display_short }}</option>{% endfor %}</select></p>{% endif %}
+    {% if scenario.people %}<p class="plan-form__field"><label class="checker__label" for="plan-people">{% if scenario.kind == "kids" %}{% copy "plan.form.children" %}{% else %}{% copy "plan.form.people" %}{% endif %}</label>
+      <select class="checker__input" id="plan-people" name="people">{% for count in scenario.people %}<option value="{{ count }}"{% if count == asked.people %} selected{% endif %}>{{ count }}</option>{% endfor %}</select></p>{% endif %}
+    {% if scenario.budgets %}<p class="plan-form__field"><label class="checker__label" for="plan-budget">{% copy "plan.form.budget" %}</label>
+      <select class="checker__input" id="plan-budget" name="budget">{% for amount in scenario.budgets %}<option value="{{ amount }}"{% if amount == asked.budget %} selected{% endif %}>£{{ amount }}</option>{% endfor %}</select></p>{% endif %}
+    {% if asked.format %}<p class="plan-form__field"><label class="checker__label" for="plan-format">{% copy "plan.form.format" %}</label>
+      <select class="checker__input" id="plan-format" name="format"><option value="draft"{% if asked.format == "draft" %} selected{% endif %}>{% copy "plan.form.draft" %}</option><option value="sealed"{% if asked.format == "sealed" %} selected{% endif %}>{% copy "plan.form.sealed" %}</option></select></p>{% endif %}
+    <button class="button plan-form__go" type="submit">{% copy "plan.form.go" %}</button>
+  </form>
+</section>
+
+{% if found %}{% with order=found.order %}
+<section class="plan plan--list" id="list" aria-labelledby="plan-title">
+  <h2 id="plan-title" class="section-title">{% copy "plan.list.title" shop=order.retailer.name %}</h2>
+  <p class="plan__total">{% price order.total size="lg" %} <span class="plan__shops">{% if order.delivery %}{% copy "plan.list.delivered" delivery=order.delivery|gbp %}{% else %}{% copy "plan.list.free" %}{% endif %}</span></p>
+  {% if scenario.kind == "kids" %}<p class="plan__shops">{% copy_count "plan.list.kids" packs_each total=found.packs %}</p>
+  {% elif scenario.kind == "most" %}<p class="plan__shops">{% copy_count "plan.list.most" found.packs each=pack_cost|gbp %}</p>
+  {% elif scenario.kind == "draft" %}<p class="plan__shops">{% copy "plan.list.draft" needed=needed total=found.packs %}</p>{% endif %}
+  {% if found.basket %}<a class="button button--buy" href="{{ found.basket }}" data-click="plan_basket" data-click-shop="{{ order.retailer.name }}" data-click-product="{{ order.listings.0.product.name }}" data-click-game="{{ asked.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "plan.basket" shop=order.retailer.name %}<span class="visually-hidden"> (opens in a new tab)</span></a>
+  <p class="plan__note">{% copy "plan.basket.note" %}</p>{% endif %}
+  <p class="plan__note">{% with first=found.oldest|stamp last=found.newest|stamp %}{% if first == last %}{% copy "list.plan.checked_once" start=first %}{% else %}{% copy "list.plan.checked" start=first end=last %}{% endif %}{% endwith %}{% if found.many %} {% copy "list.plan.how_many" %}{% endif %}</p>
+  {% if found.split %}<p class="plan__note">{% copy "plan.split" count=found.split.shops total=found.split.total|gbp %}</p>{% endif %}
+</section>
+{% if found.ways %}
+<nav class="plan-ways" aria-label="{% copy 'plan.ways.label' %}">
+  {% for name, total in found.ways %}<a class="plan-ways__way" href="{{ scenario.get_absolute_url }}?{% if games|length > 1 %}game={{ asked.game.slug }}&amp;{% endif %}people={{ asked.people }}&amp;way={{ name }}#list" rel="nofollow"{% if name == found.way %} aria-current="true"{% endif %}>
+    <span class="plan-ways__name">{% if name == "box" %}{% copy "plan.way.box" %}{% else %}{% copy "plan.way.decks" %}{% endif %}</span>
+    <span class="plan-ways__sum">{% copy "plan.way.sum" total=total|gbp %}</span>
+  </a>{% endfor %}
+</nav>
+{% endif %}
+<section class="plan-order" aria-labelledby="order-title">
+  <div class="plan-order__head">
+    <h2 class="plan-order__shop" id="order-title">{% copy "plan.items.title" %}{% if order.marketplace %} <span class="plan-order__seller">{% copy "list.order.seller" %}</span>{% endif %}</h2>
+    <p class="plan-order__sum">{% if order.delivery %}{% copy "list.order.delivery" subtotal=order.subtotal|gbp delivery=order.delivery|gbp price=order.total|gbp %}{% else %}{% copy "list.order.free" subtotal=order.subtotal|gbp %}{% endif %}</p>
+    {% with code=order.retailer.discount %}{% if code %}<p class="plan-order__code">{% include "web/includes/discount_code.html" %}</p>{% endif %}{% endwith %}
+  </div>
+  <ul class="watch">
+    {% for listing in order.listings %}{% with product=listing.product %}
+    <li class="watch__item">
+      <a class="watch__link" href="{{ product.get_absolute_url }}">
+        {% product_image product "row" %}
+        <span class="watch__body"><span class="watch__name">{{ product.name }}</span><span class="watch__meta">{{ product.game.display_short }} · {{ product.type_name }}</span></span>
+      </a>
+      <div class="watch__prices">
+        <p class="watch__now">{% price listing.price size="md" %}{% if listing.qty > 1 %} <span class="watch__times">{% copy "list.times" count=listing.qty %}</span>{% endif %}</p>
+        <p class="watch__checked">{% copy "product.last_checked" time=listing.last_checked|ago %}</p>
+      </div>
+      <div class="watch__actions">
+        <a class="button {% if found.basket %}button--quiet button--small{% else %}button--buy button--card{% endif %}" {% go_link listing "plan" product %} target="_blank" rel="sponsored nofollow noopener">{% if not found.basket %}{% include "web/includes/buy_mark.svg" %}{% endif %}{% if found.basket %}{% copy "plan.see" %}{% else %}{% copy "product.buy.button" %}{% endif %}<span class="visually-hidden"> {{ product.name }} at {{ listing.retailer.name }} (opens in a new tab)</span></a>
+        {% if amazon and found.only %}<a class="button button--quiet button--small" href="{% url 'web:go_search' product.slug 'amazon' %}?b=amazon" data-click="amazon" data-click-shop="Amazon" data-click-product="{{ product.name }}" data-click-game="{{ product.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "plan.amazon" %}<span class="visually-hidden"> (opens in a new tab)</span></a>{% endif %}
+      </div>
+    </li>{% endwith %}{% endfor %}
+  </ul>
+  {% if found.to_save %}<form class="watch-shared__save" method="post" action="{% url 'web:watchlist_save_all' %}">{% csrf_token %}<input type="hidden" name="p" value="{{ found.to_save }}"><button class="button button--quiet" type="submit">{% copy "plan.save" %}</button></form>{% endif %}
+</section>
+{% endwith %}{% else %}
+<section class="plan plan--list" id="list" aria-labelledby="plan-title">
+  <h2 id="plan-title" class="section-title">{% copy "plan.none.title" %}</h2>
+  <p>{% if scenario.budgets %}{% copy "plan.none.budget" budget=asked.budget %}{% else %}{% copy "plan.none.shop" %}{% endif %}</p>
+  <p><a href="{{ asked.game.get_absolute_url }}">{% copy "plan.none.game" game=asked.game.display_short %}</a></p>
+</section>
+{% endif %}
+
+<section class="price-list__how" aria-labelledby="need-title">
+  <h2 id="need-title">{% copy "plan.need.title" %}</h2>
+  {% copy need_key %}
+  {% copy extras_key %}
+</section>
+<section class="price-list__how" aria-labelledby="how-title">
+  <h2 id="how-title">{% copy "plan.how.title" %}</h2>
+  {% copy "plan.how.body" %}
+</section>
+<section class="guide-section" aria-labelledby="more-title">
+  <h2 id="more-title" class="guide-section__title">{% copy "plan.more" %}</h2>
+  <ul class="scene-grid">{% for card in cards %}{% include "web/includes/plan_card.html" %}{% endfor %}</ul>
+</section>
+{% endblock %}

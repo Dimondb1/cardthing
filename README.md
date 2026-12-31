@@ -7734,6 +7734,26 @@ shop, reached from its label, and no page listing every shop (he took the public
   the **Approve** action, and anyone else's edit takes it off the page until you approve it again. **Take off the
   shop's scorecard** withdraws one at once.
 
+## Plans: a shopping list for what someone wants to do
+
+`/plan/` (`web/scenarios.py`; the owner, 31 Dec 2026) asks what someone wants to do and builds the list for it from one
+shop at the lowest delivered price. The same picture cards are a row on the home page, under Rip's Picks.
+
+- **The plans**: a first Pokémon game, a first Lorcana game, a new game (Magic, Riftbound or One Piece), packs with the
+  kids, the most packs for a budget, and a Magic draft night. What each needs is a rule in `LEARN` and `SCENARIOS`, taken
+  from the maker's pages; its words are in Site text under Plans. A new plan is an entry there, its words
+  (`plan.<key>.*`) and a picture in `web/static/img/plan/`.
+- **One seller** has all of it in stock, delivery included under its own rules. Commission never plays a part. Left out:
+  pre-orders, doubtful prices, shops marked Caution, Amazon's prices, other languages, and shops whose delivery is not
+  known. An eBay offer counts only when one of it is enough. A cheaper split between shops is said under the total.
+- **Fill my basket** opens a Shopify shop's own `/cart/` address with the items in it (`basket_url`), through the shop's
+  affiliate link when it has one. It needs Shopify's number for each item (`Listing.shop_variant`), which each read of the
+  shop keeps, so the button appears for a shop after its first read. Other shops have a Buy button on each item. Taps are
+  counted as "Fill my basket on a plan" and "Buy on a plan". Whether an affiliate network pays on a basket link is for
+  each network to say: test one before counting on it.
+- The offers a plan weighs are kept ten minutes; the chosen ones are read again for every visitor. Choices in the address
+  are kept out of search engines (robots.txt and noindex).
+
 ## Compare page
 
 Ben's brief, 14 Dec 2026: in an AI test ChatGPT named RipRaptor first for the cheapest delivered price but left it out

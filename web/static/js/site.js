@@ -711,13 +711,12 @@ document.addEventListener("ripraptor:content", (event) => {
   }
 }
 
-// Rip's Picks (includes/rips_picks.html): two arrows, shown while the row holds more than the screen, each
+// Rip's Picks and the plans (includes/rips_picks.html, plan_row.html): two arrows each, shown while the row holds more than the screen, each
 // moving it on by the cards in sight. The browser's scrolling does the moving and a swipe needs none of this. An arrow
 // with nothing left its way is dimmed, not removed, so a press on it never lands on something else.
-(() => {
-  const box = document.querySelector("[data-picks-row]");
-  const row = box && box.querySelector("[data-picks-track]");
-  const arrows = box && box.querySelector("[data-picks-arrows]");
+document.querySelectorAll("[data-picks-row]").forEach((box) => {
+  const row = box.querySelector("[data-picks-track]");
+  const arrows = box.querySelector("[data-picks-arrows]");
   if (!row || !arrows) return;
   const buttons = Array.from(arrows.querySelectorAll("[data-step]"));
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -739,7 +738,7 @@ document.addEventListener("ripraptor:content", (event) => {
   // Read when the observer first reports, once the page is laid out anyway, and again when the width changes.
   if (window.ResizeObserver) new ResizeObserver(update).observe(row);
   else update();
-})();
+});
 
 // Christmas gifts (season/christmas_gifts.html, data-gifts; the owner's brief, 3 Dec 2026): three panels of tiles side
 // by side, moved between by the browser's own scrolling, which snaps to one at a time and stops at the first and the

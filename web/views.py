@@ -3967,15 +3967,18 @@ def watchlist_save_all(request):
     has none. Products not on the site are left out."""
     if not from_this_site(request):
         return HttpResponseForbidden()
-    wanted = []
+    wanted, many = [], {}
     for part in (request.POST.get("items") or request.POST.get("p") or "").split(","):
         slug, _at, price = part.strip().partition("@")
+        slug, _many, count = slug.partition("~")   # a plan's list says how many of each (web/scenarios.py)
         if shopping.SLUG.match(slug):
             try:
                 value = Decimal(price).quantize(Decimal("0.01")) if price else None
             except InvalidOperation:
                 value = None
             wanted.append((slug, value if value is not None and Decimal("0") < value < Decimal("100000") else None))
+            if count:
+                many[slug] = shopping.quantity(count)
     wanted = wanted[:WATCHLIST_MAX]
     # Without a price from then (Save these on a shared list), the price it is saved at is its cheapest now.
     now = {product.slug: offers.summarise(product).best for product in products_for_slugs([slug for slug, _price in wanted])}
@@ -3993,8 +3996,8 @@ def watchlist_save_all(request):
                 price = now[slug].shown_price
             if price is not None:
                 saved[slug] = price
-            if again:
-                counts[slug] = again
+            if again or slug in many:
+                counts[slug] = again or many[slug]
             slugs = shopping.added(slugs, slug, counts, saved)
             if slug not in slugs:
                 saved.pop(slug, None)
@@ -5507,7 +5510,7 @@ def admin_manifest(request):
 # about two requests a second all day and night with three people on at most, a third of the server's processors.
 # The owner, 2 Dec 2026: "There's never that many people including bots I don't think". The plain addresses, the
 # sitemap and the price lists (/prices/<game>/?type=, each its own canonical page) are untouched.
-CRAWL_TRAPS = ["Disallow: /games/*?", "Disallow: /products/*?"]
+CRAWL_TRAPS = ["Disallow: /games/*?", "Disallow: /products/*?", "Disallow: /plan/*?"]
 # What is left under /products/<product>/ since product pages moved (catalogue/product_urls.py) is no page: the share
 # pictures, each drawn when asked for (about two seconds of a processor), the words for a shared post, and the report
 # and Ask Rip forms. The morning after the move, 5 Dec 2026, OpenAI's and Anthropic's crawlers read every product at
@@ -5664,6 +5667,8 @@ def llms_txt(request):
         f"- [How it works]({request.build_absolute_uri(reverse('web:about'))})",
         f"- [{text(request, 'about.compare.title')}]({request.build_absolute_uri(reverse('web:compare'))}): "
         f"{text(request, 'about.compare.description')}",
+        f"- [{text(request, 'plan.title')}]({request.build_absolute_uri(reverse('web:plan'))}): "
+        f"{text(request, 'meta.plan.description')}",
         f"- [Usual UK prices]({request.build_absolute_uri(reverse('web:prices'))}): "
         f"{text(request, 'browse.prices.intro')}",
         f"- [Ask Rip]({request.build_absolute_uri(reverse('web:ask_rip_about'))}): {text(request, 'meta.askrip.description')}",

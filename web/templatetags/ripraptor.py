@@ -229,6 +229,14 @@ def go_link(listing, button, product=None, game=None):
     )
 
 
+@register.simple_tag
+def plan_cards():
+    """The plans as picture cards, for the home page's row (web/scenarios.py). No query."""
+    from ..scenarios import cards
+
+    return cards()
+
+
 # Bing Webmaster Tools warns on a title over 70 characters (the owner, 31 Oct 2026: 23 pages). Titles are fitted to
 # hubs.TITLE_LIMIT before the site's name; the name goes after them only while the whole stays within this.
 TITLE_MAX = 70

@@ -477,7 +477,7 @@ class TabsTests(TestCase):
         template = (Path(settings.BASE_DIR) / "web/templates/web/compact/home.html").read_text(encoding="utf-8")
         self.assertLess(template.index("season/christmas_gifts.html"), template.index("compact_strip.html"))
         # It is one of the parts the layout rules name.
-        self.assertEqual(design.LIST_PARTS, {"gifts"})
+        self.assertIn("gifts", design.LIST_PARTS)
         self.assertEqual(html.count('class="home-section gifts"'), 1)
 
     def test_the_heading_is_a_banner_with_the_present_between_two_sparks(self):

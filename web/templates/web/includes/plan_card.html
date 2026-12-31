@@ -1,0 +1,6 @@
+{% load sitecopy static %}{# One plan (web/scenarios.py; the owner, 31 Dec 2026: "little images to show the scenarios"): its picture, what it is and one line. The whole card is the link. #}
+<li class="scene-card">
+  <img class="scene-card__pic" src="{% static card.scenario.picture %}" alt="" width="400" height="300" loading="lazy" decoding="async">
+  <h3 class="scene-card__name"><a class="scene-card__link" href="{{ card.scenario.get_absolute_url }}">{% copy card.title %}</a></h3>
+  <p class="scene-card__line">{% copy card.line %}</p>
+</li>

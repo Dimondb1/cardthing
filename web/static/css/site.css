@@ -1202,6 +1202,25 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
   .pick-card__buy { margin-block: var(--space-1) var(--space-2); }
 }
 @media (min-width: 40rem) and (max-width: 47.99rem) { .rips-picks__row { grid-auto-columns: calc((100% - var(--space-3)) / 2); } }
+/* A plan's picture card (plan_card.html): in the home page's row, two and a bit to a phone so the next one shows, and in a
+   grid on the plans' own page. The whole card is the link. */
+.rips-picks--scenes .rips-picks__row { grid-auto-columns: 44%; }
+.scene-grid { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; }
+.scene-card { position: relative; display: flex; flex-direction: column; min-width: 0; padding-bottom: var(--space-3); overflow: hidden; border: var(--border-width) solid var(--color-brand-line); border-radius: var(--radius-card); background: var(--color-paper); scroll-snap-align: start; transition: border-color var(--motion-fast) var(--ease-standard); }
+.scene-card:hover { border-color: var(--color-brand); }
+.scene-card__pic { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; }
+.scene-card__name, .scene-card__line { margin-inline: var(--space-3); line-height: var(--leading-snug); }
+.scene-card__name { margin-top: var(--space-3); font-size: var(--text-base); font-weight: var(--weight-strong); }
+.scene-card__line { margin-top: var(--space-1); font-size: var(--text-sm); color: var(--color-ink-muted); }
+.scene-card__link { color: var(--color-ink); text-decoration: none; }
+.scene-card__link::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-card); }
+.scene-card__link:focus-visible { outline: none; }
+.scene-card:has(.scene-card__link:focus-visible) { outline: var(--focus-ring) solid var(--color-focus); outline-offset: calc(-1 * var(--space-1)); }
+@media (min-width: 48rem) {
+  .scene-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
+  .rips-picks--scenes .rips-picks__row { grid-auto-columns: calc((100% - 3 * var(--space-3)) / 4); }
+}
+@media (min-width: 64rem) { .rips-picks--scenes .rips-picks__row { grid-auto-columns: calc((100% - 4 * var(--space-3)) / 5); } }
 .home-section .section-head { margin-bottom: var(--rhythm-title); }
 /* A note under a title belongs to the title: close under it, the usual title gap before the content. */
 .home-section .section-head:has(+ .section-head__note), .instead .section-head:has(+ .section-head__note) { margin-bottom: var(--space-1); }
@@ -2277,6 +2296,12 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
 /* The Watchlist (web/shopping.py): the total and saving first, then one plain list per shop's order. */
 .plan { display: grid; gap: var(--space-2); padding: var(--space-4) var(--card-pad); border: 1px solid var(--color-brand-line); border-radius: var(--radius-card); background: var(--color-brand-soft); }
 .plan .section-title { margin: 0; }
+.plan--list { margin-top: var(--space-4); }
+.plan--list > .button { justify-self: start; }
+.plan-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--field-short)), 1fr)); gap: var(--space-3); align-items: end; }
+.plan-form__field { display: grid; gap: var(--space-1); }
+.plan-form .checker__label { margin-top: 0; }
+.plan-form__go { min-height: var(--tap); }
 .plan__total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); font-weight: var(--weight-strong); }
 .plan__shops { font-size: var(--text-sm); color: var(--color-ink-muted); }
 .plan__saving { font-weight: var(--weight-strong); color: var(--color-price); }

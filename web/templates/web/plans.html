@@ -1,0 +1,16 @@
+{% extends "web/base.html" %}
+{% load sitecopy %}
+{% block content %}
+{# The plans (web/scenarios.py): what someone wants to do, each a card leading to its shopping list. #}
+<div class="page-head">
+  <h1 class="page-title">{% copy "plan.title" %}</h1>
+  <p class="page-intro">{% copy "plan.intro" %}</p>
+</div>
+<ul class="scene-grid">
+  {% for card in cards %}{% include "web/includes/plan_card.html" %}{% endfor %}
+</ul>
+<section class="price-list__how" aria-labelledby="plan-how">
+  <h2 id="plan-how">{% copy "plan.how.title" %}</h2>
+  {% copy "plan.how.body" %}
+</section>
+{% endblock %}

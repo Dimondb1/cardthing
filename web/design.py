@@ -81,6 +81,7 @@ PAGES = {
     "for_shops": STANDARD, "for_shops_thanks": STANDARD,   # how shops are read, labelled and corrected (web/for_shops.py)
     "shop_scorecard": STANDARD,   # a shop's scorecard (web/scorecard.py; Ben's handover, 14 Dec 2026)
     "compare": STANDARD,   # what RipRaptor compares and how, laid out as a guide (web/compare_page.py; Ben's brief, 14 Dec 2026)
+    "plan": STANDARD, "plan_for": STANDARD,   # shopping lists for what someone wants to do (web/scenarios.py; 31 Dec 2026)
     # Reports (web/reports.py; the owner chose them, 14 Dec 2026): figures in the shared table of figures.
     "reports": STANDARD, "fair_price_index": STANDARD, "fair_price_report": STANDARD,
     # A product's price box for other sites (web/embed.py; the owner chose it, 14 Dec 2026): the code to paste.
@@ -96,6 +97,7 @@ NOT_PAGES = {
     "list_remove", "list_clear", "list_quantity", "list_add_many", "go_search", "new", "shops",
     "push_on", "push_off", "yandex_verification", "fair_price_csv",
     "fair_price_record_csv", "fair_price_index_csv",
+    "plan_basket",   # opens the shop's basket with a plan's list in it (web/scenarios.py), as go does a product
     "embed_box",   # a product's price box in another site's frame (web/embed.py): a document of its own, not a page
     "helper_claim", "helper_plan", "helper_pages", "helper_hand_back",   # a laptop helper's reads (web/helper_api.py)
     "gone",   # addresses that were never the site's (the domain's earlier /en/ pages): the not-found page, answered 410
@@ -142,7 +144,10 @@ CARD_PARTS = {"top-cards", "chase-deck"}
 # owner, 9 Dec 2026, with a picture: "Could we add a banner like this"); no other takes one without the owner's say.
 # A game's page wears the same band with the game's name on it, which is not a heading there (the owner chose the band
 # for the game's page, 9 Dec 2026).
-LIST_PARTS = {"gifts"}
+# The plans' picture cards (plan_card.html, web/scenarios.py) lead to a shopping list for something someone wants to do,
+# in a row on the home page and a grid on the plans' own page (the owner, 31 Dec 2026: "a window carousel ... little
+# images to show the scenarios").
+LIST_PARTS = {"gifts", "scene-card"}
 # A product named in a sentence: a plain link in running text.
 PROSE = {"hub-about__text", "browse-head__intro", "cx-setintro", "hub-faq__a", "prose", "guide"}
 

@@ -152,12 +152,22 @@ class PageSitemap(Sitemap):
 
     def items(self):
         return ["web:home", "web:deals", "web:per_card", "web:prices", "web:drops", "web:drops?show=out", "web:games",
-                "web:about", "web:compare", "web:ask_rip_about", "web:for_shops", "web:list_shop",
+                "web:about", "web:compare", "web:plan", "web:ask_rip_about", "web:for_shops", "web:list_shop",
                 "web:terms"]
 
     def location(self, name):
         name, _, query = name.partition("?")
         return reverse(name) + (f"?{query}" if query else "")
+
+
+class PlanSitemap(Sitemap):
+    """Each plan's page (web/scenarios.py), for the plans whose game is on the site. One query."""
+
+    def items(self):
+        from .scenarios import SCENARIOS
+
+        here = set(Game.objects.filter(is_active=True).values_list("slug", flat=True))
+        return [scenario for scenario in SCENARIOS if here.intersection(scenario.games)]
 
 
 class PricesSitemap(Sitemap):
@@ -337,7 +347,7 @@ SITEMAPS = {
     "types": TypeSitemap,
     "sets": SetSitemap,
     "set-types": SetKindSitemap,
-    "pages": PageSitemap,
+    "pages": PageSitemap, "plans": PlanSitemap,
     "prices": PricesSitemap,
     "guides": GuideSitemap,
     "black-friday": BlackFridaySitemap,

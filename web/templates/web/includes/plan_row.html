@@ -1,0 +1,9 @@
+{% load sitecopy ripraptor %}{# The plans on the home page (web/scenarios.py; the owner, 31 Dec 2026: "like a window carousel"): Rip's Picks' row and arrows with smaller cards, swiped by the browser's own scrolling, so it works without script. No query. #}
+{% plan_cards as cards %}
+<section class="rips-picks rips-picks--scenes" aria-labelledby="plans-title" data-picks-row>
+  <div class="section-head rips-picks__head"><h2 id="plans-title" class="section-head__title">{% copy "home.plans.title" %}</h2><span class="rips-picks__arrows" hidden data-picks-arrows><button class="rips-picks__arrow" type="button" data-step="-1" aria-label="{% copy 'home.plans.back' %}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button><button class="rips-picks__arrow" type="button" data-step="1" aria-label="{% copy 'home.plans.on' %}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button></span></div>
+  <p class="section-head__note rips-picks__note">{% copy "home.plans.note" %} <a href="{% url 'web:plan' %}">{% copy "home.plans.all" %}</a></p>
+  <ul class="rips-picks__row" data-picks-track>
+    {% for card in cards %}{% include "web/includes/plan_card.html" %}{% endfor %}
+  </ul>
+</section>

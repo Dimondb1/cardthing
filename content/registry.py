@@ -1237,6 +1237,7 @@ ENTRIES = [
     Entry("home.plans.all", B, "Plans row: link to all", "See all plans", "After the note: opens the plans page."),
     Entry("home.plans.back", B, "Plans row: back arrow, read out", "Previous plans", "Read out by screen readers."),
     Entry("home.plans.on", B, "Plans row: on arrow, read out", "More plans", "Read out by screen readers."),
+    Entry("site.nav.plans", B, "Plans menu link", "Plans", "In the menu at the top, on a computer."),
     Entry("site.nav.plan", B, "Plans link", "Plan what to buy", "Footer link to the plans page."),
     Entry("plan.title", H, "Plans page heading", "What do you want to do?", "Main heading on the plans page."),
     Entry("plan.intro", T, "Plans page intro",

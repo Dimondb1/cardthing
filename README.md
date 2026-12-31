@@ -7737,7 +7737,8 @@ shop, reached from its label, and no page listing every shop (he took the public
 ## Plans: a shopping list for what someone wants to do
 
 `/plan/` (`web/scenarios.py`; the owner, 31 Dec 2026) asks what someone wants to do and builds the list for it from one
-shop at the lowest delivered price. The same picture cards are a row on the home page, under Rip's Picks.
+shop at the lowest delivered price. The same picture cards are a row on the home page, under Rip's Picks. Plans is in the
+computer menu, and in the footer everywhere.
 
 - **The plans**: a first Pokémon game, a first Lorcana game, a new game (Magic, Riftbound or One Piece), packs with the
   kids, the most packs for a budget, and a Magic draft night. What each needs is a rule in `LEARN` and `SCENARIOS`, taken

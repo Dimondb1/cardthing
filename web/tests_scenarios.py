@@ -189,6 +189,17 @@ class OtherGameTests(PlanCase):
         self.assertEqual(self.page("no-such-plan").status_code, 404)
 
 
+class MenuTests(PlanCase):
+    def test_the_menu_leads_to_the_plans_and_marks_them(self):
+        """Testers, 31 Dec 2026: the plans were hard to find with only the home page's row."""
+        page = self.client.get(reverse("web:about")).content.decode()
+        self.assertIn('<a href="/plan/">Plans</a>', page)
+        # Not in a tablet's one row: beside Ask Rip there it shrank the logo.
+        self.assertNotIn('<a class="masthead__moves" href="/plan/"', page)
+        for response in (self.client.get("/plan/"), self.page("packs-with-kids")):
+            self.assertContains(response, '<a href="/plan/" aria-current="page">Plans</a>', html=False)
+
+
 class PackTests(PlanCase):
     def test_every_child_gets_the_same_and_as_many_as_the_budget_covers(self):
         shop = self.shop("Harbour Games", "2.00")

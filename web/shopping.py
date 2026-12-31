@@ -39,7 +39,7 @@ COOKIE = "rr_list"
 COUNT_COOKIE = "rr_list_n"
 COOKIE_DAYS = 90
 MAX_ITEMS = 40
-MAX_QUANTITY = 10
+MAX_QUANTITY = 24   # eight players' packs for a draft (web/scenarios.py); 10 until 31 Dec 2026
 # A browser keeps a cookie of about 4,000 characters: a list that would pass this is full, however few it holds.
 COOKIE_BUDGET = 3800
 SLUG = re.compile(r"^[-a-z0-9_]{1,200}$")

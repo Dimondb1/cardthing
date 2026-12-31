@@ -144,6 +144,10 @@ const planForm = document.querySelector("[data-plan-form]");
 if (planForm && window.fetch && window.DOMParser) {
   let shown = new URLSearchParams(new FormData(planForm)).toString();
   let asking = 0;
+  const line = document.querySelector("[data-plan-status]");
+  const say = (busy) => {
+    line.textContent = busy ? line.dataset.busy : "";
+  };
   const go = () => {
     const list = document.getElementById("list");
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -157,12 +161,14 @@ if (planForm && window.fetch && window.DOMParser) {
     const mine = ++asking;
     const answer = document.querySelector("[data-plan-answer]");
     if (asked === shown) {
+      say(false);
       answer.removeAttribute("aria-busy");
       if (then) then();
       return;
     }
     const address = `${planForm.action.split("#")[0]}?${asked}`;
     answer.setAttribute("aria-busy", "true");
+    say(true);
     fetch(address, { credentials: "same-origin" })
       .then((response) => (response.ok ? response.text() : Promise.reject(new Error(response.status))))
       .then((html) => {
@@ -171,6 +177,7 @@ if (planForm && window.fetch && window.DOMParser) {
         if (!fresh) throw new Error("no list");
         const put = document.importNode(fresh, true);
         answer.replaceWith(put);
+        say(false);
         shown = asked;
         window.history.replaceState(window.history.state, "", address);
         document.dispatchEvent(new CustomEvent("ripraptor:content", { detail: put }));

@@ -226,15 +226,18 @@ def type_label(game_slug, code):
 
 # Products whose own name says what they are better than their kind's usual name does. Testers, 31 Dec 2026: a Draft
 # Booster read "Play booster pack", and Battle Academy, a box for two, "Battle deck".
+BOXED = {"deck", "other", "gift_set", "collection_box"}   # the kinds such a box is filed under
 NAMED_KINDS = {
-    "pokemon": [(re.compile(r"\bbattle academy\b", re.I), {"deck"}, "Two-player box")],
+    "pokemon": [(re.compile(r"\bbattle academy\b", re.I), BOXED, "Two-player box")],
     "magic-the-gathering": [
         (re.compile(r"\bdraft booster\b", re.I), {"booster_pack"}, "Draft booster pack"),
         (re.compile(r"\bdraft booster\b", re.I), {"booster_box"}, "Draft booster box"),
         (re.compile(r"\bset booster\b", re.I), {"booster_pack"}, "Set booster pack"),
         (re.compile(r"\bset booster\b", re.I), {"booster_box"}, "Set booster box"),
-        (re.compile(r"\b(?:beginner box|starter kit)\b", re.I), {"deck"}, "Two-player box"),
+        (re.compile(r"\b(?:beginner box|starter kit)\b", re.I), BOXED, "Two-player box"),
     ],
+    "lorcana": [(re.compile(r"\bgateway\b|\b(?:2|two)[ -]player\b", re.I), BOXED, "Two-player box")],
+    "one-piece": [(re.compile(r"\blearn together\b", re.I), BOXED, "Two-player box")],
 }
 
 

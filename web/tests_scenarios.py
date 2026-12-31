@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from catalogue import importers
 from catalogue.models import Listing, OutboundClick, Product, Retailer, TypeBand
+from catalogue.types import product_label
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 from web import scenarios, shopping
 
@@ -71,6 +72,23 @@ class FirstGameTests(PlanCase):
     def test_a_box_for_two_is_not_called_a_battle_deck(self):
         self.offer("Pokémon TCG Battle Academy 2024", self.shop("Harbour Games"), "20.00")
         self.assertContains(self.page(), "· Two-player box")
+        self.assertNotContains(self.page(), "We cannot fill this shop")   # one thing to buy: nothing to explain
+        self.assertContains(self.page(people="4"), "We cannot fill this shop")
+
+    def test_every_box_for_two_is_called_one_however_it_is_filed(self):
+        for game, name in (("pokemon", "Battle Academy 2024"), ("lorcana", "Gateway"), ("one-piece", "Learn Together Deck Set"),
+                           ("magic-the-gathering", "Foundations Beginner Box")):
+            for kind in (T.DECK, T.OTHER, T.GIFT_SET):
+                self.assertEqual(product_label(game, kind, name), "Two-player box", (name, kind))
+        self.assertEqual(product_label("lorcana", T.DECK, "Azurite Sea Starter Deck"), "Starter deck")
+
+    def test_more_than_one_box_is_not_called_one(self):
+        shop = self.shop("Harbour Games")
+        self.offer("Pokémon TCG Battle Academy 2024", shop, "20.00")
+        self.offer("Miraidon ex Battle Deck", shop, "13.00")
+        self.assertContains(self.page(), "Everything in one box")
+        self.assertContains(self.page(people="4"), "2 two-player boxes")
+        self.assertNotContains(self.page(people="4"), "Everything in one box")
 
     def test_both_ways_are_offered_and_either_can_be_chosen(self):
         harbour = self.shop("Harbour Games")
@@ -110,7 +128,9 @@ class FirstGameTests(PlanCase):
         self.assertIsNone(self.page().context["found"])
         self.offer("Pokémon TCG Battle Academy 2024", ebay, "15.00", T.OTHER, own="2.00")
         cache.clear()
+        Listing.objects.update(seller_name="cardbarn_uk")
         response = self.page()
+        self.assertContains(response, "cardbarn_uk")
         self.assertEqual(self.names(response), [("Pokémon TCG Battle Academy 2024", 1)])
         self.assertEqual(response.context["found"].basket, "")
         self.assertContains(response, "Buy now")
@@ -185,7 +205,7 @@ class PackTests(PlanCase):
         self.offer("Surging Sparks Booster Pack", self.shop("Harbour Games", "0.00"), "3.00", T.BOOSTER_PACK)
         response = self.page("packs-with-kids", people="3", budget="50")
         self.assertEqual(self.names(response), [("Surging Sparks Booster Pack", 15)])
-        self.assertNotContains(response, "as many as one shop could share out")
+        self.assertContains(response, "One more pack each would go over £50.")
         # At £200 it stops at 24 of one pack, and says so.
         response = self.page("packs-with-kids", people="3", budget="200")
         self.assertEqual(self.names(response), [("Surging Sparks Booster Pack", 24)])
@@ -245,11 +265,15 @@ class PackTests(PlanCase):
         self.assertContains(response, "You need 24 packs. This list has 36, all from one set.")
         self.assertEqual(self.page("magic-draft-night", people="8", format="sealed").context["needed"], 48)
 
-    def test_a_list_longer_than_the_watchlist_takes_is_not_offered_to_it(self):
+    def test_a_whole_tables_packs_can_be_saved(self):
         magic = make_game("Magic", "magic-the-gathering")
         self.offer("Foundations Play Booster", self.shop("Harbour Games"), "4.50", T.BOOSTER_PACK,
                    make_set(magic, "Foundations", "foundations"))
-        self.assertNotContains(self.page("magic-draft-night", people="4"), "Save to my watchlist")
+        response = self.page("magic-draft-night", people="8")
+        self.assertContains(response, "Save to my watchlist")
+        self.client.post(reverse("web:watchlist_save_all"), {"p": response.context["found"].to_save},
+                         headers={"Referer": "http://testserver/plan/"})
+        self.assertIn("~24", self.client.cookies[shopping.COOKIE].value)
 
 
 class ChoosingTests(TestCase):

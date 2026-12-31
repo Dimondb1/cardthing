@@ -50,7 +50,6 @@ MOST_OF_ONE = 10          # of one product in a list, as on the watchlist
 MOST_PACKS_DRAFT = 24     # single packs of one kind for a draft: eight players' three each
 MOST_PACKS_KIDS = 24      # single packs of one kind for children: a shop with one kind still fills the budget
 MOST_EACH = 10            # packs for each child
-WELL_UNDER = Decimal("0.8")   # a children's list below this share of the budget says why
 DEARER_PACK = Decimal("1.5")   # a different pack joins a child's pile only up to this many times the shop's cheapest
 SHOP_PRODUCTS = 25        # products weighed at one shop, best value first
 SPLIT_SAVING = Decimal("1.00")   # said only when splitting the list saves at least this
@@ -322,6 +321,16 @@ def kids(sellers, children, budget):
     return best[2] if best else None
 
 
+def left_over(choice, children, budget):
+    """Why a children's list leaves money: "budget" when one more pack each of its cheapest would pass the budget, or
+    "most" when we stopped at the most of one pack we list."""
+    total = cost(choice)
+    if total is None:
+        return ""
+    more = min(offer.price for offer, _count in choice) * children
+    return "budget" if total + more > budget else "most"
+
+
 def filled(group, limit):
     """The most packs from one seller's offers for ``limit`` before delivery, found by starting from each offer in turn
     and filling up with the best value of the rest: [(Offer, how many)]."""
@@ -424,8 +433,10 @@ class ShoppingList:
     order: shopping.Order
     packs: int = 0
     way: str = ""
+    boxes: int = 0                              # how many boxes the box way takes
     ways: list = field(default_factory=list)    # [(way, total)] when there is more than one way to do it
     split: object = None                        # the Watchlist's plan for the same products, when it is cheaper
+    left_over: str = ""                         # why a children's list stops short of the budget
     basket: str = ""                            # the address that fills the shop's basket, where it can
 
     @property
@@ -494,12 +505,15 @@ def build(scenario, asked):
     order = shopping.Order(rows, shopping.order_delivery(rows))
     packs = {offer.pk: offer.packs or 0 for offer, _count in ways[way]}
     result = ShoppingList(order, sum(packs[row.pk] * row.qty for row in rows), way)
+    result.boxes = sum(count for _offer, count in ways.get("box", ()))
     if len(ways) > 1:
         result.ways = [(name, order.total if name == way else cost(ways[name])) for name in ("box", "decks")]
     if order.total is not None and len(rows) > 1 and result.to_save:
         split = shopping.plan([row.product.slug for row in rows], {row.product.slug: row.qty for row in rows})
         if not split.unknown and not split.missing and split.shops > 1 and split.total <= order.total - SPLIT_SAVING:
             result.split = split
+    if scenario.kind == "kids":
+        result.left_over = left_over(ways[way], asked.people, Decimal(asked.budget))
     if basket_url(rows):
         result.basket = reverse("web:plan_basket") + "?b=plan_basket&l=" + ".".join(f"{row.pk}~{row.qty}" for row in rows)
     return result
@@ -566,8 +580,7 @@ def plan_for(request, slug):
         "needed": asked.people * each,
         "packs_each": found.packs // asked.people if found and scenario.kind == "kids" else each,
         "pack_cost": found.order.total / found.packs if found and found.packs and found.order.total else None,
-        "well_under": bool(found and scenario.kind == "kids" and found.order.total is not None
-                           and found.order.total < asked.budget * WELL_UNDER),
+        "left_over": found.left_over if found else "",
         "most_of_one": MOST_PACKS_KIDS,
         "same_deck": bool(found and scenario.kind == "learn" and found.way == "decks" and found.many),
         "amazon": bool(settings.RIPRAPTOR_AMAZON_PARTNER_TAG),

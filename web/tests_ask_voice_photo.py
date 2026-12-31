@@ -64,7 +64,7 @@ class PhotoTests(ListCase):
         self.assertContains(page, "From the photo of your list")
         self.assertNotContains(page, "You asked for")
         self.assertContains(page, f'name="pick_0" value="{self.box.slug}" checked')
-        self.assertContains(page, 'name="qty_0" min="1" max="10" value="2"')
+        self.assertContains(page, 'name="qty_0" min="1" max="24" value="2"')
 
     def test_the_photo_is_never_kept_only_what_was_read_from_it(self):
         self.send_photo()

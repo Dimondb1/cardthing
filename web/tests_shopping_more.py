@@ -25,7 +25,7 @@ class CookieTests(ListCase):
     def test_quantities_ride_in_the_cookie_and_an_old_cookie_still_reads(self):
         self.assertEqual(shopping.read_items(self.request("ss-box.ss-etb")), [("ss-box", 1), ("ss-etb", 1)])
         self.assertEqual(shopping.read_items(self.request("ss-box~3.ss-etb~99.ss-tin~x.ss-box~2")),
-                         [("ss-box", 3), ("ss-etb", 10), ("ss-tin", 1)])
+                         [("ss-box", 3), ("ss-etb", 24), ("ss-tin", 1)])
         self.assertEqual(shopping.read(self.request("ss-box~3.ss-etb")), ["ss-box", "ss-etb"])
 
     def test_writing_keeps_quantities_and_the_count_for_the_header(self):
@@ -138,7 +138,7 @@ class QuantityPageTests(ListCase):
             "qty_2": "1", "pick_3": self.etb.slug, "qty_3": "40"})
         self.assertRedirects(response, reverse("web:watchlist"), status_code=303, fetch_redirect_response=False)
         # Each saved at its cheapest delivered price now, as Save does.
-        self.assertEqual(self.client.cookies[shopping.COOKIE].value, "ss-box~2@10300.ss-etb~10@4300")
+        self.assertEqual(self.client.cookies[shopping.COOKIE].value, "ss-box~2@10300.ss-etb~24@4300")
 
     def test_the_header_links_to_the_watchlist_with_its_count(self):
         page = self.client.get(reverse("web:home")).content.decode()

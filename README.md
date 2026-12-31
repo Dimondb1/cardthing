@@ -7752,7 +7752,7 @@ shop at the lowest delivered price. The same picture cards are a row on the home
   counted as "Fill my basket on a plan" and "Buy on a plan". Whether an affiliate network pays on a basket link is for
   each network to say: test one before counting on it.
 - **Choosing**: the list changes in place as a choice does, and "Show my list" goes to it (`site.js`); without script it
-  is a plain form. Children share up to 24 of any one pack, and a list well under the budget says why.
+  is a plain form. Children share up to 24 of any one pack, and the page says why a list stops short of the budget.
 - **English only**: a Pokémon page whose barcode was given out in China, Japan or Korea is left out, whatever its name.
 - The offers a plan weighs are kept ten minutes; the chosen ones are read again for every visitor. Choices in the address
   are kept out of search engines (robots.txt and noindex).
@@ -10630,7 +10630,7 @@ has one **Save** button; the old `/shopping-list/` address sends people to
 
 The list is a cookie of ours (`rr_list`: each product's address, how many
 and the price it was saved at in pence, as `slug~2@4599`, HttpOnly, 90 days,
-up to 40 products and about 3.8 KB, 1 to 10 of each; older cookies without
+up to 40 products and about 3.8 KB, 1 to 24 of each; older cookies without
 quantities or prices still read), so the page and its plan work with
 JavaScript off. A second cookie, `rr_list_n`, holds only how many products,
 so the header's Watchlist link can show "Watchlist (3)" from script on pages

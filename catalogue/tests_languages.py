@@ -63,7 +63,8 @@ class ReadingTests(TestCase):
             self.assertEqual(self.read(text), code, text)
 
     def test_chinese_and_one_piece_codes(self):
-        for text in ("Gem Pack Vol. 2 Booster Box", "CSV9C Booster Box", "Pokemon CBB3 C Gem Pack Vol 3"):
+        for text in ("Gem Pack Vol. 2 Booster Box", "CSV9C Booster Box", "Pokemon CBB3 C Gem Pack Vol 3",
+                     "Pokémon Gem V5 Booster Pack"):
             self.assertEqual(self.read(text), "zh-hans", text)
         self.assertEqual(self.read("One Piece OPC-01 Booster Box", "one-piece"), "zh-hans")
         self.assertEqual(self.read("One Piece OPC 15 Booster Box", "one-piece"), "zh-hans")

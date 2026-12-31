@@ -7751,6 +7751,9 @@ shop at the lowest delivered price. The same picture cards are a row on the home
   shop keeps, so the button appears for a shop after its first read. Other shops have a Buy button on each item. Taps are
   counted as "Fill my basket on a plan" and "Buy on a plan". Whether an affiliate network pays on a basket link is for
   each network to say: test one before counting on it.
+- **Choosing**: the list changes in place as a choice does, and "Show my list" goes to it (`site.js`); without script it
+  is a plain form. Children share up to 24 of any one pack, and a list well under the budget says why.
+- **English only**: a Pokémon page whose barcode was given out in China, Japan or Korea is left out, whatever its name.
 - The offers a plan weighs are kept ten minutes; the chosen ones are read again for every visitor. Choices in the address
   are kept out of search engines (robots.txt and noindex).
 

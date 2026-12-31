@@ -661,9 +661,9 @@ class Product(models.Model):
     @property
     def type_name(self):
         """The product type in the words this game's players use."""
-        from .types import type_label
+        from .types import product_label
 
-        return type_label(self.game.slug, self.product_type)
+        return product_label(self.game.slug, self.product_type, self.name)
 
     @property
     def price_check(self):

@@ -41,11 +41,16 @@ from content import service as copy
 from . import shopping
 
 T = Product.Type
+# Barcodes given out in China, Japan and Korea. English Pokémon cards never carry one, so a page with one holds packs
+# in another language however its name reads (testers, 31 Dec 2026: "Gem V5", a Chinese pack of 4, headed two plans).
+ASIAN_BARCODE = r"^(69[0-9]|45[0-9]|49[0-9]|880)[0-9]{10}$"
 POOL_SECONDS = 600
-POOL_KEY = "plan:pool:v1:{scenario}:{game}"
+POOL_KEY = "plan:pool:v2:{scenario}:{game}"
 MOST_OF_ONE = 10          # of one product in a list, as on the watchlist
 MOST_PACKS_DRAFT = 24     # single packs of one kind for a draft: eight players' three each
+MOST_PACKS_KIDS = 24      # single packs of one kind for children: a shop with one kind still fills the budget
 MOST_EACH = 10            # packs for each child
+WELL_UNDER = Decimal("0.8")   # a children's list below this share of the budget says why
 DEARER_PACK = Decimal("1.5")   # a different pack joins a child's pile only up to this many times the shop's cheapest
 SHOP_PRODUCTS = 25        # products weighed at one shop, best value first
 SPLIT_SAVING = Decimal("1.00")   # said only when splitting the list saves at least this
@@ -200,6 +205,7 @@ def read_pool(scenario, game):
             .filter(products, offers.verified("product__"), availability=Listing.Availability.IN_STOCK,
                     sanity=Listing.Sanity.OK, product__is_active=True, product__language="", product__game__slug=game,
                     product__game__is_active=True)
+            .exclude(product__game__slug="pokemon", product__ean__regex=ASIAN_BARCODE)
             .exclude(retailer__source_type=Retailer.Source.AMAZON).exclude(retailer__trust=Retailer.Trust.CAUTION)
             .values_list("pk", "product_id", "product__slug", "product__name", "product__product_type",
                          "product__product_set_id", "product__packs", "product__packs_found", "price", "delivery_cost",
@@ -294,18 +300,24 @@ def learn(sellers, rules, people):
 
 def kids(sellers, children, budget):
     """The same packs for each child, as many each as the budget covers, delivered: from the seller that gives the
-    most each, the cheapest of those. Different packs first, while none costs much more than the shop's cheapest."""
+    most each, the cheapest of those. As many different packs as that number each still leaves within the budget, while
+    none costs much more than the shop's cheapest."""
     best = None
     for group in sellers:
         near = [offer for offer in group if offer.price <= group[0].price * DEARER_PACK]
         for each in range(MOST_EACH, 0, -1):
             if best and each < best[0]:
                 break
-            choice = [(offer, count * children) for offer, count in shared_out(near[:each], each)]
-            total = cost(choice) if allowed(choice) else None
-            if total is not None and total <= budget:
-                if best is None or (-each, total) < (-best[0], best[1]):
-                    best = (each, total, choice)
+            found = None
+            for different in range(min(each, len(near)), 0, -1):
+                choice = [(offer, count * children) for offer, count in shared_out(near[:different], each)]
+                total = cost(choice) if allowed(choice, MOST_PACKS_KIDS) else None
+                if total is not None and total <= budget:
+                    found = (each, total, choice)
+                    break
+            if found:
+                if best is None or (-each, found[1]) < (-best[0], best[1]):
+                    best = found
                 break
     return best[2] if best else None
 
@@ -554,6 +566,10 @@ def plan_for(request, slug):
         "needed": asked.people * each,
         "packs_each": found.packs // asked.people if found and scenario.kind == "kids" else each,
         "pack_cost": found.order.total / found.packs if found and found.packs and found.order.total else None,
+        "well_under": bool(found and scenario.kind == "kids" and found.order.total is not None
+                           and found.order.total < asked.budget * WELL_UNDER),
+        "most_of_one": MOST_PACKS_KIDS,
+        "same_deck": bool(found and scenario.kind == "learn" and found.way == "decks" and found.many),
         "amazon": bool(settings.RIPRAPTOR_AMAZON_PARTNER_TAG),
         "cards": cards(but=scenario),
         "meta_title": copy.get(f"{key}.meta", store=store),

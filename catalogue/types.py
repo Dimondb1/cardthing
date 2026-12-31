@@ -7,6 +7,8 @@ lists its types in the order a shop would, with the name its players use.
 A game not listed gets the plain names.
 """
 
+import re
+
 DEFAULT = [
     ("booster_box", "Booster box"),
     ("booster_pack", "Booster pack"),
@@ -220,6 +222,28 @@ def type_label(game_slug, code):
         if known == code:
             return label
     return code.replace("_", " ").capitalize()
+
+
+# Products whose own name says what they are better than their kind's usual name does. Testers, 31 Dec 2026: a Draft
+# Booster read "Play booster pack", and Battle Academy, a box for two, "Battle deck".
+NAMED_KINDS = {
+    "pokemon": [(re.compile(r"\bbattle academy\b", re.I), {"deck"}, "Two-player box")],
+    "magic-the-gathering": [
+        (re.compile(r"\bdraft booster\b", re.I), {"booster_pack"}, "Draft booster pack"),
+        (re.compile(r"\bdraft booster\b", re.I), {"booster_box"}, "Draft booster box"),
+        (re.compile(r"\bset booster\b", re.I), {"booster_pack"}, "Set booster pack"),
+        (re.compile(r"\bset booster\b", re.I), {"booster_box"}, "Set booster box"),
+        (re.compile(r"\b(?:beginner box|starter kit)\b", re.I), {"deck"}, "Two-player box"),
+    ],
+}
+
+
+def product_label(game_slug, code, name):
+    """What a product is, in its players' words: by its own name where that says more than its kind."""
+    for words, codes, label in NAMED_KINDS.get(game_slug, ()):
+        if code in codes and words.search(name):
+            return label
+    return type_label(game_slug, code)
 
 
 def owner_typed():

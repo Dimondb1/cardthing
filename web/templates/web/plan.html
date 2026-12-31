@@ -8,7 +8,7 @@
 </div>
 
 <section class="checker-panel" aria-label="{% copy 'plan.form.label' %}">
-  <form class="plan-form" method="get" action="{{ scenario.get_absolute_url }}">
+  <form class="plan-form" method="get" action="{{ scenario.get_absolute_url }}#list" data-plan-form>
     {% if games|length > 1 %}<p class="plan-form__field"><label class="checker__label" for="plan-game">{% copy "plan.form.game" %}</label>
       <select class="checker__input" id="plan-game" name="game">{% for game in games %}<option value="{{ game.slug }}"{% if game == asked.game %} selected{% endif %}>{{ game.display_short }}</option>{% endfor %}</select></p>{% endif %}
     {% if scenario.people %}<p class="plan-form__field"><label class="checker__label" for="plan-people">{% if scenario.kind == "kids" %}{% copy "plan.form.children" %}{% else %}{% copy "plan.form.people" %}{% endif %}</label>
@@ -21,13 +21,15 @@
   </form>
 </section>
 
+<div class="plan-answer" data-plan-answer>
 {% if found %}{% with order=found.order %}
 <section class="plan plan--list" id="list" aria-labelledby="plan-title">
   <h2 id="plan-title" class="section-title">{% copy "plan.list.title" shop=order.retailer.name %}</h2>
   <p class="plan__total">{% price order.total size="lg" %} <span class="plan__shops">{% if order.delivery %}{% copy "plan.list.delivered" delivery=order.delivery|gbp %}{% else %}{% copy "plan.list.free" %}{% endif %}</span></p>
-  {% if scenario.kind == "kids" %}<p class="plan__shops">{% copy_count "plan.list.kids" packs_each total=found.packs %}</p>
+  {% if scenario.kind == "kids" %}<p class="plan__shops">{% copy_count "plan.list.kids" packs_each total=found.packs %}{% if well_under %} {% copy "plan.list.under" most=most_of_one %}{% endif %}</p>
   {% elif scenario.kind == "most" %}<p class="plan__shops">{% copy_count "plan.list.most" found.packs each=pack_cost|gbp %}</p>
-  {% elif scenario.kind == "draft" %}<p class="plan__shops">{% copy "plan.list.draft" needed=needed total=found.packs %}</p>{% endif %}
+  {% elif scenario.kind == "draft" %}<p class="plan__shops">{% copy "plan.list.draft" needed=needed total=found.packs %}</p>
+  {% elif same_deck %}<p class="plan__shops">{% copy "plan.list.same" %}</p>{% endif %}
   {% if found.basket %}<a class="button button--buy" href="{{ found.basket }}" data-click="plan_basket" data-click-shop="{{ order.retailer.name }}" data-click-product="{{ order.listings.0.product.name }}" data-click-game="{{ asked.game.display_short }}" target="_blank" rel="sponsored nofollow noopener">{% copy "plan.basket" shop=order.retailer.name %}<span class="visually-hidden"> (opens in a new tab)</span></a>
   <p class="plan__note">{% copy "plan.basket.note" %}</p>{% endif %}
   <p class="plan__note">{% with first=found.oldest|stamp last=found.newest|stamp %}{% if first == last %}{% copy "list.plan.checked_once" start=first %}{% else %}{% copy "list.plan.checked" start=first end=last %}{% endif %}{% endwith %}{% if found.many %} {% copy "list.plan.how_many" %}{% endif %}</p>
@@ -79,6 +81,7 @@
   {% copy need_key %}
   {% copy extras_key %}
 </section>
+</div>
 <section class="price-list__how" aria-labelledby="how-title">
   <h2 id="how-title">{% copy "plan.how.title" %}</h2>
   {% copy "plan.how.body" %}

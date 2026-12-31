@@ -138,6 +138,55 @@ function autosubmit(root) {
 }
 autosubmit(document);
 
+// A plan (web/plan.html): the list changes in place as soon as a choice does, and the button goes to it. The owner,
+// 31 Dec 2026: "I clicked build my list and nothing happened": the list was built already, and off the screen.
+const planForm = document.querySelector("[data-plan-form]");
+if (planForm && window.fetch && window.DOMParser) {
+  let shown = new URLSearchParams(new FormData(planForm)).toString();
+  let asking = 0;
+  const go = () => {
+    const list = document.getElementById("list");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const heading = list.querySelector("h2");
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    list.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  };
+  const show = (then) => {
+    const asked = new URLSearchParams(new FormData(planForm)).toString();
+    const mine = ++asking;
+    const answer = document.querySelector("[data-plan-answer]");
+    if (asked === shown) {
+      answer.removeAttribute("aria-busy");
+      if (then) then();
+      return;
+    }
+    const address = `${planForm.action.split("#")[0]}?${asked}`;
+    answer.setAttribute("aria-busy", "true");
+    fetch(address, { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.text() : Promise.reject(new Error(response.status))))
+      .then((html) => {
+        if (mine !== asking) return;
+        const fresh = new DOMParser().parseFromString(html, "text/html").querySelector("[data-plan-answer]");
+        if (!fresh) throw new Error("no list");
+        const put = document.importNode(fresh, true);
+        answer.replaceWith(put);
+        shown = asked;
+        window.history.replaceState(window.history.state, "", address);
+        document.dispatchEvent(new CustomEvent("ripraptor:content", { detail: put }));
+        if (then) then();
+      })
+      .catch(() => {
+        if (mine === asking) window.location.assign(address);
+      });
+  };
+  planForm.addEventListener("change", () => show());
+  planForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    show(go);
+  });
+}
+
 // A filter pill is as wide as its chosen option, not its widest one: "Type" stays short until a type is picked.
 // Without this the browser sizes each select to its longest option and the pills take a row each on a phone.
 // Every pill's words measured before any pill is sized: measured and sized in turn, the browser laid the page out

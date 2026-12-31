@@ -1257,7 +1257,7 @@ ENTRIES = [
     Entry("plan.form.format", T, "Plan choice: draft or sealed", "How you play", "Label above a choice."),
     Entry("plan.form.draft", T, "Plan choice: draft", "Draft, 3 packs each", "One of the choices."),
     Entry("plan.form.sealed", T, "Plan choice: sealed", "Sealed, 6 packs each", "One of the choices."),
-    Entry("plan.form.go", B, "Plan button", "Build my list", "Under the choices."),
+    Entry("plan.form.go", B, "Plan button", "Show my list", "Under the choices. The list follows each choice, and this goes to it."),
     Entry("plan.list.title", H, "Plan: the list's heading", "All from {shop}", "Above the total.", placeholders=("shop",)),
     Entry("plan.list.delivered", T, "Plan: total with delivery", "including {delivery} delivery", "Beside the total.",
           placeholders=("delivery",)),
@@ -1273,6 +1273,12 @@ ENTRIES = [
           "Under the total.", placeholders=("count", "each")),
     Entry("plan.list.draft", T, "Plan: packs for a draft", "You need {needed} packs. This list has {total}, all from one set.",
           "Under the total.", placeholders=("needed", "total")),
+    Entry("plan.list.under", T, "Plan: well under the budget",
+          "That is as many as one shop could share out evenly. We list up to {most} of any one pack.",
+          "After the packs a child, when the list costs well under the budget.", placeholders=("most",)),
+    Entry("plan.list.same", T, "Plan: players share a kind of deck",
+          "This shop has too few different decks, so some players get the same one.",
+          "Under the total, when a list of decks holds two of one."),
     Entry("plan.basket", B, "Plan: fill the basket", "Fill my basket at {shop}",
           "On a plan from a shop whose basket a link can fill.", placeholders=("shop",)),
     Entry("plan.basket.note", T, "Plan: fill the basket note",
@@ -1337,8 +1343,8 @@ ENTRIES = [
     Entry("plan.learn.meta", T, "Plan: a new game tab title", "Learn Magic, Riftbound or One Piece: what to buy",
           "Browser tab title."),
     Entry("plan.learn.need.magic", P, "Plan: Magic, what is needed",
-          "The Foundations Beginner Box holds ten small themed decks, two how-to-play guides, two playmats and two life "
-          "counters. You shuffle two of the decks together to play.\n\n"
+          "A Beginner Box holds small themed decks, how-to-play guides and playmats. You shuffle two of the decks "
+          "together to play.\n\n"
           "A Starter Kit holds two ready 60-card decks and a play guide. Both are for two players.", "Below the list."),
     Entry("plan.learn.need.riftbound", P, "Plan: Riftbound, what is needed",
           "Proving Grounds is the box to start with: four ready decks for two to four players.\n\n"

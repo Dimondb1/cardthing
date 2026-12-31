@@ -66,6 +66,11 @@ class FirstGameTests(PlanCase):
     def test_a_shop_with_one_kind_of_deck_sells_two_of_it(self):
         self.offer("Miraidon ex Battle Deck", self.shop("Harbour Games"), "13.00")
         self.assertEqual(self.names(self.page()), [("Miraidon ex Battle Deck", 2)])
+        self.assertContains(self.page(), "some players get the same one")
+
+    def test_a_box_for_two_is_not_called_a_battle_deck(self):
+        self.offer("Pokémon TCG Battle Academy 2024", self.shop("Harbour Games"), "20.00")
+        self.assertContains(self.page(), "· Two-player box")
 
     def test_both_ways_are_offered_and_either_can_be_chosen(self):
         harbour = self.shop("Harbour Games")
@@ -175,6 +180,31 @@ class PackTests(PlanCase):
         self.assertEqual(response.context["packs_each"], 2)
         self.assertContains(response, "2 packs each, 4 in all.")
         self.assertLessEqual(response.context["found"].order.total, 20)
+
+    def test_one_kind_of_pack_still_fills_the_budget(self):
+        self.offer("Surging Sparks Booster Pack", self.shop("Harbour Games", "0.00"), "3.00", T.BOOSTER_PACK)
+        response = self.page("packs-with-kids", people="3", budget="50")
+        self.assertEqual(self.names(response), [("Surging Sparks Booster Pack", 15)])
+        self.assertNotContains(response, "as many as one shop could share out")
+        # At £200 it stops at 24 of one pack, and says so.
+        response = self.page("packs-with-kids", people="3", budget="200")
+        self.assertEqual(self.names(response), [("Surging Sparks Booster Pack", 24)])
+        self.assertContains(response, "We list up to 24 of any one pack.")
+
+    def test_a_dearer_second_pack_never_costs_a_child_a_pack(self):
+        shop = self.shop("Harbour Games", "0.00")
+        self.offer("Surging Sparks Booster Pack", shop, "4.50", T.BOOSTER_PACK)
+        self.offer("Journey Together Booster Pack", shop, "6.50", T.BOOSTER_PACK)
+        self.assertEqual(self.names(self.page("packs-with-kids", people="2", budget="20")),
+                         [("Surging Sparks Booster Pack", 4)])
+
+    def test_a_pokemon_pack_with_an_asian_barcode_is_left_out(self):
+        shop = self.shop("Harbour Games", "0.00")
+        self.offer("Shiny Pack", shop, "2.00", T.BOOSTER_PACK)
+        Product.objects.filter(name="Shiny Pack").update(ean="6978372717069")
+        self.offer("Surging Sparks Booster Pack", shop, "4.00", T.BOOSTER_PACK)
+        for plan in ("packs-with-kids", "most-packs"):
+            self.assertEqual([name for name, _count in self.names(self.page(plan))], ["Surging Sparks Booster Pack"])
 
     def test_party_packs_are_not_booster_packs(self):
         shop = self.shop("Harbour Games")

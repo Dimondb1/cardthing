@@ -962,7 +962,7 @@ class Worker:
     def plan_probes(self, now, skip):
         scores = heat.heat_scores(now)
         with self.lock:
-            self.probe_failed = {pk: at for pk, at in self.probe_failed.items() if now - at < heat.WARM_EVERY}
+            self.probe_failed = {pk: at for pk, at in self.probe_failed.items() if now - at < heat.COLD_EVERY}
             failed_at = dict(self.probe_failed)
         rows = (
             Listing.objects.filter(
@@ -978,7 +978,7 @@ class Worker:
             .values_list("pk", "product_id", "retailer_id", "retailer__source_type", "retailer__name", "last_checked", "url",
                          "availability", "product__check_priority", "retailer__read_priority")
         )
-        hot, warm, ranks = [], [], {}
+        hot, warm, cold, ranks = [], [], [], {}
         for row in rows:
             ranks[row[2]] = row[9]
             # A product of High stock check priority is checked as the most popular are, whatever its heat.
@@ -988,11 +988,14 @@ class Worker:
                 hot.append((points, row))
             elif points >= heat.WARM:
                 warm.append((points, row))
+            elif row[3] == Retailer.Source.WEBSITE and row[7] in Listing.BUYABLE:
+                cold.append((points, row))
         hot.sort(key=lambda item: (item[1][8] != ReadPriority.HIGH, -item[0], item[1][5]))
         warm += hot[heat.HOT_CAP:]
         hot = hot[:heat.HOT_CAP]
         by_shop = {}
-        for tier, every, items in (("hot", heat.HOT_EVERY, hot), ("warm", heat.WARM_EVERY, warm)):
+        for tier, every, items in (("hot", heat.HOT_EVERY, hot), ("warm", heat.WARM_EVERY, warm),
+                                   ("cold", heat.COLD_EVERY, cold)):
             for _points, (pk, _product, retailer_id, source_type, name, checked, *_rest) in items:
                 wait = every
                 overdue = now - checked - wait
@@ -1004,7 +1007,7 @@ class Worker:
                 by_shop.setdefault(retailer_id, (source_type, name, []))[2].append((tier, checked, overdue, pk))
         tasks = []
         for retailer_id, (source_type, name, items) in by_shop.items():
-            items.sort(key=lambda item: (item[0] != "hot", item[1]))
+            items.sort(key=lambda item: (("hot", "warm", "cold").index(item[0]), item[1]))
             items = items[:PROBE_BATCH]
             tier = items[0][0]
             worst = max(overdue for t, _c, overdue, _pk in items if t == tier)

@@ -273,6 +273,21 @@ class PlanTests(WorkerTestCase):
         self.assertEqual([t.tier for t in tasks], ["hot"])
         self.assertEqual(len(tasks[0].listings), 1)
 
+    def test_a_website_price_nobody_looks_at_is_checked_once_it_is_four_hours_old(self):
+        """A website read takes a share of the shop's pages: what it leaves is caught here (the owner, 31 Dec 2026)."""
+        site = self.shop("Site", source_type=Retailer.Source.WEBSITE)
+        shopify = self.shop("Shopify Shop")
+        quiet, sold_out, recent = (self.product(name) for name in ("quiet-box", "sold-out-box", "recent-box"))
+        old = self.listing(quiet, site, 241)
+        self.listing(quiet, shopify, 600)          # its own reads list everything
+        self.listing(sold_out, site, 600, availability="out_of_stock")
+        self.listing(recent, site, 200)
+        for product in (sold_out, recent):         # two shops each, so none is WARM
+            self.listing(product, shopify, 5)
+            self.listing(product, self.shop(f"Third {product.slug}"), 5)
+        [task] = self.make_worker().plan(self.clock())
+        self.assertEqual((task.tier, task.listings), ("cold", [old.pk]))
+
     def test_shops_being_read_marketplaces_paused_and_backing_off_shops_are_not_probed(self):
         busy, paused = self.shop("Busy Shop"), self.shop("Paused Shop", reading_paused=True)
         waiting = self.shop("Waiting Shop", backoff_until=self.clock() + timedelta(minutes=20))

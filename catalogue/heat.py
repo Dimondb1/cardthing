@@ -17,7 +17,8 @@ Points come from what visitors do and from what makes a price likely to move:
 
 A product with 10 points or more is HOT: its listings are probed every ten minutes, at most 600 at a
 time (the rest wait as WARM). With 3 or more it is WARM: probed every hour. The rest are COLD and are
-refreshed only by whole-shop reads. So a product in its drop window is HOT at every shop that lists it.
+refreshed by whole-shop reads. A website shop's read takes a share of its pages, so a COLD listing in stock there is
+probed too once it is COLD_EVERY old, after everything else (Worker.plan_probes). So a product in its drop window is HOT at every shop that lists it.
 """
 
 from datetime import timedelta
@@ -40,6 +41,9 @@ DROP_POINTS, DROP_AFTER, DROP_BEFORE = 10, 7, 14
 HOT, WARM = 10, 3
 HOT_EVERY = timedelta(minutes=10)
 WARM_EVERY = timedelta(minutes=60)
+# Over the 3 hours every shop is read within, so its read goes first (the owner, 31 Dec 2026, of a price read 20 hours
+# before: "no one should ever be 20 hours").
+COLD_EVERY = timedelta(hours=4)
 HOT_CAP = 600
 
 

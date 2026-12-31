@@ -2264,6 +2264,30 @@ class PageIndexTests(TestCase):
         ShopPage.objects.filter(url=busy[2]).update(last_fetched_at=now - timedelta(hours=40))
         self.assertEqual(self.read(limit=2), [busy[2], busy[0]])
 
+    def test_a_page_behind_a_price_in_stock_is_read_on_every_read(self):
+        """The owner, 31 Dec 2026, of a price read 20 hours before: "no one should ever be 20 hours"."""
+        from datetime import timedelta
+
+        from .models import ShopPage
+
+        now = timezone.now()
+        self.pages = [(self.address(n), (now - timedelta(days=9)).isoformat()) for n in range(5)]
+        self.read()
+        ShopPage.objects.update(last_fetched_at=now - timedelta(hours=3))
+        product_set = make_set(make_game())
+        for n, stock in ((1, "in_stock"), (2, "out_of_stock"), (3, "preorder")):
+            make_listing(make_product(product_set, name=f"Box {n}", slug=f"box-{n}"), self.retailer, availability=stock,
+                         url=f"https://www.shop.example/products/pokemon-set-{n}-booster-box/")
+        # The sitemap calls all five unchanged: only the two that can be bought are read again, longest unread first.
+        ShopPage.objects.filter(url=self.address(3)).update(last_fetched_at=now - timedelta(hours=5))
+        self.assertEqual(self.read(), [self.address(3), self.address(1)])
+        self.assertEqual(self.read(), [])          # read within the hour
+        # New pages keep a share of each read, and no more, while prices in stock wait.
+        ShopPage.objects.update(last_fetched_at=now - timedelta(hours=3))
+        self.pages += [(self.address(n), "") for n in range(10, 14)]
+        with mock.patch("catalogue.importers.NEW_PAGES_ROOM", 1):
+            self.assertEqual(self.read(limit=4), [self.address(n) for n in (10, 1, 3, 11)])
+
     def test_a_page_dated_in_the_future_counts_as_undated_and_is_not_changed_on_every_read(self):
         from datetime import timedelta
 

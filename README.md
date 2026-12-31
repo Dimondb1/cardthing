@@ -5448,15 +5448,21 @@ last fetched and, once a price from it is linked, the product it sells.
 Each read fetches at most 300 pages (`importers.PAGES_PER_READ`; 600 until 24 Nov 2026), about ten minutes, so a
 website shop can be read every hour, in this order:
 
-1. pages never fetched;
+1. pages never fetched, up to 60 a read (`importers.NEW_PAGES_ROOM`), then the
+   pages of listings in stock or on pre-order not fetched for an hour
+   (`RECHECK_LIVE`), longest unread first, then the rest never fetched. So a
+   price people can buy at is read again on every read of its shop, whatever
+   the sitemap says. Until 31 Dec 2026 it waited a day when the sitemap called
+   its page unchanged, and a plan showed a price 20 hours old (the owner: "no
+   one should ever be 20 hours");
 2. pages not fetched for a day, longest unread first, so no price nears the
    72 hour stale cutoff even when a shop dates hundreds of pages as changed
    on every read;
 3. pages the sitemap dates after their last fetch, longest unread first;
 4. pages the sitemap does not date, longest unread first.
 
-A page the sitemap dates before its last fetch waits until it has not been
-fetched for a day, so a stock change the shop does not date is still caught.
+Any other page the sitemap dates before its last fetch waits until it has not
+been fetched for a day, so a stock change the shop does not date is still caught.
 A date in the future, or one that cannot be read, counts as no date.
 
 A shop whose sitemap carries no dates is read round the whole index in
@@ -5464,6 +5470,11 @@ turn: 300 pages a read, so 3,000 pages are all refreshed within ten reads.
 A page that fails to load counts as fetched, so it cannot hold the front of
 every read. Pages a shop's sitemap has not listed for 30 days are removed
 by `tidy_all`. A website read never marks unseen products out of stock.
+
+A shop with more pages in stock than one read takes, or a listing whose page
+the sitemap leaves out, is caught by the stock checks: a website shop's
+listing in stock and not checked for 4 hours (`heat.COLD_EVERY`) is checked on
+its own, however few people look at it, after everything else that is due.
 
 ## Crawl health
 

@@ -1730,6 +1730,11 @@ READ_SECONDS = 600      # and the time that is meant to take, for a shop whose r
 # 72 hour stale cutoff, even when a shop dates hundreds of pages as changed on every read, and a
 # stock change the shop does not date is caught within a day.
 RECHECK_UNCHANGED = timedelta(hours=24)
+# But a page behind a price the site shows as buyable is read on every read of its shop, whatever the sitemap says, once
+# it has gone unread this long. Until 31 Dec 2026 it waited out RECHECK_UNCHANGED like any other: a plan was built on
+# a price read 20 hours before at a shop read every 3 hours (the owner: "no one should ever be 20 hours").
+RECHECK_LIVE = timedelta(hours=1)
+NEW_PAGES_ROOM = 60     # of a read's pages, the places pages never read keep ahead of those
 # A page missing from the sitemap this long has gone from the shop.
 PAGE_FORGOTTEN_AFTER = timedelta(days=30)
 MAX_SITEMAPS = 500
@@ -2179,7 +2184,8 @@ def index_pages(retailer, pages, now=None):
 def pages_to_read(retailer, pages, limit=PAGES_PER_READ, now=None):
     """The (page pk, address) pairs one read fetches, in order, after indexing ``pages``.
 
-    Pages never fetched come first, in sitemap rank order; then pages unread for RECHECK_UNCHANGED,
+    Up to NEW_PAGES_ROOM pages never fetched come first, in sitemap rank order; then the pages of listings in stock
+    or on pre-order unread for RECHECK_LIVE; then the other pages never fetched; then pages unread for RECHECK_UNCHANGED,
     so no listing nears the stale cutoff however many pages the sitemap calls changed; then pages
     the sitemap dates after their last fetch; then undated pages. Each group is longest unread
     first. A page the sitemap dates before its last fetch waits until it is overdue. A date in the
@@ -2189,20 +2195,24 @@ def pages_to_read(retailer, pages, limit=PAGES_PER_READ, now=None):
     now = now or timezone.now()
     pages = [(url, lastmod if lastmod is None or lastmod <= now else None) for url, lastmod in pages]
     index = index_pages(retailer, pages, now=now)
-    never, overdue, changed, undated = [], [], [], []
+    buyable = {page_key(url) for url in Listing.objects.filter(
+        retailer=retailer, is_active=True, availability__in=Listing.BUYABLE).values_list("url", flat=True)}
+    never, live, overdue, changed, undated = [], [], [], [], []
     for position, (url, lastmod) in enumerate(pages):
         if url not in index:
             continue
         pk, fetched = index[url]
         if fetched is None:
             never.append((position, pk, url))
+        elif fetched <= now - RECHECK_LIVE and page_key(url) in buyable:
+            live.append((fetched, position, pk, url))
         elif fetched <= now - RECHECK_UNCHANGED:
             overdue.append((fetched, position, pk, url))
         elif lastmod is not None and lastmod > fetched:
             changed.append((fetched, position, pk, url))
         elif lastmod is None:
             undated.append((fetched, position, pk, url))
-    order = never + sorted(overdue) + sorted(changed) + sorted(undated)
+    order = never[:NEW_PAGES_ROOM] + sorted(live) + never[NEW_PAGES_ROOM:] + sorted(overdue) + sorted(changed) + sorted(undated)
     return [tuple(row[-2:]) for row in order[:limit]]
 
 

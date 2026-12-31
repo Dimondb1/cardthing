@@ -133,8 +133,8 @@ class PageTests(WatchlistCase):
     def test_the_saved_price_is_green_when_cheaper_now_and_red_when_dearer(self):
         self.client.cookies[shopping.COOKIE] = f"{self.box.slug}@11000.{self.etb.slug}@4000"
         page = self.client.get(reverse("web:watchlist")).content.decode()
-        self.assertIn('<p class="watch__saved is-down">Saved at £110.00</p>', page)
-        self.assertIn('<p class="watch__saved is-up">Saved at £40.00</p>', page)
+        self.assertIn('<p class="watch__saved is-down">Saved at £110.00 for one, delivered</p>', page)
+        self.assertIn('<p class="watch__saved is-up">Saved at £40.00 for one, delivered</p>', page)
         css = (Path(settings.BASE_DIR) / "web" / "static" / "css" / "site.css").read_text()
         self.assertIn(".watch__saved.is-down { color: var(--color-price);", css)
         self.assertIn(".watch__saved.is-up { color: var(--color-more);", css)

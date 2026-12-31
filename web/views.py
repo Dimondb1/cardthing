@@ -3847,7 +3847,11 @@ def watchlist_page(request, alert_form=None, status=200, manage_form=None):
             pass
     # By each product's address now, for the link to share and for watch.js, whatever address it was saved by.
     current = [product.slug for product in found.products]
+    # Just saved from a plan onto a list that held other things (watchlist_save_all): said once, above the total.
+    joined, others = (request.GET.get(name, "") for name in ("plan", "with"))
+    joined, others = (int(n) if n.isdecimal() and len(n) < 3 else 0 for n in (joined, others))
     context = {
+        "joined": joined if others and joined + others == len(items) else 0, "others": others,
         "plan": found, "orders": found.fewest.orders if fewest else found.orders,
         "way": "fewest" if fewest else "cheapest",
         "max_items": shopping.MAX_ITEMS, "max_quantity": shopping.MAX_QUANTITY,
@@ -3987,22 +3991,32 @@ def watchlist_save_all(request):
     moved = dict(ProductAlias.objects.filter(slug__in=[slug for slug, _price in wanted if slug not in real],
                                              product__slug__in=real).values_list("slug", "product__slug"))
     slugs, counts, saved = list_state(request)
+    had, joined = len(slugs), 0
     # Put it back, after Remove: the one product goes back with as many as there were (qty).
     again = shopping.quantity(request.POST.get("qty")) if len(wanted) == 1 and request.POST.get("qty") else None
     for slug, price in wanted:
+        plan_count = many.get(slug)
         slug = slug if slug in real else moved.get(slug)
-        if slug is not None and slug not in slugs:
+        if slug is not None and slug in slugs and plan_count:
+            # A plan needs this many: one already on the list goes up to it, never down.
+            counts[slug] = max(counts.get(slug, 1), plan_count)
+            joined += 1
+        elif slug is not None and slug not in slugs:
             if price is None and now[slug] is not None:
                 price = now[slug].shown_price
             if price is not None:
                 saved[slug] = price
-            if again or slug in many:
-                counts[slug] = again or many[slug]
+            if again or plan_count:
+                counts[slug] = again or plan_count
             slugs = shopping.added(slugs, slug, counts, saved)
             if slug not in slugs:
                 saved.pop(slug, None)
                 counts.pop(slug, None)
-    return watch_answer(request, slugs, counts, saved, reverse("web:watchlist"))
+            elif plan_count:
+                joined += 1
+    # A plan's list says on the page what joined what (testers, 31 Dec 2026: it merged without a word).
+    back = reverse("web:watchlist") + (f"?plan={joined}&with={len(slugs) - joined}" if joined and had else "")
+    return watch_answer(request, slugs, counts, saved, back)
 
 
 @require_POST

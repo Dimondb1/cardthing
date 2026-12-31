@@ -80,6 +80,8 @@ class FirstGameTests(PlanCase):
                            ("magic-the-gathering", "Foundations Beginner Box")):
             for kind in (T.DECK, T.OTHER, T.GIFT_SET):
                 self.assertEqual(product_label(game, kind, name), "Two-player box", (name, kind))
+        self.assertEqual(product_label("magic-the-gathering", T.BOOSTER_PACK, "March of the Machine Jumpstart Booster Pack"),
+                         "Jumpstart booster pack")
         self.assertEqual(product_label("lorcana", T.DECK, "Azurite Sea Starter Deck"), "Starter deck")
 
     def test_more_than_one_box_is_not_called_one(self):
@@ -166,6 +168,33 @@ class FirstGameTests(PlanCase):
         self.assertEqual(found.to_save, f"{slug}~2")
         self.client.post(reverse("web:watchlist_save_all"), {"p": found.to_save}, headers={"Referer": "http://testserver/plan/"})
         self.assertIn(f"{slug}~2", self.client.cookies[shopping.COOKIE].value)
+
+    def test_saving_a_plan_says_what_it_joined(self):
+        """Testers, 31 Dec 2026: a saved plan merged into the list without a word, under one total."""
+        shop = self.shop("Harbour Games", "3.00", "50.00")
+        self.offer("Miraidon ex Battle Deck", shop, "13.00")
+        other = self.offer("Surging Sparks Booster Box", shop, "90.00", T.BOOSTER_BOX).product.slug
+        plan, headers = self.page().context["found"].to_save, {"Referer": "http://testserver/plan/"}
+        save = reverse("web:watchlist_save_all")
+        # An empty list: the plan is all there is, so nothing needs saying.
+        self.assertEqual(self.client.post(save, {"p": plan}, headers=headers)["Location"], reverse("web:watchlist"))
+        self.client.cookies.clear()
+        self.client.post(save, {"p": other}, headers=headers)
+        page = self.client.post(save, {"p": plan}, headers=headers, follow=True)
+        self.assertContains(page, "Added 1 product from your plan. The total now also covers the other 1 on your list.")
+        self.assertContains(page, "Saved at £16.00 for one, delivered")
+        self.assertContains(page, "Free delivery on orders of £50.00 or more.")
+        # An address that does not fit the list says nothing.
+        self.assertNotContains(self.client.get("/watchlist/?plan=7&with=9"), "from your plan")
+        # One on the list already goes up to what the plan needs, and never down.
+        self.client.post(save, {"p": plan.replace("~2", "~5")}, headers=headers)
+        self.client.post(save, {"p": plan}, headers=headers)
+        self.assertIn(plan.replace("~2", "~5"), self.client.cookies[shopping.COOKIE].value)
+
+    def test_the_free_delivery_line_is_said(self):
+        shop = self.shop("Harbour Games", "3.00", "25.00")
+        self.offer("Miraidon ex Battle Deck", shop, "13.00")
+        self.assertContains(self.page(), "£26.00 with free delivery. Free delivery on orders of £25.00 or more.")
 
 
 class OtherGameTests(PlanCase):

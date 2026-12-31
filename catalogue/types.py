@@ -232,6 +232,8 @@ NAMED_KINDS = {
     "magic-the-gathering": [
         (re.compile(r"\bdraft booster\b", re.I), {"booster_pack"}, "Draft booster pack"),
         (re.compile(r"\bdraft booster\b", re.I), {"booster_box"}, "Draft booster box"),
+        (re.compile(r"\bjump ?start\b", re.I), {"booster_pack"}, "Jumpstart booster pack"),
+        (re.compile(r"\bjump ?start\b", re.I), {"booster_box"}, "Jumpstart booster box"),
         (re.compile(r"\bset booster\b", re.I), {"booster_pack"}, "Set booster pack"),
         (re.compile(r"\bset booster\b", re.I), {"booster_box"}, "Set booster box"),
         (re.compile(r"\b(?:beginner box|starter kit)\b", re.I), BOXED, "Two-player box"),

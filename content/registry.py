@@ -1378,8 +1378,8 @@ ENTRIES = [
     Entry("plan.kids.need", P, "Plan: packs with children, what is needed",
           "Single booster packs are easy to share out evenly. A box or a tin holds an odd number, or one special card "
           "that only one child can have.\n\n"
-          "Where the shop has them, each child gets packs from different sets. They are standard booster packs, not the small "
-          "party or Halloween ones.", "Below the list."),
+          "Every child gets the same packs. They may all be from one set: we mix sets only where the shop has more at a "
+          "similar price. They are standard booster packs, not the small party or Halloween ones.", "Below the list."),
     Entry("plan.kids.extras", P, "Plan: packs with children, extras",
           "What is in a pack is random, so agree about swaps first. A folder with card pockets keeps the good ones flat.",
           "Below the list."),
@@ -5812,7 +5812,7 @@ ENTRIES = [
           "{subtotal} plus delivery, which we do not know. Check it at the shop.",
           "Under a shop's name on the shopping list.", placeholders=("subtotal",)),
     Entry("list.order.free_over", T, "Free delivery threshold", "Free delivery on orders of {threshold} or more.",
-          "After an order's delivery charge, when the shop delivers free once an order reaches an amount.",
+          "After an order's delivery, when the shop delivers free once an order reaches an amount.",
           placeholders=("threshold",)),
     Entry("list.missing.title", H, "Waiting for stock heading", "Waiting for stock",
           "Above the products on the list that nobody has to buy now."),
@@ -5852,6 +5852,22 @@ ENTRIES = [
     Entry("watchlist.saved", B, "Saved state", "Saved", "The Save button once the product is on the watchlist."),
     Entry("watchlist.remove", B, "Remove button", "Remove", "On the watchlist page. Takes the product off the list."),
     Entry("watchlist.open", B, "Open watchlist link", "Open watchlist", "On the swipe page, above the saved products."),
+    Entry(
+        "watchlist.saved_one", T, "Saved at price, delivered",
+        "Saved at {price} for one, delivered",
+        "On the watchlist page, what one cost delivered when it was saved. Green when it is cheaper now, red when dearer.",
+        placeholders=("price",),
+    ),
+    Entry(
+        "watchlist.joined.one", T, "Plan saved to a list with other things, one product",
+        "Added 1 product from your plan. The total now also covers the other {others} on your list.",
+        "Above the total, just after a plan is saved.", placeholders=("others",),
+    ),
+    Entry(
+        "watchlist.joined.other", T, "Plan saved to a list with other things",
+        "Added {count} products from your plan. The total now also covers the other {others} on your list.",
+        "Above the total, just after a plan is saved.", placeholders=("count", "others"),
+    ),
     Entry(
         "watchlist.saved_at", T, "Saved at price",
         "Saved at {price}",

@@ -29,7 +29,7 @@ PAGE_LABELS = {
     "home": "Home page", "product": "Product page", "game": "Game page", "set": "Set page", "search": "Search",
     "deals": "Deals", "new": "New in", "drops": "Drops", "watchlist": "Watchlist", "swipe": "Swipe",
     "games": "Every game", "guides": "Guides", "guide": "A guide", "checker": "Fair Price Checker",
-    "per_card": "Cheapest per card", "list": "Shopping list",
+    "per_card": "Cheapest per card", "list": "Shopping list", "plan": "A plan",
 }
 BUTTONS = dict(OutboundClick.Button.choices)
 

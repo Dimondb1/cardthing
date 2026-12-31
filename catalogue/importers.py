@@ -97,6 +97,8 @@ class Offer:
     page_pk: int | None = None   # the ShopPage a website read took this offer from
     published_at: datetime | None = None   # when the shop published the product (Shopify's published_at)
     variant: str = ""   # the shop's variant label ("1 Pack", "Booster Box"), when the product page has several
+    # The Shopify variant it is and its page's handle ("123@surging-sparks-box", Listing.shop_variant), "" elsewhere.
+    basket: str = ""
     # The shop's multi-buy on it as (quantity, price for them all), NO_DEAL when the read found it in none,
     # None when the read did not look, which leaves a listing's deal as it was.
     deal: tuple | None = None
@@ -1130,6 +1132,13 @@ def says_preorder(product, today=None):
     return not released_already(clean_description(product.get("body_html") or product.get("description")), today)
 
 
+def basket_item(variant, handle):
+    """Listing.shop_variant for a Shopify variant's number and its page's handle, or "" when either is missing or too
+    long to keep."""
+    item = f"{variant}@{handle}" if str(variant or "").isdigit() and handle else ""
+    return item if len(item) <= Listing._meta.get_field("shop_variant").max_length else ""
+
+
 def product_offers(base, product, preorder=False):
     """One Offer per priced variant of a Shopify product (a products.json entry).
 
@@ -1170,6 +1179,7 @@ def product_offers(base, product, preorder=False):
             price=price,
             ean=clean_ean(variant.get("barcode")),
             sku=clean_sku(variant.get("sku")),
+            basket=basket_item(variant.get("id"), product.get("handle")),
             availability=availability,
             image=variant_image or product_image,
             shop_type=product.get("product_type", "") or "",
@@ -2531,7 +2541,7 @@ def without_shop_name(offer, shop_name):
 # What apply_offers needs of a listing to tell that an offer changes nothing on it (quiet): a few fields, and the
 # shop's description only as a fingerprint. The whole rows, descriptions and all, held for a big shop's read ran
 # the reader into its memory rule (the owner's reader panel, 16 Dec 2026: "The reader uses 525 MB of its 630 MB").
-HELD_FIELDS = ("pk", "product_id", "url", "title", "shop_ean", "shop_sku", "shop_published_at", "deal_quantity",
+HELD_FIELDS = ("pk", "product_id", "url", "title", "shop_ean", "shop_sku", "shop_variant", "shop_published_at", "deal_quantity",
                "deal_price", "list_price", "seller_note", "seller_name", "seller_feedback", "seller_ratings",
                "closed_why", "shop_sale", "shop_sale_at", "availability", "price", "delivery_known", "delivery_cost")
 
@@ -2666,6 +2676,9 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         return contradiction(name, offer.title, game or "", language)
 
     to_stamp = []
+    # Listing pk -> its Shopify variant (Offer.basket), for those this read finds otherwise unchanged: written together
+    # at the end, so the first read to learn them does not write a shop's listings one by one.
+    to_fill = {}
     # Product pk -> (first offer without a price, whether every such offer said out of stock).
     unpriced = {}
     # Product pk -> its best priced offer so far in this read; the ones still to write for the page being
@@ -2715,6 +2728,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
             if image and getattr(settings, "RIPRAPTOR_USE_FEED_IMAGES", True):
                 images_by_product.setdefault(product_pk, []).append(image)
             offer.description = None
+            if offer.basket and offer.basket != held_row.shop_variant:
+                to_fill[held_row.pk] = offer.basket
             to_stamp.append(held_row.pk)
             return
         listing, created = Listing.objects.defer(None).get_or_create(
@@ -2731,6 +2746,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         shop_ean = listing.shop_ean if marketplace else ((offer.ean or "")[:20] or listing.shop_ean or "")
         # The shop's own stock code, for a search by SKU: kept from the last read that gave one.
         shop_sku = listing.shop_sku if marketplace or not offer.sku else offer.sku
+        # What a Shopify shop's basket link needs (web/scenarios.py): kept from the last read that gave one.
+        shop_variant = offer.basket or listing.shop_variant
         # The shop's own publishing time is kept from the first read that gives it, so a later
         # republish cannot make a pre-order look as if it reached the site sooner than it did.
         published = offer.published_at if listing.shop_published_at is None else None
@@ -2753,7 +2770,7 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         newly_closed = bool(offer.closed) and not created and listing.closed_why != offer.closed and listing.delivery_known
         closed_price = listing.delivered_price
         if (created or listing.url != offer.url or listing.title != title or listing.shop_ean != shop_ean or published
-                or listing.shop_sku != shop_sku
+                or listing.shop_sku != shop_sku or listing.shop_variant != shop_variant
                 or deal != held or listing.description != description or listing.list_price != list_price
                 or listing.seller_note != seller_note or seller != held_seller or listing.closed_why != offer.closed):
             # The page shows the multi-buy and links to the shop's page: a new one of either is a change. Another
@@ -2771,6 +2788,9 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
             if listing.shop_sku != shop_sku:
                 listing.shop_sku, listing.shop_sku_key = shop_sku, codes.sku_key(shop_sku)
                 fields += ["shop_sku", "shop_sku_key"]
+            if listing.shop_variant != shop_variant:
+                listing.shop_variant = shop_variant
+                fields.append("shop_variant")
             if listing.description != description:
                 listing.description = description
                 fields.append("description")
@@ -3003,6 +3023,8 @@ def apply_offers(retailer, offers, checked_at=None, run=None, complete=True, sho
         raise
 
     stamp_checked(to_stamp, checked_at)
+    Listing.objects.bulk_update([Listing(pk=pk, shop_variant=item) for pk, item in to_fill.items()], ["shop_variant"],
+                                batch_size=200)
     try:
         shop_signals.finish(checked_at)
     except Exception:  # noqa: BLE001 - a release note must never cost a price read

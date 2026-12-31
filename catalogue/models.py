@@ -1,7 +1,7 @@
 import re
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from urllib.parse import quote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse, urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -1486,6 +1486,9 @@ class Listing(models.Model):
     # search by barcode and sku". Kept from the last read that gave one; never recorded for eBay or Amazon.
     shop_sku = models.CharField("shop's SKU", max_length=60, blank=True, default="")
     shop_sku_key = models.CharField(max_length=60, blank=True, default="", db_index=True, editable=False)
+    # A Shopify shop's number for exactly this item and its page's handle ("123@surging-sparks-box"), from its reads:
+    # what a link that fills the shop's basket needs (basket_variant).
+    shop_variant = models.CharField(max_length=200, blank=True, default="", editable=False)
     price = models.DecimalField(max_digits=8, decimal_places=2)
     delivery_cost = models.DecimalField(
         max_digits=6,
@@ -1707,6 +1710,21 @@ class Listing(models.Model):
     def kept_out_above_band(self):
         """Kept out for being far above products of the same kind: several sold as one (catalogue/sanity.py)."""
         return self.sanity == self.Sanity.EXCLUDED and self.sanity_reason.startswith(self.BAND_KEPT_OUT_HIGH)
+
+    @property
+    def basket_variant(self):
+        """The Shopify variant number a basket link adds for this listing, or "". The one its address names, else the
+        one its last read gave, and that only while the listing still links to the page it was read from: a listing
+        moved to another page by hand must never put the old item in a basket."""
+        if self.retailer.source_type != Retailer.Source.SHOPIFY:
+            return ""
+        parts = urlsplit(self.url)
+        named = parse_qs(parts.query).get("variant", [""])[0]
+        if named.isdigit():
+            return named
+        number, _, handle = self.shop_variant.partition("@")
+        path = unquote(parts.path).rstrip("/")
+        return number if number.isdigit() and handle and path.endswith(f"/products/{unquote(handle)}") else ""
 
     def get_outbound_url(self):
         return reverse("web:go", args=[self.pk])
@@ -1946,6 +1964,8 @@ class OutboundClick(models.Model):
         AMAZON_LIST = "amazon_list", "Amazon's row in a product's price list"
         AMAZON_RIP = "amazon_rip", "Amazon link under Rip's answer"
         EBAY = "ebay", "eBay search button"
+        PLAN = "plan", "Buy on a plan"
+        PLAN_BASKET = "plan_basket", "Fill my basket on a plan"
 
     listing = models.ForeignKey(Listing, on_delete=models.SET_NULL, null=True, blank=True)
     product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="outbound_clicks")

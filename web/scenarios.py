@@ -12,7 +12,7 @@ Shopify one?" He chose the address, /plan/, and a row of picture cards on the ho
   first (or, with a budget, the most packs). Commission never plays a part, as on every list. When splitting the same
   list between shops is cheaper, the page says so (web/shopping.py, the Watchlist's plan).
 * Left out: pre-orders, doubtful prices, shops marked Caution, Amazon (its prices show only on a product's page), other
-  languages than English, pages nobody has checked, and a shop whose delivery we do not know. An eBay offer counts only
+  languages than English, pages nobody has checked, prices older than OLDEST_PRICE, and a shop whose delivery we do not know. An eBay offer counts only
   when one of it is enough, since its seller may have only one.
 * The offers a scenario weighs are read once and kept for POOL_SECONDS; the ones chosen are read again for every
   visitor, so a price on the page is never the kept one.
@@ -22,6 +22,7 @@ Shopify one?" He chose the address, /plan/, and a row of picture cards on the ho
 
 import re
 from dataclasses import dataclass, field
+from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -31,6 +32,7 @@ from django.db.models import Q
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_safe
 
 from catalogue import clicks, offers
@@ -45,7 +47,10 @@ T = Product.Type
 # in another language however its name reads (testers, 31 Dec 2026: "Gem V5", a Chinese pack of 4, headed two plans).
 ASIAN_BARCODE = r"^(69[0-9]|45[0-9]|49[0-9]|880)[0-9]{10}$"
 POOL_SECONDS = 600
-POOL_KEY = "plan:pool:v2:{scenario}:{game}"
+# A plan says one shop is the best, so it never rests on a price older than this, though a product's page still shows one
+# with its time (testers, 31 Dec 2026: a list built on a price read 20 hours before).
+OLDEST_PRICE = timedelta(hours=12)
+POOL_KEY = "plan:pool:v3:{scenario}:{game}"
 MOST_OF_ONE = 10          # of one product in a list, as on the watchlist
 MOST_PACKS_DRAFT = 24     # single packs of one kind for a draft: eight players' three each
 MOST_PACKS_KIDS = 24      # single packs of one kind for children: a shop with one kind still fills the budget
@@ -202,6 +207,7 @@ def read_pool(scenario, game):
     products, fits = wanted(scenario, game)
     rows = (Listing.objects.current().order_by()
             .filter(products, offers.verified("product__"), availability=Listing.Availability.IN_STOCK,
+                    last_checked__gte=timezone.now() - OLDEST_PRICE,
                     sanity=Listing.Sanity.OK, product__is_active=True, product__language="", product__game__slug=game,
                     product__game__is_active=True)
             .exclude(product__game__slug="pokemon", product__ean__regex=ASIAN_BARCODE)

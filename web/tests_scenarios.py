@@ -2,6 +2,7 @@
 Shopify basket, and the picture cards on the home page."""
 
 import re
+from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
 
@@ -82,6 +83,8 @@ class FirstGameTests(PlanCase):
                 self.assertEqual(product_label(game, kind, name), "Two-player box", (name, kind))
         self.assertEqual(product_label("magic-the-gathering", T.BOOSTER_PACK, "March of the Machine Jumpstart Booster Pack"),
                          "Jumpstart booster pack")
+        self.assertEqual(product_label("magic-the-gathering", T.BOOSTER_PACK, "Dominaria United Draft Japanese Booster Pack"),
+                         "Draft booster pack")
         self.assertEqual(product_label("lorcana", T.DECK, "Azurite Sea Starter Deck"), "Starter deck")
 
     def test_more_than_one_box_is_not_called_one(self):
@@ -190,6 +193,18 @@ class FirstGameTests(PlanCase):
         self.client.post(save, {"p": plan.replace("~2", "~5")}, headers=headers)
         self.client.post(save, {"p": plan}, headers=headers)
         self.assertIn(plan.replace("~2", "~5"), self.client.cookies[shopping.COOKIE].value)
+
+    def test_a_price_read_long_ago_makes_no_plan(self):
+        old = self.offer("Miraidon ex Battle Deck", self.shop("Harbour Games"), "5.00")
+        self.offer("Miraidon ex Battle Deck", self.shop("Quay Games"), "13.00")
+        type(old).objects.filter(pk=old.pk).update(last_checked=timezone.now() - timedelta(hours=13))
+        self.assertEqual(self.page().context["found"].order.retailer.name, "Quay Games")
+
+    def test_it_says_what_saving_does_and_to_check_delivery(self):
+        self.offer("Miraidon ex Battle Deck", self.shop("Harbour Games"), "13.00")
+        page = self.page()
+        self.assertContains(page, "This adds to anything already on your watchlist.")
+        self.assertContains(page, "so check it at the checkout.")
 
     def test_the_free_delivery_line_is_said(self):
         shop = self.shop("Harbour Games", "3.00", "25.00")

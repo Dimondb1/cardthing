@@ -7756,7 +7756,7 @@ computer menu, and in the footer everywhere.
   from the maker's pages; its words are in Site text under Plans. A new plan is an entry there, its words
   (`plan.<key>.*`) and a picture in `web/static/img/plan/`.
 - **One seller** has all of it in stock, delivery included under its own rules. Commission never plays a part. Left out:
-  pre-orders, doubtful prices, shops marked Caution, Amazon's prices, other languages, and shops whose delivery is not
+  pre-orders, doubtful prices, prices over 12 hours old (`OLDEST_PRICE`), shops marked Caution, Amazon's prices, other languages, and shops whose delivery is not
   known. An eBay offer counts only when one of it is enough. A cheaper split between shops is said under the total.
 - **Fill my basket** opens a Shopify shop's own `/cart/` address with the items in it (`basket_url`), through the shop's
   affiliate link when it has one. It needs Shopify's number for each item (`Listing.shop_variant`), which each read of the

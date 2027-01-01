@@ -230,8 +230,8 @@ BOXED = {"deck", "other", "gift_set", "collection_box"}   # the kinds such a box
 NAMED_KINDS = {
     "pokemon": [(re.compile(r"\bbattle academy\b", re.I), BOXED, "Two-player box")],
     "magic-the-gathering": [
-        (re.compile(r"\bdraft booster\b", re.I), {"booster_pack"}, "Draft booster pack"),
-        (re.compile(r"\bdraft booster\b", re.I), {"booster_box"}, "Draft booster box"),
+        (re.compile(r"\bdraft (?:[a-z]+ )?booster\b", re.I), {"booster_pack"}, "Draft booster pack"),
+        (re.compile(r"\bdraft (?:[a-z]+ )?booster\b", re.I), {"booster_box"}, "Draft booster box"),
         (re.compile(r"\bjump ?start\b", re.I), {"booster_pack"}, "Jumpstart booster pack"),
         (re.compile(r"\bjump ?start\b", re.I), {"booster_box"}, "Jumpstart booster box"),
         (re.compile(r"\bset booster\b", re.I), {"booster_pack"}, "Set booster pack"),

@@ -13,6 +13,7 @@ from django.utils import timezone
 from catalogue import drop_alerts, drops
 from catalogue.models import DropAlert, Listing, ProductSet
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
+from web.views import coming_soon_sets
 
 MAIL_ON = {"RIPRAPTOR_ZEPTOMAIL_TOKEN": "tok", "RIPRAPTOR_MAIL_FROM": "alerts@ripraptor.com"}
 LINE = "Sold at events or direct by the publisher, not in UK shops."
@@ -53,11 +54,10 @@ class NotInShopsTests(TestCase):
         self.assertIn("Lorwyn Eclipsed", self.client.get(reverse("web:drops")).content.decode())
         self.assertIsNone(drops.upcoming_drop(self.mbc, self.today))
 
-    def test_kept_off_coming_soon_on_home_and_game_pages(self):
+    def test_kept_off_the_coming_soon_rows(self):
         home = self.client.get("/")
-        game = self.client.get(self.magic.get_absolute_url())
-        for response in (home, game):
-            self.assertEqual([row.pk for row in response.context["coming_soon"]], [self.normal.pk])
+        self.assertEqual([row.pk for row in home.context["coming_soon"]], [self.normal.pk])
+        self.assertEqual([row.pk for row in coming_soon_sets(self.magic)], [self.normal.pk])
         self.assertIn("Lorwyn Eclipsed", home.content.decode())
         self.assertNotIn("Mystery Booster Commander Edition", home.content.decode())
 

@@ -18,7 +18,7 @@ from catalogue import drop_alerts, drops, mail
 from catalogue.models import DropAlert, Listing, PreorderOpen, Release, Retailer
 from catalogue.testing import make_game, make_listing, make_product, make_retailer, make_set
 
-from .tests import CopyStyleTests
+from .tests import CopyStyleTests, coming_rows
 from content.registry import OWNERS_SLOGAN
 
 UK = ZoneInfo("Europe/London")
@@ -224,8 +224,7 @@ class DropPageTests(DropData):
     def test_linked_from_header_footer_coming_soon_and_sitemap(self):
         home = self.client.get(reverse("web:games")).content.decode()
         self.assertGreaterEqual(home.count('href="/drops/"'), 2)
-        game_page = self.client.get(self.game.get_absolute_url() + "?tab=pre-orders").content.decode()
-        self.assertIn('class="section-head__all" href="/drops/?game=pokemon"', game_page)
+        self.assertIn('class="sub-head__link" href="/drops/"', self.client.get("/").content.decode())
         sitemap = self.client.get("/sitemap.xml").content.decode()
         self.assertIn("/drops/</loc>", sitemap)
         self.assertNotIn("/new/</loc>", sitemap)
@@ -317,7 +316,7 @@ class OnePageTests(DropData):
         midday = timezone.localtime().replace(hour=12, minute=0)
         with mock.patch("catalogue.drop_alerts.timezone.now", return_value=midday):
             card = cards(self.page())[self.later.pk]
-            rows = self.client.get(self.magic.get_absolute_url() + "?tab=pre-orders").content.decode()
+            rows = coming_rows(self.magic)
         self.assertIn("Out today", card)
         self.assertIn("It is out, but no UK shop we check lists it yet.", card)
         self.assertNotIn("No UK shop takes pre-orders yet", card)
@@ -332,7 +331,7 @@ class OnePageTests(DropData):
         with mock.patch("catalogue.drop_alerts.timezone.now", return_value=late):
             card = cards(self.page())[self.later.pk]
             self.assertNotIn("data-drop-remind", card)
-            # After the cut-off its one button opens the set's page, and the row on the game page goes there
+            # After the cut-off its one button opens the set's page, and its Coming soon row goes there
             # too, not to this card.
             self.assertEqual(card.count("data-primary"), 1)
             self.assertIn(f'href="{self.later.get_absolute_url()}" data-primary>See the set', card)
@@ -340,7 +339,7 @@ class OnePageTests(DropData):
                 response = self.client.post(reverse("web:drop_ask", args=[self.later.pk]), {"email": "ben@example.com"})
             self.assertEqual(response.status_code, 404)
             send.assert_not_called()
-            rows = self.client.get(self.magic.get_absolute_url() + "?tab=pre-orders").content.decode()
+            rows = coming_rows(self.magic)
             row = rows[rows.index('class="coming__name"'):]
             row = row[:row.index("</li>")]
             self.assertIn(f'href="{self.later.get_absolute_url()}">See the set', row)
@@ -426,14 +425,14 @@ class OnePageTests(DropData):
 
 
 class OneSourceTests(DropData):
-    """The drop card on /drops/ and the Coming soon row on a game page read the same offer for a set, so a
+    """The drop card on /drops/ and a set's Coming soon row read the same offer, so a
     "Pre-orders from" price and its button agree wherever a visitor meets it."""
 
     def page(self, **params):
         return self.client.get(reverse("web:drops"), params).content.decode()
 
     def game_row(self, product_set, game):
-        html = self.client.get(game.get_absolute_url() + "?tab=pre-orders").content.decode()
+        html = coming_rows(game)
         start = html.index(f'class="coming__name" href="{product_set.get_absolute_url()}"')
         return html[start:html.index("</li>", start)]
 

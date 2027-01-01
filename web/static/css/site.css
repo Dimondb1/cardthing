@@ -1331,7 +1331,6 @@ html:not(.can-listen) [data-voice], html:not(.can-scan) [data-scan] { display: n
 
 /* Coming soon: announced sets as plain rows, each with one button on the right: Pre-order, or Remind me */
 .coming { margin-bottom: var(--space-5); }
-.coming .section-head { margin-bottom: var(--space-2); }
 .coming__list { list-style: none; border-bottom: 1px solid var(--color-line); }
 /* The home page's Drops section: Coming soon rows then the Out now row, each under a smaller heading that
    opens that tab on the drops page */

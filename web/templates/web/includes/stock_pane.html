@@ -1,7 +1,6 @@
-{% load sitecopy ripraptor %}{# One stock tab's list on a game or set page: in the page for the tab asked for, or on its own (pane=1) for the page's script to swipe to. Takes tab, tab_label, single_list, page, cards, coming_soon, soonest, filters_active, clear_url and query. A page's only list (single_list, no tab row) other than In stock says what it is in a heading. #}
+{% load sitecopy ripraptor %}{# One stock tab's list on a game or set page: in the page for the tab asked for, or on its own (pane=1) for the page's script to swipe to. Takes tab, tab_label, single_list, page, cards, soonest, filters_active, clear_url and query. A page's only list (single_list, no tab row) other than In stock says what it is in a heading. #}
 <section class="stock-pane" data-tab="{{ tab }}" aria-labelledby="pane-{{ tab }}">
   {% if not single_list or tab == "in-stock" %}<h2 class="visually-hidden" id="pane-{{ tab }}">{{ tab_label }}</h2>{% endif %}
-  {% if tab == "pre-orders" and coming_soon and page.number == 1 %}{% include "web/includes/coming_soon.html" %}{% endif %}
   {% if single_list and tab != "in-stock" %}<h2 class="stock-pane__title" id="pane-{{ tab }}">{% if tab == "pre-orders" %}{% copy "browse.list.pre_orders" %}{% else %}{% copy "browse.list.out_of_stock" %}{% endif %}</h2>{% endif %}
   {% if page.object_list %}
     {% if soonest and page.paginator.count > 1 %}<p class="stock-pane__note">{% copy "browse.tabs.soonest" %}</p>{% endif %}

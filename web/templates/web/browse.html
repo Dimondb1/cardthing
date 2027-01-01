@@ -214,8 +214,6 @@
   </ul>
 </nav>
 {% endif %}
-{% elif coming_soon and page.number == 1 %}
-  {% if game %}{% include "web/includes/coming_soon.html" %}{% else %}{% include "web/includes/coming_soon.html" with show_game=True %}{% endif %}
 {% endif %}
 
 {% if quick and not compact %}

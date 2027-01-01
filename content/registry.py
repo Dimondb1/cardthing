@@ -1709,11 +1709,6 @@ ENTRIES = [
         placeholders=("filters",),
     ),
     Entry(
-        "new.coming_soon.title", H, "Coming soon heading",
-        "Coming soon",
-        "Heading of the list of announced sets still to come, on the drops page, the home page and game pages.",
-    ),
-    Entry(
         "new.coming_soon.out", T, "Coming soon release date",
         "Out {date}",
         "Next to a set still to come, and on its set page. {date} is the release date: the publisher's, two "

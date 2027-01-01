@@ -7023,7 +7023,7 @@ sold in UK shops** on the set in Django Admin (Catalogue, Sets: a tick box
 in the list, a filter, and "why not in shops" on the set's form for the page
 that says so). Tick it yourself, or Claude ticks it (see "Sold in shops?"
 under The Claude judge). A marked set is left off Drops (both tabs), the
-Coming soon rows on the home and game pages, and the reminder sign-up
+Coming soon rows on the home page, and the reminder sign-up
 (it answers not found); reminders already waiting for it are deleted at
 the next reminder run without an email. Its own page still shows, with
 "Sold at events or direct by the publisher, not in UK shops." under the
@@ -7054,8 +7054,9 @@ early is not the release), and a date that has passed is never taken as stock.
 An undated product counts by its shops alone. Out now cards, and cards in the
 In stock tab or with the In stock filter on, lead with the cheapest shop that
 has it in stock, never a cheaper pre-order (`views.in_stock_offers`), and then
-leave out the Price check, which was worked out on that other price. The home page and each
-game page's Pre-orders tab show sets
+leave out the Price check, which was worked out on that other price. A game's lists had the
+rows too until 1 Jan 2027 (the owner, of All Pokémon products: "Don't want preorders or coming
+soon drops on this page"): they lead with products, and Drops holds what is to come. The home page shows sets
 still to come as compact rows: the set, game, date, best price with when it
 was checked, and one button, Pre-order (or Buy now) to the cheapest shop
 through `/go/`, or Remind me, which opens that set's reminder on the drops
@@ -8938,8 +8939,7 @@ the address still wins), only tabs with products show (and the one in view),
 and when that leaves one list there is no tab row at all: just the list,
 under "On pre-order" or "Out of stock" when it is not the In stock one. The
 tabs are **In stock**, **Pre-orders** (soonest out
-first unless another sort is chosen, with the game's Coming soon sets at
-the top) and **Out of stock** (everything nobody has in stock or takes
+first unless another sort is chosen) and **Out of stock** (everything nobody has in stock or takes
 pre-orders for, including products no shop lists yet). Each product is in
 exactly one, and each tab shows its count, all counted in one query.
 2+ shops means two shops in stock, taking pre-orders or listing it,

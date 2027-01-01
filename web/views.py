@@ -2190,7 +2190,6 @@ def game_page(request, game, type_code=None, page_number=None):
             "meta_title": meta_title,
             "meta_description": meta_description,
             "canonical_url": canonical_url,
-            "coming_soon": coming_soon_sets(game),
             # With the new home page on (web/look.py), the game's page leads with the feed's top (web/feed.py).
             "feed": (feed.context(request, game, kind=kind, keep={"set": chosen_set.slug} if chosen_set else None,
                                   list_title=(chosen_set.name if chosen_set and kind == feed.ALL

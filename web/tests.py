@@ -3,6 +3,7 @@ import shutil
 import tempfile
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
 from django.conf import settings
 from django.test import TestCase
@@ -2102,9 +2103,19 @@ class SharedCacheTests(PageTestCase):
         self.assertEqual(cache_dir({"RIPRAPTOR_CACHE_DIR": " "}, True, base), base / ".cache")
 
 
+def coming_rows(game):
+    """A game's sets still to come, drawn with the home page's part (includes/coming_soon.html)."""
+    from django.template.loader import render_to_string
+
+    from web.views import coming_soon_sets
+
+    return render_to_string("web/includes/coming_soon.html",
+                            {"coming_soon": coming_soon_sets(game), "show_game": True})
+
+
 class ComingSoonTests(PageTestCase):
-    """Announced sets still to come, as rows on the home page and game pages (the Pre-orders tab), on the drops
-    page and on set pages."""
+    """Announced sets still to come, as rows on the home page, on the drops page and on set pages, and never on a
+    game's lists."""
 
     def setUp(self):
         from django.core.cache import cache
@@ -2119,7 +2130,7 @@ class ComingSoonTests(PageTestCase):
         return self.game.get_absolute_url() + "?tab=pre-orders"
 
     def rows(self):
-        return self.block(self.client.get(self.rows_url()).content.decode())
+        return coming_rows(self.game)
 
     def block(self, html):
         start = html.index('id="coming-title"')
@@ -2148,7 +2159,6 @@ class ComingSoonTests(PageTestCase):
             block = self.rows()
         self.assertEqual(block.count("data-primary"), 1)
         self.assertIn(f'data-primary href="/drops/?remind={self.soon_set.pk}#drop-{self.soon_set.pk}">Remind me', block)
-        self.assertIn('href="/drops/?game=pokemon"', block)   # See all
         # Without a pre-order price it stays off the home page, which is the money page.
         self.assertNotIn('id="coming-title"', self.client.get(reverse("web:home")).content.decode())
 
@@ -2194,7 +2204,7 @@ class ComingSoonTests(PageTestCase):
             self.assertIn(name, shown)
         self.assertNotIn("Future 3", shown)
         self.assertNotIn("Ascended Heroes", shown)
-        # The game page and the drops page still list every one.
+        # The drops page still lists every one.
         self.assertEqual(self.rows().count('class="coming__row"'), 5)
         drops = self.client.get(reverse("web:drops")).content.decode()
         for name in ("Future 3", "Ascended Heroes"):
@@ -2305,27 +2315,34 @@ class ComingSoonTests(PageTestCase):
         self.soon_set.save()
         self.assertIn("Ascended Heroes", self.rows())
 
-    def test_game_pages_show_their_own_sets_in_the_pre_orders_tab(self):
+    def test_a_games_lists_lead_with_products_and_never_the_sets_to_come(self):
+        """The owner, 1 Jan 2027, of All Pokémon products: "Don't want preorders or coming soon drops on this page"."""
+        self.add_preorder(self.soon_set)
+        game = self.game.get_absolute_url()
+        pages = [game, game + "all-products/", game + "elite-trainer-boxes/", game + "?tab=pre-orders",
+                 game + "?tab=pre-orders&pane=1", game + f"all-products/?set={self.soon_set.slug}",
+                 self.soon_set.get_absolute_url(), self.pre.get_absolute_url()]
+        for look in ("", "compact"):
+            for url in pages:
+                with self.subTest(url=url, look=look), mock.patch("web.look.compact_on", return_value=bool(look)):
+                    response = self.client.get(url, follow=True)
+                    self.assertEqual(response.status_code, 200)
+                    html = response.content.decode()
+                    self.assertNotIn('id="coming-title"', html)
+                    self.assertNotIn('class="coming__row"', html)
+        # Drops still holds every one, and the products themselves keep their place in the Pre-orders tab.
+        self.assertIn("Ascended Heroes", self.client.get(reverse("web:drops")).content.decode())
+        self.assertIn("Ascended Heroes Elite Trainer Box", self.client.get(self.rows_url()).content.decode())
+
+    def test_a_games_rows_are_its_own_sets(self):
         other = make_game(name="Magic: The Gathering", slug="magic-the-gathering")
         make_set(other, name="Lorwyn Eclipsed", slug="lorwyn-eclipsed", code="ECL",
                  release_date=self.today + timedelta(days=20))
-        make_product(make_set(other, name="Old Magic", slug="old-magic", code="OLD"), name="Old Magic Box", slug="old-magic-box")
-        # The In stock tab leads with what can be bought now.
-        self.assertNotIn('id="coming-title"', self.client.get(self.game.get_absolute_url()).content.decode())
-        page = self.client.get(self.game.get_absolute_url() + "?tab=pre-orders").content.decode()
-        block = self.block(page)
-        self.assertIn("Ascended Heroes", block)
-        self.assertNotIn("Lorwyn Eclipsed", block)
-        self.assertIn("Ascended Heroes", self.block(self.client.get(
-            self.game.get_absolute_url() + "?tab=pre-orders&pane=1").content.decode()))
-        magic = self.block(self.client.get(other.get_absolute_url() + "?tab=pre-orders").content.decode())
-        self.assertIn("Lorwyn Eclipsed", magic)
-        self.assertNotIn("Ascended Heroes", magic)
-        self.assertIn('href="/drops/?game=magic-the-gathering"', magic)
+        self.assertNotIn("Lorwyn Eclipsed", self.rows())
+        self.assertIn("Lorwyn Eclipsed", coming_rows(other))
+        self.assertNotIn("Ascended Heroes", coming_rows(other))
         drops = self.client.get(reverse("web:drops")).content.decode()
         self.assertLess(drops.index("Ascended Heroes"), drops.index("Lorwyn Eclipsed"))
-        # A set page does not repeat the block.
-        self.assertNotIn('id="coming-title"', self.client.get(self.pre.get_absolute_url()).content.decode())
 
     def test_the_set_page_prints_the_date_and_where_it_came_from(self):
         self.soon_set.release_date_source = "pokemon_uk_news"
@@ -2468,21 +2485,21 @@ class ComingSoonTests(PageTestCase):
         from catalogue.testing import inside_the_cache_window, lists_due
 
         self.client.get(reverse("web:home"))
-        self.client.get(self.game.get_absolute_url())
+        self.rows()
         self.assertFalse(lists_due("web:coming-soon:v2"))
         self.assertFalse(lists_due("web:coming-soon:v2:pokemon"))
         # Inside the clear window a new set waits for the cache, then a forced clear shows it.
         inside_the_cache_window(self)
         make_set(self.game, name="Phantom Tides", slug="phantom-tides", code="PHT",
                  release_date=self.today + timedelta(days=30))
-        self.assertNotIn("Phantom Tides", self.client.get(self.rows_url()).content.decode())
+        self.assertNotIn("Phantom Tides", self.rows())
         clear_list_caches(force=True)
         self.assertTrue(lists_due("web:coming-soon:v2"))
         self.assertTrue(lists_due("web:coming-soon:v2:pokemon"))
         self.assertIn("Phantom Tides", self.rows())
 
     def test_a_new_set_shows_at_once_outside_the_clear_window(self):
-        self.client.get(self.rows_url())
+        self.rows()
         make_set(self.game, name="Phantom Tides", slug="phantom-tides", code="PHT",
                  release_date=self.today + timedelta(days=30))
         self.assertIn("Phantom Tides", self.rows())
@@ -2495,7 +2512,7 @@ class ComingSoonTests(PageTestCase):
                          release_date=self.today + timedelta(days=5))
         make_listing(make_product(early, name="Early Street Box", slug="early-street-box"), self.north,
                      price="99.00", availability=Listing.Availability.IN_STOCK)
-        blocks = [reverse("web:home"), self.rows_url()]
+        blocks = [reverse("web:home")]
         set_pages = [self.soon_set.get_absolute_url(), undated.get_absolute_url()]
         drops = [reverse("web:drops"), reverse("web:drops") + "?show=out"]
         for url in blocks + set_pages + drops:

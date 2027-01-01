@@ -154,7 +154,7 @@
     <h2 id="latest-title" class="section-head__title"><svg class="section-head__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="currentColor"/></svg>{% copy "home.new.title" %}</h2>
     <a class="section-head__all" href="{% url 'web:drops' %}">{% copy "site.see_all" %} <span aria-hidden="true">›</span></a>
   </div>
-  {% if coming_soon %}{% include "web/includes/coming_soon.html" with show_game=True nested=True shown=coming_soon_shown %}{% endif %}
+  {% if coming_soon %}{% include "web/includes/coming_soon.html" with show_game=True shown=coming_soon_shown %}{% endif %}
   {% if latest %}
   <h3 id="out-title" class="sub-head"><a class="sub-head__link" href="{% url 'web:drops' %}?show=out">{% copy "drops.tab.out" %} <span aria-hidden="true">›</span></a></h3>
   <ul class="trending" data-scroll aria-labelledby="out-title">

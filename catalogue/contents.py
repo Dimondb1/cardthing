@@ -337,14 +337,15 @@ def cards_total(product):
 
 
 def price_a_card(price, product):
-    """``price`` shared over the product's cards, to a tenth of a penny, or None when they cannot be counted or the
-    price a pack it rests on is not believable: a card is never cheap because a pack is wrongly so."""
+    """``price`` shared over the product's cards, or None when they cannot be counted or the price a pack it rests on is
+    not believable: a card is never cheap because a pack is wrongly so. Unrounded: the page rounds it once (pence). A box
+    at 25.497p a card was first rounded to 25.5p and so read as 26p (the owner, 1 Jan 2027: "price per card seems off")."""
     total = cards_total(product)
     if price is None or not total:
         return None
     if believable(Decimal(price) / packs_counted(product), band_low(product), released_of(product)) is None:
         return None
-    return (Decimal(price) / total).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    return Decimal(price) / total
 
 
 def delivered_card_price(listing, product):

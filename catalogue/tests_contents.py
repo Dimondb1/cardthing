@@ -389,6 +389,18 @@ class BelievableTests(TestCase):
         self.assertIsNone(contents.pack_price(Decimal("1.50"), "booster_pack", None, Decimal("4.00")))
         self.assertEqual(contents.pack_price(Decimal("4.50"), "booster_pack", None, Decimal("4.00")), Decimal("4.50"))
 
+    def test_a_price_a_card_is_rounded_once(self):
+        """£152.98 over 24 packs of 25 cards is 25.497p, so 25p: it read as 26p while it was rounded twice."""
+        from decimal import Decimal
+
+        from web.templatetags.ripraptor import per_card
+
+        box = Product(name="Jumbo Booster Box", product_type="booster_box", packs=24, cards_per_pack=25)
+        box.pack_band_low = None
+        self.assertEqual(per_card(Decimal("152.98"), box), "25p")
+        box.packs = 6
+        self.assertEqual(per_card(Decimal("34.98"), box), "23p")
+
     def test_a_card_is_never_cheap_because_a_pack_is_wrongly_so(self):
         from decimal import Decimal
 
